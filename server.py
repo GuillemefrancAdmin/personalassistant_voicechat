@@ -1,11 +1,14 @@
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
+import librosa
+import torch
 from fastapi import FastAPI, File, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
-from transformers import GenerationConfig, pipeline
+from transformers import AutoModelForImageTextToText, AutoProcessor, TextIteratorStreamer
 
 app = FastAPI()
 
@@ -16,7 +19,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-pipe = pipeline("any-to-any", model="google/gemma-4-E2B-it")
+MODEL_ID = "google/gemma-4-E2B-it"
+processor = AutoProcessor.from_pretrained(MODEL_ID)
+model = AutoModelForImageTextToText.from_pretrained(MODEL_ID, device_map="auto")
 
 STATIC_DIR = Path(__file__).parent
 
@@ -52,7 +57,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 @app.get("/", response_class=HTMLResponse)
 def index():
     jsx_code = (STATIC_DIR / "gemma4-voice-transcriber.jsx").read_text()
-    # Remove the ESM import and export default, since we use globals via UMD
     jsx_code = jsx_code.replace(
         'import { useState, useRef, useCallback, useEffect } from "react";', ""
     )
@@ -74,42 +78,63 @@ async def transcribe(audio: UploadFile = File(...)):
         capture_output=True,
     )
 
-    result = pipe(
-        [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "audio", "url": wav_path},
-                    {"type": "text", "text": "Transcribe the audio."},
-                ],
-            }
-        ],
-        generation_config=GenerationConfig(max_new_tokens=500),
+    # Load audio at 16kHz mono (the sample rate Gemma 4 expects)
+    audio_array, sr = librosa.load(wav_path, sr=16000, mono=True)
+
+    messages = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "audio", "audio": audio_array},
+                {"type": "text", "text": "Transcribe the audio."},
+            ],
+        }
+    ]
+
+    inputs = processor.apply_chat_template(
+        messages, tokenize=True, return_tensors="pt", return_dict=True,
+    ).to(model.device)
+
+    streamer = TextIteratorStreamer(
+        processor.tokenizer, skip_prompt=True, skip_special_tokens=True
     )
 
-    Path(webm_path).unlink(missing_ok=True)
-    Path(wav_path).unlink(missing_ok=True)
+    generation_kwargs = dict(
+        **inputs,
+        max_new_tokens=500,
+        streamer=streamer,
+    )
 
-    generated = result[0]["generated_text"]
-    # The pipeline returns the full conversation as a list of message dicts.
-    # Extract just the assistant's reply (last message).
-    if isinstance(generated, list):
-        assistant_msg = generated[-1]
-        if isinstance(assistant_msg, dict):
-            content = assistant_msg.get("content", "")
-            # content may be a string or a list of content parts
-            if isinstance(content, list):
-                text = " ".join(
-                    part.get("text", "") for part in content if part.get("type") == "text"
-                )
-            else:
-                text = str(content)
-        else:
-            text = str(assistant_msg)
-    else:
-        text = str(generated)
+    # Debug: log input shape and try non-streaming first to verify output
+    print(f"[DEBUG] Input keys: {list(inputs.keys())}")
+    for k, v in inputs.items():
+        if hasattr(v, 'shape'):
+            print(f"[DEBUG] {k}: shape={v.shape}, dtype={v.dtype}")
 
-    return {"text": text.strip()}
+    # Test non-streaming generation to see what the model produces
+    with torch.no_grad():
+        test_output = model.generate(**inputs, max_new_tokens=500)
+    # Decode only the new tokens (skip prompt)
+    prompt_len = inputs["input_ids"].shape[-1]
+    test_text = processor.tokenizer.decode(test_output[0][prompt_len:], skip_special_tokens=True)
+    print(f"[DEBUG] Non-streaming result: '{test_text}'")
+
+    thread = threading.Thread(target=model.generate, kwargs=generation_kwargs)
+    thread.start()
+
+    def token_stream():
+        try:
+            for token in streamer:
+                if token:
+                    print(f"[DEBUG] Streamed token: '{token}'")
+                    yield f"data: {token}\n\n"
+        finally:
+            thread.join()
+            Path(webm_path).unlink(missing_ok=True)
+            Path(wav_path).unlink(missing_ok=True)
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(token_stream(), media_type="text/event-stream")
 
 
 def main():

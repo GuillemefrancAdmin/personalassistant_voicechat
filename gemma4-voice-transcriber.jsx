@@ -2,10 +2,10 @@ import { useState, useRef, useCallback, useEffect } from "react";
 
 const VISUALIZER_BARS = 32;
 
-// Simulated transcription for demo purposes (replace with real Gemma 4 endpoint)
-async function transcribeWithGemma4(audioBlob, endpoint) {
+// Stream transcription from the server via SSE, calling onToken for each chunk.
+// Returns the full transcription text when done.
+async function transcribeWithGemma4(audioBlob, endpoint, onToken) {
   if (endpoint && endpoint.trim()) {
-    // Real endpoint mode: send audio to a local Gemma 4 server
     const formData = new FormData();
     formData.append("audio", audioBlob, "recording.webm");
     try {
@@ -13,21 +13,50 @@ async function transcribeWithGemma4(audioBlob, endpoint) {
         method: "POST",
         body: formData,
       });
-      const data = await res.json();
-      return data.text || data.transcription || JSON.stringify(data);
+      if (!res.ok) throw new Error(`Server error: ${res.status}`);
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let full = "";
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop(); // keep incomplete line in buffer
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            const data = line.slice(6);
+            if (data === "[DONE]") break;
+            full += data;
+            if (onToken) onToken(full);
+          }
+        }
+      }
+      return full;
     } catch (e) {
       throw new Error(`Failed to reach endpoint: ${e.message}`);
     }
   }
-  // Demo mode: simulate transcription
-  await new Promise((r) => setTimeout(r, 1800));
+  // Demo mode: simulate streaming transcription
   const demos = [
     "This week I traveled to Chicago to deliver my final farewell address to the nation following in the tradition of presidents before me.",
     "Whether we've seen eye to eye or rarely agreed at all, my conversations with you, the American people, are what have kept me honest.",
     "Gemma 4 supports comprehensive multimodal capabilities including speech to text transcription out of the box.",
     "The small variants, E2B and E4B, support audio input alongside images and text for truly multimodal understanding.",
   ];
-  return demos[Math.floor(Math.random() * demos.length)];
+  const text = demos[Math.floor(Math.random() * demos.length)];
+  // Simulate token-by-token streaming
+  const words = text.split(" ");
+  let partial = "";
+  for (const word of words) {
+    partial += (partial ? " " : "") + word;
+    if (onToken) onToken(partial);
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  return text;
 }
 
 function WaveformVisualizer({ analyser, isRecording }) {
@@ -159,6 +188,7 @@ function TranscriptCard({ text, index, total }) {
 export default function Gemma4VoiceTranscriber() {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [streamingText, setStreamingText] = useState("");
   const [transcripts, setTranscripts] = useState([]);
   const [error, setError] = useState(null);
   const [endpoint, setEndpoint] = useState("/transcribe");
@@ -196,11 +226,16 @@ export default function Gemma4VoiceTranscriber() {
       mediaRecorder.onstop = async () => {
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
         setIsProcessing(true);
+        setStreamingText("");
         try {
-          const text = await transcribeWithGemma4(blob, endpoint);
+          const text = await transcribeWithGemma4(blob, endpoint, (partial) => {
+            setStreamingText(partial);
+          });
           setTranscripts((prev) => [text, ...prev]);
+          setStreamingText("");
         } catch (e) {
           setError(e.message);
+          setStreamingText("");
         } finally {
           setIsProcessing(false);
         }
@@ -505,6 +540,70 @@ export default function Gemma4VoiceTranscriber() {
           }}
         >
           {error}
+        </div>
+      )}
+
+      {/* Streaming transcription in progress */}
+      {isProcessing && streamingText && (
+        <div
+          style={{
+            maxWidth: 540,
+            width: "100%",
+            background: "rgba(30, 30, 36, 0.7)",
+            border: "1px solid rgba(251, 146, 60, 0.3)",
+            borderRadius: 14,
+            padding: "18px 22px",
+            marginBottom: 24,
+            backdropFilter: "blur(8px)",
+          }}
+        >
+          <div
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "rgba(251, 146, 60, 0.7)",
+              letterSpacing: 1.5,
+              textTransform: "uppercase",
+              marginBottom: 8,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                background: "rgb(251, 146, 60)",
+                display: "inline-block",
+                animation: "pulseGlow 1.5s ease-in-out infinite",
+              }}
+            />
+            Streaming…
+          </div>
+          <p
+            style={{
+              margin: 0,
+              fontFamily: "'Source Serif 4', Georgia, serif",
+              fontSize: 16,
+              lineHeight: 1.7,
+              color: "rgba(237, 233, 228, 0.92)",
+            }}
+          >
+            {streamingText}
+            <span
+              style={{
+                display: "inline-block",
+                width: 2,
+                height: 18,
+                background: "rgb(251, 146, 60)",
+                marginLeft: 2,
+                verticalAlign: "text-bottom",
+                animation: "shimmer 1s step-end infinite",
+              }}
+            />
+          </p>
         </div>
       )}
 
