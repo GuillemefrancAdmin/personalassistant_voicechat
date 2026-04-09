@@ -815,8 +815,8 @@ export default function Gemma4VoiceTranscriber() {
           }}
         >
           <p style={{ margin: "0 0 14px", color: "rgba(237, 233, 228, 0.55)", fontFamily: "'Source Serif 4', serif", fontSize: 14 }}>
-            Gemma 4 E2B and E4B natively understand speech audio. To use real
-            transcription, run one of these backends:
+            This app includes a FastAPI server that loads Gemma 4 E2B
+            and streams transcriptions. To get started:
           </p>
 
           <div
@@ -828,40 +828,24 @@ export default function Gemma4VoiceTranscriber() {
               overflowX: "auto",
             }}
           >
-            <div style={{ color: "rgba(251,146,60,0.5)", marginBottom: 4 }}># With transformers (Python)</div>
-            <div>pip install -U transformers</div>
-            <div style={{ marginTop: 8 }}>
-              <span style={{ color: "rgba(251,146,60,0.5)" }}># Load model</span>
-            </div>
-            <div>from transformers import pipeline</div>
-            <div>pipe = pipeline("any-to-any",</div>
-            <div>&nbsp;&nbsp;model="google/gemma-4-E2B-it")</div>
+            <div style={{ color: "rgba(251,146,60,0.5)", marginBottom: 4 }}># Prerequisites</div>
+            <div>brew install ffmpeg</div>
+            <div style={{ marginTop: 8, color: "rgba(251,146,60,0.5)", marginBottom: 4 }}># Run the server</div>
+            <div>git clone https://github.com/hanneshapke/gemma4-transcribe.git</div>
+            <div>cd gemma4-transcribe</div>
+            <div>uv sync</div>
+            <div>uv run server.py</div>
           </div>
 
-          <div
-            style={{
-              background: "rgba(0,0,0,0.35)",
-              borderRadius: 10,
-              padding: "16px 18px",
-              marginBottom: 14,
-              overflowX: "auto",
-            }}
-          >
-            <div style={{ color: "rgba(251,146,60,0.5)", marginBottom: 4 }}># Transcription prompt</div>
-            <div>messages = [{'{'}</div>
-            <div>&nbsp;&nbsp;"role": "user",</div>
-            <div>&nbsp;&nbsp;"content": [</div>
-            <div>&nbsp;&nbsp;&nbsp;&nbsp;{'{"type": "audio",'}</div>
-            <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{'"url": "recording.mp3"},'}</div>
-            <div>&nbsp;&nbsp;&nbsp;&nbsp;{'{"type": "text",'}</div>
-            <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{'"text": "Transcribe the audio."}'}</div>
-            <div>&nbsp;&nbsp;]</div>
-            <div>{'}]'}</div>
-          </div>
+          <p style={{ margin: "0 0 14px", color: "rgba(237, 233, 228, 0.45)", fontFamily: "'Source Serif 4', serif", fontSize: 13, lineHeight: 1.6 }}>
+            The model downloads on first run. Transcription streams
+            token-by-token via SSE. Enable live mode in settings to
+            see partial results while recording.
+          </p>
 
-          <p style={{ margin: "14px 0 0", color: "rgba(237, 233, 228, 0.35)", fontFamily: "'Source Serif 4', serif", fontSize: 13, lineHeight: 1.6 }}>
+          <p style={{ margin: "0", color: "rgba(237, 233, 228, 0.35)", fontFamily: "'Source Serif 4', serif", fontSize: 13, lineHeight: 1.6 }}>
             In demo mode (no endpoint), sample transcriptions are shown to
-            demonstrate the UI. Connect a real Gemma 4 server for live results.
+            demonstrate the UI.
           </p>
         </div>
       </div>
