@@ -85,4 +85,4 @@ Accepts a `multipart/form-data` upload with an `audio` field (webm from the brow
 
 ## License
 
-MIT
+Apache 2.0

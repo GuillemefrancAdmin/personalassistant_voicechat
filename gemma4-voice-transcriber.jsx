@@ -4,7 +4,8 @@ const VISUALIZER_BARS = 32;
 
 // Stream transcription from the server via SSE, calling onToken for each chunk.
 // Returns the full transcription text when done.
-async function transcribeWithGemma4(audioBlob, endpoint, onToken) {
+// signal: optional AbortSignal to cancel the request.
+async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal) {
   if (endpoint && endpoint.trim()) {
     const formData = new FormData();
     formData.append("audio", audioBlob, "recording.webm");
@@ -12,6 +13,7 @@ async function transcribeWithGemma4(audioBlob, endpoint, onToken) {
       const res = await fetch(endpoint, {
         method: "POST",
         body: formData,
+        signal,
       });
       if (!res.ok) throw new Error(`Server error: ${res.status}`);
 
@@ -25,7 +27,7 @@ async function transcribeWithGemma4(audioBlob, endpoint, onToken) {
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
-        buffer = lines.pop(); // keep incomplete line in buffer
+        buffer = lines.pop();
         for (const line of lines) {
           if (line.startsWith("data: ")) {
             const data = line.slice(6);
@@ -37,6 +39,7 @@ async function transcribeWithGemma4(audioBlob, endpoint, onToken) {
       }
       return full;
     } catch (e) {
+      if (e.name === "AbortError") return null;
       throw new Error(`Failed to reach endpoint: ${e.message}`);
     }
   }
@@ -48,16 +51,18 @@ async function transcribeWithGemma4(audioBlob, endpoint, onToken) {
     "The small variants, E2B and E4B, support audio input alongside images and text for truly multimodal understanding.",
   ];
   const text = demos[Math.floor(Math.random() * demos.length)];
-  // Simulate token-by-token streaming
   const words = text.split(" ");
   let partial = "";
   for (const word of words) {
+    if (signal && signal.aborted) return null;
     partial += (partial ? " " : "") + word;
     if (onToken) onToken(partial);
     await new Promise((r) => setTimeout(r, 60));
   }
   return text;
 }
+
+const LIVE_INTERVAL_MS = 5000;
 
 function WaveformVisualizer({ analyser, isRecording }) {
   const canvasRef = useRef(null);
@@ -188,21 +193,53 @@ function TranscriptCard({ text, index, total }) {
 export default function Gemma4VoiceTranscriber() {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [liveText, setLiveText] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [transcripts, setTranscripts] = useState([]);
   const [error, setError] = useState(null);
   const [endpoint, setEndpoint] = useState("/transcribe");
   const [showSettings, setShowSettings] = useState(false);
   const [duration, setDuration] = useState(0);
+  const [liveEnabled, setLiveEnabled] = useState(true);
 
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
   const streamRef = useRef(null);
   const analyserRef = useRef(null);
   const timerRef = useRef(null);
+  const liveIntervalRef = useRef(null);
+  const liveAbortRef = useRef(null);
+  const liveInFlightRef = useRef(false);
+
+  // Send accumulated audio for live transcription
+  const sendLiveChunk = useCallback(async () => {
+    if (liveInFlightRef.current || chunksRef.current.length === 0) return;
+
+    // Abort any previous request
+    if (liveAbortRef.current) liveAbortRef.current.abort();
+    const controller = new AbortController();
+    liveAbortRef.current = controller;
+    liveInFlightRef.current = true;
+
+    const blob = new Blob([...chunksRef.current], { type: "audio/webm" });
+    try {
+      const text = await transcribeWithGemma4(
+        blob,
+        endpoint,
+        (partial) => setLiveText(partial),
+        controller.signal,
+      );
+      if (text) setLiveText(text);
+    } catch (e) {
+      // Ignore errors during live — final transcription will catch up
+    } finally {
+      liveInFlightRef.current = false;
+    }
+  }, [endpoint]);
 
   const startRecording = useCallback(async () => {
     setError(null);
+    setLiveText("");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -224,6 +261,11 @@ export default function Gemma4VoiceTranscriber() {
       };
 
       mediaRecorder.onstop = async () => {
+        // Stop live transcription
+        clearInterval(liveIntervalRef.current);
+        if (liveAbortRef.current) liveAbortRef.current.abort();
+        liveInFlightRef.current = false;
+
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
         setIsProcessing(true);
         setStreamingText("");
@@ -231,8 +273,9 @@ export default function Gemma4VoiceTranscriber() {
           const text = await transcribeWithGemma4(blob, endpoint, (partial) => {
             setStreamingText(partial);
           });
-          setTranscripts((prev) => [text, ...prev]);
+          if (text) setTranscripts((prev) => [text, ...prev]);
           setStreamingText("");
+          setLiveText("");
         } catch (e) {
           setError(e.message);
           setStreamingText("");
@@ -245,13 +288,20 @@ export default function Gemma4VoiceTranscriber() {
       setIsRecording(true);
       setDuration(0);
       timerRef.current = setInterval(() => setDuration((d) => d + 1), 1000);
+
+      // Start live transcription interval
+      if (liveEnabled) {
+        liveIntervalRef.current = setInterval(() => sendLiveChunk(), LIVE_INTERVAL_MS);
+      }
     } catch (e) {
       setError("Microphone access denied. Please allow microphone permissions.");
     }
-  }, [endpoint]);
+  }, [endpoint, liveEnabled, sendLiveChunk]);
 
   const stopRecording = useCallback(() => {
     clearInterval(timerRef.current);
+    clearInterval(liveIntervalRef.current);
+    if (liveAbortRef.current) liveAbortRef.current.abort();
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       mediaRecorderRef.current.stop();
     }
@@ -412,6 +462,45 @@ export default function Gemma4VoiceTranscriber() {
           >
             Point to a running Gemma 4 server. See the setup guide below.
           </p>
+
+          <div style={{ marginTop: 16, display: "flex", alignItems: "center", gap: 10 }}>
+            <button
+              onClick={() => setLiveEnabled(!liveEnabled)}
+              style={{
+                width: 40,
+                height: 22,
+                borderRadius: 11,
+                border: "none",
+                background: liveEnabled ? "rgb(251, 146, 60)" : "rgba(255,255,255,0.12)",
+                cursor: "pointer",
+                position: "relative",
+                transition: "background 0.2s",
+              }}
+            >
+              <div
+                style={{
+                  width: 16,
+                  height: 16,
+                  borderRadius: "50%",
+                  background: "#fff",
+                  position: "absolute",
+                  top: 3,
+                  left: liveEnabled ? 21 : 3,
+                  transition: "left 0.2s",
+                }}
+              />
+            </button>
+            <span
+              style={{
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 11,
+                color: "rgba(237, 233, 228, 0.55)",
+                letterSpacing: 0.5,
+              }}
+            >
+              Live transcription (every {LIVE_INTERVAL_MS / 1000}s while recording)
+            </span>
+          </div>
         </div>
       )}
 
@@ -517,11 +606,77 @@ export default function Gemma4VoiceTranscriber() {
             Transcribing with Gemma 4…
           </span>
         ) : isRecording ? (
-          "Tap to stop"
+          liveEnabled ? "Recording — live transcription active" : "Tap to stop"
         ) : (
           "Tap to record"
         )}
       </div>
+
+      {/* Live transcription while recording */}
+      {isRecording && liveText && (
+        <div
+          style={{
+            maxWidth: 540,
+            width: "100%",
+            background: "rgba(30, 30, 36, 0.7)",
+            border: "1px solid rgba(56, 189, 248, 0.3)",
+            borderRadius: 14,
+            padding: "18px 22px",
+            marginBottom: 24,
+            backdropFilter: "blur(8px)",
+            animation: "fadeSlideIn 0.3s ease",
+          }}
+        >
+          <div
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "rgba(56, 189, 248, 0.7)",
+              letterSpacing: 1.5,
+              textTransform: "uppercase",
+              marginBottom: 8,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                background: "rgb(56, 189, 248)",
+                display: "inline-block",
+                animation: "pulseGlow 1.5s ease-in-out infinite",
+              }}
+            />
+            Live Preview
+          </div>
+          <p
+            style={{
+              margin: 0,
+              fontFamily: "'Source Serif 4', Georgia, serif",
+              fontSize: 16,
+              lineHeight: 1.7,
+              color: "rgba(237, 233, 228, 0.75)",
+              fontStyle: "italic",
+            }}
+          >
+            {liveText}
+            <span
+              style={{
+                display: "inline-block",
+                width: 2,
+                height: 18,
+                background: "rgb(56, 189, 248)",
+                marginLeft: 2,
+                verticalAlign: "text-bottom",
+                animation: "shimmer 1s step-end infinite",
+              }}
+            />
+          </p>
+        </div>
+      )}
 
       {/* Error */}
       {error && (
