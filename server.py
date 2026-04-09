@@ -93,31 +93,23 @@ async def transcribe(audio: UploadFile = File(...)):
 
     inputs = processor.apply_chat_template(
         messages, tokenize=True, return_tensors="pt", return_dict=True,
+        add_generation_prompt=True,
     ).to(model.device)
 
     streamer = TextIteratorStreamer(
         processor.tokenizer, skip_prompt=True, skip_special_tokens=True
     )
 
+    print(f"[DEBUG] Input keys: {list(inputs.keys())}")
+    for k, v in inputs.items():
+        if hasattr(v, "shape"):
+            print(f"[DEBUG] {k}: shape={v.shape}, dtype={v.dtype}")
+
     generation_kwargs = dict(
         **inputs,
         max_new_tokens=500,
         streamer=streamer,
     )
-
-    # Debug: log input shape and try non-streaming first to verify output
-    print(f"[DEBUG] Input keys: {list(inputs.keys())}")
-    for k, v in inputs.items():
-        if hasattr(v, 'shape'):
-            print(f"[DEBUG] {k}: shape={v.shape}, dtype={v.dtype}")
-
-    # Test non-streaming generation to see what the model produces
-    with torch.no_grad():
-        test_output = model.generate(**inputs, max_new_tokens=500)
-    # Decode only the new tokens (skip prompt)
-    prompt_len = inputs["input_ids"].shape[-1]
-    test_text = processor.tokenizer.decode(test_output[0][prompt_len:], skip_special_tokens=True)
-    print(f"[DEBUG] Non-streaming result: '{test_text}'")
 
     thread = threading.Thread(target=model.generate, kwargs=generation_kwargs)
     thread.start()
