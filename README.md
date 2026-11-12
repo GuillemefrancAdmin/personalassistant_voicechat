@@ -1,88 +1,128 @@
 # Gemma 4 Voice Transcriber
 
-A minimal demo project to test **Gemma 4's native audio capabilities** for speech-to-text transcription. It pairs a browser-based voice recorder UI with a FastAPI backend that runs the model locally via Hugging Face Transformers.
+A small web app that uses **Gemma 4's native audio understanding** to either transcribe what you say or answer your spoken question. A browser recorder sends audio to a FastAPI backend, which forwards it to Gemma 4 through an OpenAI-compatible **[LiteLLM](https://github.com/BerriAI/litellm) proxy** and streams the result back.
 
-## Why This Project?
+Forked from [hanneshapke/gemma4-transcribe](https://github.com/hanneshapke/gemma4-transcribe), which ran the model locally with Hugging Face Transformers. This version moves inference behind LiteLLM and adds a spoken Q&A mode.
 
-I wanted to test Gemma 4's audio understanding capabilities for voice transcription. The E2B and E4B model variants accept audio input natively alongside text and images, which means you can transcribe speech without a separate ASR model — just prompt the multimodal model directly. This project wraps that into a simple record-and-transcribe web app to make it easy to experiment with.
+## Modes
 
-## Demo
+| Mode | What you get |
+| --- | --- |
+| **Transcrire** (transcribe) | The words you said, streamed as they are decoded. An optional live preview updates every few seconds while you record. |
+| **Répondre** (answer) | Your transcribed question, then Gemma's answer, streamed. The answer can be read aloud with the browser's speech synthesis. |
 
-1. Open the app in your browser
-2. Click the record button and speak
-3. Click stop — the audio is sent to the local Gemma 4 model
-4. The transcription appears on screen
+The default prompts assume the speaker talks **French** and ask for answers in French. You can change them in `.env` (see below).
 
-The UI works in demo mode (with simulated transcriptions) even without the model running, so you can explore the interface immediately.
+## How it works
 
-## Quick Start
+```text
+Browser (MediaRecorder, webm)
+  └─► FastAPI  POST /transcribe
+        ├─ ffmpeg: webm → 16 kHz mono WAV
+        └─► LiteLLM  /v1/chat/completions  (input_audio, stream=true)
+              └─► Gemma 4 server with audio input (e.g. llama.cpp llama-server)
+```
 
-### Prerequisites
+In answer mode the server makes two calls in parallel: one transcribes the question and one answers it. The question is sent to the browser first, then the answer tokens follow.
 
-- Python 3.10+
-- [uv](https://docs.astral.sh/uv/) package manager
-- ffmpeg (`brew install ffmpeg` on macOS, `apt install ffmpeg` on Linux)
-- A GPU with enough VRAM for the Gemma 4 E2B model (or CPU with patience)
+## Requirements
 
-### Run
+- Python 3.10+ and [uv](https://docs.astral.sh/uv/)
+- ffmpeg on the `PATH` (`winget install ffmpeg`, `brew install ffmpeg`, `apt install ffmpeg`)
+- A LiteLLM proxy with a model that **accepts `input_audio`** content
+
+The backend behind LiteLLM must support audio input. **LM Studio does not**: it rejects any content other than `text` and `image_url`. One setup that works is llama.cpp's `llama-server` (CUDA image) serving `gemma-4-E4B-it` GGUF with its audio `mmproj` file, run with `--reasoning off`. You then register it in the LiteLLM `config.yaml`:
+
+```yaml
+model_list:
+  - model_name: gemma-audio
+    litellm_params:
+      model: openai/gemma-4-e4b-it-audio      # the alias exposed by llama-server
+      api_base: http://host.docker.internal:8091/v1
+      api_key: "none"
+      timeout: 300
+    model_info:
+      supports_audio_input: true
+```
+
+## Quick start
 
 ```bash
-git clone https://github.com/hanneshapke/gemma4-transcribe.git
+git clone https://github.com/GuillemefrancAdmin/gemma4-transcribe.git
 cd gemma4-transcribe
-brew install ffmpeg   # if not already installed
+cp .env.example .env      # then fill in your LiteLLM URL, key and model
 uv sync
 uv run server.py
 ```
 
-Open http://localhost:8080 in your browser.
+Open http://localhost:8080.
 
-The server downloads the `google/gemma-4-E2B-it` model on first run (this takes a while). Subsequent starts are fast.
+### Configuration (`.env`)
 
-## Project Structure
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `LITELLM_BASE_URL` | `http://localaitools:4000/v1` | OpenAI-compatible LiteLLM endpoint |
+| `LITELLM_API_KEY` | *(empty)* | LiteLLM virtual key |
+| `LITELLM_MODEL` | `fast-local` | Model group with audio input, e.g. `gemma-audio` |
+| `TRANSCRIBE_PROMPT` | French transcription prompt | Instruction sent with the audio in transcribe mode |
+| `ANSWER_PROMPT` | French answer prompt | Instruction sent with the audio in answer mode |
 
-```
-├── server.py                      # FastAPI server (API + serves the UI)
-├── gemma4-voice-transcriber.jsx   # React UI component (voice recorder + waveform visualizer)
-├── pyproject.toml                 # Python dependencies managed by uv
-└── README.md
-```
+`.env` is git-ignored. Never commit your key.
 
 ## API
 
 ### `GET /`
 
-Serves the voice transcriber UI as a single-page app (React 18 via CDN with in-browser Babel transpilation of the JSX).
+Serves the UI as a single page (React 18 from a CDN, with in-browser Babel transpiling `gemma4-voice-transcriber.jsx`).
 
 ### `POST /transcribe`
 
-Accepts a `multipart/form-data` upload with an `audio` field (webm from the browser's MediaRecorder). Returns:
+`multipart/form-data` with these fields:
 
-```json
-{"text": "The transcribed text from Gemma 4."}
+- `audio`: the recording (webm from MediaRecorder)
+- `mode`: `transcribe` (default) or `answer`
+
+The response is a Server-Sent Events stream, with one text chunk per `data:` line:
+
+```text
+event: question                      ← answer mode only, sent once
+data: Quelle est la capitale du Canada ?
+
+data: Ottawa
+data: , ...
+
+data: [DONE]
+```
+
+Errors from LiteLLM come back as HTTP 502 with `{"error": "..."}`. The UI displays that message.
+
+## Project structure
+
+```text
+├── server.py                      # FastAPI: serves the UI, proxies audio to LiteLLM
+├── gemma4-voice-transcriber.jsx   # React UI: recorder, waveform, modes, speech output
+├── pyproject.toml / uv.lock       # Dependencies (uv)
+├── .env.example                   # Configuration template
+└── README.md
 ```
 
 ## Dependencies
 
-### Python Packages
-
 | Package | Why |
-|---|---|
-| **fastapi** | Web framework — serves the UI and the `/transcribe` endpoint |
-| **uvicorn[standard]** | ASGI server to run FastAPI |
-| **python-multipart** | Parses `multipart/form-data` file uploads |
-| **transformers** | Hugging Face library — provides the `pipeline("any-to-any", ...)` interface for Gemma 4 |
-| **torch** | PyTorch — tensor computation backend for model inference |
-| **accelerate** | Device placement and mixed-precision inference for large models |
-| **pillow** | Required by `Gemma4Processor` (imports PIL unconditionally at load time) |
-| **torchvision** | Required by `Gemma4VideoProcessor` (unconditionally imported when model loads) |
-| **librosa** | Decodes and resamples audio files before passing them to the model |
+| --- | --- |
+| **fastapi** | Serves the UI and the `/transcribe` endpoint |
+| **uvicorn[standard]** | ASGI server |
+| **python-multipart** | Parses the audio upload |
+| **httpx** | Async streaming client for the LiteLLM API |
+| **python-dotenv** | Loads `.env` |
+| **ffmpeg** (system) | Converts browser webm to WAV |
 
-### System
+## Known limitations
 
-| Dependency | Why |
-|---|---|
-| **ffmpeg** | Converts `.webm` (browser recording format) to `.wav` — librosa/soundfile can't read webm directly |
+- Each question is answered on its own, without conversation memory.
+- The browser reads answers with a French voice (your browser's French variant, otherwise `fr-FR`).
+- llama.cpp flags its Gemma 4 audio support as experimental, so quality can vary.
 
 ## License
 
-Apache 2.0
+Apache 2.0. See [LICENSE](LICENSE). Original work by Hannes Hapke.
