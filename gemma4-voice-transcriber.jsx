@@ -5,22 +5,30 @@ const VISUALIZER_BARS = 32;
 // Stream transcription from the server via SSE, calling onToken for each chunk.
 // Returns the full transcription text when done.
 // signal: optional AbortSignal to cancel the request.
-async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal) {
+// onQuestion: called once in "answer" mode with the transcribed question
+// (sent by the server as an SSE "event: question" before the answer tokens).
+async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion) {
   if (endpoint && endpoint.trim()) {
     const formData = new FormData();
     formData.append("audio", audioBlob, "recording.webm");
+    formData.append("mode", mode);
     try {
       const res = await fetch(endpoint, {
         method: "POST",
         body: formData,
         signal,
       });
-      if (!res.ok) throw new Error(`Server error: ${res.status}`);
+      if (!res.ok) {
+        let detail = "";
+        try { detail = (await res.json()).error || ""; } catch {}
+        throw new Error(`Server error: ${res.status}${detail ? ` — ${detail}` : ""}`);
+      }
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let full = "";
       let buffer = "";
+      let eventName = "";
 
       while (true) {
         const { done, value } = await reader.read();
@@ -29,8 +37,16 @@ async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal) {
         const lines = buffer.split("\n");
         buffer = lines.pop();
         for (const line of lines) {
-          if (line.startsWith("data: ")) {
+          if (line === "") {
+            eventName = ""; // blank line ends an SSE event
+          } else if (line.startsWith("event: ")) {
+            eventName = line.slice(7).trim();
+          } else if (line.startsWith("data: ")) {
             const data = line.slice(6);
+            if (eventName === "question") {
+              if (onQuestion) onQuestion(data);
+              continue;
+            }
             if (data === "[DONE]") break;
             full += data;
             if (onToken) onToken(full);
@@ -126,7 +142,13 @@ function WaveformVisualizer({ analyser, isRecording }) {
   );
 }
 
-function TranscriptCard({ text, index, total }) {
+// A transcript entry is either a plain string (transcribe mode) or
+// { question, answer } (answer mode).
+function TranscriptCard({ text: item, index, total }) {
+  const isQA = typeof item === "object" && item !== null;
+  const text = isQA
+    ? (item.question ? `Question : ${item.question}\nRéponse : ${item.answer}` : item.answer)
+    : item;
   return (
     <div
       style={{
@@ -157,7 +179,7 @@ function TranscriptCard({ text, index, total }) {
             textTransform: "uppercase",
           }}
         >
-          Transcript #{total - index}
+          {isQA ? "Échange" : "Transcript"} #{total - index}
         </span>
         <button
           onClick={() => navigator.clipboard?.writeText(text)}
@@ -175,6 +197,7 @@ function TranscriptCard({ text, index, total }) {
           Copy
         </button>
       </div>
+      {isQA && item.question && <QuestionBlock question={item.question} />}
       <p
         style={{
           margin: 0,
@@ -184,7 +207,45 @@ function TranscriptCard({ text, index, total }) {
           color: "rgba(237, 233, 228, 0.92)",
         }}
       >
-        {text}
+        {isQA ? item.answer : text}
+      </p>
+    </div>
+  );
+}
+
+// The user's spoken question, shown above Gemma's answer.
+function QuestionBlock({ question }) {
+  return (
+    <div
+      style={{
+        borderLeft: "2px solid rgba(56, 189, 248, 0.5)",
+        padding: "2px 0 2px 12px",
+        marginBottom: 12,
+      }}
+    >
+      <div
+        style={{
+          fontFamily: "'JetBrains Mono', monospace",
+          fontSize: 10,
+          letterSpacing: 1.5,
+          textTransform: "uppercase",
+          color: "rgba(56, 189, 248, 0.7)",
+          marginBottom: 4,
+        }}
+      >
+        Ta question
+      </div>
+      <p
+        style={{
+          margin: 0,
+          fontFamily: "'Source Serif 4', Georgia, serif",
+          fontStyle: "italic",
+          fontSize: 15,
+          lineHeight: 1.6,
+          color: "rgba(237, 233, 228, 0.7)",
+        }}
+      >
+        {question}
       </p>
     </div>
   );
@@ -195,12 +256,39 @@ export default function Gemma4VoiceTranscriber() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [liveText, setLiveText] = useState("");
   const [streamingText, setStreamingText] = useState("");
+  const [streamingQuestion, setStreamingQuestion] = useState("");
   const [transcripts, setTranscripts] = useState([]);
   const [error, setError] = useState(null);
   const [endpoint, setEndpoint] = useState("/transcribe");
   const [showSettings, setShowSettings] = useState(false);
   const [duration, setDuration] = useState(0);
   const [liveEnabled, setLiveEnabled] = useState(true);
+  // "transcribe": return what was said. "answer": Gemma answers the spoken question.
+  const [mode, setMode] = useState("transcribe");
+  const [speakAnswers, setSpeakAnswers] = useState(true);
+
+  // Read text aloud with the browser's speech synthesis, sentence by sentence
+  // while the answer streams in.
+  const spokenUpToRef = useRef(0);
+  const speakNewSentences = useCallback((full, final) => {
+    if (!("speechSynthesis" in window)) return;
+    const pending = full.slice(spokenUpToRef.current);
+    let chunk = pending;
+    if (!final) {
+      const lastEnd = Math.max(
+        ...[". ", "! ", "? ", "… ", ".\n", "!\n", "?\n"].map((p) => pending.lastIndexOf(p))
+      );
+      if (lastEnd < 0) return;
+      chunk = pending.slice(0, lastEnd + 1);
+    }
+    spokenUpToRef.current += chunk.length;
+    const text = chunk.trim();
+    if (!text) return;
+    const utterance = new SpeechSynthesisUtterance(text);
+    // Answers are in French: keep the browser's French variant (e.g. fr-CA), else fr-FR.
+    utterance.lang = (navigator.language || "").startsWith("fr") ? navigator.language : "fr-FR";
+    window.speechSynthesis.speak(utterance);
+  }, []);
 
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
@@ -240,6 +328,7 @@ export default function Gemma4VoiceTranscriber() {
   const startRecording = useCallback(async () => {
     setError(null);
     setLiveText("");
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -269,16 +358,37 @@ export default function Gemma4VoiceTranscriber() {
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
         setIsProcessing(true);
         setStreamingText("");
+        setStreamingQuestion("");
+        const speak = mode === "answer" && speakAnswers;
+        spokenUpToRef.current = 0;
+        let question = "";
         try {
-          const text = await transcribeWithGemma4(blob, endpoint, (partial) => {
-            setStreamingText(partial);
-          });
-          if (text) setTranscripts((prev) => [text, ...prev]);
+          const text = await transcribeWithGemma4(
+            blob,
+            endpoint,
+            (partial) => {
+              setStreamingText(partial);
+              if (speak) speakNewSentences(partial, false);
+            },
+            undefined,
+            mode,
+            (q) => {
+              question = q;
+              setStreamingQuestion(q);
+            },
+          );
+          if (text && speak) speakNewSentences(text, true);
+          if (text) {
+            const entry = mode === "answer" ? { question, answer: text } : text;
+            setTranscripts((prev) => [entry, ...prev]);
+          }
           setStreamingText("");
+          setStreamingQuestion("");
           setLiveText("");
         } catch (e) {
           setError(e.message);
           setStreamingText("");
+          setStreamingQuestion("");
         } finally {
           setIsProcessing(false);
         }
@@ -289,15 +399,15 @@ export default function Gemma4VoiceTranscriber() {
       setDuration(0);
       timerRef.current = setInterval(() => setDuration((d) => d + 1), 1000);
 
-      // Start live transcription interval
-      if (liveEnabled) {
+      // Start live transcription interval (transcribe mode only: answering
+      // a half-finished question every few seconds makes no sense)
+      if (liveEnabled && mode === "transcribe") {
         liveIntervalRef.current = setInterval(() => sendLiveChunk(), LIVE_INTERVAL_MS);
       }
     } catch (e) {
       setError("Microphone access denied. Please allow microphone permissions.");
     }
-  }, [endpoint, liveEnabled, sendLiveChunk]);
-
+  }, [endpoint, liveEnabled, sendLiveChunk, mode, speakAnswers, speakNewSentences]);
   const stopRecording = useCallback(() => {
     clearInterval(timerRef.current);
     clearInterval(liveIntervalRef.current);
@@ -387,6 +497,67 @@ export default function Gemma4VoiceTranscriber() {
           Record speech and transcribe it using Gemma 4's native audio
           understanding. Works with E2B and E4B models.
         </p>
+      </div>
+
+      {/* Mode selector: transcribe vs. answer */}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, marginBottom: 20 }}>
+        <div
+          style={{
+            display: "flex",
+            background: "rgba(255,255,255,0.04)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            borderRadius: 10,
+            padding: 4,
+          }}
+        >
+          {[
+            ["transcribe", "Transcrire"],
+            ["answer", "Répondre"],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              onClick={() => setMode(value)}
+              disabled={isRecording || isProcessing}
+              style={{
+                border: "none",
+                borderRadius: 7,
+                padding: "8px 18px",
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 12,
+                letterSpacing: 0.5,
+                cursor: isRecording || isProcessing ? "not-allowed" : "pointer",
+                background: mode === value ? "rgb(251, 146, 60)" : "transparent",
+                color: mode === value ? "#0f0f13" : "rgba(237, 233, 228, 0.6)",
+                fontWeight: mode === value ? 600 : 400,
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {mode === "answer" && (
+          <label
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "rgba(237, 233, 228, 0.55)",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={speakAnswers}
+              onChange={(e) => {
+                setSpeakAnswers(e.target.checked);
+                if (!e.target.checked && "speechSynthesis" in window) window.speechSynthesis.cancel();
+              }}
+            />
+            Lire la réponse à voix haute
+          </label>
+        )}
       </div>
 
       {/* Settings toggle */}
@@ -606,7 +777,9 @@ export default function Gemma4VoiceTranscriber() {
             Transcribing with Gemma 4…
           </span>
         ) : isRecording ? (
-          liveEnabled ? "Recording — live transcription active" : "Tap to stop"
+          mode === "answer"
+            ? "Recording — tap to stop and get the answer"
+            : liveEnabled ? "Recording — live transcription active" : "Tap to stop"
         ) : (
           "Tap to record"
         )}
@@ -699,7 +872,7 @@ export default function Gemma4VoiceTranscriber() {
       )}
 
       {/* Streaming transcription in progress */}
-      {isProcessing && streamingText && (
+      {isProcessing && (streamingText || streamingQuestion) && (
         <div
           style={{
             maxWidth: 540,
@@ -737,6 +910,7 @@ export default function Gemma4VoiceTranscriber() {
             />
             Streaming…
           </div>
+          {streamingQuestion && <QuestionBlock question={streamingQuestion} />}
           <p
             style={{
               margin: 0,
