@@ -33,6 +33,24 @@ ANSWER_PROMPT = os.getenv(
     "Reply in plain text without markdown, because the answer will be read aloud.",
 )
 PROMPTS = {"transcribe": TRANSCRIBE_PROMPT, "answer": ANSWER_PROMPT}
+# Added to the answer prompt when the UI asks for an expressive answer.
+# Voice Studio's OmniVoice engine renders these inline tags as sounds (a
+# laugh, a sigh, an interjection) instead of reading them; the UI hides them.
+EXPRESSIVE_PROMPT = os.getenv(
+    "EXPRESSIVE_PROMPT",
+    "Write the way people speak in French, in short sentences, with punctuation that "
+    "matches the emotion: '!' for joy, enthusiasm or surprise, '…' for hesitation, and "
+    "calm, gentle sentences ending with '.' for sad or serious news (no '!' there). "
+    "The answer is voiced by a speech engine that turns these "
+    "inline tags into sounds: [laughter] (a laugh), [sigh] (a sigh), [surprise-oh] and "
+    "[surprise-ah] (surprise), [question-ah] (a questioning 'ah?'), "
+    "[dissatisfaction-hnn] (a doubtful 'hmm'). Insert a tag only where a person would "
+    "really laugh, sigh or react, at most one or two per answer, and none when the tone "
+    "is neutral. Examples: after a joke, '[laughter]'; before comforting words, "
+    "'[sigh] Je suis vraiment désolé.'; before a surprising fact, '[surprise-oh] "
+    "Eh oui !'. Never mention or explain the tags. You are the assistant: never repeat "
+    "the speaker's own story as if it were yours.",
+)
 
 # ffmpeg converts the browser's webm to WAV. Set FFMPEG_BIN to its full path
 # when ffmpeg is not on the PATH of the process running the server.
@@ -166,9 +184,17 @@ def one_line(text: str) -> str:
 
 
 @app.post("/transcribe")
-async def transcribe(audio: UploadFile = File(...), mode: str = Form("transcribe")):
+async def transcribe(
+    audio: UploadFile = File(...),
+    mode: str = Form("transcribe"),
+    expressive: bool = Form(False),
+):
     if mode not in PROMPTS:
         return JSONResponse({"error": f"Unknown mode: {mode}"}, status_code=400)
+    prompt = PROMPTS[mode]
+    expressive = expressive and mode == "answer"
+    if expressive:
+        prompt = f"{prompt} {EXPRESSIVE_PROMPT}"
     t_request = time.perf_counter()
     webm = await audio.read()
     t0 = time.perf_counter()
@@ -176,6 +202,7 @@ async def transcribe(audio: UploadFile = File(...), mode: str = Form("transcribe
     # Timing and token stats, sent to the UI as an SSE "stats" event at the end.
     stats = {
         "mode": mode,
+        "expressive": expressive,
         "upload_bytes": len(webm),
         "audio_ms": wav_duration_ms(wav),
         "convert_ms": ms_since(t0),
@@ -194,7 +221,7 @@ async def transcribe(audio: UploadFile = File(...), mode: str = Form("transcribe
             fetch_text(client, url, headers, build_payload(wav_b64, TRANSCRIBE_PROMPT, stream=False))
         )
 
-    payload = build_payload(wav_b64, PROMPTS[mode], stream=True)
+    payload = build_payload(wav_b64, prompt, stream=True)
     payload["stream_options"] = {"include_usage": True}  # token counts in the last chunk
     req = client.build_request("POST", url, json=payload, headers=headers)
     t_send = time.perf_counter()

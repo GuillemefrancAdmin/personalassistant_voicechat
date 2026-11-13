@@ -9,11 +9,13 @@ const VISUALIZER_BARS = 32;
 // (sent by the server as an SSE "event: question" before the answer tokens).
 // onStats: called once with the server's timing/token stats (SSE "event: stats"),
 // plus client-side timings (client_first_token_ms, client_total_ms).
-async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion, onStats) {
+// expressive: ask Gemma for Voice Studio sound tags ([laughter], [sigh]...).
+async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion, onStats, expressive = false) {
   if (endpoint && endpoint.trim()) {
     const formData = new FormData();
     formData.append("audio", audioBlob, "recording.webm");
     formData.append("mode", mode);
+    if (expressive) formData.append("expressive", "true");
     const tStart = performance.now();
     let clientFirstTokenMs = null;
     try {
@@ -100,6 +102,11 @@ const TTS_ENDPOINT = "/speak";
 const VOICES_ENDPOINT = "/voices";
 const VOICE_STORAGE_KEY = "gemma4-transcribe.voice";
 const CHUNKING_STORAGE_KEY = "gemma4-transcribe.ttsChunking";
+const EXPRESSIVE_STORAGE_KEY = "gemma4-transcribe.expressive";
+// Voice Studio (OmniVoice) inline sound tags. They go to the TTS as is, and
+// are hidden from the text shown on screen.
+const SOUND_TAG_RE = /\s*\[(?:laughter|sigh|confirmation-[a-z]+|question-[a-z]+|surprise-[a-z]+|dissatisfaction-[a-z]+)\]/g;
+const stripSoundTags = (text) => text.replace(SOUND_TAG_RE, "").replace(/^\s+/, "");
 const ONE_SHOT_MAX_CHARS = 4000; // Voice Studio's /v1/audio/speech limit is 4096
 // How the answer is cut into Voice Studio requests. Voice Studio shapes the
 // intonation over the whole text it gets, so fewer cuts sound more natural;
@@ -498,6 +505,14 @@ export default function Gemma4VoiceTranscriber() {
   // "transcribe": return what was said. "answer": Gemma answers the spoken question.
   const [mode, setMode] = useState("transcribe");
   const [speakAnswers, setSpeakAnswers] = useState(true);
+  // Ask Gemma for sound tags (laughs, sighs...) in spoken answers. Remembered.
+  const [expressive, setExpressive] = useState(
+    () => localStorage.getItem(EXPRESSIVE_STORAGE_KEY) !== "0", // on by default
+  );
+  useEffect(() => {
+    localStorage.setItem(EXPRESSIVE_STORAGE_KEY, expressive ? "1" : "0");
+  }, [expressive]);
+
   // How the answer is cut for Voice Studio (see TTS_CHUNKING). Remembered.
   const [ttsChunking, setTtsChunking] = useState(() => {
     const saved = localStorage.getItem(CHUNKING_STORAGE_KEY);
@@ -844,7 +859,7 @@ export default function Gemma4VoiceTranscriber() {
             blob,
             endpoint,
             (partial) => {
-              setStreamingText(partial);
+              setStreamingText(stripSoundTags(partial));
               if (speak) speakNewSentences(partial, false, msg);
             },
             undefined,
@@ -854,10 +869,12 @@ export default function Gemma4VoiceTranscriber() {
               setStreamingQuestion(q);
             },
             (s) => updateStats(msg.id, (prev) => ({ ...prev, ...s, stop_to_request_ms: stopToRequestMs })),
+            speak && expressive,
           );
           if (text && speak) speakNewSentences(text, true, msg);
           if (text) {
-            const entry = mode === "answer" ? { id: msg.id, question, answer: text } : { id: msg.id, text };
+            const shown = stripSoundTags(text);
+            const entry = mode === "answer" ? { id: msg.id, question, answer: shown } : { id: msg.id, text };
             setTranscripts((prev) => [entry, ...prev]);
           }
           setStreamingText("");
@@ -885,7 +902,7 @@ export default function Gemma4VoiceTranscriber() {
     } catch (e) {
       setError("Microphone access denied. Please allow microphone permissions.");
     }
-  }, [endpoint, liveEnabled, sendLiveChunk, mode, speakAnswers, speakNewSentences, stopSpeaking, updateStats, updateTts]);
+  }, [endpoint, liveEnabled, sendLiveChunk, mode, speakAnswers, expressive, speakNewSentences, stopSpeaking, updateStats, updateTts]);
   const stopRecording = useCallback(() => {
     stopTimeRef.current = performance.now();
     clearInterval(timerRef.current);
@@ -1035,6 +1052,23 @@ export default function Gemma4VoiceTranscriber() {
               }}
             />
             Lire la réponse à voix haute
+          </label>
+        )}
+        {mode === "answer" && speakAnswers && (
+          <label
+            title="Gemma ajoute dans sa réponse des balises que Voice Studio transforme en sons : rire, soupir, surprise, hésitation. Elles sont masquées dans le texte affiché."
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "rgba(237, 233, 228, 0.55)",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              cursor: "pointer",
+            }}
+          >
+            <input type="checkbox" checked={expressive} onChange={(e) => setExpressive(e.target.checked)} />
+            Expressions (rires, soupirs…)
           </label>
         )}
         {mode === "answer" && speakAnswers && (

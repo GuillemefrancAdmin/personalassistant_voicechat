@@ -71,6 +71,7 @@ Open http://localhost:8080.
 | `LITELLM_MODEL` | `fast-local` | Model group with audio input, e.g. `gemma-audio` |
 | `TRANSCRIBE_PROMPT` | French transcription prompt | Instruction sent with the audio in transcribe mode |
 | `ANSWER_PROMPT` | French answer prompt | Instruction sent with the audio in answer mode |
+| `EXPRESSIVE_PROMPT` | French spoken-style prompt | Added to `ANSWER_PROMPT` when the UI asks for sound tags (see `expressive` below) |
 | `FFMPEG_BIN` | `ffmpeg` | Full path to ffmpeg, if it is not on the server's `PATH` |
 | `VOICE_STUDIO_URL` | `http://localaitools:3900` | Voice Studio server used for text-to-speech |
 | `VOICE_STUDIO_API_KEY` | *(empty)* | The server's `OMNIVOICE_API_KEY`, if it sets one |
@@ -94,6 +95,7 @@ Serves the UI as a single page (React 18 from a CDN, with in-browser Babel trans
 
 - `audio`: the recording (webm from MediaRecorder)
 - `mode`: `transcribe` (default) or `answer`
+- `expressive`: `true` to ask Gemma, in answer mode, for spoken-style French with Voice Studio sound tags. OmniVoice turns `[laughter]`, `[sigh]`, `[surprise-oh]`, `[surprise-ah]`, `[question-ah]` and `[dissatisfaction-hnn]` into a laugh, a sigh or an interjection instead of reading them. The UI's **Expressions (rires, soupirs…)** option sends it (on by default), passes the tags to `/speak` and hides them in the text shown on screen.
 
 The response is a Server-Sent Events stream, with one text chunk per `data:` line:
 
