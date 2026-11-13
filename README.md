@@ -22,7 +22,7 @@ Browser (MediaRecorder, webm)
         └─► LiteLLM  /v1/chat/completions  (input_audio, stream=true)
               └─► Gemma 4 server with audio input (e.g. llama.cpp llama-server)
 
-Browser (answer read aloud, one sentence at a time)
+Browser (answer read aloud, chunk by chunk, gapless Web Audio playback)
   └─► FastAPI  POST /speak
         └─► Voice Studio  /v1/audio/speech  (wav)
 ```
@@ -77,6 +77,8 @@ Open http://localhost:8080.
 | `VOICE_STUDIO_MODEL` | `omnivoice` | Voice Studio engine. `omnivoice` speaks French and uses cloned voices; `tts-1` uses whatever engine is active in Voice Studio |
 | `VOICE_STUDIO_VOICE` | `default` | Voice used until one is picked in the UI's voice list |
 | `VOICE_STUDIO_LANGUAGE` | `fr` | Language of the spoken answers (ISO 639-1); empty lets Voice Studio guess |
+| `VOICE_STUDIO_NUM_STEP` | *(empty)* | OmniVoice generation steps. Empty = Voice Studio's default (16). 8 saves only about 0.2 s per sentence and can degrade the sound; 32 = quality preset |
+| `VOICE_STUDIO_SEED` | `42` | Random seed sent with every chunk, so the sentences of an answer are generated alike. Empty = a new random draw per request |
 
 `.env` is git-ignored. Never commit your key.
 
@@ -135,7 +137,17 @@ Lists Voice Studio's voices (from its `/v1/audio/voices`): saved profiles first,
 
 ### `POST /speak`
 
-JSON body `{"text": "...", "voice": "<voice id>"}` (`voice` is optional and defaults to `VOICE_STUDIO_VOICE`). The server forwards it to Voice Studio's OpenAI-compatible `/v1/audio/speech` and returns the WAV audio. Voice Studio errors come back as HTTP 502 with `{"error": "..."}`.
+JSON body `{"text": "...", "voice": "<voice id>"}` (`voice` is optional and defaults to `VOICE_STUDIO_VOICE`). The server forwards it to Voice Studio's OpenAI-compatible `/v1/audio/speech` and returns the WAV audio. Voice Studio runs one generation and queues one more; when it answers 429 (busy), the server retries for up to 20 s. The UI keeps at most two `/speak` requests in flight. Its first chunk stops at the first clause so the first sound comes early, and sentences that arrive while both requests are busy are merged into one. The UI plays the audio with the Web Audio API: it trims the silence at both ends of each chunk, brings every chunk to the same loudness (Voice Studio normalizes each one on its own), and schedules each chunk right after the previous one with the pauses Voice Studio itself leaves in a one-block render: about 0.5 s between sentences and 0.3 s after a comma. Voice Studio shapes the intonation over the whole text it receives, so each cut is audible. The **Découpage** list picks the trade-off:
+
+| Option | Requests | Result |
+| --- | --- | --- |
+| **Phrase par phrase** (default) | The first clause, then one request per sentence (merged when they pile up) | The earliest first sound; a cut at every sentence |
+| **1re phrase + reste** | The first sentence as soon as it is written, then the rest of the answer once it is complete | One cut; the first sound comes after the first sentence |
+| **Tout d'un coup** | The whole answer once it is complete | No cut, the most natural; the first sound comes last |
+
+Text longer than 4,000 characters is cut at a sentence end (Voice Studio's limit is 4,096).
+
+`/speak` asks Voice Studio for streamed raw PCM (`response_format: pcm`, `stream_format: audio`) and wraps it in a WAV header. Voice Studio sends that stream as soon as the audio is generated, whereas its plain WAV response takes about 1 s more to arrive for a few seconds of speech. Voice Studio errors come back as HTTP 502 with `{"error": "..."}`.
 
 ## Project structure
 

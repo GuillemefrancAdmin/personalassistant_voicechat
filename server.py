@@ -1,10 +1,12 @@
 import asyncio
 import base64
+import io
 import json
 import os
 import subprocess
 import tempfile
 import time
+import wave
 from pathlib import Path
 
 import httpx
@@ -46,6 +48,15 @@ VOICE_STUDIO_VOICE = os.getenv("VOICE_STUDIO_VOICE", "default")
 # Language of the spoken answers (ISO 639-1). Without it the engine guesses,
 # and French text comes out with an English accent.
 VOICE_STUDIO_LANGUAGE = os.getenv("VOICE_STUDIO_LANGUAGE", "fr")
+# OmniVoice generation steps (32 is the model's "quality" preset).
+VOICE_STUDIO_NUM_STEP = os.getenv("VOICE_STUDIO_NUM_STEP", "")  # empty = Voice Studio default (16)
+# Same random seed for every chunk, so the sentences of an answer are sampled
+# alike instead of each getting a fresh draw. Empty = random per request.
+VOICE_STUDIO_SEED = os.getenv("VOICE_STUDIO_SEED", "42")
+VOICE_STUDIO_PCM_RATE = 24000  # Voice Studio's raw PCM output: 24 kHz 16-bit mono
+# Voice Studio runs one generation and queues one more; it answers 429 beyond
+# that. /speak retries for up to this long before giving up.
+VOICE_STUDIO_BUSY_WAIT_S = 20.0
 
 app = FastAPI()
 
@@ -323,7 +334,12 @@ async def voices():
 
 @app.post("/speak")
 async def speak(req: SpeakRequest):
-    """Synthesize text with Voice Studio and return WAV audio."""
+    """Synthesize text with Voice Studio and return WAV audio.
+
+    Asks for streamed raw PCM rather than a WAV file: Voice Studio sends the
+    whole PCM stream as soon as it is generated, while its plain WAV/PCM
+    responses take about 1 s more to arrive for a few seconds of speech.
+    """
     text = req.text.strip()
     if not text:
         return JSONResponse({"error": "Empty text"}, status_code=400)
@@ -331,20 +347,39 @@ async def speak(req: SpeakRequest):
         "model": VOICE_STUDIO_MODEL,
         "voice": req.voice or VOICE_STUDIO_VOICE,
         "input": text,
-        "response_format": "wav",
+        "response_format": "pcm",  # raw 24 kHz 16-bit little-endian mono
+        "stream_format": "audio",
     }
     if VOICE_STUDIO_LANGUAGE:
         payload["language"] = VOICE_STUDIO_LANGUAGE
+    if VOICE_STUDIO_NUM_STEP:
+        payload["num_step"] = int(VOICE_STUDIO_NUM_STEP)
+    if VOICE_STUDIO_SEED:
+        payload["seed"] = int(VOICE_STUDIO_SEED)
+    deadline = time.perf_counter() + VOICE_STUDIO_BUSY_WAIT_S
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
-            r = await client.post(
-                f"{VOICE_STUDIO_URL}/v1/audio/speech", json=payload, headers=voice_studio_headers()
-            )
+            while True:
+                r = await client.post(
+                    f"{VOICE_STUDIO_URL}/v1/audio/speech",
+                    json=payload,
+                    headers=voice_studio_headers(),
+                )
+                # GPU worker busy (another app, or a previous answer): wait and retry.
+                if r.status_code != 429 or time.perf_counter() > deadline:
+                    break
+                await asyncio.sleep(0.2)
     except httpx.HTTPError as e:
         return JSONResponse({"error": f"Voice Studio unreachable: {e}"}, status_code=502)
     if r.status_code != 200:
         return voice_studio_error(r)
-    return Response(r.content, media_type=r.headers.get("content-type", "audio/wav"))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(VOICE_STUDIO_PCM_RATE)
+        w.writeframes(r.content)
+    return Response(buf.getvalue(), media_type="audio/wav")
 
 
 def main():

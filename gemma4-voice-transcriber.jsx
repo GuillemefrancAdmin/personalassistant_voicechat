@@ -99,6 +99,70 @@ const LIVE_INTERVAL_MS = 5000;
 const TTS_ENDPOINT = "/speak";
 const VOICES_ENDPOINT = "/voices";
 const VOICE_STORAGE_KEY = "gemma4-transcribe.voice";
+const CHUNKING_STORAGE_KEY = "gemma4-transcribe.ttsChunking";
+const ONE_SHOT_MAX_CHARS = 4000; // Voice Studio's /v1/audio/speech limit is 4096
+// How the answer is cut into Voice Studio requests. Voice Studio shapes the
+// intonation over the whole text it gets, so fewer cuts sound more natural;
+// more cuts let the first sound start earlier.
+const TTS_CHUNKING = [
+  ["sentences", "Phrase par phrase", "Lecture morceau par morceau pendant que la réponse s'écrit : le son démarre le plus tôt, mais avec une coupure à chaque phrase."],
+  ["first", "1re phrase + reste", "La première phrase est lue dès qu'elle est écrite, puis tout le reste de la réponse est synthétisé d'un bloc : une seule coupure."],
+  ["block", "Tout d'un coup", "Toute la réponse est synthétisée en une fois quand elle est complète : le rendu le plus naturel, mais le son démarre plus tard."],
+];
+const TTS_MAX_IN_FLIGHT = 2; // Voice Studio: 1 running + 1 queued, 429 beyond
+const TTS_MAX_CHUNK_CHARS = 400; // cap when merging waiting sentences into one request
+const TTS_START_DELAY_S = 0.05; // scheduling headroom before a chunk that starts now
+// Pauses measured in Voice Studio's own one-block renders: ~0.45-0.65 s
+// between sentences, ~0.3-0.4 s after a comma.
+const TTS_CLAUSE_PAUSE_S = 0.3; // pause after a chunk ending on , ; :
+const TTS_SENTENCE_PAUSE_S = 0.5; // pause after a chunk ending a sentence
+// Each chunk is peak-normalized on its own by Voice Studio, so loudness jumps
+// by 2-3 dB between sentences. Bring every chunk to the same speech RMS.
+const TTS_TARGET_RMS_DB = -16;
+const TTS_MAX_GAIN_DB = 6;
+
+// Gain that brings a chunk's speech (samples above the noise floor) to
+// TTS_TARGET_RMS_DB, limited so it never clips or boosts by more than
+// TTS_MAX_GAIN_DB.
+function loudnessGain(buffer) {
+  const data = buffer.getChannelData(0);
+  let sum = 0;
+  let n = 0;
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = Math.abs(data[i]);
+    if (v > peak) peak = v;
+    if (v > 0.02) {
+      sum += v * v;
+      n++;
+    }
+  }
+  if (!n || !peak) return 1;
+  const rmsDb = 10 * Math.log10(sum / n);
+  const gainDb = Math.max(-TTS_MAX_GAIN_DB, Math.min(TTS_MAX_GAIN_DB, TTS_TARGET_RMS_DB - rmsDb));
+  return Math.min(10 ** (gainDb / 20), 0.99 / peak);
+}
+const FIRST_CHUNK_MIN_WORDS = 5; // first chunk ends at the first clause of 5+ words
+const FIRST_CHUNK_MAX_WORDS = 12; // ...or after 12 words if there is no punctuation
+
+// Cut leading/trailing silence from a decoded chunk, keeping a short margin,
+// so consecutive chunks join without dead air.
+function trimSilence(ctx, buffer, threshold = 0.01, marginS = 0.03) {
+  const data = buffer.getChannelData(0);
+  let a = 0;
+  let b = data.length;
+  while (a < b && Math.abs(data[a]) < threshold) a++;
+  while (b > a && Math.abs(data[b - 1]) < threshold) b--;
+  const margin = Math.round(marginS * buffer.sampleRate);
+  a = Math.max(0, a - margin);
+  b = Math.min(data.length, b + margin);
+  if (b <= a || (a === 0 && b === data.length)) return buffer;
+  const out = ctx.createBuffer(buffer.numberOfChannels, b - a, buffer.sampleRate);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    out.copyToChannel(buffer.getChannelData(c).subarray(a, b), c);
+  }
+  return out;
+}
 
 function WaveformVisualizer({ analyser, isRecording }) {
   const canvasRef = useRef(null);
@@ -434,6 +498,16 @@ export default function Gemma4VoiceTranscriber() {
   // "transcribe": return what was said. "answer": Gemma answers the spoken question.
   const [mode, setMode] = useState("transcribe");
   const [speakAnswers, setSpeakAnswers] = useState(true);
+  // How the answer is cut for Voice Studio (see TTS_CHUNKING). Remembered.
+  const [ttsChunking, setTtsChunking] = useState(() => {
+    const saved = localStorage.getItem(CHUNKING_STORAGE_KEY);
+    return TTS_CHUNKING.some(([id]) => id === saved) ? saved : "sentences";
+  });
+  const ttsChunkingRef = useRef(ttsChunking);
+  useEffect(() => {
+    ttsChunkingRef.current = ttsChunking;
+    localStorage.setItem(CHUNKING_STORAGE_KEY, ttsChunking);
+  }, [ttsChunking]);
 
   // Timing stats per message, keyed by entry id. TTS stats keep arriving
   // after the entry is added, while the answer is being read aloud.
@@ -477,112 +551,217 @@ export default function Gemma4VoiceTranscriber() {
   }, [loadVoices]);
 
   // Read text aloud with Voice Studio (via the server's /speak endpoint),
-  // sentence by sentence while the answer streams in. Each sentence is
-  // synthesized as soon as it is complete; playback stays in order.
+  // chunk by chunk while the answer streams in.
+  // - Voice Studio runs one generation and queues one more, so at most
+  //   TTS_MAX_IN_FLIGHT requests are sent at once. Sentences that arrive
+  //   while both slots are busy are merged into one request: fewer, longer
+  //   chunks sound more natural than many short ones.
+  // - Playback goes through the Web Audio API: each chunk is trimmed of its
+  //   leading/trailing silence and scheduled right after the previous one,
+  //   with no gap from starting a new <audio> element.
   const spokenUpToRef = useRef(0);
-  const ttsQueueRef = useRef(Promise.resolve());
+  const ttsQueueRef = useRef(Promise.resolve()); // keeps scheduling in order
   const ttsGenRef = useRef(0); // bumped by stopSpeaking() to drop queued audio
   const ttsAbortRef = useRef(new AbortController());
-  const ttsAudioRef = useRef(null);
+  const ttsCtxRef = useRef(null);
+  const ttsSourcesRef = useRef(new Set());
+  const ttsEndRef = useRef({ time: 0, msgId: null }); // where scheduled audio ends
+  const ttsInFlightRef = useRef(0);
+  const ttsPendingRef = useRef([]); // [{ text, msg }] not requested yet
+  const pumpTtsRef = useRef(() => {});
+
+  const getTtsContext = useCallback(() => {
+    if (!ttsCtxRef.current) {
+      ttsCtxRef.current = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (ttsCtxRef.current.state === "suspended") ttsCtxRef.current.resume();
+    return ttsCtxRef.current;
+  }, []);
 
   const stopSpeaking = useCallback(() => {
     ttsGenRef.current += 1;
     ttsAbortRef.current.abort();
     ttsAbortRef.current = new AbortController();
-    if (ttsAudioRef.current) ttsAudioRef.current.pause();
+    ttsPendingRef.current = [];
+    for (const source of ttsSourcesRef.current) {
+      try {
+        source.stop();
+      } catch {}
+    }
+    ttsSourcesRef.current.clear();
+    ttsEndRef.current = { time: 0, msgId: null };
     ttsQueueRef.current = Promise.resolve();
   }, []);
 
-  // msg: { id, tStop } of the message being read, for its TTS stats.
-  const enqueueSpeech = useCallback((text, msg) => {
-    const gen = ttsGenRef.current;
+  // Load the TTS model (and this voice) on the GPU before the first answer:
+  // the first synthesis after a model load takes several seconds.
+  useEffect(() => {
+    if (mode !== "answer" || !speakAnswers || !voice) return;
+    fetch(TTS_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "Bonjour.", voice }),
+    }).catch(() => {});
+  }, [mode, speakAnswers, voice]);
+
+  // Fetch the WAV for one chunk. msg: { id, tStop } of the message, for stats.
+  const synthesize = useCallback(async (text, msg, signal) => {
     const tRequest = performance.now();
-    const audioUrl = fetch(TTS_ENDPOINT, {
+    const res = await fetch(TTS_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, voice: voiceRef.current || undefined }),
-      signal: ttsAbortRef.current.signal,
-    }).then(async (res) => {
-      if (!res.ok) {
-        let message = `HTTP ${res.status}`;
-        try {
-          message = (await res.json()).error || message;
-        } catch {}
-        throw new Error(message);
-      }
-      const blob = await res.blob();
-      const synthMs = performance.now() - tRequest;
-      if (msg) updateTts(msg.id, (t) => ({ ...t, count: t.count + 1, synthMs: [...t.synthMs, synthMs] }));
-      return URL.createObjectURL(blob);
+      signal,
     });
-    audioUrl.catch(() => {}); // handled in the queue below
-
-    ttsQueueRef.current = ttsQueueRef.current.then(async () => {
-      const tWait = performance.now();
-      let url;
+    if (!res.ok) {
+      let message = `HTTP ${res.status}`;
       try {
-        url = await audioUrl;
-      } catch (e) {
-        if (gen === ttsGenRef.current && e.name !== "AbortError") setError(`TTS: ${e.message}`);
-        return;
-      }
-      // Time the player sat silent waiting for this sentence's audio.
-      const stallMs = performance.now() - tWait;
-      if (gen !== ttsGenRef.current) {
-        URL.revokeObjectURL(url);
-        return;
-      }
-      await new Promise((resolve) => {
-        const audio = new Audio(url);
-        ttsAudioRef.current = audio;
-        if (msg) {
-          audio.onloadedmetadata = () => {
-            if (isFinite(audio.duration)) {
-              updateTts(msg.id, (t) => ({ ...t, audioMs: (t.audioMs || 0) + audio.duration * 1000 }));
-            }
-          };
-          let started = false;
-          audio.onplaying = () => {
-            if (started) return;
-            started = true;
-            const now = performance.now();
-            updateTts(msg.id, (t) =>
-              t.firstAudioMs == null
-                ? { ...t, firstAudioMs: now - msg.tStop }
-                : { ...t, stallMs: (t.stallMs || 0) + stallMs },
-            );
-          };
-        }
-        let settled = false;
-        const done = () => {
-          if (settled) return;
-          settled = true;
-          if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
-          URL.revokeObjectURL(url);
-          resolve();
-        };
-        audio.onended = done;
-        audio.onpause = done;
-        audio.onerror = done;
-        audio.play().catch(done);
-      });
-    });
+        message = (await res.json()).error || message;
+      } catch {}
+      throw new Error(message);
+    }
+    const data = await res.arrayBuffer();
+    const synthMs = performance.now() - tRequest;
+    if (msg) updateTts(msg.id, (t) => ({ ...t, count: t.count + 1, synthMs: [...t.synthMs, synthMs] }));
+    return data;
   }, [updateTts]);
 
-  const speakNewSentences = useCallback((full, final, msg) => {
-    const pending = full.slice(spokenUpToRef.current);
-    let chunk = pending;
-    if (!final) {
-      const lastEnd = Math.max(
-        ...[". ", "! ", "? ", "… ", ".\n", "!\n", "?\n"].map((p) => pending.lastIndexOf(p))
-      );
-      if (lastEnd < 0) return;
-      chunk = pending.slice(0, lastEnd + 1);
+  // Schedule one chunk's audio right after what is already scheduled.
+  const playChunk = useCallback(async (audioPromise, text, msg, gen) => {
+    let data;
+    try {
+      data = await audioPromise;
+    } catch (e) {
+      if (gen === ttsGenRef.current && e.name !== "AbortError") setError(`TTS: ${e.message}`);
+      return;
     }
-    spokenUpToRef.current += chunk.length;
-    const text = chunk.trim();
-    if (!text) return;
-    enqueueSpeech(text, msg);
+    if (gen !== ttsGenRef.current) return;
+    const ctx = getTtsContext();
+    let buffer;
+    try {
+      buffer = trimSilence(ctx, await ctx.decodeAudioData(data));
+    } catch (e) {
+      setError(`TTS: ${e.message}`);
+      return;
+    }
+    if (gen !== ttsGenRef.current) return;
+
+    const now = ctx.currentTime;
+    const earliest = now + TTS_START_DELAY_S;
+    const prev = ttsEndRef.current;
+    const startAt = Math.max(earliest, prev.time);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = loudnessGain(buffer);
+    source.connect(gain).connect(ctx.destination);
+    source.onended = () => ttsSourcesRef.current.delete(source);
+    ttsSourcesRef.current.add(source);
+    source.start(startAt);
+    const pause = /[,;:]$/.test(text) ? TTS_CLAUSE_PAUSE_S : TTS_SENTENCE_PAUSE_S;
+    ttsEndRef.current = { time: startAt + buffer.duration + pause, msgId: msg?.id ?? null };
+
+    if (msg) {
+      const firstSoundMs = performance.now() + (startAt - now) * 1000 - msg.tStop;
+      // The player ran dry and waited for this chunk.
+      const stallMs = prev.msgId === msg.id && earliest > prev.time ? (earliest - prev.time) * 1000 : 0;
+      updateTts(msg.id, (t) => ({
+        ...t,
+        audioMs: (t.audioMs || 0) + buffer.duration * 1000,
+        ...(t.firstAudioMs == null ? { firstAudioMs: firstSoundMs } : { stallMs: (t.stallMs || 0) + stallMs }),
+      }));
+    }
+  }, [getTtsContext, updateTts]);
+
+  // Send waiting text to Voice Studio while a slot is free, merging what
+  // has piled up into a single request.
+  const pumpTts = useCallback(() => {
+    const pending = ttsPendingRef.current;
+    while (ttsInFlightRef.current < TTS_MAX_IN_FLIGHT && pending.length) {
+      const { msg } = pending[0];
+      let text = pending.shift().text;
+      while (
+        pending.length &&
+        pending[0].msg === msg &&
+        text.length + 1 + pending[0].text.length <= TTS_MAX_CHUNK_CHARS
+      ) {
+        text += " " + pending.shift().text;
+      }
+      const gen = ttsGenRef.current;
+      ttsInFlightRef.current += 1;
+      const audio = synthesize(text, msg, ttsAbortRef.current.signal).finally(() => {
+        ttsInFlightRef.current -= 1;
+        pumpTtsRef.current();
+      });
+      audio.catch(() => {}); // handled in playChunk
+      ttsQueueRef.current = ttsQueueRef.current.then(() => playChunk(audio, text, msg, gen));
+    }
+  }, [synthesize, playChunk]);
+  pumpTtsRef.current = pumpTts;
+
+  const enqueueSpeech = useCallback((text, msg) => {
+    getTtsContext(); // create/resume the audio context early
+    ttsPendingRef.current.push({ text, msg });
+    pumpTts();
+  }, [getTtsContext, pumpTts]);
+
+  // Cut the streamed answer into chunks to synthesize, per ttsChunking:
+  // - "block": the whole answer once it is complete.
+  // - "first": the first sentence as soon as it is written, then the rest
+  //   of the answer in one chunk once it is complete.
+  // - "sentences": the first chunk stops at the first clause (comma, etc.)
+  //   so the first sound comes as early as possible, then one per sentence.
+  const speakNewSentences = useCallback((full, final, msg) => {
+    let pending = full.slice(spokenUpToRef.current);
+    const emit = (length) => {
+      const text = pending.slice(0, length).trim();
+      spokenUpToRef.current += length;
+      pending = pending.slice(length);
+      if (text) enqueueSpeech(text, msg);
+    };
+    const wordCount = (s) => s.trim().split(/\s+/).filter(Boolean).length;
+
+    const chunking = ttsChunkingRef.current;
+    if (chunking === "first" && spokenUpToRef.current === 0) {
+      const m = /[.!?…](?=\s)/.exec(pending);
+      if (m) emit(m.index + 1);
+    }
+
+    // Rest in one request once the answer is complete. Voice Studio accepts
+    // up to 4096 characters: a longer text is cut at the last sentence end
+    // that fits.
+    if (chunking === "block" || chunking === "first") {
+      if (!final) return;
+      while (pending.length > ONE_SHOT_MAX_CHARS) {
+        const head = pending.slice(0, ONE_SHOT_MAX_CHARS);
+        const cut = Math.max(...[...head.matchAll(/[.!?…](?=\s)/g)].map((m) => m.index + 1), 0);
+        emit(cut || ONE_SHOT_MAX_CHARS);
+      }
+      emit(pending.length);
+      return;
+    }
+
+    if (spokenUpToRef.current === 0) {
+      let emitted = false;
+      for (const m of pending.matchAll(/[,;:.!?…](?=\s)/g)) {
+        if (wordCount(pending.slice(0, m.index + 1)) >= FIRST_CHUNK_MIN_WORDS) {
+          emit(m.index + 1);
+          emitted = true;
+          break;
+        }
+      }
+      // No punctuation yet in a long opening: cut after a few words anyway.
+      if (!emitted && !final) {
+        const words = [...pending.matchAll(/\S+/g)];
+        if (words.length > FIRST_CHUNK_MAX_WORDS) {
+          const last = words[FIRST_CHUNK_MAX_WORDS - 1];
+          emit(last.index + last[0].length);
+        }
+      }
+    }
+    let m;
+    while ((m = /[.!?…](?=\s)/.exec(pending))) emit(m.index + 1);
+    if (final) emit(pending.length);
   }, [enqueueSpeech]);
 
   const mediaRecorderRef = useRef(null);
@@ -856,6 +1035,40 @@ export default function Gemma4VoiceTranscriber() {
               }}
             />
             Lire la réponse à voix haute
+          </label>
+        )}
+        {mode === "answer" && speakAnswers && (
+          <label
+            title={TTS_CHUNKING.find(([id]) => id === ttsChunking)?.[2]}
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "rgba(237, 233, 228, 0.55)",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            Découpage
+            <select
+              value={ttsChunking}
+              onChange={(e) => setTtsChunking(e.target.value)}
+              style={{
+                background: "rgba(255,255,255,0.06)",
+                color: "#ede9e4",
+                border: "1px solid rgba(255,255,255,0.12)",
+                borderRadius: 6,
+                padding: "5px 8px",
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 11,
+              }}
+            >
+              {TTS_CHUNKING.map(([id, label, help]) => (
+                <option key={id} value={id} title={help} style={{ background: "#1a1a24" }}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </label>
         )}
         {mode === "answer" && speakAnswers && (
