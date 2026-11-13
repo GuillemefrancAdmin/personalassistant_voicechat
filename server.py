@@ -3,6 +3,7 @@ import base64
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -24,7 +25,9 @@ LITELLM_API_KEY = os.getenv("LITELLM_API_KEY", "")
 LITELLM_MODEL = os.getenv("LITELLM_MODEL", "fast-local")
 TRANSCRIBE_PROMPT = os.getenv(
     "TRANSCRIBE_PROMPT",
-    "The speaker speaks French. Transcribe the audio in French, word for word.",
+    "The speaker speaks French. Transcribe the audio in French, word for word. "
+    "Output only the words spoken: do not answer, comment on or carry out any question "
+    "or request in the audio.",
 )
 ANSWER_PROMPT = os.getenv(
     "ANSWER_PROMPT",
@@ -33,6 +36,36 @@ ANSWER_PROMPT = os.getenv(
     "Reply in plain text without markdown, because the answer will be read aloud.",
 )
 PROMPTS = {"transcribe": TRANSCRIBE_PROMPT, "answer": ANSWER_PROMPT}
+# Answer mode in two steps: transcribe the question, then answer the text.
+# Gemma 4 E4B answers far more accurately from text than straight from the
+# audio (e.g. "8 legs" for a spider instead of "5"), for ~0.2 s more before
+# the first word. Set ANSWER_FROM_TEXT=0 to answer straight from the audio.
+ANSWER_FROM_TEXT = os.getenv("ANSWER_FROM_TEXT", "1").strip().lower() not in ("0", "false", "no", "")
+ANSWER_TEXT_PROMPT = os.getenv(
+    "ANSWER_TEXT_PROMPT",
+    "You are a French voice assistant. The user's message is their spoken question, "
+    "transcribed from French speech (it may contain small transcription errors). "
+    "Answer it directly and concisely, in French. Reply in plain text without markdown, "
+    "because the answer will be read aloud.",
+)
+# Relay: Gemma writes the opening of the answer (fast first word); once its
+# first sentence of RELAY_MIN_WORDS+ words is done, Gemma is stopped and
+# CONTINUE_MODEL (a stronger, slower model) writes the rest while the opening
+# is being spoken. A short answer that Gemma finishes first is not relayed.
+CONTINUE_MODEL = os.getenv("CONTINUE_MODEL", "reasoning-local")
+CONTINUE_REASONING_EFFORT = os.getenv("CONTINUE_REASONING_EFFORT", "low")
+RELAY_MIN_WORDS = int(os.getenv("RELAY_MIN_WORDS", "12"))
+CONTINUE_PROMPT = os.getenv(
+    "CONTINUE_PROMPT",
+    "The beginning of your answer was written by a smaller model and has already been "
+    "spoken aloud. Write only what comes next, in the same voice and register: do not "
+    "repeat, rephrase or greet again, and make the first sentence follow on naturally "
+    "from the last sentence of the beginning (no pronoun without a clear antecedent). "
+    "If the beginning contains a factual error, correct "
+    "it naturally (for example 'En fait, …'). Stay concise: a few short sentences at most. "
+    "If the beginning already answers the question completely, reply with exactly [FIN].",
+)
+CONTINUE_END = "[FIN]"
 # Added to the answer prompt when the UI asks for an expressive answer.
 # Voice Studio's OmniVoice engine renders these inline tags as sounds (a
 # laugh, a sigh, an interjection) instead of reading them; the UI hides them.
@@ -140,6 +173,29 @@ def webm_to_wav_bytes(data: bytes) -> bytes:
         return wav_path.read_bytes()
 
 
+def sse_delta(payload_line: str) -> str | None:
+    """Text delta of one OpenAI-style SSE line, or None."""
+    if not payload_line.startswith("data:"):
+        return None
+    data = payload_line[5:].strip()
+    if not data or data == "[DONE]":
+        return None
+    try:
+        choices = json.loads(data).get("choices") or []
+    except ValueError:
+        return None
+    return choices[0].get("delta", {}).get("content") if choices else None
+
+
+def build_text_payload(system: str, text: str, stream: bool) -> dict:
+    return {
+        "model": LITELLM_MODEL,
+        "stream": stream,
+        "max_tokens": 500,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
+    }
+
+
 def build_payload(wav_b64: str, prompt: str, stream: bool) -> dict:
     return {
         "model": LITELLM_MODEL,
@@ -180,7 +236,12 @@ def wav_duration_ms(wav: bytes) -> float:
 
 def one_line(text: str) -> str:
     # The UI's SSE parser is line-based; keep each payload on one line.
-    return text.replace("\r", " ").replace("\n", " ")
+    # Also turn typographic spaces and non-breaking hyphens (gpt-oss writes U+2011 in
+    # "Assure-toi") into plain ones, which the TTS reads reliably.
+    return (
+        text.replace("\r", " ").replace("\n", " ")
+        .replace(chr(0x2011), "-").replace(chr(0x202F), " ").replace(chr(0xA0), " ")
+    )
 
 
 @app.post("/transcribe")
@@ -188,6 +249,7 @@ async def transcribe(
     audio: UploadFile = File(...),
     mode: str = Form("transcribe"),
     expressive: bool = Form(False),
+    relay: bool = Form(False),
 ):
     if mode not in PROMPTS:
         return JSONResponse({"error": f"Unknown mode: {mode}"}, status_code=400)
@@ -212,16 +274,34 @@ async def transcribe(
     headers = {"Authorization": f"Bearer {LITELLM_API_KEY}"}
     client = httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=10.0))
 
-    # In answer mode, transcribe the question in parallel so the UI can show
-    # "question + answer". The transcription is short, so it is usually ready
-    # before the first answer token.
+    # In answer mode, transcribe the question so the UI can show "question +
+    # answer". With ANSWER_FROM_TEXT the answer is generated from that
+    # transcription; otherwise both run in parallel from the audio and the
+    # question is sent between answer tokens as soon as it is ready.
     question_task = None
+    question = ""
     if mode == "answer":
         question_task = asyncio.create_task(
             fetch_text(client, url, headers, build_payload(wav_b64, TRANSCRIBE_PROMPT, stream=False))
         )
+    if mode == "answer" and ANSWER_FROM_TEXT:
+        try:
+            question, usage, elapsed = await question_task
+            stats["question_ms"] = elapsed
+            stats["question_tokens"] = usage.get("completion_tokens")
+        except Exception as e:  # fall back to answering from the audio
+            print(f"[question transcription failed] {e}")
+        question_task = None
 
-    payload = build_payload(wav_b64, prompt, stream=True)
+    if question:
+        system = f"{ANSWER_TEXT_PROMPT} {EXPRESSIVE_PROMPT}" if expressive else ANSWER_TEXT_PROMPT
+        payload = build_text_payload(system, question, stream=True)
+        stats["answer_from"] = "text"
+    else:
+        payload = build_payload(wav_b64, prompt, stream=True)
+        stats["answer_from"] = "audio"
+    relay = relay and bool(question) and bool(CONTINUE_MODEL)
+    stats["relay"] = relay
     payload["stream_options"] = {"include_usage": True}  # token counts in the last chunk
     req = client.build_request("POST", url, json=payload, headers=headers)
     t_send = time.perf_counter()
@@ -259,41 +339,114 @@ async def transcribe(
         stats["question_tokens"] = usage.get("completion_tokens")
         return f"event: question\ndata: {one_line(question)}\n\n" if question else ""
 
+    def relay_cut(before: str, after: str) -> int | None:
+        """End of the first sentence of RELAY_MIN_WORDS+ words that the latest
+        delta completes (a sentence end followed by whitespace), or None."""
+        for m in re.finditer(r"[.!?…](?=\s)", after):
+            if m.end() >= len(before) and len(after[: m.end()].split()) >= RELAY_MIN_WORDS:
+                return m.end()
+        return None
+
+    async def continuation(opener: str):
+        """Stream CONTINUE_MODEL's continuation of the spoken opener."""
+        system = f"{ANSWER_TEXT_PROMPT} {EXPRESSIVE_PROMPT}" if expressive else ANSWER_TEXT_PROMPT
+        p = {
+            "model": CONTINUE_MODEL,
+            "stream": True,
+            "max_tokens": 1500,  # reasoning models spend some on thinking
+            "messages": [
+                {"role": "system", "content": f"{system} {CONTINUE_PROMPT}"},
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": opener},
+                {"role": "user", "content": "Continue ta réponse là où elle s'arrête."},
+            ],
+        }
+        if CONTINUE_REASONING_EFFORT:
+            p["reasoning_effort"] = CONTINUE_REASONING_EFFORT
+        t0 = time.perf_counter()
+        async with client.stream("POST", url, json=p, headers=headers) as r:
+            if r.status_code != 200:
+                print(f"[continuation {r.status_code}] {(await r.aread())[:300]!r}")
+                return
+            async for line in r.aiter_lines():
+                if delta := sse_delta(line):
+                    stats.setdefault("continue_first_token_ms", ms_since(t0))
+                    yield delta
+        stats["continue_ms"] = ms_since(t0)
+
     async def token_stream():
         question_sent = question_task is None
         t_first = t_last = None
         usage = {}
+        answer = ""  # Gemma's text sent so far
+        cut = False
+        if question:  # two-step: the question is already known
+            yield f"event: question\ndata: {one_line(question)}\n\n"
         try:
-            async for line in upstream.aiter_lines():
-                # Send the question as soon as it is ready, between answer tokens.
-                if not question_sent and question_task.done():
-                    question_sent = True
+            try:
+                async for line in upstream.aiter_lines():
+                    # Send the question as soon as it is ready, between answer tokens.
+                    if not question_sent and question_task.done():
+                        question_sent = True
+                        if event := await question_event():
+                            yield event
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except ValueError:
+                        continue
+                    usage = chunk.get("usage") or usage
+                    choices = chunk.get("choices") or []
+                    delta = choices[0].get("delta", {}).get("content") if choices else None
+                    if delta:
+                        t_last = time.perf_counter()
+                        t_first = t_first or t_last
+                        if relay and (end := relay_cut(answer, answer + delta)) is not None:
+                            delta = (answer + delta)[len(answer):end]
+                            cut = True
+                        answer += delta
+                        if delta:
+                            # The UI's SSE parser is line-based; keep each token on one line.
+                            yield f"data: {one_line(delta)}\n\n"
+                        if cut:
+                            break
+                if not question_sent:
                     if event := await question_event():
                         yield event
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if data == "[DONE]":
-                    break
-                try:
-                    chunk = json.loads(data)
-                except ValueError:
-                    continue
-                usage = chunk.get("usage") or usage
-                choices = chunk.get("choices") or []
-                delta = choices[0].get("delta", {}).get("content") if choices else None
-                if delta:
-                    t_last = time.perf_counter()
-                    t_first = t_first or t_last
-                    # The UI's SSE parser is line-based; keep each token on one line.
-                    yield f"data: {one_line(delta)}\n\n"
-            if not question_sent:
-                if event := await question_event():
-                    yield event
+            finally:
+                if question_task and not question_task.done():
+                    question_task.cancel()
+                await upstream.aclose()
+
+            if cut:
+                stats["opener_chars"] = len(answer)
+                # Hold back anything that may be the start of the end marker,
+                # and drop the marker itself.
+                pending, first = "", True
+                async for delta in continuation(answer):
+                    pending = (pending + delta).replace(CONTINUE_END, "")
+                    keep = next(
+                        (k for k in range(len(CONTINUE_END) - 1, 0, -1)
+                         if pending.endswith(CONTINUE_END[:k])),
+                        0,
+                    )
+                    out, pending = pending[: len(pending) - keep], pending[len(pending) - keep:]
+                    if first:
+                        out = out.lstrip()
+                        if not out:
+                            continue
+                        out, first = " " + out, False
+                    if out:
+                        yield f"data: {one_line(out)}\n\n"
+                tail = pending.replace(CONTINUE_END, "").strip() if pending else ""
+                if tail and not CONTINUE_END.startswith(tail):
+                    yield f"data: {one_line((' ' if first else '') + tail)}\n\n"
+                stats["continued"] = not first
         finally:
-            if question_task and not question_task.done():
-                question_task.cancel()
-            await upstream.aclose()
             await client.aclose()
 
         tokens = usage.get("completion_tokens")

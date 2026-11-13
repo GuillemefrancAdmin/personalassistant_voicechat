@@ -27,7 +27,9 @@ Browser (answer read aloud, chunk by chunk, gapless Web Audio playback)
         └─► Voice Studio  /v1/audio/speech  (wav)
 ```
 
-In answer mode the server makes two calls in parallel: one transcribes the question and one answers it. The question is sent to the browser first, then the answer tokens follow.
+In answer mode the server works in two steps: Gemma first transcribes the question, then answers the transcribed **text**. Gemma 4 E4B answers much more accurately from text than straight from the audio: in our tests, from the audio it gave a spider 5 legs and denied that octopuses have 3 hearts, and from the text it got both right. The cost is about 0.2 s more before the first word (0.35–0.65 s in total). The question is sent to the browser first, then the answer tokens follow. With `ANSWER_FROM_TEXT=0`, the server answers straight from the audio instead, running the transcription in parallel.
+
+**Relay mode** (the UI's **Relais modèle avancé** option, form field `relay=true`) keeps Gemma's fast first word and lets a stronger model write the rest. Gemma stops at the first sentence end after `RELAY_MIN_WORDS` words. `CONTINUE_MODEL` then receives the question and that opening, and its continuation streams after it, while the opening is already being spoken. With `gpt-oss-20b` the continuation starts 1.5–2.7 s after the cut, which is less time than the opening takes to read aloud (about 4 s). If Gemma finishes a short answer before the cut, the answer stays entirely Gemma's. If the stronger model has nothing to add, it replies `[FIN]`, which the server drops.
 
 ## Requirements
 
@@ -70,7 +72,13 @@ Open http://localhost:8080.
 | `LITELLM_API_KEY` | *(empty)* | LiteLLM virtual key |
 | `LITELLM_MODEL` | `fast-local` | Model group with audio input, e.g. `gemma-audio` |
 | `TRANSCRIBE_PROMPT` | French transcription prompt | Instruction sent with the audio in transcribe mode |
-| `ANSWER_PROMPT` | French answer prompt | Instruction sent with the audio in answer mode |
+| `ANSWER_FROM_TEXT` | `1` | Answer mode: answer the transcribed question (`1`) or straight from the audio (`0`) |
+| `ANSWER_TEXT_PROMPT` | French voice-assistant prompt | System prompt used to answer the transcribed question |
+| `CONTINUE_MODEL` | `reasoning-local` | Relay mode: the stronger LiteLLM model that writes the rest of the answer. Empty = relay off |
+| `CONTINUE_REASONING_EFFORT` | `low` | `reasoning_effort` sent to `CONTINUE_MODEL` (empty = not sent) |
+| `RELAY_MIN_WORDS` | `12` | Relay mode: Gemma stops at the first sentence end after this many words |
+| `CONTINUE_PROMPT` | Continuation prompt | Tells `CONTINUE_MODEL` to continue the spoken opening without repeating it, or to reply `[FIN]` |
+| `ANSWER_PROMPT` | French answer prompt | Instruction sent with the audio when answering straight from it (`ANSWER_FROM_TEXT=0`, or if the transcription fails) |
 | `EXPRESSIVE_PROMPT` | French spoken-style prompt | Added to `ANSWER_PROMPT` when the UI asks for sound tags (see `expressive` below) |
 | `FFMPEG_BIN` | `ffmpeg` | Full path to ffmpeg, if it is not on the server's `PATH` |
 | `VOICE_STUDIO_URL` | `http://localaitools:3900` | Voice Studio server used for text-to-speech |
@@ -118,8 +126,11 @@ The `stats` event holds timings in milliseconds and token counts:
 | --- | --- |
 | `audio_ms`, `upload_bytes` | Recording length and webm size |
 | `convert_ms` | ffmpeg webm → WAV conversion |
-| `question_ms`, `question_tokens` | Answer mode: the parallel transcription of the question |
-| `first_token_ms` | Request sent to LiteLLM → first token |
+| `question_ms`, `question_tokens` | Answer mode: the transcription of the question |
+| `answer_from` | Answer mode: `text` (answered from the transcription) or `audio` |
+| `relay`, `opener_chars`, `continued` | Relay mode: on or off, length of Gemma's opening (absent if there was no cut), and whether the stronger model added anything |
+| `continue_first_token_ms`, `continue_ms` | Relay mode: request to `CONTINUE_MODEL` → its first token / its last token |
+| `first_token_ms` | Answer request sent to LiteLLM → first token (in two-step answer mode, this starts after the transcription) |
 | `generate_ms` | Request sent to LiteLLM → last token (the STT time in transcribe mode) |
 | `prompt_tokens`, `completion_tokens` | Token usage reported by LiteLLM (the prompt includes the audio) |
 | `tokens_per_s` | Decode speed after the first token |

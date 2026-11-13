@@ -10,12 +10,14 @@ const VISUALIZER_BARS = 32;
 // onStats: called once with the server's timing/token stats (SSE "event: stats"),
 // plus client-side timings (client_first_token_ms, client_total_ms).
 // expressive: ask Gemma for Voice Studio sound tags ([laughter], [sigh]...).
-async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion, onStats, expressive = false) {
+// relay: Gemma writes the opening, a stronger model (CONTINUE_MODEL) the rest.
+async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion, onStats, expressive = false, relay = false) {
   if (endpoint && endpoint.trim()) {
     const formData = new FormData();
     formData.append("audio", audioBlob, "recording.webm");
     formData.append("mode", mode);
     if (expressive) formData.append("expressive", "true");
+    if (relay) formData.append("relay", "true");
     const tStart = performance.now();
     let clientFirstTokenMs = null;
     try {
@@ -103,6 +105,7 @@ const VOICES_ENDPOINT = "/voices";
 const VOICE_STORAGE_KEY = "gemma4-transcribe.voice";
 const CHUNKING_STORAGE_KEY = "gemma4-transcribe.ttsChunking";
 const EXPRESSIVE_STORAGE_KEY = "gemma4-transcribe.expressive";
+const RELAY_STORAGE_KEY = "gemma4-transcribe.relay";
 // Voice Studio (OmniVoice) inline sound tags. They go to the TTS as is, and
 // are hidden from the text shown on screen.
 const SOUND_TAG_RE = /\s*\[(?:laughter|sigh|confirmation-[a-z]+|question-[a-z]+|surprise-[a-z]+|dissatisfaction-[a-z]+)\]/g;
@@ -281,7 +284,19 @@ function StatsBar({ stats, voiceName }) {
       "LLM",
       [
         ["1er token", fmtMs(stats.first_token_ms), "Envoi à LiteLLM → premier token de la réponse"],
-        ["Génération", fmtMs(stats.generate_ms), "Envoi à LiteLLM → dernier token de la réponse"],
+        ["Génération", fmtMs(stats.generate_ms), "Envoi à LiteLLM → dernier token de Gemma (le début seulement, en mode relais)"],
+      ],
+    ],
+    isAnswer && stats.relay && [
+      "Relais",
+      [
+        [
+          "Suite",
+          stats.continued ? "oui" : stats.opener_chars ? "rien à ajouter" : "réponse courte",
+          "Le modèle avancé a-t-il écrit la suite ? « réponse courte » : Gemma a tout dit avant la coupure",
+        ],
+        ["1er token", fmtMs(stats.continue_first_token_ms), "Demande au modèle avancé → premier mot de la suite"],
+        ["Durée", fmtMs(stats.continue_ms), "Demande au modèle avancé → fin de la suite"],
       ],
     ],
     [
@@ -512,6 +527,12 @@ export default function Gemma4VoiceTranscriber() {
   useEffect(() => {
     localStorage.setItem(EXPRESSIVE_STORAGE_KEY, expressive ? "1" : "0");
   }, [expressive]);
+
+  // Relay: Gemma writes the opening, a stronger model the rest. Remembered.
+  const [relay, setRelay] = useState(() => localStorage.getItem(RELAY_STORAGE_KEY) === "1");
+  useEffect(() => {
+    localStorage.setItem(RELAY_STORAGE_KEY, relay ? "1" : "0");
+  }, [relay]);
 
   // How the answer is cut for Voice Studio (see TTS_CHUNKING). Remembered.
   const [ttsChunking, setTtsChunking] = useState(() => {
@@ -870,6 +891,7 @@ export default function Gemma4VoiceTranscriber() {
             },
             (s) => updateStats(msg.id, (prev) => ({ ...prev, ...s, stop_to_request_ms: stopToRequestMs })),
             speak && expressive,
+            mode === "answer" && relay,
           );
           if (text && speak) speakNewSentences(text, true, msg);
           if (text) {
@@ -902,7 +924,7 @@ export default function Gemma4VoiceTranscriber() {
     } catch (e) {
       setError("Microphone access denied. Please allow microphone permissions.");
     }
-  }, [endpoint, liveEnabled, sendLiveChunk, mode, speakAnswers, expressive, speakNewSentences, stopSpeaking, updateStats, updateTts]);
+  }, [endpoint, liveEnabled, sendLiveChunk, mode, speakAnswers, expressive, relay, speakNewSentences, stopSpeaking, updateStats, updateTts]);
   const stopRecording = useCallback(() => {
     stopTimeRef.current = performance.now();
     clearInterval(timerRef.current);
@@ -1052,6 +1074,23 @@ export default function Gemma4VoiceTranscriber() {
               }}
             />
             Lire la réponse à voix haute
+          </label>
+        )}
+        {mode === "answer" && (
+          <label
+            title="Gemma écrit le début de la réponse (premier mot très rapide). Pendant qu'il est lu, un modèle plus intelligent (CONTINUE_MODEL dans .env) écrit la suite. Une réponse courte reste entièrement à Gemma."
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "rgba(237, 233, 228, 0.55)",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              cursor: "pointer",
+            }}
+          >
+            <input type="checkbox" checked={relay} onChange={(e) => setRelay(e.target.checked)} />
+            Relais modèle avancé
           </label>
         )}
         {mode === "answer" && speakAnswers && (
