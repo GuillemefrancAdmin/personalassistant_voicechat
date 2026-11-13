@@ -7,11 +7,15 @@ const VISUALIZER_BARS = 32;
 // signal: optional AbortSignal to cancel the request.
 // onQuestion: called once in "answer" mode with the transcribed question
 // (sent by the server as an SSE "event: question" before the answer tokens).
-async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion) {
+// onStats: called once with the server's timing/token stats (SSE "event: stats"),
+// plus client-side timings (client_first_token_ms, client_total_ms).
+async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion, onStats) {
   if (endpoint && endpoint.trim()) {
     const formData = new FormData();
     formData.append("audio", audioBlob, "recording.webm");
     formData.append("mode", mode);
+    const tStart = performance.now();
+    let clientFirstTokenMs = null;
     try {
       const res = await fetch(endpoint, {
         method: "POST",
@@ -47,7 +51,20 @@ async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode =
               if (onQuestion) onQuestion(data);
               continue;
             }
+            if (eventName === "stats") {
+              if (onStats) {
+                try {
+                  onStats({
+                    ...JSON.parse(data),
+                    client_first_token_ms: clientFirstTokenMs,
+                    client_total_ms: performance.now() - tStart,
+                  });
+                } catch {}
+              }
+              continue;
+            }
             if (data === "[DONE]") break;
+            if (clientFirstTokenMs === null) clientFirstTokenMs = performance.now() - tStart;
             full += data;
             if (onToken) onToken(full);
           }
@@ -79,6 +96,9 @@ async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode =
 }
 
 const LIVE_INTERVAL_MS = 5000;
+const TTS_ENDPOINT = "/speak";
+const VOICES_ENDPOINT = "/voices";
+const VOICE_STORAGE_KEY = "gemma4-transcribe.voice";
 
 function WaveformVisualizer({ analyser, isRecording }) {
   const canvasRef = useRef(null);
@@ -142,13 +162,160 @@ function WaveformVisualizer({ analyser, isRecording }) {
   );
 }
 
-// A transcript entry is either a plain string (transcribe mode) or
-// { question, answer } (answer mode).
-function TranscriptCard({ text: item, index, total }) {
-  const isQA = typeof item === "object" && item !== null;
+function fmtMs(ms) {
+  if (ms === null || ms === undefined || !isFinite(ms)) return null;
+  return ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`;
+}
+
+function fmtBytes(n) {
+  if (!n) return null;
+  return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} Mo` : `${Math.round(n / 1024)} Ko`;
+}
+
+// Per-message timings: server stats from /transcribe, plus TTS stats measured
+// in the browser while the answer is read aloud.
+function StatsBar({ stats, voiceName }) {
+  if (!stats) return null;
+  const tts = stats.tts;
+  const isAnswer = stats.mode === "answer";
+  const sttMs = isAnswer ? stats.question_ms : stats.generate_ms;
+  const groups = [
+    [
+      "Entrée",
+      [
+        ["Audio", fmtMs(stats.audio_ms), "Durée de l'enregistrement"],
+        ["Upload", fmtBytes(stats.upload_bytes), "Taille du webm envoyé au serveur"],
+        ["Conversion", fmtMs(stats.convert_ms), "ffmpeg : webm → WAV 16 kHz"],
+      ],
+    ],
+    [
+      "STT",
+      [
+        [
+          "Décodage",
+          fmtMs(sttMs),
+          isAnswer
+            ? "Transcription de la question (en parallèle de la réponse)"
+            : "Transcription complète : envoi à LiteLLM → dernier token",
+        ],
+        !isAnswer && ["1er token", fmtMs(stats.first_token_ms), "Envoi à LiteLLM → premier mot transcrit"],
+        [
+          "Temps réel",
+          sttMs && stats.audio_ms ? `${(stats.audio_ms / sttMs).toFixed(1)}×` : null,
+          "Durée de l'audio / temps de décodage (plus c'est haut, plus c'est rapide)",
+        ],
+      ],
+    ],
+    isAnswer && [
+      "LLM",
+      [
+        ["1er token", fmtMs(stats.first_token_ms), "Envoi à LiteLLM → premier token de la réponse"],
+        ["Génération", fmtMs(stats.generate_ms), "Envoi à LiteLLM → dernier token de la réponse"],
+      ],
+    ],
+    [
+      "Tokens",
+      [
+        [
+          "Entrée → sortie",
+          stats.prompt_tokens != null ? `${stats.prompt_tokens} → ${stats.completion_tokens ?? "?"}` : null,
+          "Tokens du prompt (audio + texte) → tokens générés",
+        ],
+        ["Vitesse", stats.tokens_per_s ? `${stats.tokens_per_s} tok/s` : null, "Vitesse de décodage après le premier token"],
+        ["Serveur", fmtMs(stats.server_ms), "Temps total passé dans le serveur pour cette requête"],
+        ["Total", fmtMs(stats.client_total_ms), "Temps total vu par le navigateur (upload + serveur)"],
+      ],
+    ],
+    tts && tts.count > 0 && [
+      "TTS",
+      [
+        ["Voix", voiceName || tts.voice || null, "Voix Voice Studio utilisée"],
+        ["Phrases", String(tts.count), "Nombre de phrases synthétisées"],
+        [
+          "Synthèse",
+          fmtMs(tts.synthMs.reduce((a, b) => a + b, 0) / tts.synthMs.length),
+          "Temps moyen de synthèse par phrase (requête /speak)",
+        ],
+        ["1re phrase", fmtMs(tts.synthMs[0]), "Temps de synthèse de la première phrase"],
+        ["Audio généré", fmtMs(tts.audioMs), "Durée totale de l'audio synthétisé"],
+        [
+          "RTF",
+          tts.audioMs ? (tts.synthMs.reduce((a, b) => a + b, 0) / tts.audioMs).toFixed(2) : null,
+          "Temps de synthèse / durée de l'audio (sous 1 = plus rapide que le temps réel)",
+        ],
+        ["Attentes", tts.stallMs > 0 ? fmtMs(tts.stallMs) : null, "Silences entre deux phrases en attendant la synthèse"],
+      ],
+    ],
+    (tts?.firstAudioMs != null || stats.client_first_token_ms != null) && [
+      "Latence",
+      [
+        [
+          "Voix → voix",
+          fmtMs(tts?.firstAudioMs),
+          "Fin de l'enregistrement → premier son de la réponse",
+        ],
+        [
+          "1er texte",
+          fmtMs(stats.client_first_token_ms != null && stats.stop_to_request_ms != null
+            ? stats.stop_to_request_ms + stats.client_first_token_ms
+            : stats.client_first_token_ms),
+          "Fin de l'enregistrement → premier mot affiché",
+        ],
+      ],
+    ],
+  ].filter(Boolean);
+
+  return (
+    <div
+      style={{
+        marginTop: 14,
+        paddingTop: 10,
+        borderTop: "1px solid rgba(255,255,255,0.06)",
+        display: "flex",
+        flexWrap: "wrap",
+        gap: "6px 14px",
+        fontFamily: "'JetBrains Mono', monospace",
+        fontSize: 10.5,
+      }}
+    >
+      {groups.map(([group, items]) => {
+        const shown = items.filter((it) => it && it[1]);
+        if (shown.length === 0) return null;
+        return (
+          <div key={group} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+            <span style={{ color: "rgba(251, 146, 60, 0.6)", letterSpacing: 1, textTransform: "uppercase" }}>
+              {group}
+            </span>
+            {shown.map(([label, value, title]) => (
+              <span
+                key={label}
+                title={title}
+                style={{
+                  background: "rgba(255,255,255,0.04)",
+                  border: "1px solid rgba(255,255,255,0.07)",
+                  borderRadius: 5,
+                  padding: "2px 6px",
+                  color: "rgba(237, 233, 228, 0.55)",
+                  cursor: "help",
+                }}
+              >
+                {label} <span style={{ color: "rgba(237, 233, 228, 0.9)" }}>{value}</span>
+              </span>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// A transcript entry is { id, text } (transcribe mode) or
+// { id, question, answer } (answer mode).
+function TranscriptCard({ text: item, index, total, stats, voiceName }) {
+  const isQA = item.answer !== undefined;
   const text = isQA
     ? (item.question ? `Question : ${item.question}\nRéponse : ${item.answer}` : item.answer)
-    : item;
+    : item.text;
   return (
     <div
       style={{
@@ -209,6 +376,7 @@ function TranscriptCard({ text: item, index, total }) {
       >
         {isQA ? item.answer : text}
       </p>
+      <StatsBar stats={stats} voiceName={voiceName} />
     </div>
   );
 }
@@ -267,11 +435,141 @@ export default function Gemma4VoiceTranscriber() {
   const [mode, setMode] = useState("transcribe");
   const [speakAnswers, setSpeakAnswers] = useState(true);
 
-  // Read text aloud with the browser's speech synthesis, sentence by sentence
-  // while the answer streams in.
+  // Timing stats per message, keyed by entry id. TTS stats keep arriving
+  // after the entry is added, while the answer is being read aloud.
+  const [statsById, setStatsById] = useState({});
+  const updateStats = useCallback((id, fn) => {
+    setStatsById((prev) => ({ ...prev, [id]: fn(prev[id] || {}) }));
+  }, []);
+  const updateTts = useCallback(
+    (id, fn) => updateStats(id, (s) => ({ ...s, tts: fn(s.tts || { count: 0, synthMs: [] }) })),
+    [updateStats],
+  );
+  const stopTimeRef = useRef(0); // performance.now() when the user stopped recording
+
+  // Voice Studio voice used to read answers. The list comes from the server's
+  // /voices endpoint; the choice is remembered in localStorage.
+  const [voices, setVoices] = useState([]);
+  const [voicesError, setVoicesError] = useState(null);
+  const [voice, setVoice] = useState(() => localStorage.getItem(VOICE_STORAGE_KEY) || "");
+  const voiceRef = useRef(voice);
+  useEffect(() => {
+    voiceRef.current = voice;
+    if (voice) localStorage.setItem(VOICE_STORAGE_KEY, voice);
+  }, [voice]);
+
+  const loadVoices = useCallback(async () => {
+    setVoicesError(null);
+    try {
+      const res = await fetch(VOICES_ENDPOINT);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setVoices(data.voices || []);
+      // No saved choice yet: use the server's default voice.
+      setVoice((current) => current || data.default || "default");
+    } catch (e) {
+      setVoicesError(`Voix indisponibles : ${e.message}`);
+      setVoice((current) => current || "default");
+    }
+  }, []);
+  useEffect(() => {
+    loadVoices();
+  }, [loadVoices]);
+
+  // Read text aloud with Voice Studio (via the server's /speak endpoint),
+  // sentence by sentence while the answer streams in. Each sentence is
+  // synthesized as soon as it is complete; playback stays in order.
   const spokenUpToRef = useRef(0);
-  const speakNewSentences = useCallback((full, final) => {
-    if (!("speechSynthesis" in window)) return;
+  const ttsQueueRef = useRef(Promise.resolve());
+  const ttsGenRef = useRef(0); // bumped by stopSpeaking() to drop queued audio
+  const ttsAbortRef = useRef(new AbortController());
+  const ttsAudioRef = useRef(null);
+
+  const stopSpeaking = useCallback(() => {
+    ttsGenRef.current += 1;
+    ttsAbortRef.current.abort();
+    ttsAbortRef.current = new AbortController();
+    if (ttsAudioRef.current) ttsAudioRef.current.pause();
+    ttsQueueRef.current = Promise.resolve();
+  }, []);
+
+  // msg: { id, tStop } of the message being read, for its TTS stats.
+  const enqueueSpeech = useCallback((text, msg) => {
+    const gen = ttsGenRef.current;
+    const tRequest = performance.now();
+    const audioUrl = fetch(TTS_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice: voiceRef.current || undefined }),
+      signal: ttsAbortRef.current.signal,
+    }).then(async (res) => {
+      if (!res.ok) {
+        let message = `HTTP ${res.status}`;
+        try {
+          message = (await res.json()).error || message;
+        } catch {}
+        throw new Error(message);
+      }
+      const blob = await res.blob();
+      const synthMs = performance.now() - tRequest;
+      if (msg) updateTts(msg.id, (t) => ({ ...t, count: t.count + 1, synthMs: [...t.synthMs, synthMs] }));
+      return URL.createObjectURL(blob);
+    });
+    audioUrl.catch(() => {}); // handled in the queue below
+
+    ttsQueueRef.current = ttsQueueRef.current.then(async () => {
+      const tWait = performance.now();
+      let url;
+      try {
+        url = await audioUrl;
+      } catch (e) {
+        if (gen === ttsGenRef.current && e.name !== "AbortError") setError(`TTS: ${e.message}`);
+        return;
+      }
+      // Time the player sat silent waiting for this sentence's audio.
+      const stallMs = performance.now() - tWait;
+      if (gen !== ttsGenRef.current) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      await new Promise((resolve) => {
+        const audio = new Audio(url);
+        ttsAudioRef.current = audio;
+        if (msg) {
+          audio.onloadedmetadata = () => {
+            if (isFinite(audio.duration)) {
+              updateTts(msg.id, (t) => ({ ...t, audioMs: (t.audioMs || 0) + audio.duration * 1000 }));
+            }
+          };
+          let started = false;
+          audio.onplaying = () => {
+            if (started) return;
+            started = true;
+            const now = performance.now();
+            updateTts(msg.id, (t) =>
+              t.firstAudioMs == null
+                ? { ...t, firstAudioMs: now - msg.tStop }
+                : { ...t, stallMs: (t.stallMs || 0) + stallMs },
+            );
+          };
+        }
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
+          URL.revokeObjectURL(url);
+          resolve();
+        };
+        audio.onended = done;
+        audio.onpause = done;
+        audio.onerror = done;
+        audio.play().catch(done);
+      });
+    });
+  }, [updateTts]);
+
+  const speakNewSentences = useCallback((full, final, msg) => {
     const pending = full.slice(spokenUpToRef.current);
     let chunk = pending;
     if (!final) {
@@ -284,11 +582,8 @@ export default function Gemma4VoiceTranscriber() {
     spokenUpToRef.current += chunk.length;
     const text = chunk.trim();
     if (!text) return;
-    const utterance = new SpeechSynthesisUtterance(text);
-    // Answers are in French: keep the browser's French variant (e.g. fr-CA), else fr-FR.
-    utterance.lang = (navigator.language || "").startsWith("fr") ? navigator.language : "fr-FR";
-    window.speechSynthesis.speak(utterance);
-  }, []);
+    enqueueSpeech(text, msg);
+  }, [enqueueSpeech]);
 
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
@@ -328,7 +623,7 @@ export default function Gemma4VoiceTranscriber() {
   const startRecording = useCallback(async () => {
     setError(null);
     setLiveText("");
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    stopSpeaking();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -362,13 +657,16 @@ export default function Gemma4VoiceTranscriber() {
         const speak = mode === "answer" && speakAnswers;
         spokenUpToRef.current = 0;
         let question = "";
+        const msg = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, tStop: stopTimeRef.current };
+        const stopToRequestMs = performance.now() - msg.tStop;
+        if (speak) updateTts(msg.id, (t) => ({ ...t, voice: voiceRef.current }));
         try {
           const text = await transcribeWithGemma4(
             blob,
             endpoint,
             (partial) => {
               setStreamingText(partial);
-              if (speak) speakNewSentences(partial, false);
+              if (speak) speakNewSentences(partial, false, msg);
             },
             undefined,
             mode,
@@ -376,10 +674,11 @@ export default function Gemma4VoiceTranscriber() {
               question = q;
               setStreamingQuestion(q);
             },
+            (s) => updateStats(msg.id, (prev) => ({ ...prev, ...s, stop_to_request_ms: stopToRequestMs })),
           );
-          if (text && speak) speakNewSentences(text, true);
+          if (text && speak) speakNewSentences(text, true, msg);
           if (text) {
-            const entry = mode === "answer" ? { question, answer: text } : text;
+            const entry = mode === "answer" ? { id: msg.id, question, answer: text } : { id: msg.id, text };
             setTranscripts((prev) => [entry, ...prev]);
           }
           setStreamingText("");
@@ -407,8 +706,9 @@ export default function Gemma4VoiceTranscriber() {
     } catch (e) {
       setError("Microphone access denied. Please allow microphone permissions.");
     }
-  }, [endpoint, liveEnabled, sendLiveChunk, mode, speakAnswers, speakNewSentences]);
+  }, [endpoint, liveEnabled, sendLiveChunk, mode, speakAnswers, speakNewSentences, stopSpeaking, updateStats, updateTts]);
   const stopRecording = useCallback(() => {
+    stopTimeRef.current = performance.now();
     clearInterval(timerRef.current);
     clearInterval(liveIntervalRef.current);
     if (liveAbortRef.current) liveAbortRef.current.abort();
@@ -552,11 +852,91 @@ export default function Gemma4VoiceTranscriber() {
               checked={speakAnswers}
               onChange={(e) => {
                 setSpeakAnswers(e.target.checked);
-                if (!e.target.checked && "speechSynthesis" in window) window.speechSynthesis.cancel();
+                if (!e.target.checked) stopSpeaking();
               }}
             />
             Lire la réponse à voix haute
           </label>
+        )}
+        {mode === "answer" && speakAnswers && (
+          <label
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "rgba(237, 233, 228, 0.55)",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            Voix
+            <select
+              value={voice}
+              onChange={(e) => setVoice(e.target.value)}
+              disabled={voicesError !== null && voices.length === 0}
+              style={{
+                background: "rgba(255,255,255,0.06)",
+                color: "#ede9e4",
+                border: "1px solid rgba(255,255,255,0.12)",
+                borderRadius: 6,
+                padding: "5px 8px",
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 11,
+                maxWidth: 260,
+              }}
+            >
+              {!voices.some((v) => v.id === voice) && (
+                <option value={voice} style={{ background: "#1a1a24" }}>
+                  {voices.length === 0 && voicesError === null ? "Chargement…" : voice}
+                </option>
+              )}
+              {[
+                ["profile", "Profils Voice Studio"],
+                ["openai_alias", "Alias OpenAI"],
+              ].map(([type, label]) => {
+                const group = voices.filter((v) =>
+                  type === "profile" ? v.type === "profile" : v.type !== "profile",
+                );
+                if (group.length === 0) return null;
+                return (
+                  <optgroup key={type} label={label} style={{ background: "#1a1a24" }}>
+                    {group.map((v) => (
+                      <option key={v.id} value={v.id} style={{ background: "#1a1a24" }}>
+                        {v.name}
+                        {v.language ? ` (${v.language})` : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
+            </select>
+            <button
+              onClick={loadVoices}
+              title="Recharger la liste des voix"
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "rgba(237, 233, 228, 0.55)",
+                cursor: "pointer",
+                fontSize: 13,
+              }}
+            >
+              ↻
+            </button>
+          </label>
+        )}
+        {mode === "answer" && speakAnswers && voicesError && (
+          <div
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 10,
+              color: "rgba(248, 113, 113, 0.8)",
+              maxWidth: 420,
+              textAlign: "center",
+            }}
+          >
+            {voicesError}
+          </div>
         )}
       </div>
 
@@ -952,7 +1332,14 @@ export default function Gemma4VoiceTranscriber() {
             Transcriptions ({transcripts.length})
           </div>
           {transcripts.map((t, i) => (
-            <TranscriptCard key={i} text={t} index={i} total={transcripts.length} />
+            <TranscriptCard
+              key={t.id}
+              text={t}
+              index={i}
+              total={transcripts.length}
+              stats={statsById[t.id]}
+              voiceName={voices.find((v) => v.id === statsById[t.id]?.tts?.voice)?.name}
+            />
           ))}
         </div>
       )}

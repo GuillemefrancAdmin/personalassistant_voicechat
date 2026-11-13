@@ -4,15 +4,17 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel
 
-load_dotenv()
+load_dotenv(override=True)  # .env wins over values inherited from the reloader process
 
 # Inference goes through an OpenAI-compatible LiteLLM proxy.
 LITELLM_BASE_URL = os.getenv("LITELLM_BASE_URL", "http://localaitools:4000/v1").rstrip("/")
@@ -29,6 +31,21 @@ ANSWER_PROMPT = os.getenv(
     "Reply in plain text without markdown, because the answer will be read aloud.",
 )
 PROMPTS = {"transcribe": TRANSCRIBE_PROMPT, "answer": ANSWER_PROMPT}
+
+# ffmpeg converts the browser's webm to WAV. Set FFMPEG_BIN to its full path
+# when ffmpeg is not on the PATH of the process running the server.
+FFMPEG_BIN = os.getenv("FFMPEG_BIN") or "ffmpeg"
+
+# Text-to-speech goes through Voice Studio's OpenAI-compatible /v1/audio/speech.
+VOICE_STUDIO_URL = os.getenv("VOICE_STUDIO_URL", "http://localaitools:3900").rstrip("/")
+VOICE_STUDIO_API_KEY = os.getenv("VOICE_STUDIO_API_KEY", "")
+# Engine id: "omnivoice" handles French and cloned voices; "tts-1" means
+# "whatever engine is active in Voice Studio" (KittenTTS speaks English only).
+VOICE_STUDIO_MODEL = os.getenv("VOICE_STUDIO_MODEL", "omnivoice")
+VOICE_STUDIO_VOICE = os.getenv("VOICE_STUDIO_VOICE", "default")
+# Language of the spoken answers (ISO 639-1). Without it the engine guesses,
+# and French text comes out with an English accent.
+VOICE_STUDIO_LANGUAGE = os.getenv("VOICE_STUDIO_LANGUAGE", "fr")
 
 app = FastAPI()
 
@@ -87,7 +104,7 @@ def webm_to_wav_bytes(data: bytes) -> bytes:
         wav_path = Path(tmp) / "out.wav"
         webm_path.write_bytes(data)
         subprocess.run(
-            ["ffmpeg", "-y", "-i", str(webm_path), "-ar", "16000", "-ac", "1", str(wav_path)],
+            [FFMPEG_BIN, "-y", "-i", str(webm_path), "-ar", "16000", "-ac", "1", str(wav_path)],
             check=True,
             capture_output=True,
         )
@@ -111,11 +128,25 @@ def build_payload(wav_b64: str, prompt: str, stream: bool) -> dict:
     }
 
 
-async def fetch_text(client: httpx.AsyncClient, url: str, headers: dict, payload: dict) -> str:
-    """Non-streaming completion; returns the message text."""
+async def fetch_text(
+    client: httpx.AsyncClient, url: str, headers: dict, payload: dict
+) -> tuple[str, dict, float]:
+    """Non-streaming completion; returns (text, usage, elapsed ms)."""
+    t0 = time.perf_counter()
     r = await client.post(url, json=payload, headers=headers)
     r.raise_for_status()
-    return (r.json()["choices"][0]["message"]["content"] or "").strip()
+    body = r.json()
+    text = (body["choices"][0]["message"]["content"] or "").strip()
+    return text, body.get("usage") or {}, ms_since(t0)
+
+
+def ms_since(t0: float) -> float:
+    return round((time.perf_counter() - t0) * 1000, 1)
+
+
+def wav_duration_ms(wav: bytes) -> float:
+    # 16 kHz mono 16-bit PCM after the 44-byte header (see webm_to_wav_bytes).
+    return round(max(len(wav) - 44, 0) / 32000 * 1000, 1)
 
 
 def one_line(text: str) -> str:
@@ -127,7 +158,18 @@ def one_line(text: str) -> str:
 async def transcribe(audio: UploadFile = File(...), mode: str = Form("transcribe")):
     if mode not in PROMPTS:
         return JSONResponse({"error": f"Unknown mode: {mode}"}, status_code=400)
-    wav_b64 = base64.b64encode(webm_to_wav_bytes(await audio.read())).decode()
+    t_request = time.perf_counter()
+    webm = await audio.read()
+    t0 = time.perf_counter()
+    wav = webm_to_wav_bytes(webm)
+    # Timing and token stats, sent to the UI as an SSE "stats" event at the end.
+    stats = {
+        "mode": mode,
+        "upload_bytes": len(webm),
+        "audio_ms": wav_duration_ms(wav),
+        "convert_ms": ms_since(t0),
+    }
+    wav_b64 = base64.b64encode(wav).decode()
     url = f"{LITELLM_BASE_URL}/chat/completions"
     headers = {"Authorization": f"Bearer {LITELLM_API_KEY}"}
     client = httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=10.0))
@@ -141,9 +183,10 @@ async def transcribe(audio: UploadFile = File(...), mode: str = Form("transcribe
             fetch_text(client, url, headers, build_payload(wav_b64, TRANSCRIBE_PROMPT, stream=False))
         )
 
-    req = client.build_request(
-        "POST", url, json=build_payload(wav_b64, PROMPTS[mode], stream=True), headers=headers
-    )
+    payload = build_payload(wav_b64, PROMPTS[mode], stream=True)
+    payload["stream_options"] = {"include_usage": True}  # token counts in the last chunk
+    req = client.build_request("POST", url, json=payload, headers=headers)
+    t_send = time.perf_counter()
     try:
         upstream = await client.send(req, stream=True)
     except httpx.HTTPError as e:
@@ -167,43 +210,150 @@ async def transcribe(audio: UploadFile = File(...), mode: str = Form("transcribe
             {"error": f"LiteLLM {upstream.status_code}: {message}"}, status_code=502
         )
 
-    async def token_stream():
+    async def question_event():
+        """Await the parallel transcription; return its SSE event (or "")."""
         try:
-            if question_task:
-                try:
-                    question = await question_task
-                except Exception as e:  # the answer is still useful without it
-                    print(f"[question transcription failed] {e}")
-                    question = ""
-                if question:
-                    yield f"event: question\ndata: {one_line(question)}\n\n"
+            question, usage, elapsed = await question_task
+        except Exception as e:  # the answer is still useful without it
+            print(f"[question transcription failed] {e}")
+            return ""
+        stats["question_ms"] = elapsed
+        stats["question_tokens"] = usage.get("completion_tokens")
+        return f"event: question\ndata: {one_line(question)}\n\n" if question else ""
+
+    async def token_stream():
+        question_sent = question_task is None
+        t_first = t_last = None
+        usage = {}
+        try:
             async for line in upstream.aiter_lines():
+                # Send the question as soon as it is ready, between answer tokens.
+                if not question_sent and question_task.done():
+                    question_sent = True
+                    if event := await question_event():
+                        yield event
                 if not line.startswith("data:"):
                     continue
                 data = line[5:].strip()
                 if data == "[DONE]":
                     break
                 try:
-                    delta = json.loads(data)["choices"][0]["delta"].get("content")
-                except (ValueError, KeyError, IndexError):
+                    chunk = json.loads(data)
+                except ValueError:
                     continue
+                usage = chunk.get("usage") or usage
+                choices = chunk.get("choices") or []
+                delta = choices[0].get("delta", {}).get("content") if choices else None
                 if delta:
+                    t_last = time.perf_counter()
+                    t_first = t_first or t_last
                     # The UI's SSE parser is line-based; keep each token on one line.
                     yield f"data: {one_line(delta)}\n\n"
+            if not question_sent:
+                if event := await question_event():
+                    yield event
         finally:
             if question_task and not question_task.done():
                 question_task.cancel()
             await upstream.aclose()
             await client.aclose()
+
+        tokens = usage.get("completion_tokens")
+        stats["prompt_tokens"] = usage.get("prompt_tokens")
+        stats["completion_tokens"] = tokens
+        if t_first:
+            stats["first_token_ms"] = round((t_first - t_send) * 1000, 1)
+            stats["generate_ms"] = round((t_last - t_send) * 1000, 1)
+            if tokens and tokens > 1 and t_last > t_first:
+                # Decode speed after the first token (excludes prompt/audio processing).
+                stats["tokens_per_s"] = round((tokens - 1) / (t_last - t_first), 1)
+        stats["server_ms"] = ms_since(t_request)
+        yield f"event: stats\ndata: {json.dumps(stats)}\n\n"
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(token_stream(), media_type="text/event-stream")
 
 
+class SpeakRequest(BaseModel):
+    text: str
+    voice: str | None = None
+
+
+def voice_studio_headers() -> dict:
+    return {"Authorization": f"Bearer {VOICE_STUDIO_API_KEY}"} if VOICE_STUDIO_API_KEY else {}
+
+
+def voice_studio_error(r: httpx.Response) -> JSONResponse:
+    try:
+        body = r.json()
+        error = body.get("error")
+        message = (error.get("message") if isinstance(error, dict) else error) or body.get("detail")
+    except (ValueError, AttributeError):
+        message = None
+    message = message or r.text
+    print(f"[Voice Studio {r.status_code}] {message}")
+    return JSONResponse({"error": f"Voice Studio {r.status_code}: {message}"}, status_code=502)
+
+
+@app.get("/voices")
+async def voices():
+    """List Voice Studio's voices (saved profiles first, then OpenAI aliases)."""
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
+            r = await client.get(
+                f"{VOICE_STUDIO_URL}/v1/audio/voices", headers=voice_studio_headers()
+            )
+    except httpx.HTTPError as e:
+        return JSONResponse({"error": f"Voice Studio unreachable: {e}"}, status_code=502)
+    if r.status_code != 200:
+        return voice_studio_error(r)
+    items = [
+        {
+            "id": v.get("id") or v.get("voice_id"),
+            "name": v.get("name") or v.get("id") or v.get("voice_id"),
+            "type": v.get("type", ""),
+            "language": v.get("language") or "",
+        }
+        for v in r.json().get("voices", [])
+        if v.get("id") or v.get("voice_id")
+    ]
+    items.sort(key=lambda v: (v["type"] != "profile", v["name"].lower()))
+    return {"voices": items, "default": VOICE_STUDIO_VOICE}
+
+
+@app.post("/speak")
+async def speak(req: SpeakRequest):
+    """Synthesize text with Voice Studio and return WAV audio."""
+    text = req.text.strip()
+    if not text:
+        return JSONResponse({"error": "Empty text"}, status_code=400)
+    payload = {
+        "model": VOICE_STUDIO_MODEL,
+        "voice": req.voice or VOICE_STUDIO_VOICE,
+        "input": text,
+        "response_format": "wav",
+    }
+    if VOICE_STUDIO_LANGUAGE:
+        payload["language"] = VOICE_STUDIO_LANGUAGE
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
+            r = await client.post(
+                f"{VOICE_STUDIO_URL}/v1/audio/speech", json=payload, headers=voice_studio_headers()
+            )
+    except httpx.HTTPError as e:
+        return JSONResponse({"error": f"Voice Studio unreachable: {e}"}, status_code=502)
+    if r.status_code != 200:
+        return voice_studio_error(r)
+    return Response(r.content, media_type=r.headers.get("content-type", "audio/wav"))
+
+
 def main():
     import uvicorn
 
-    uvicorn.run("server:app", host="0.0.0.0", port=8080, reload=True)
+    # Also restart when .env changes: settings are only read at startup.
+    uvicorn.run(
+        "server:app", host="0.0.0.0", port=8080, reload=True, reload_includes=[".env"]
+    )
 
 
 if __name__ == "__main__":
