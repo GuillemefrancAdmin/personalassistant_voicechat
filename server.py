@@ -11,8 +11,9 @@ import wave
 from pathlib import Path
 
 import httpx
+import websockets
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
@@ -36,6 +37,12 @@ ANSWER_PROMPT = os.getenv(
     "Reply in plain text without markdown, because the answer will be read aloud.",
 )
 PROMPTS = {"transcribe": TRANSCRIBE_PROMPT, "answer": ANSWER_PROMPT}
+# Sampling temperature for transcription requests only (answers keep the
+# server's default). Without it llama.cpp samples at 0.8, and Gemma E4B
+# sometimes carries out a spoken request instead of transcribing it (it wrote
+# the fox story asked for in 1 run out of 3 on a clip with silences; 0 out of
+# 3 at 0). Empty = not sent (the server's default).
+TRANSCRIBE_TEMPERATURE = os.getenv("TRANSCRIBE_TEMPERATURE", "0").strip()
 # Answer mode in two steps: transcribe the question, then answer the text.
 # Gemma 4 E4B answers far more accurately from text than straight from the
 # audio (e.g. "8 legs" for a spider instead of "5"), for ~0.2 s more before
@@ -45,25 +52,42 @@ ANSWER_TEXT_PROMPT = os.getenv(
     "ANSWER_TEXT_PROMPT",
     "You are a French voice assistant. The user's message is their spoken question, "
     "transcribed from French speech (it may contain small transcription errors). "
-    "Answer it directly and concisely, in French. Reply in plain text without markdown, "
+    "Answer it directly, in French. "
+    "Match the length to the request: a few sentences for a simple question, but when the user asks for a story, a detailed explanation or other long content, write it in full, without refusing, shortening it or offering a summary instead. "
+    "Reply in plain text without markdown, "
     "because the answer will be read aloud.",
 )
-# Relay: Gemma writes the opening of the answer (fast first word); once its
-# first sentence of RELAY_MIN_WORDS+ words is done, Gemma is stopped and
-# CONTINUE_MODEL (a stronger, slower model) writes the rest while the opening
-# is being spoken. A short answer that Gemma finishes first is not relayed.
+# Relay: Gemma (fast first word) writes only a short, generic opening that
+# introduces the subject without committing to facts; CONTINUE_MODEL
+# (gpt-oss-20b, stronger but slower) then writes the actual answer while the
+# opening is being spoken. If Gemma rambles past RELAY_MAX_WORDS words, it is
+# stopped at the next sentence end.
 CONTINUE_MODEL = os.getenv("CONTINUE_MODEL", "reasoning-local")
 CONTINUE_REASONING_EFFORT = os.getenv("CONTINUE_REASONING_EFFORT", "low")
-RELAY_MIN_WORDS = int(os.getenv("RELAY_MIN_WORDS", "12"))
+RELAY_MAX_WORDS = int(os.getenv("RELAY_MAX_WORDS", "25"))
+OPENER_PROMPT = os.getenv(
+    "OPENER_PROMPT",
+    "You are a French voice assistant. The user's message is their spoken question, "
+    "transcribed from French speech. Do NOT answer it: another assistant will give the "
+    "actual answer right after you. Write only a short, natural spoken opening in French, "
+    "one or two short sentences (at most 20 words in all), that reacts to the question and introduces "
+    "its subject in general terms, without any fact, number, name, list or conclusion. "
+    "Vary how you start (not always 'Ah'). For example, for 'Comment volent les avions ?': "
+    "'Les avions, voilà une question qu'on se pose tous un jour en regardant le ciel. "
+    "Et la réponse tient en quelques idées simples.' "
+    "Plain text without markdown, because it will be read aloud.",
+)
 CONTINUE_PROMPT = os.getenv(
     "CONTINUE_PROMPT",
-    "The beginning of your answer was written by a smaller model and has already been "
-    "spoken aloud. Write only what comes next, in the same voice and register: do not "
-    "repeat, rephrase or greet again, and make the first sentence follow on naturally "
-    "from the last sentence of the beginning (no pronoun without a clear antecedent). "
-    "If the beginning contains a factual error, correct "
-    "it naturally (for example 'En fait, …'). Stay concise: a few short sentences at most. "
-    "If the beginning already answers the question completely, reply with exactly [FIN].",
+    "The beginning of your answer, a short generic introduction written by a smaller "
+    "model, has already been spoken aloud; it does not answer the question yet. Now give "
+    "the actual answer, writing only what comes next, in the same voice and register: do "
+    "not repeat, rephrase or greet again, and make the first sentence follow on naturally "
+    "from the introduction (no pronoun without a clear antecedent). If the introduction "
+    "says something wrong, correct it naturally (for example 'En fait, …'). "
+    "Never repeat any sentence of the introduction. Use plain sentences, with no "
+    "numbered or bulleted list. "
+    "Match the length to the request: a few sentences for a simple question, but when the user asks for a story, a detailed explanation or other long content, write it in full, without refusing, shortening it or offering a summary instead.",
 )
 CONTINUE_END = "[FIN]"
 # Added to the answer prompt when the UI asks for an expressive answer.
@@ -84,6 +108,18 @@ EXPRESSIVE_PROMPT = os.getenv(
     "Eh oui !'. Never mention or explain the tags. You are the assistant: never repeat "
     "the speaker's own story as if it were yours.",
 )
+
+# Speech-to-text engines the UI can choose between:
+#   "gemma"  - record, then upload: LITELLM_MODEL transcribes the whole clip.
+#   "kyutai" - stream: the microphone goes live over /ws/stt to a Kyutai STT
+#              server (D:\Github\kyutai-stt), words appear while speaking and
+#              the text is final ~0.3 s after the end; /answer then answers it.
+# Defaults per mode: STT_ENGINE for push-to-talk, STT_ENGINE_HANDS_FREE for
+# hands-free (live words, and it never answers instead of transcribing).
+# The UI's choice for each mode (saved in the browser) wins.
+STT_ENGINE = os.getenv("STT_ENGINE", "gemma").strip().lower()
+STT_ENGINE_HANDS_FREE = os.getenv("STT_ENGINE_HANDS_FREE", "kyutai").strip().lower()
+KYUTAI_STT_URL = os.getenv("KYUTAI_STT_URL", "ws://localaitools:8093/ws").strip()
 
 # ffmpeg converts the browser's webm to WAV. Set FFMPEG_BIN to its full path
 # when ffmpeg is not on the PATH of the process running the server.
@@ -159,6 +195,79 @@ def index():
     return HTML_TEMPLATE.replace("__JSX_CODE__", jsx_code)
 
 
+def kyutai_health_url() -> str:
+    """http(s)://host:port/health of the Kyutai STT server."""
+    base = re.sub(r"^ws", "http", KYUTAI_STT_URL)
+    return re.sub(r"/ws/?$", "", base) + "/health"
+
+
+@app.get("/config")
+async def config():
+    """Speech-to-text engines for the UI, and whether Kyutai is reachable."""
+    kyutai = {"url": KYUTAI_STT_URL, "available": False, "status": "not configured"}
+    if KYUTAI_STT_URL:
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(2.0)) as c:
+                r = await c.get(kyutai_health_url())
+            kyutai["status"] = r.json().get("status", f"HTTP {r.status_code}")
+            kyutai["available"] = kyutai["status"] == "ok"
+        except (httpx.HTTPError, ValueError) as e:
+            kyutai["status"] = f"unreachable ({type(e).__name__})"
+    return {
+        "stt_default": STT_ENGINE if STT_ENGINE in ("gemma", "kyutai") else "gemma",
+        "stt_default_hands_free": STT_ENGINE_HANDS_FREE if STT_ENGINE_HANDS_FREE in ("gemma", "kyutai") else "kyutai",
+        "gemma": {"model": LITELLM_MODEL},
+        "kyutai": kyutai,
+    }
+
+
+@app.websocket("/ws/stt")
+async def ws_stt(ws: WebSocket):
+    """Relay the browser's live microphone audio to the Kyutai STT server and
+    its words back (see the protocol in kyutai-stt/stt_server.py). The browser
+    talks to this app only, so the Kyutai address stays a server setting."""
+    await ws.accept()
+    if not KYUTAI_STT_URL:
+        await ws.send_json({"type": "error", "message": "KYUTAI_STT_URL is not set"})
+        await ws.close()
+        return
+    try:
+        upstream = await websockets.connect(KYUTAI_STT_URL, max_size=None, open_timeout=5)
+    except (OSError, websockets.WebSocketException, TimeoutError) as e:
+        await ws.send_json({"type": "error", "message": f"Kyutai STT unreachable: {e}"})
+        await ws.close()
+        return
+
+    async def browser_to_kyutai():
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                return
+            if msg.get("bytes") is not None:
+                await upstream.send(msg["bytes"])
+            elif msg.get("text") is not None:
+                await upstream.send(msg["text"])
+
+    async def kyutai_to_browser():
+        async for message in upstream:
+            await ws.send_text(message if isinstance(message, str) else message.decode())
+
+    tasks = {asyncio.create_task(browser_to_kyutai()), asyncio.create_task(kyutai_to_browser())}
+    try:
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in done:
+            if (e := t.exception()) and not isinstance(e, (WebSocketDisconnect, websockets.ConnectionClosed)):
+                print(f"[stt relay] {e!r}")
+    finally:
+        for t in tasks:
+            t.cancel()
+        await upstream.close()
+        try:
+            await ws.close()
+        except RuntimeError:
+            pass  # already closed by the browser
+
+
 def webm_to_wav_bytes(data: bytes) -> bytes:
     """Convert the browser's webm recording to 16 kHz mono WAV with ffmpeg."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -191,17 +300,22 @@ def build_text_payload(system: str, text: str, stream: bool) -> dict:
     return {
         "model": LITELLM_MODEL,
         "stream": stream,
-        "max_tokens": 500,
+        "max_tokens": 2000,  # room for a long story
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
     }
 
 
-def build_payload(wav_b64: str, prompt: str, stream: bool) -> dict:
-    return {
+def build_payload(wav_b64: str, prompt: str, stream: bool, transcription: bool = False) -> dict:
+    """Audio + prompt. transcription=True adds TRANSCRIBE_TEMPERATURE (not
+    used when answering straight from the audio)."""
+    payload = {
         "model": LITELLM_MODEL,
         "stream": stream,
         "max_tokens": 500,
-        "messages": [
+    }
+    if transcription and TRANSCRIBE_TEMPERATURE:
+        payload["temperature"] = float(TRANSCRIBE_TEMPERATURE)
+    payload["messages"] = [
             {
                 "role": "user",
                 "content": [
@@ -209,8 +323,8 @@ def build_payload(wav_b64: str, prompt: str, stream: bool) -> dict:
                     {"type": "text", "text": prompt},
                 ],
             }
-        ],
-    }
+        ]
+    return payload
 
 
 async def fetch_text(
@@ -282,7 +396,7 @@ async def transcribe(
     question = ""
     if mode == "answer":
         question_task = asyncio.create_task(
-            fetch_text(client, url, headers, build_payload(wav_b64, TRANSCRIBE_PROMPT, stream=False))
+            fetch_text(client, url, headers, build_payload(wav_b64, TRANSCRIBE_PROMPT, stream=False, transcription=True))
         )
     if mode == "answer" and ANSWER_FROM_TEXT:
         try:
@@ -293,15 +407,56 @@ async def transcribe(
             print(f"[question transcription failed] {e}")
         question_task = None
 
-    if question:
-        system = f"{ANSWER_TEXT_PROMPT} {EXPRESSIVE_PROMPT}" if expressive else ANSWER_TEXT_PROMPT
-        payload = build_text_payload(system, question, stream=True)
-        stats["answer_from"] = "text"
-    else:
-        payload = build_payload(wav_b64, prompt, stream=True)
-        stats["answer_from"] = "audio"
+    return await stream_answer(
+        client=client, url=url, headers=headers, stats=stats, t_request=t_request,
+        question=question, question_task=question_task, wav_b64=wav_b64, prompt=prompt,
+        expressive=expressive, relay=relay,
+    )
+
+
+class AnswerRequest(BaseModel):
+    question: str
+    expressive: bool = False
+    relay: bool = False
+
+
+@app.post("/answer")
+async def answer(req: AnswerRequest):
+    """Answer a question already transcribed by the browser (Kyutai streaming
+    STT). Same SSE stream as /transcribe in answer mode."""
+    question = one_line(req.question).strip()
+    if not question:
+        return JSONResponse({"error": "Empty question"}, status_code=400)
+    stats = {"mode": "answer", "expressive": req.expressive, "stt_engine": "kyutai"}
+    return await stream_answer(
+        client=httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=10.0)),
+        url=f"{LITELLM_BASE_URL}/chat/completions",
+        headers={"Authorization": f"Bearer {LITELLM_API_KEY}"},
+        stats=stats, t_request=time.perf_counter(),
+        question=question, question_task=None, wav_b64=None, prompt=ANSWER_PROMPT,
+        expressive=req.expressive, relay=req.relay,
+    )
+
+
+async def stream_answer(
+    *, client: httpx.AsyncClient, url: str, headers: dict, stats: dict, t_request: float,
+    question: str, question_task, wav_b64: str | None, prompt: str, expressive: bool, relay: bool,
+):
+    """Stream the reply as SSE: the question event, answer tokens (from the
+    question text when there is one, else from the audio), then stats.
+    question_task: a transcription still running in parallel, or None."""
     relay = relay and bool(question) and bool(CONTINUE_MODEL)
     stats["relay"] = relay
+    if question:
+        base = OPENER_PROMPT if relay else ANSWER_TEXT_PROMPT
+        system = f"{base} {EXPRESSIVE_PROMPT}" if expressive else base
+        payload = build_text_payload(system, question, stream=True)
+        if relay:
+            payload["max_tokens"] = 100  # the opener is one or two sentences
+        stats["answer_from"] = "text"
+    else:
+        payload = build_payload(wav_b64, prompt, stream=True, transcription=stats.get("mode") == "transcribe")
+        stats["answer_from"] = "audio"
     payload["stream_options"] = {"include_usage": True}  # token counts in the last chunk
     req = client.build_request("POST", url, json=payload, headers=headers)
     t_send = time.perf_counter()
@@ -340,10 +495,11 @@ async def transcribe(
         return f"event: question\ndata: {one_line(question)}\n\n" if question else ""
 
     def relay_cut(before: str, after: str) -> int | None:
-        """End of the first sentence of RELAY_MIN_WORDS+ words that the latest
-        delta completes (a sentence end followed by whitespace), or None."""
+        """End of the first sentence ending past RELAY_MAX_WORDS words that the
+        latest delta completes (a sentence end followed by whitespace), or None.
+        Caps an opener that runs on instead of staying generic."""
         for m in re.finditer(r"[.!?…](?=\s)", after):
-            if m.end() >= len(before) and len(after[: m.end()].split()) >= RELAY_MIN_WORDS:
+            if m.end() >= len(before) and len(after[: m.end()].split()) >= RELAY_MAX_WORDS:
                 return m.end()
         return None
 
@@ -353,7 +509,7 @@ async def transcribe(
         p = {
             "model": CONTINUE_MODEL,
             "stream": True,
-            "max_tokens": 1500,  # reasoning models spend some on thinking
+            "max_tokens": 3000,  # thinking + a possibly long answer
             "messages": [
                 {"role": "system", "content": f"{system} {CONTINUE_PROMPT}"},
                 {"role": "user", "content": question},
@@ -369,7 +525,8 @@ async def transcribe(
                 print(f"[continuation {r.status_code}] {(await r.aread())[:300]!r}")
                 return
             async for line in r.aiter_lines():
-                if delta := sse_delta(line):
+                # gpt-oss tends to add markdown (**Chapitre 1**) despite the prompt.
+                if delta := (sse_delta(line) or "").replace("*", "").replace("#", ""):
                     stats.setdefault("continue_first_token_ms", ms_since(t0))
                     yield delta
         stats["continue_ms"] = ms_since(t0)
@@ -422,8 +579,9 @@ async def transcribe(
                     question_task.cancel()
                 await upstream.aclose()
 
-            if cut:
+            if relay and answer.strip():
                 stats["opener_chars"] = len(answer)
+                stats["opener_cut"] = cut
                 # Hold back anything that may be the start of the end marker,
                 # and drop the marker itself.
                 pending, first = "", True
@@ -512,15 +670,35 @@ async def voices():
     return {"voices": items, "default": VOICE_STUDIO_VOICE}
 
 
+SOUND_TAG_RE = re.compile(
+    r"\[\s*(laughter|sigh|confirmation-[a-z]+|question-[a-z]+|surprise-[a-z]+|"
+    r"dissatisfaction-[a-z]+)\s*\]",
+    re.IGNORECASE,
+)
+
+
+def normalize_sound_tags(text: str) -> str:
+    """OmniVoice only renders lowercase tags ([surprise-oh]); models sometimes
+    write [Surprise-oh], which is then read aloud. Lowercase known tags and
+    drop any other bracketed word so it is never spoken."""
+    def fix(m: re.Match) -> str:
+        known = SOUND_TAG_RE.fullmatch(m.group(0))
+        return f"[{known.group(1).lower()}]" if known else ""
+
+    return re.sub(r"\[[^\]\n]{1,30}\]", fix, text)
+
+
 @app.post("/speak")
-async def speak(req: SpeakRequest):
+async def speak(req: SpeakRequest, request: Request):
     """Synthesize text with Voice Studio and return WAV audio.
 
     Asks for streamed raw PCM rather than a WAV file: Voice Studio sends the
     whole PCM stream as soon as it is generated, while its plain WAV/PCM
     responses take about 1 s more to arrive for a few seconds of speech.
+    If the browser gives up (the UI's stop button), the Voice Studio request
+    is dropped too, so it stops generating audio nobody will hear.
     """
-    text = req.text.strip()
+    text = normalize_sound_tags(req.text).strip()
     if not text:
         return JSONResponse({"error": "Empty text"}, status_code=400)
     payload = {
@@ -537,7 +715,8 @@ async def speak(req: SpeakRequest):
     if VOICE_STUDIO_SEED:
         payload["seed"] = int(VOICE_STUDIO_SEED)
     deadline = time.perf_counter() + VOICE_STUDIO_BUSY_WAIT_S
-    try:
+
+    async def synthesize() -> httpx.Response:
         async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
             while True:
                 r = await client.post(
@@ -547,10 +726,21 @@ async def speak(req: SpeakRequest):
                 )
                 # GPU worker busy (another app, or a previous answer): wait and retry.
                 if r.status_code != 429 or time.perf_counter() > deadline:
-                    break
+                    return r
                 await asyncio.sleep(0.2)
+
+    task = asyncio.create_task(synthesize())
+    try:
+        while not task.done():
+            await asyncio.wait({task}, timeout=0.1)
+            if not task.done() and await request.is_disconnected():
+                task.cancel()  # closes the connection to Voice Studio
+                return Response(status_code=499)
+        r = task.result()
     except httpx.HTTPError as e:
         return JSONResponse({"error": f"Voice Studio unreachable: {e}"}, status_code=502)
+    finally:
+        task.cancel()
     if r.status_code != 200:
         return voice_studio_error(r)
     buf = io.BytesIO()

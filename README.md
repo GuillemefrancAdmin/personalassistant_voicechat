@@ -13,6 +13,17 @@ Forked from [hanneshapke/gemma4-transcribe](https://github.com/hanneshapke/gemma
 
 The default prompts assume the speaker talks **French** and ask for answers in French. You can change them in `.env` (see below).
 
+## Speech-to-text engines
+
+The **Transcription** list in the UI picks who turns your voice into text, with one choice per mode: push-to-talk and hands-free. Each choice is remembered in the browser. The defaults are Gemma for push-to-talk (`STT_ENGINE`) and Kyutai for hands-free (`STT_ENGINE_HANDS_FREE`); when the Kyutai server is down, Gemma transcribes meanwhile.
+
+| Engine | How it works | When the text is ready |
+| --- | --- | --- |
+| **Gemma (après l'enregistrement)** (push-to-talk default) | The recording is uploaded when you stop, and Gemma 4 transcribes the whole clip through LiteLLM (`POST /transcribe`). | ~0.4 s after you stop for a short question, more for long ones |
+| **Kyutai (temps réel)** (hands-free default) | The microphone streams live over `/ws/stt` to [Kyutai STT 1B (fr/en)](https://huggingface.co/kyutai/stt-1b-en_fr). Words appear while you speak, in both modes and in hands-free mode. In answer mode, Gemma then answers the text (`POST /answer`). | ~0.3 s after you stop, whatever the length |
+
+Kyutai needs its own server, in the sibling folder `kyutai-stt` (`start.ps1`, port 8093, about 2.3 GB of VRAM). If it is not running, the list marks it **indisponible**. If it fails during a recording, that recording goes to Gemma instead and a notice says so. In our tests on 5 French questions, both engines transcribed accurately; Kyutai wrote "pâtes à" for "pattes a" once, and it never answers the question instead of transcribing it.
+
 ## How it works
 
 ```text
@@ -29,7 +40,7 @@ Browser (answer read aloud, chunk by chunk, gapless Web Audio playback)
 
 In answer mode the server works in two steps: Gemma first transcribes the question, then answers the transcribed **text**. Gemma 4 E4B answers much more accurately from text than straight from the audio: in our tests, from the audio it gave a spider 5 legs and denied that octopuses have 3 hearts, and from the text it got both right. The cost is about 0.2 s more before the first word (0.35–0.65 s in total). The question is sent to the browser first, then the answer tokens follow. With `ANSWER_FROM_TEXT=0`, the server answers straight from the audio instead, running the transcription in parallel.
 
-**Relay mode** (the UI's **Relais modèle avancé** option, form field `relay=true`) keeps Gemma's fast first word and lets a stronger model write the rest. Gemma stops at the first sentence end after `RELAY_MIN_WORDS` words. `CONTINUE_MODEL` then receives the question and that opening, and its continuation streams after it, while the opening is already being spoken. With `gpt-oss-20b` the continuation starts 1.5–2.7 s after the cut, which is less time than the opening takes to read aloud (about 4 s). If Gemma finishes a short answer before the cut, the answer stays entirely Gemma's. If the stronger model has nothing to add, it replies `[FIN]`, which the server drops.
+**Relay mode** (the UI's **Relais modèle avancé** option, form field `relay=true`) keeps Gemma's fast first word and lets a stronger model give the actual answer. Gemma is asked (`OPENER_PROMPT`) for only a short, generic spoken opening: one or two sentences that react to the question and introduce its subject without any fact, so it cannot get the answer wrong. `CONTINUE_MODEL` (`gpt-oss-20b` by default) then receives the question and that opening and writes the answer, which streams after it while the opening is already being spoken. Its first token arrives 1.1–2.4 s after the opening, well before the opening finishes playing (6–10 s). If Gemma runs on past `RELAY_MAX_WORDS` words, it is stopped at the next sentence end (stats `opener_cut`).
 
 ## Requirements
 
@@ -71,13 +82,18 @@ Open http://localhost:8080.
 | `LITELLM_BASE_URL` | `http://localaitools:4000/v1` | OpenAI-compatible LiteLLM endpoint |
 | `LITELLM_API_KEY` | *(empty)* | LiteLLM virtual key |
 | `LITELLM_MODEL` | `fast-local` | Model group with audio input, e.g. `gemma-audio` |
+| `STT_ENGINE` | `gemma` | Default speech-to-text engine for push-to-talk (`gemma` or `kyutai`) until one is picked in the UI |
+| `STT_ENGINE_HANDS_FREE` | `kyutai` | Default speech-to-text engine for hands-free mode |
+| `KYUTAI_STT_URL` | `ws://localaitools:8093/ws` | WebSocket of the Kyutai STT server. Empty = Kyutai off |
 | `TRANSCRIBE_PROMPT` | French transcription prompt | Instruction sent with the audio in transcribe mode |
+| `TRANSCRIBE_TEMPERATURE` | `0` | Sampling temperature of transcription requests only (transcribe mode, live preview, and the question in answer mode); answers keep the server's default. Empty = not sent. At llama.cpp's default (0.8), Gemma E4B wrote the story a recording asked for instead of transcribing it in 1 run out of 3; at 0 it transcribed every test clip |
 | `ANSWER_FROM_TEXT` | `1` | Answer mode: answer the transcribed question (`1`) or straight from the audio (`0`) |
 | `ANSWER_TEXT_PROMPT` | French voice-assistant prompt | System prompt used to answer the transcribed question |
-| `CONTINUE_MODEL` | `reasoning-local` | Relay mode: the stronger LiteLLM model that writes the rest of the answer. Empty = relay off |
+| `CONTINUE_MODEL` | `reasoning-local` | Relay mode: the stronger LiteLLM model (`gpt-oss-20b`) that writes the actual answer. Empty = relay off |
 | `CONTINUE_REASONING_EFFORT` | `low` | `reasoning_effort` sent to `CONTINUE_MODEL` (empty = not sent) |
-| `RELAY_MIN_WORDS` | `12` | Relay mode: Gemma stops at the first sentence end after this many words |
-| `CONTINUE_PROMPT` | Continuation prompt | Tells `CONTINUE_MODEL` to continue the spoken opening without repeating it, or to reply `[FIN]` |
+| `OPENER_PROMPT` | Generic-opening prompt | Relay mode: asks Gemma for a short opening that introduces the subject without answering |
+| `RELAY_MAX_WORDS` | `25` | Relay mode: safety cap, Gemma is stopped at the first sentence end after this many words |
+| `CONTINUE_PROMPT` | Continuation prompt | Tells `CONTINUE_MODEL` to give the actual answer after the spoken opening, without repeating it or using lists |
 | `ANSWER_PROMPT` | French answer prompt | Instruction sent with the audio when answering straight from it (`ANSWER_FROM_TEXT=0`, or if the transcription fails) |
 | `EXPRESSIVE_PROMPT` | French spoken-style prompt | Added to `ANSWER_PROMPT` when the UI asks for sound tags (see `expressive` below) |
 | `FFMPEG_BIN` | `ffmpeg` | Full path to ffmpeg, if it is not on the server's `PATH` |
@@ -103,7 +119,7 @@ Serves the UI as a single page (React 18 from a CDN, with in-browser Babel trans
 
 - `audio`: the recording (webm from MediaRecorder)
 - `mode`: `transcribe` (default) or `answer`
-- `expressive`: `true` to ask Gemma, in answer mode, for spoken-style French with Voice Studio sound tags. OmniVoice turns `[laughter]`, `[sigh]`, `[surprise-oh]`, `[surprise-ah]`, `[question-ah]` and `[dissatisfaction-hnn]` into a laugh, a sigh or an interjection instead of reading them. The UI's **Expressions (rires, soupirs…)** option sends it (on by default), passes the tags to `/speak` and hides them in the text shown on screen.
+- `expressive`: `true` to ask Gemma, in answer mode, for spoken-style French with Voice Studio sound tags. OmniVoice turns `[laughter]`, `[sigh]`, `[surprise-oh]`, `[surprise-ah]`, `[question-ah]` and `[dissatisfaction-hnn]` into a laugh, a sigh or an interjection instead of reading them. The UI's **Expressions (rires, soupirs…)** option sends it (on by default), passes the tags to `/speak` and hides them in the text shown on screen. `/speak` lowercases these tags (models sometimes write `[Surprise-oh]`, which OmniVoice would read aloud) and drops any other bracketed word.
 
 The response is a Server-Sent Events stream, with one text chunk per `data:` line:
 
@@ -128,7 +144,7 @@ The `stats` event holds timings in milliseconds and token counts:
 | `convert_ms` | ffmpeg webm → WAV conversion |
 | `question_ms`, `question_tokens` | Answer mode: the transcription of the question |
 | `answer_from` | Answer mode: `text` (answered from the transcription) or `audio` |
-| `relay`, `opener_chars`, `continued` | Relay mode: on or off, length of Gemma's opening (absent if there was no cut), and whether the stronger model added anything |
+| `relay`, `opener_chars`, `opener_cut`, `continued` | Relay mode: on or off, length of Gemma's opening, whether it hit `RELAY_MAX_WORDS`, and whether the stronger model answered |
 | `continue_first_token_ms`, `continue_ms` | Relay mode: request to `CONTINUE_MODEL` → its first token / its last token |
 | `first_token_ms` | Answer request sent to LiteLLM → first token (in two-step answer mode, this starts after the transcription) |
 | `generate_ms` | Request sent to LiteLLM → last token (the STT time in transcribe mode) |
@@ -140,9 +156,29 @@ The UI shows these under each message, along with the TTS timings it measures it
 
 Errors from LiteLLM come back as HTTP 502 with `{"error": "..."}`. The UI displays that message.
 
+### `GET /config`
+
+The speech-to-text default and whether the Kyutai server answers its `/health`:
+
+```json
+{"stt_default": "gemma", "stt_default_hands_free": "kyutai", "gemma": {"model": "gemma-audio"}, "kyutai": {"url": "ws://localaitools:8093/ws", "available": true, "status": "ok"}}
+```
+
+### `WebSocket /ws/stt`
+
+Relays the browser's live microphone to the Kyutai STT server and its words back, so the browser only talks to this app. The browser sends binary frames of 16-bit mono PCM at 24 kHz, then `{"type": "end"}` when you stop. It receives `{"type": "word", "text": " bonjour"}` while you speak, then `{"type": "final", "text": "...", "audio_ms": ..., "flush_ms": ..., "step_ms": ...}`, or `{"type": "error", "message": "..."}`.
+
+### `POST /answer`
+
+JSON body `{"question": "...", "expressive": false, "relay": false}`: answers a question already transcribed (by Kyutai). The response is the same SSE stream as `/transcribe` in answer mode, starting with the `question` event. Its stats carry `"stt_engine": "kyutai"`; the UI adds Kyutai's own timings (end of recording → final text, and speed).
+
 ### `GET /voices`
 
 Lists Voice Studio's voices (from its `/v1/audio/voices`): saved profiles first, then the OpenAI alias names. The UI shows them in the **Voix** dropdown in answer mode and remembers your choice in the browser.
+
+An **Arrêter** button always sits above the record button, lit whenever something can be stopped (Escape does the same). It stops everything at once: the voice goes quiet and the rest of the answer is not read, the answer being generated is dropped, a recording in progress is discarded (not sent), and hands-free listening stops (the mode stays selected). The server also drops its Voice Studio request when the browser gives up, so Voice Studio stops working on audio nobody will hear.
+
+**Mains libres (détection de la voix)** picks the hands-free mode (the choice is remembered in the browser). The microphone only opens when you press the round button, which reads **Écouter** in this mode (**Enregistrer** otherwise) and **Arrêter** once listening or recording, never on its own when the page loads; pressing it again, or **Arrêter**, stops listening. While listening, the microphone stays open. When you start speaking, the voice stops (and any answer still coming is dropped), and recording starts, including the 0.4 s just before speech was detected. When you pause for 0.9 s, what you said is sent like a normal recording and answered. Detection compares the microphone level with the background noise; the threshold is raised while the assistant talks, and the browser's echo cancellation removes most of its voice from the microphone. With speakers, the assistant can still interrupt itself in a loud room: headphones avoid that. The thresholds are the `VAD_*` constants at the top of the JSX file. The **Voix → voix** latency counts from the real end of your speech, so it includes the 0.9 s pause.
 
 ```json
 {"voices": [{"id": "…", "name": "Narrateur", "type": "profile", "language": "French"}], "default": "default"}
@@ -150,7 +186,7 @@ Lists Voice Studio's voices (from its `/v1/audio/voices`): saved profiles first,
 
 ### `POST /speak`
 
-JSON body `{"text": "...", "voice": "<voice id>"}` (`voice` is optional and defaults to `VOICE_STUDIO_VOICE`). The server forwards it to Voice Studio's OpenAI-compatible `/v1/audio/speech` and returns the WAV audio. Voice Studio runs one generation and queues one more; when it answers 429 (busy), the server retries for up to 20 s. The UI keeps at most two `/speak` requests in flight. Its first chunk stops at the first clause so the first sound comes early, and sentences that arrive while both requests are busy are merged into one. The UI plays the audio with the Web Audio API: it trims the silence at both ends of each chunk, brings every chunk to the same loudness (Voice Studio normalizes each one on its own), and schedules each chunk right after the previous one with the pauses Voice Studio itself leaves in a one-block render: about 0.5 s between sentences and 0.3 s after a comma. Voice Studio shapes the intonation over the whole text it receives, so each cut is audible. The **Découpage** list picks the trade-off:
+JSON body `{"text": "...", "voice": "<voice id>"}` (`voice` is optional and defaults to `VOICE_STUDIO_VOICE`). The server forwards it to Voice Studio's OpenAI-compatible `/v1/audio/speech` and returns the WAV audio. Voice Studio runs one generation and queues one more; when it answers 429 (busy), the server retries for up to 20 s. The UI keeps at most two `/speak` requests in flight. Its first chunk stops at the first clause so the first sound comes early, and sentences that arrive while both requests are busy are merged into one. The UI plays the audio with the Web Audio API: it trims the silence at both ends of each chunk (keeping the fading end of the last syllable), fades each chunk in and out over a few milliseconds so no click is heard where chunks join, brings every chunk to the same loudness (Voice Studio normalizes each one on its own), and schedules each chunk right after the previous one with the pauses Voice Studio itself leaves in a one-block render: about 0.5 s between sentences and 0.3 s after a comma. Voice Studio shapes the intonation over the whole text it receives, so each cut is audible. The **Découpage** list picks the trade-off:
 
 | Option | Requests | Result |
 | --- | --- | --- |
@@ -181,6 +217,7 @@ Text longer than 4,000 characters is cut at a sentence end (Voice Studio's limit
 | **python-multipart** | Parses the audio upload |
 | **httpx** | Async client for the LiteLLM and Voice Studio APIs |
 | **python-dotenv** | Loads `.env` |
+| **websockets** | Client for the Kyutai STT server (`/ws/stt` relay) |
 | **ffmpeg** (system) | Converts browser webm to WAV |
 
 ## Known limitations
