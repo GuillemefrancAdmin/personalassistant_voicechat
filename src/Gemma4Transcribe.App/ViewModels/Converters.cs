@@ -1,0 +1,32 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Data;
+
+namespace Gemma4Transcribe.App.ViewModels;
+
+/// <summary>Uppercases text (the web UI used CSS <c>text-transform: uppercase</c>).</summary>
+public sealed class UpperCase : IValueConverter
+{
+    public static readonly UpperCase Instance = new();
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        (value as string)?.ToUpper(CultureInfo.CurrentCulture) ?? "";
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>Visible when every bound boolean is true.</summary>
+public sealed class AllTrueToVisibility : IMultiValueConverter
+{
+    public static readonly AllTrueToVisibility Instance = new();
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
+        values.All(v => v is true) ? Visibility.Visible : Visibility.Collapsed;
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => [];
+}
+
+/// <summary>Visible when the bound number is greater than zero.</summary>
+public sealed class PositiveToVisibility : IValueConverter
+{
+    public static readonly PositiveToVisibility Instance = new();
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is int n && n > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}

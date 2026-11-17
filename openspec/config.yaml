@@ -1,0 +1,5 @@
+version: '1'
+workspace:
+  name: My OpenSpec Workspace
+githubCopilot:
+  cloudAgent: true
