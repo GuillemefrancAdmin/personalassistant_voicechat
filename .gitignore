@@ -10,3 +10,6 @@ obj/
 .vs/
 *.user
 publish/
+
+# Local-only compose additions (e.g. a Tailscale port)
+deploy/**/docker-compose.override.yml

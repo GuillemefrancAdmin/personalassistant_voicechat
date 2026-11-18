@@ -1,0 +1,67 @@
+# LiteLLM proxy (port 4000) + Postgres. The app talks to Gemma and the relay
+# model through it. Secrets come from .env (same folder).
+#
+#   copy .env.example .env      # then fill in the secrets
+#   docker compose up -d        # start, or recreate
+#   docker compose restart litellm   # reload config.yaml
+#
+# The models run outside this stack (gemma-audio :8091, LM Studio :1234) and are
+# reached through host.docker.internal.
+#
+# Same project and container names as the existing stack: running this file
+# replaces that stack, including its config.yaml. See deploy/README.md.
+name: litellm
+
+services:
+  db:
+    container_name: litellm-postgres
+    image: postgres:16
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - litellm_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  litellm:
+    container_name: litellm-proxy
+    image: ghcr.io/berriai/litellm:latest   # tested with v1.110.0
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    # "4000:4000" publishes on IPv4 and IPv6: on Windows, "localhost" tries ::1
+    # first (with IPv4 only, every call lost ~2 s).
+    ports:
+      - "4000:4000"
+    environment:
+      CONFIG_FILE_PATH: /app/cfg/config.yaml
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./config.yaml:/app/cfg/config.yaml:ro
+    command: ["--port", "4000"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/readiness', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  litellm_postgres_data:
+    # default_litellm_postgres_data = the volume of the original stack (keys, spend).
+    name: ${LITELLM_DB_VOLUME:-litellm_postgres_data}

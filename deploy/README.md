@@ -1,0 +1,78 @@
+# Deploying the services
+
+Everything the transcriber needs besides its own code, one folder per service:
+
+| Folder | Service | Port | GPU |
+| --- | --- | --- | --- |
+| [gemma-audio/](gemma-audio/) | Gemma 4 E4B (audio + vision) through llama.cpp: transcription, short answers, relay opening | 8091 | 0 |
+| [voicestudio/](voicestudio/) | Voice Studio / OmniVoice: reads answers aloud | 3900 | 1 |
+| [litellm/](litellm/) | LiteLLM proxy + Postgres: the app's single endpoint for the models | 4000 | — |
+| [lm-studio/](lm-studio/) | LM Studio on the host (not Docker): `gemma-4-26b-a4b-it` for relay mode | 1234 | 0 + 1 |
+
+Why each setting is what it is (GPU pinning under Docker Desktop, the VRAM budget, troubleshooting) is explained in [../docs/docker-containers.md](../docs/docker-containers.md).
+
+## Requirements
+
+- Docker Desktop with the WSL 2 backend and NVIDIA GPU support (`docker run --rm --gpus all ubuntu nvidia-smi` lists the GPUs)
+- LM Studio
+- The Gemma 4 E4B files `gemma-4-E4B-it-Q4_K_M.gguf` and `mmproj-gemma-4-E4B-it-BF16.gguf` (`lmstudio-community/gemma-4-E4B-it-GGUF`)
+- Two 16 GB GPUs for the layout below. With one GPU, set every `*_GPU` to `0` and shrink the 26B's context or skip relay mode.
+
+## First deployment
+
+1. **Secrets and paths.** In each Docker folder, copy `.env.example` to `.env` and fill it in. The `.env` files are git-ignored.
+2. **LiteLLM.** If you already run LiteLLM for other apps, you can add the `gemma-audio` and `reasoning-local` entries from [litellm/config.yaml](litellm/config.yaml) to your own config instead. Otherwise:
+   ```powershell
+   cd deploy\litellm; docker compose up -d
+   ```
+3. **LM Studio.** Load `gemma-4-26b-a4b-it` and start its server on port 1234, as described in [lm-studio/README.md](lm-studio/README.md). Load it **before** the containers, so the GPU split is decided while both cards are still free.
+4. **Gemma and Voice Studio:**
+   ```powershell
+   .\deploy\start-all.ps1
+   ```
+   Gemma takes about 50 s to load. Voice Studio downloads about 4 GB of models on its first start, then loads OmniVoice on the first speech request (about 22 s).
+5. **The app.** In the repo root's `.env`:
+   ```dotenv
+   LITELLM_BASE_URL=http://localhost:4000/v1
+   LITELLM_API_KEY=<LITELLM_MASTER_KEY or a virtual key>
+   LITELLM_MODEL=gemma-audio
+   CONTINUE_MODEL=reasoning-local
+   CONTINUE_REASONING_EFFORT=none
+   VOICE_STUDIO_URL=http://localhost:3900
+   VOICE_STUDIO_API_KEY=<OMNIVOICE_API_KEY from voicestudio/.env>
+   ```
+   Then `uv run server.py` and open http://localhost:8080.
+
+## Updating
+
+`start-all.ps1` always pulls the newest images before starting the containers (`-NoPull` skips that, for offline use only). To also recreate containers whose image didn't change:
+
+```powershell
+.\deploy\start-all.ps1 -WithLiteLLM -Recreate
+```
+
+All images are prebuilt (ghcr.io, Docker Hub), so nothing is compiled locally. Voice Studio follows its `stable` tag (latest release). Use `:latest` in [voicestudio/docker-compose.yml](voicestudio/docker-compose.yml) to follow its main branch instead.
+
+## Taking over an existing installation
+
+The compose files keep the project and container names of the original stacks (`gemma-audio`, `voicestudio`, `litellm`). Running `docker compose up -d` from these folders **replaces** the running containers instead of failing on a name conflict. To keep the existing data, point the volume variables at the existing volumes:
+
+| `.env` | Variable | Existing volume |
+| --- | --- | --- |
+| `voicestudio/.env` | `OMNIVOICE_DATA_VOLUME` | `deploy_omnivoice-data` |
+| `litellm/.env` | `LITELLM_DB_VOLUME` | `default_litellm_postgres_data` |
+
+[litellm/config.yaml](litellm/config.yaml) is the full config of the local stack: this app's `gemma-audio` and `reasoning-local`, plus `fast-local`, `complex-local`, `router-judge` and `smart-router` for other clients. Edit models here, then run `docker compose restart litellm`.
+
+With `LITELLM_DB_VOLUME=default_litellm_postgres_data`, `docker compose up` warns that the volume "was created for project default". The warning is harmless: the existing keys and spend are used.
+
+## Checking
+
+```powershell
+docker ps --format "{{.Names}} | {{.Status}}"
+nvidia-smi --query-gpu=index,memory.used,memory.free --format=csv
+docker exec omnivoice-studio-gpu python -c "import torch;print(torch.cuda.get_device_properties(0).uuid)"   # UUID of GPU 1
+.\deploy\litellm\test-smart-router.ps1   # which real model smart-router picks for a simple and a hard prompt
+```
+
+More checks are in [../docs/docker-containers.md](../docs/docker-containers.md#checking-the-setup).

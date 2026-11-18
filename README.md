@@ -56,7 +56,7 @@ model_list:
       supports_audio_input: true
 ```
 
-The Docker Desktop containers this needs (`gemma-audio` and Voice Studio), their compose files, which GPU each one uses and how to check them are in [docs/docker-containers.md](docs/docker-containers.md).
+Everything needed to deploy the services (compose files for `gemma-audio`, Voice Studio and LiteLLM, `.env` templates, LM Studio settings) is in [deploy/](deploy/README.md). Which GPU each one uses, and why, is explained in [docs/docker-containers.md](docs/docker-containers.md).
 
 ## Quick start
 
@@ -181,6 +181,8 @@ Text longer than 4,000 characters is cut at a sentence end (Voice Studio's limit
 ├── gemma4-voice-transcriber.jsx   # React UI: recorder, waveform, modes, speech output
 ├── pyproject.toml / uv.lock       # Dependencies (uv)
 ├── .env.example                   # Configuration template
+├── deploy/                        # Services to run: gemma-audio, voicestudio, litellm, lm-studio
+├── docs/docker-containers.md      # GPU placement, VRAM budget, checks, troubleshooting
 └── README.md
 ```
 

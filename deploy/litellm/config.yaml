@@ -1,0 +1,115 @@
+# LiteLLM config of the local AI stack. gemma4-transcribe uses two of its groups:
+#   gemma-audio      transcription, short answers, relay opening (app: LITELLM_MODEL)
+#   reasoning-local  relay mode's stronger model (app: CONTINUE_MODEL; send reasoning_effort "none")
+# The other groups (fast-local, complex-local, router-judge, smart-router) serve other clients.
+#
+# LiteLLM - routage par complexité (fast-local : llama.cpp gemma-audio ; reasoning-local : LM Studio gemma-4-26b-a4b-it)
+# LM Studio tourne sur l'hôte Windows : depuis le conteneur, utiliser host.docker.internal
+
+model_list:
+  # Modèle rapide chat + vision (GPU 0) : Gemma 4 E4B servi par llama.cpp (conteneur gemma-audio, port 8091)
+  # Même copie du modèle que gemma-audio et router-judge : plus de second exemplaire dans LM Studio
+  # (économise ~6 Go de VRAM). Pas de phase de réflexion (--reasoning off), contexte 64k partagé en 2 slots (32k par requête).
+  - model_name: fast-local
+    litellm_params:
+      model: openai/gemma-4-e4b-it-audio
+      api_base: http://host.docker.internal:8091/v1
+      api_key: "none"
+      timeout: 120
+    model_info:
+      supports_vision: true
+      # 1 slot llama.cpp = 32k : le routeur envoie les conversations plus longues directement à reasoning-local
+      max_input_tokens: 32768
+
+  # Modèle de raisonnement / code agentique (GPU 1) : Gemma 4 26B A4B (LM Studio)
+  # Ancien modèle : gpt-oss-20b (voir config.yaml.bak-before-gemma26b-20261117)
+  - model_name: reasoning-local
+    litellm_params:
+      model: openai/gemma-4-26b-a4b-it
+      api_base: http://host.docker.internal:1234/v1
+      api_key: "lm-studio"
+      timeout: 600
+    model_info:
+      supports_vision: true
+      # Contexte chargé dans LM Studio (120064)
+      max_input_tokens: 120064
+
+  # Même Gemma 4 26B A4B (LM Studio) SANS réflexion : pour le niveau COMPLEX (~3x plus rapide, ~5 s au lieu de ~15 s).
+  # reasoning_effort "none" est le seul réglage que LM Studio respecte pour Gemma 4 (low / enable_thinking=false sont ignorés).
+  - model_name: complex-local
+    litellm_params:
+      model: openai/gemma-4-26b-a4b-it
+      api_base: http://host.docker.internal:1234/v1
+      api_key: "lm-studio"
+      # Passé tel quel à LM Studio : avec drop_params, LiteLLM supprime reasoning_effort pour ce modèle inconnu
+      extra_body:
+        reasoning_effort: "none"
+      timeout: 600
+    model_info:
+      supports_vision: true
+      max_input_tokens: 120064
+
+  # Juge de complexité : Gemma 4 E4B servi par llama.cpp (conteneur gemma-audio, port 8091)
+  # Avec le json_schema imposé par le routeur, Gemma réfléchit quoi qu'on fasse (LM Studio comme llama.cpp),
+  # jusqu'à 13 s. Sans schéma, il répond en ~0,15 s : on retire response_format et le format JSON
+  # est demandé dans classification_prompt (le routeur extrait le premier objet JSON de la réponse).
+  - model_name: router-judge
+    litellm_params:
+      model: openai/gemma-4-e4b-it-audio
+      api_base: http://host.docker.internal:8091/v1
+      api_key: "none"
+      reasoning_effort: "none"
+      additional_drop_params: ["response_format"]
+      timeout: 10
+
+  # Transcription / entrée audio : Gemma 4 E4B servi par llama.cpp (conteneur gemma-audio, GPU 0, port 8091)
+  # LM Studio refuse les blocs input_audio, d'où ce serveur séparé. Pas de fallback vers LM Studio.
+  - model_name: gemma-audio
+    litellm_params:
+      model: openai/gemma-4-e4b-it-audio
+      api_base: http://host.docker.internal:8091/v1
+      api_key: "none"
+      timeout: 300
+    model_info:
+      supports_audio_input: true
+
+  # Routeur virtuel
+  - model_name: smart-router
+    litellm_params:
+      model: auto_router/complexity_router
+      complexity_router_config:
+        # Classification par LLM : Gemma sans réflexion (router-judge) juge la complexité de chaque requête
+        classifier_type: llm
+        classification_prompt: "Les requêtes peuvent être en français ou en anglais. Classe-les selon leur difficulté réelle (code, algorithmique, preuves, raisonnement multi-étapes), jamais selon la langue. Réponds uniquement avec un objet JSON sur une ligne : {\"tier\": \"SIMPLE\"|\"MEDIUM\"|\"COMPLEX\"|\"REASONING\"}, sans explication."
+        classifier_llm_config:
+          model: router-judge
+          reasoning_effort: "none"   # désactive la réflexion de Gemma pour le classement
+          timeout_ms: 8000
+          circuit_breaker_cooldown_seconds: 10
+          classification_rubric: agentic
+        # Si le juge échoue ou dépasse le délai : score heuristique local
+        classifier_fallback: heuristic
+        tiers:
+          SIMPLE: fast-local
+          MEDIUM: fast-local
+          COMPLEX: complex-local      # 26B sans réflexion
+          REASONING: reasoning-local  # 26B avec réflexion
+        session_affinity: true
+        modality_routing: true
+        modality_pin_override: true
+        return_raw_model_name: true
+      complexity_router_default_model: fast-local
+
+router_settings:
+  num_retries: 1
+  # Si un modèle échoue ou dépasse son timeout, bascule sur l'autre
+  fallbacks:
+    - fast-local: ["reasoning-local"]
+    - reasoning-local: ["fast-local"]
+    - complex-local: ["reasoning-local", "fast-local"]
+
+litellm_settings:
+  drop_params: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY   # from .env, never written here

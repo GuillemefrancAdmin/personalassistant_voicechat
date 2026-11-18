@@ -1,0 +1,7 @@
+# Copy to docker-compose.override.yml (git-ignored) to add local-only settings.
+# Example: also publish Voice Studio on this PC's Tailscale IP, so other devices
+# on the tailnet can reach it (not the LAN).
+services:
+  llm-relay:
+    ports:
+      - "100.x.y.z:3900:3900"   # replace with `tailscale ip -4`
