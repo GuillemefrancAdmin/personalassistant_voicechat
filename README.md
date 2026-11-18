@@ -56,6 +56,8 @@ model_list:
       supports_audio_input: true
 ```
 
+The Docker Desktop containers this needs (`gemma-audio` and Voice Studio), their compose files, which GPU each one uses and how to check them are in [docs/docker-containers.md](docs/docker-containers.md).
+
 ## Quick start
 
 ```bash
@@ -79,7 +81,7 @@ Open http://localhost:8080.
 | `TRANSCRIBE_TEMPERATURE` | `0` | Sampling temperature of transcription requests only (transcribe mode, live preview, and the question in answer mode); answers keep the server's default. Empty = not sent. At llama.cpp's default (0.8), Gemma E4B wrote the story a recording asked for instead of transcribing it in 1 run out of 3; at 0 it transcribed every test clip |
 | `ANSWER_FROM_TEXT` | `1` | Answer mode: answer the transcribed question (`1`) or straight from the audio (`0`) |
 | `ANSWER_TEXT_PROMPT` | French voice-assistant prompt | System prompt used to answer the transcribed question |
-| `CONTINUE_MODEL` | `reasoning-local` | Relay mode: the stronger LiteLLM model (`gpt-oss-20b`) that writes the actual answer. Empty = relay off |
+| `CONTINUE_MODEL` | `reasoning-local` | Relay mode: the stronger LiteLLM model (here `gemma-4-26b-a4b-it` in LM Studio) that writes the actual answer. Empty = relay off |
 | `CONTINUE_REASONING_EFFORT` | `low` | `reasoning_effort` sent to `CONTINUE_MODEL` (empty = not sent) |
 | `OPENER_PROMPT` | Generic-opening prompt | Relay mode: asks Gemma for a short opening that introduces the subject without answering |
 | `RELAY_MAX_WORDS` | `25` | Relay mode: safety cap, Gemma is stopped at the first sentence end after this many words |
