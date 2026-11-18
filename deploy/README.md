@@ -6,7 +6,8 @@ Everything the transcriber needs besides its own code, one folder per service:
 | --- | --- | --- | --- |
 | [gemma-audio/](gemma-audio/) | Gemma 4 E4B (audio + vision) through llama.cpp: transcription, short answers, relay opening | 8091 | 0 |
 | [voicestudio/](voicestudio/) | Voice Studio / OmniVoice: reads answers aloud | 3900 | 1 |
-| [litellm/](litellm/) | LiteLLM proxy + Postgres: the app's single endpoint for the models | 4000 | — |
+| [litellm/](litellm/) | LiteLLM proxy + Postgres: the app's single endpoint for the models and for web search | 4000 | — |
+| [searxng/](searxng/) | SearXNG metasearch: LiteLLM's `web-search` tool, gives the relay model web search | 8095 (loopback) | — |
 | [lm-studio/](lm-studio/) | LM Studio on the host (not Docker): `gemma-4-26b-a4b-it` for relay mode | 1234 | 0 + 1 |
 
 Why each setting is what it is (GPU pinning under Docker Desktop, the VRAM budget, troubleshooting) is explained in [../docs/docker-containers.md](../docs/docker-containers.md).
@@ -62,6 +63,8 @@ The compose files keep the project and container names of the original stacks (`
 | `voicestudio/.env` | `OMNIVOICE_DATA_VOLUME` | `deploy_omnivoice-data` |
 | `litellm/.env` | `LITELLM_DB_VOLUME` | `default_litellm_postgres_data` |
 
+SearXNG has no data to keep: its `.env` only needs a new random `SEARXNG_SECRET`.
+
 [litellm/config.yaml](litellm/config.yaml) is the full config of the local stack: this app's `gemma-audio` and `reasoning-local`, plus `fast-local`, `complex-local`, `router-judge` and `smart-router` for other clients. Edit models here, then run `docker compose restart litellm`.
 
 With `LITELLM_DB_VOLUME=default_litellm_postgres_data`, `docker compose up` warns that the volume "was created for project default". The warning is harmless: the existing keys and spend are used.
@@ -73,6 +76,14 @@ docker ps --format "{{.Names}} | {{.Status}}"
 nvidia-smi --query-gpu=index,memory.used,memory.free --format=csv
 docker exec omnivoice-studio-gpu python -c "import torch;print(torch.cuda.get_device_properties(0).uuid)"   # UUID of GPU 1
 .\deploy\litellm\test-smart-router.ps1   # which real model smart-router picks for a simple and a hard prompt
+curl.exe -s "http://127.0.0.1:8095/search?q=test&format=json"   # SearXNG answers (JSON with "results")
+```
+
+LiteLLM's search tool (web search for the relay model), with the app's LiteLLM key:
+
+```powershell
+$k = "<LITELLM_API_KEY>"
+Invoke-RestMethod http://localhost:4000/v1/search/web-search -Method Post -Headers @{Authorization="Bearer $k"} -ContentType application/json -Body '{"query":"meteo Montreal"}' | Select-Object -ExpandProperty results | Select-Object -First 3 title,url
 ```
 
 More checks are in [../docs/docker-containers.md](../docs/docker-containers.md#checking-the-setup).

@@ -7,6 +7,7 @@ The transcriber relies on two GPU containers running in Docker Desktop (WSL 2 ba
 | `gemma-audio` | Gemma 4 E4B (audio + vision) through llama.cpp `llama-server`: transcription, short answers, the relay opening | `8091` | GPU 0 |
 | `omnivoice-studio-gpu` (+ `omnivoice-llm-relay`) | Voice Studio with the OmniVoice engine: reads answers aloud | `3900` | GPU 1 |
 | LM Studio (host, not Docker) | `gemma-4-26b-a4b-it` Q4_K_M, the stronger relay model (`CONTINUE_MODEL`) | `1234` | split over GPU 0 and 1 |
+| `searxng` | SearXNG metasearch behind LiteLLM's `web-search` tool: web search for the relay model | `8095` (loopback) | none |
 
 The app reaches the containers through the LiteLLM proxy (`litellm-proxy`, port `4000`) for Gemma, and directly for Voice Studio. The reference machine has two RTX 5060 Ti 16 GB cards.
 
@@ -71,6 +72,14 @@ This is VoiceStudio's own `deploy/docker-compose.yml` (the `gpu` profile) merged
 ### LiteLLM ([deploy/litellm](../deploy/litellm/config.yaml))
 
 `config.yaml` is the full config of the local stack. The app uses two of its groups: `gemma-audio` (llama.cpp, port 8091) and `reasoning-local` (LM Studio, port 1234). The others (`fast-local`, `complex-local`, `router-judge`, `smart-router`) serve other clients. The master key comes from `.env` (`os.environ/LITELLM_MASTER_KEY`), never from the file itself. If you already run LiteLLM for other apps, you can copy just the two entries the app needs.
+
+### SearXNG and web search ([deploy/searxng](../deploy/searxng/docker-compose.yml))
+
+- The relay model searches the web through LiteLLM: the app calls `POST /v1/search/web-search`, and LiteLLM's `search_tools` entry `web-search` (provider `searxng`) queries SearXNG. The provider lives only in [deploy/litellm/config.yaml](../deploy/litellm/config.yaml), so Tavily, Brave or DuckDuckGo can replace SearXNG there without touching the app (commented examples in that file).
+- SearXNG joins LiteLLM's `litellm_default` network, so LiteLLM reaches it as `http://searxng:8080`. Start the LiteLLM stack first: it creates that network (`start-all.ps1` does this in order). Port `127.0.0.1:8095` is published only for manual checks.
+- [settings.yml](../deploy/searxng/settings.yml) turns on the JSON format (the API LiteLLM calls), turns off the bot limiter (one local client), and sets French as the default language.
+- No API key or account. Queries go from SearXNG to the engines it aggregates (Google, Bing, DuckDuckGo, Wikipedia, …).
+- The searxng provider ignores `max_results` and can return about 40–50 results, some with broken redirect URLs: the app keeps only the first few usable ones (`WEB_SEARCH_MAX_RESULTS`).
 
 ### LM Studio ([deploy/lm-studio](../deploy/lm-studio/README.md))
 
@@ -139,3 +148,6 @@ Invoke-WebRequest http://127.0.0.1:3900/v1/audio/speech -Method Post -Headers @{
 | `compose up` stops with `set OMNIVOICE_API_KEY in .env` | `deploy/voicestudio/.env` is missing or doesn't set `OMNIVOICE_API_KEY` |
 | First spoken answer takes ~20 s | Normal: OmniVoice loads its model on the first request |
 | Answers start 4–9 s late in relay mode | The 26B is thinking first: send `reasoning_effort: "none"` (`CONTINUE_REASONING_EFFORT`) |
+| `searxng` won't start: `network litellm_default ... not found` | Start the LiteLLM stack first (it creates the network), or run `start-all.ps1 -WithLiteLLM` |
+| `/v1/search/web-search` returns an error | Check `docker ps` for `searxng (healthy)`, and that `deploy/litellm/config.yaml` has the `search_tools` entry; restart LiteLLM after editing it |
+| Searches return nothing or few results | An engine is rate-limiting SearXNG: open http://127.0.0.1:8095 to see unresponsive engines; results come back after a while |

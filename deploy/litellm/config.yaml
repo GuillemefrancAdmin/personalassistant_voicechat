@@ -100,6 +100,22 @@ model_list:
         return_raw_model_name: true
       complexity_router_default_model: fast-local
 
+# Web search (POST /v1/search/web-search), used by gemma4-transcribe's relay model
+# (app: WEB_SEARCH_TOOL=web-search). SearXNG runs in deploy/searxng on this network.
+search_tools:
+  - search_tool_name: web-search
+    litellm_params:
+      search_provider: searxng
+      api_base: http://searxng:8080
+  # Drop-in alternatives (keep the name web-search, put the key in .env):
+  # - search_tool_name: web-search
+  #   litellm_params:
+  #     search_provider: tavily        # or brave
+  #     api_key: os.environ/TAVILY_API_KEY   # or BRAVE_API_KEY
+  # - search_tool_name: web-search
+  #   litellm_params:
+  #     search_provider: duckduckgo    # no container, no key; fragile (scraping, rate limits)
+
 router_settings:
   num_retries: 1
   # Si un modèle échoue ou dépasse son timeout, bascule sur l'autre

@@ -33,7 +33,9 @@ Browser (answer read aloud, chunk by chunk, gapless Web Audio playback)
 
 In answer mode the server works in two steps: Gemma first transcribes the question, then answers the transcribed **text**. Gemma 4 E4B answers much more accurately from text than straight from the audio: in our tests, from the audio it gave a spider 5 legs and denied that octopuses have 3 hearts, and from the text it got both right. The cost is about 0.2 s more before the first word (0.35–0.65 s in total). The question is sent to the browser first, then the answer tokens follow. With `ANSWER_FROM_TEXT=0`, the server answers straight from the audio instead, running the transcription in parallel.
 
-**Relay mode** (the UI's **Relais modèle avancé** option, form field `relay=true`) keeps Gemma's fast first word and lets a stronger model give the actual answer. Gemma is asked (`OPENER_PROMPT`) for only a short, generic spoken opening: one or two sentences that react to the question and introduce its subject without any fact, so it cannot get the answer wrong. `CONTINUE_MODEL` (`gpt-oss-20b` by default) then receives the question and that opening and writes the answer, which streams after it while the opening is already being spoken. Its first token arrives 1.1–2.4 s after the opening, well before the opening finishes playing (6–10 s). If Gemma runs on past `RELAY_MAX_WORDS` words, it is stopped at the next sentence end (stats `opener_cut`).
+**Relay mode** (the UI's **Relais modèle avancé** option, on by default; form field `relay=true`) keeps Gemma's fast first word and lets a stronger model give the actual answer. Gemma is asked (`OPENER_PROMPT`) for only a short, generic spoken opening: one or two sentences that react to the question and introduce its subject without any fact, so it cannot get the answer wrong. `CONTINUE_MODEL` (`gpt-oss-20b` by default) then receives the question and that opening and writes the answer, which streams after it while the opening is already being spoken. Its first token arrives 1.1–2.4 s after the opening, well before the opening finishes playing (6–10 s). If Gemma runs on past `RELAY_MAX_WORDS` words, it is stopped at the next sentence end (stats `opener_cut`).
+
+**Web search in relay mode** (`WEB_SEARCH_TOOL` set, UI option **Recherche web**), with the user's spoken confirmation: right after the question is transcribed, Gemma decides whether the answer needs current information (`SEARCH_DECIDE_PROMPT`, about 0.1–0.3 s; Gemma is already loaded, so this costs no switch to the relay model) and writes a dated search query. If it does, Gemma's opening (`OPENER_SEARCH_PROMPT`) says it doesn't have this information at hand and asks whether to search the web, and the answer stops there (`event: confirm`). The user's next recording is the reply: « oui » (or « d'accord », « vas-y »…) says `SEARCH_ACCEPTED_TEXT` at once, runs the search through LiteLLM (SearXNG) and `CONTINUE_MODEL` answers the original question from the results; « non » says `SEARCH_DECLINED_TEXT` and stops; anything else is handled as a new question. Common short replies are recognised directly, others by Gemma (`SEARCH_REPLY_PROMPT`). A question that needs no search gets the usual opening and answer, without any tool.
 
 ## Requirements
 
@@ -84,7 +86,16 @@ Open http://localhost:8080.
 | `CONTINUE_MODEL` | `reasoning-local` | Relay mode: the stronger LiteLLM model (here `gemma-4-26b-a4b-it` in LM Studio) that writes the actual answer. Empty = relay off |
 | `CONTINUE_REASONING_EFFORT` | `low` | `reasoning_effort` sent to `CONTINUE_MODEL` (empty = not sent) |
 | `OPENER_PROMPT` | Generic-opening prompt | Relay mode: asks Gemma for a short opening that introduces the subject without answering |
+| `OPENER_SEARCH_PROMPT` | Search-confirmation opening | Relay mode, when Gemma decided a search is needed: says the information is not at hand and asks whether to search the web |
+| `SEARCH_DECIDE_PROMPT` | Search-decision prompt | Gemma replies `NON` or a search query; `{date}` is replaced by today's date |
+| `SEARCH_REPLY_PROMPT` | Reply-classification prompt | Gemma classifies a reply to the confirmation question as `OUI`, `NON` or `AUTRE` when the common words don't settle it |
+| `SEARCH_ACCEPTED_TEXT` | `D'accord, je lance la recherche.` | Said at once when the user confirms the search |
+| `SEARCH_DECLINED_TEXT` | `D'accord.` | Said when the user declines the search; the answer ends there |
 | `RELAY_MAX_WORDS` | `25` | Relay mode: safety cap, Gemma is stopped at the first sentence end after this many words |
+| `WEB_SEARCH_TOOL` | *(empty)* | Relay mode: name of the LiteLLM search tool (`web-search` in [deploy/litellm/config.yaml](deploy/litellm/config.yaml)) the relay model may call to search the web. Empty = web search off |
+| `WEB_SEARCH_MAX_RESULTS` | `5` | Results given to the model per search |
+| `WEB_SEARCH_MAX_CALLS` | `2` | Searches allowed per answer; after that the model must answer |
+| `WEB_SEARCH_PROMPT` | Search-results prompt | Added to the relay model's prompt, with today's date, when it answers from a confirmed search |
 | `CONTINUE_PROMPT` | Continuation prompt | Tells `CONTINUE_MODEL` to give the actual answer after the spoken opening, without repeating it or using lists |
 | `ANSWER_PROMPT` | French answer prompt | Instruction sent with the audio when answering straight from it (`ANSWER_FROM_TEXT=0`, or if the transcription fails) |
 | `EXPRESSIVE_PROMPT` | French spoken-style prompt | Added to `ANSWER_PROMPT` when the UI asks for sound tags (see `expressive` below) |
@@ -93,6 +104,7 @@ Open http://localhost:8080.
 | `VOICE_STUDIO_API_KEY` | *(empty)* | The server's `OMNIVOICE_API_KEY`, if it sets one |
 | `VOICE_STUDIO_MODEL` | `omnivoice` | Voice Studio engine. `omnivoice` speaks French and uses cloned voices; `tts-1` uses whatever engine is active in Voice Studio |
 | `VOICE_STUDIO_VOICE` | `default` | Voice used until one is picked in the UI's voice list |
+| `VOICE_STUDIO_VOICES` | *(empty)* | Voices the user may pick (Voice Studio names or ids, comma-separated, e.g. `female-standard,Male-standard`). `/voices` lists only these and `/speak` uses the default for any other voice. With 3 or fewer, the **Voix** choice is radio buttons. Empty = every Voice Studio voice |
 | `VOICE_STUDIO_LANGUAGE` | `fr` | Language of the spoken answers (ISO 639-1); empty lets Voice Studio guess |
 | `VOICE_STUDIO_NUM_STEP` | *(empty)* | OmniVoice generation steps. Empty = Voice Studio's default (16). 8 saves only about 0.2 s per sentence and can degrade the sound; 32 = quality preset |
 | `VOICE_STUDIO_SEED` | `42` | Random seed sent with every chunk, so the sentences of an answer are generated alike. Empty = a new random draw per request |
@@ -112,6 +124,8 @@ Serves the UI as a single page (React 18 from a CDN, with in-browser Babel trans
 - `audio`: the recording (webm from MediaRecorder)
 - `mode`: `transcribe` (default) or `answer`
 - `expressive`: `true` to ask Gemma, in answer mode, for spoken-style French with Voice Studio sound tags. OmniVoice turns `[laughter]`, `[sigh]`, `[surprise-oh]`, `[surprise-ah]`, `[question-ah]` and `[dissatisfaction-hnn]` into a laugh, a sigh or an interjection instead of reading them. The UI's **Expressions (rires, soupirs…)** option sends it (on by default), passes the tags to `/speak` and hides them in the text shown on screen. `/speak` lowercases these tags (models sometimes write `[Surprise-oh]`, which OmniVoice would read aloud) and drops any other bracketed word.
+- `web_search`: `false` to turn off web search for this answer (default `true`). It only matters with `relay=true` and `WEB_SEARCH_TOOL` set. The UI's **Recherche web** option sends it.
+- `confirm_search`: the `token` of the previous answer's `event: confirm`. This recording is then the user's reply to the search question (the UI sends it automatically with the next recording). A token is used once and expires after 5 minutes.
 
 The response is a Server-Sent Events stream, with one text chunk per `data:` line:
 
@@ -121,6 +135,12 @@ data: , ...
 
 event: question                      ← answer mode only, sent once, as soon as it is ready
 data: Quelle est la capitale du Canada ?
+
+event: confirm                       ← relay with web search: Gemma asks whether to search; the next recording is the reply
+data: {"token": "…", "query": "météo Montréal 18 novembre 2026"}
+
+event: search                        ← the confirmed search starts
+data: météo Montréal 18 novembre 2026
 
 event: stats                         ← sent once, just before [DONE]
 data: {"mode": "answer", "audio_ms": 4174.1, "convert_ms": 30.9, "question_ms": 322.0, ...}
@@ -138,6 +158,7 @@ The `stats` event holds timings in milliseconds and token counts:
 | `answer_from` | Answer mode: `text` (answered from the transcription) or `audio` |
 | `relay`, `opener_chars`, `opener_cut`, `continued` | Relay mode: on or off, length of Gemma's opening, whether it hit `RELAY_MAX_WORDS`, and whether the stronger model answered |
 | `continue_first_token_ms`, `continue_ms` | Relay mode: request to `CONTINUE_MODEL` → its first token / its last token |
+| `web_search`, `search_decision_ms`, `search_pending`, `confirm_reply`, `search_queries`, `search_results`, `search_ms`, `web_search_error` | Relay mode: whether web search was on, how long Gemma's decision (or the reading of the reply) took, the search proposed to the user, how the reply was understood (`oui`, `non`, `autre`), the queries the model searched, results kept per search, total search time, and the last search error (`timeout`, `no results`, `HTTP 503: …`, `tools rejected: …`) |
 | `first_token_ms` | Answer request sent to LiteLLM → first token (in two-step answer mode, this starts after the transcription) |
 | `generate_ms` | Request sent to LiteLLM → last token (the STT time in transcribe mode) |
 | `prompt_tokens`, `completion_tokens` | Token usage reported by LiteLLM (the prompt includes the audio) |
@@ -150,11 +171,11 @@ Errors from LiteLLM come back as HTTP 502 with `{"error": "..."}`. The UI displa
 
 ### `GET /voices`
 
-Lists Voice Studio's voices (from its `/v1/audio/voices`): saved profiles first, then the OpenAI alias names. The UI shows them in the **Voix** dropdown in answer mode and remembers your choice in the browser.
+Lists Voice Studio's voices (from its `/v1/audio/voices`): saved profiles first, then the OpenAI alias names. With `VOICE_STUDIO_VOICES` set, only those voices, in that order. The UI shows them in answer mode, as radio buttons when there are 3 or fewer (otherwise a **Voix** dropdown), and remembers your choice in the browser; a saved choice that is no longer listed falls back to `default`.
 
 An **Arrêter** button always sits above the record button, lit whenever something can be stopped (Escape does the same). It stops everything at once: the voice goes quiet and the rest of the answer is not read, the answer being generated is dropped, a recording in progress is discarded (not sent), and hands-free listening stops (the mode stays selected). The server also drops its Voice Studio request when the browser gives up, so Voice Studio stops working on audio nobody will hear.
 
-**Mains libres (détection de la voix)** picks the hands-free mode (the choice is remembered in the browser). The microphone only opens when you press the round button, which reads **Écouter** in this mode (**Enregistrer** otherwise) and **Arrêter** once listening or recording, never on its own when the page loads; pressing it again, or **Arrêter**, stops listening. While listening, the microphone stays open. When you start speaking, the voice stops (and any answer still coming is dropped), and recording starts, including the 0.4 s just before speech was detected. When you pause for 0.9 s, what you said is sent like a normal recording and answered. Detection compares the microphone level with the background noise; the threshold is raised while the assistant talks, and the browser's echo cancellation removes most of its voice from the microphone. With speakers, the assistant can still interrupt itself in a loud room: headphones avoid that. The thresholds are the `VAD_*` constants at the top of the JSX file. The **Voix → voix** latency counts from the real end of your speech, so it includes the 0.9 s pause.
+**Mains libres (détection de la voix)** picks the hands-free mode (the choice is remembered in the browser). The microphone only opens when you press the round button, which reads **Écouter** in this mode (**Enregistrer** otherwise) and **Arrêter** once listening or recording, never on its own when the page loads; pressing it again, or **Arrêter**, stops listening. While listening, the microphone stays open. When you start speaking, the voice stops (and any answer still coming is dropped), and recording starts, including the 0.5 s just before speech was detected. 0.1 s of voice is enough to start, so a quick « oui » is caught; under 0.15 s of voice (a click) the recording is dropped. When you pause for 0.9 s, what you said is sent like a normal recording (at 16 kHz, a third the size of the raw microphone audio) and answered. Detection compares the microphone level with the background noise; the threshold is raised while the assistant talks, and the browser's echo cancellation removes most of its voice from the microphone. With speakers, the assistant can still interrupt itself in a loud room: headphones avoid that. The thresholds are the `VAD_*` constants at the top of the JSX file. The **Voix → voix** latency counts from the real end of your speech, so it includes the 0.9 s pause.
 
 ```json
 {"voices": [{"id": "…", "name": "Narrateur", "type": "profile", "language": "French"}], "default": "default"}

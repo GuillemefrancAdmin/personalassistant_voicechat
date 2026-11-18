@@ -11,19 +11,28 @@ const VISUALIZER_BARS = 32;
 // plus client-side timings (client_first_token_ms, client_total_ms).
 // expressive: ask Gemma for Voice Studio sound tags ([laughter], [sigh]...).
 // relay: Gemma writes the opening, a stronger model (CONTINUE_MODEL) the rest.
-async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion, onStats, expressive = false, relay = false) {
+// webSearch: with relay, let that model search the web (server: WEB_SEARCH_TOOL).
+// onSearch: called with each query the model searches (SSE "event: search").
+// confirmSearch: token of the search Gemma proposed in the previous answer;
+// this recording is then the user's reply (« oui » / « non » / another question).
+// onConfirm: called with {token, query} when Gemma asks to confirm a search (SSE "event: confirm").
+async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion, onStats, expressive = false, relay = false, webSearch = true, onSearch, confirmSearch = "", onConfirm) {
   if (endpoint && endpoint.trim()) {
     const formData = new FormData();
     formData.append("audio", audioBlob, "recording.webm");
     formData.append("mode", mode);
     if (expressive) formData.append("expressive", "true");
-    if (relay) formData.append("relay", "true");
-    return streamSse(endpoint, { method: "POST", body: formData }, onToken, signal, onQuestion, onStats);
+    if (relay) {
+      formData.append("relay", "true");
+      formData.append("web_search", webSearch ? "true" : "false");
+      if (webSearch && confirmSearch) formData.append("confirm_search", confirmSearch);
+    }
+    return streamSse(endpoint, { method: "POST", body: formData }, onToken, signal, onQuestion, onStats, onSearch, onConfirm);
   }
   return demoTranscription(onToken, signal);
 }
 
-async function streamSse(endpoint, init, onToken, signal, onQuestion, onStats) {
+async function streamSse(endpoint, init, onToken, signal, onQuestion, onStats, onSearch, onConfirm) {
   {
     const tStart = performance.now();
     let clientFirstTokenMs = null;
@@ -56,6 +65,16 @@ async function streamSse(endpoint, init, onToken, signal, onQuestion, onStats) {
             const data = line.slice(6);
             if (eventName === "question") {
               if (onQuestion) onQuestion(data);
+              continue;
+            }
+            if (eventName === "search") {
+              // Shown on the message, never added to the (spoken) answer text.
+              if (onSearch) onSearch(data);
+              continue;
+            }
+            if (eventName === "confirm") {
+              // Gemma asked whether to search: the next recording is the reply.
+              try { if (onConfirm) onConfirm(JSON.parse(data)); } catch {}
               continue;
             }
             if (eventName === "stats") {
@@ -108,10 +127,13 @@ async function demoTranscription(onToken, signal) {
 const LIVE_INTERVAL_MS = 5000;
 const TTS_ENDPOINT = "/speak";
 const VOICES_ENDPOINT = "/voices";
+const MAX_RADIO_VOICES = 3; // up to this many voices: radio buttons instead of a list
 const VOICE_STORAGE_KEY = "gemma4-transcribe.voice2"; // renamed once to adopt the new server default voice
 const CHUNKING_STORAGE_KEY = "gemma4-transcribe.ttsChunking";
 const EXPRESSIVE_STORAGE_KEY = "gemma4-transcribe.expressive";
-const RELAY_STORAGE_KEY = "gemma4-transcribe.relay";
+// ".v2": relay became on by default; browsers that saved "off" before start on.
+const RELAY_STORAGE_KEY = "gemma4-transcribe.relay.v2";
+const WEB_SEARCH_STORAGE_KEY = "gemma4-transcribe.webSearch";
 const HANDS_FREE_STORAGE_KEY = "gemma4-transcribe.handsFree";
 
 // Audio context for capture, at the browser's default rate.
@@ -127,11 +149,12 @@ const VAD_MIN_START_DB = -50; // never trigger below this level
 const VAD_START_ABOVE_FLOOR_DB = 12; // speech = this much above the background noise
 const VAD_END_ABOVE_FLOOR_DB = 6; // lower threshold to end speech (hysteresis)
 const VAD_ECHO_EXTRA_DB = 10; // stricter while the assistant talks (speaker echo)
-const VAD_START_MS = 200; // loud for this long = speech has started
+const VAD_START_MS = 100; // loud for this long = speech has started (short enough for a quick « oui »)
 const VAD_END_SILENCE_MS = 900; // quiet for this long = the question is over
-const VAD_MIN_SPEECH_MS = 500; // shorter bursts (a cough, a click) are dropped
+const VAD_MIN_SPEECH_MS = 150; // voiced time (pre-roll not counted); shorter bursts (a click) are dropped
 const VAD_MAX_SPEECH_MS = 30000;
-const VAD_PREROLL_MS = 400; // audio kept from just before speech was detected
+const VAD_PREROLL_MS = 500; // audio kept from just before speech was detected
+const UPLOAD_RATE = 16000; // hands-free clips are sent at 16 kHz, what the server converts to anyway
 const VAD_WARMUP_MS = 500; // learn the background noise before detecting speech
 // The noise floor follows quieter frames at once and rises this fast when
 // everything stays louder (a fan, the mic's automatic gain), whatever the
@@ -217,13 +240,27 @@ function trimSilence(ctx, buffer, threshold = 0.01, startMarginS = 0.03, endMarg
 // a quick averaging here would (which cost transcription accuracy).
 function framesToWav(frames, rate) {
   const total = frames.reduce((n, f) => n + f.length, 0);
-  const input = new Float32Array(total);
+  let input = new Float32Array(total);
   let o = 0;
   for (const f of frames) {
     input.set(f, o);
     o += f.length;
   }
-  const n = total;
+  // Down to UPLOAD_RATE (3x smaller from 48 kHz, so faster to send from a
+  // phone), averaging each output sample's input span as a simple low-pass.
+  if (rate > UPLOAD_RATE) {
+    const step = rate / UPLOAD_RATE;
+    const out = new Float32Array(Math.floor(total / step));
+    for (let i = 0; i < out.length; i++) {
+      const a = Math.floor(i * step), b = Math.min(total, Math.floor((i + 1) * step));
+      let s = 0;
+      for (let j = a; j < b; j++) s += input[j];
+      out[i] = s / Math.max(1, b - a);
+    }
+    input = out;
+    rate = UPLOAD_RATE;
+  }
+  const n = input.length;
   const view = new DataView(new ArrayBuffer(44 + n * 2));
   const str = (off, s) => [...s].forEach((c, i) => view.setUint8(off + i, c.charCodeAt(0)));
   str(0, "RIFF");
@@ -369,6 +406,24 @@ function StatsBar({ stats, voiceName }) {
         ],
         ["1er token", fmtMs(stats.continue_first_token_ms), "Demande au modèle avancé → premier mot de la suite"],
         ["Durée", fmtMs(stats.continue_ms), "Demande au modèle avancé → fin de la suite"],
+        [
+          "Recherche web",
+          stats.web_search
+            ? stats.search_queries?.length
+              ? `${stats.search_queries.length} (${(stats.search_results || []).join(" + ")} résultats)`
+              : "non utilisée"
+            : "désactivée",
+          "Recherches web faites par le modèle avancé (résultats gardés par recherche)",
+        ],
+        ["Recherche proposée", stats.search_pending || null, "Gemma a jugé qu'il fallait chercher et demande ta confirmation"],
+        [
+          "Ta réponse",
+          stats.confirm_reply ? { oui: "oui, recherche lancée", non: "non, arrêt", autre: "autre question" }[stats.confirm_reply] : null,
+          "Comment ta réponse à la demande de recherche a été comprise",
+        ],
+        ["Temps décision", fmtMs(stats.search_decision_ms), "Gemma décide s'il faut chercher (ou comprend ta réponse)"],
+        ["Temps recherche", stats.search_queries?.length ? fmtMs(stats.search_ms) : null, "Temps total passé à chercher sur le web"],
+        ["Erreur recherche", stats.web_search_error || null, "Dernière erreur de recherche ; la réponse continue sans les résultats"],
       ],
     ],
     [
@@ -523,6 +578,7 @@ function TranscriptCard({ text: item, index, total, stats, voiceName }) {
         </button>
       </div>
       {isQA && item.question && <QuestionBlock question={item.question} />}
+      {isQA && <SearchLines searches={item.searches} proposed={item.proposedSearch} />}
       <p
         style={{
           margin: 0,
@@ -540,6 +596,43 @@ function TranscriptCard({ text: item, index, total, stats, voiceName }) {
 }
 
 // The user's spoken question, shown above Gemma's answer.
+// Web searches the relay model ran for this answer ("Recherche : ...").
+// proposed: the search Gemma asked the user to confirm (« oui » / « non »).
+function SearchLines({ searches, proposed }) {
+  if ((!searches || searches.length === 0) && !proposed) return null;
+  return (
+    <div style={{ marginBottom: 12 }}>
+      {proposed && (
+        <div
+          title="Gemma n'a pas cette information : réponds « oui » à voix haute pour lancer la recherche, « non » pour arrêter"
+          style={{
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 11,
+            color: "rgba(251, 191, 36, 0.9)",
+            marginBottom: 2,
+          }}
+        >
+          🔎 Recherche proposée : {proposed} — réponds « oui » ou « non »
+        </div>
+      )}
+      {(searches || []).map((q, i) => (
+        <div
+          key={i}
+          title="Recherche web faite par le modèle avancé pour cette réponse"
+          style={{
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 11,
+            color: "rgba(167, 139, 250, 0.85)",
+            marginBottom: 2,
+          }}
+        >
+          🔎 Recherche : {q}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function QuestionBlock({ question }) {
   return (
     <div
@@ -584,6 +677,11 @@ export default function Gemma4VoiceTranscriber() {
   const [liveText, setLiveText] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [streamingQuestion, setStreamingQuestion] = useState("");
+  const [streamingSearches, setStreamingSearches] = useState([]); // queries the relay model searched
+  const [streamingProposed, setStreamingProposed] = useState(""); // search Gemma asks to confirm
+  // Token of the search Gemma proposed in the last answer: sent with the next
+  // recording, which is the user's spoken reply.
+  const pendingSearchRef = useRef("");
   const [transcripts, setTranscripts] = useState([]);
   const [error, setError] = useState(null);
   const [endpoint, setEndpoint] = useState("/transcribe");
@@ -615,10 +713,15 @@ export default function Gemma4VoiceTranscriber() {
   // Hands-free, waiting for speech: blue (calm), not red, which reads as an
   // error or a recording in progress. Red stays for push-to-talk recording.
   const waitingForVoice = handsFree && listening && !voiceDetected && !isRecording;
-  const [relay, setRelay] = useState(() => localStorage.getItem(RELAY_STORAGE_KEY) === "1");
+  const [relay, setRelay] = useState(() => localStorage.getItem(RELAY_STORAGE_KEY) !== "0");
   useEffect(() => {
     localStorage.setItem(RELAY_STORAGE_KEY, relay ? "1" : "0");
   }, [relay]);
+  // Web search for the relay model (on by default). Remembered.
+  const [webSearch, setWebSearch] = useState(() => localStorage.getItem(WEB_SEARCH_STORAGE_KEY) !== "0");
+  useEffect(() => {
+    localStorage.setItem(WEB_SEARCH_STORAGE_KEY, webSearch ? "1" : "0");
+  }, [webSearch]);
 
   // How the answer is cut for Voice Studio (see TTS_CHUNKING). Remembered.
   const [ttsChunking, setTtsChunking] = useState(() => {
@@ -660,9 +763,14 @@ export default function Gemma4VoiceTranscriber() {
       const res = await fetch(VOICES_ENDPOINT);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      setVoices(data.voices || []);
-      // No saved choice yet: use the server's default voice.
-      setVoice((current) => current || data.default || "default");
+      const list = data.voices || [];
+      setVoices(list);
+      // No saved choice yet, or one the server no longer allows: use its default.
+      setVoice((current) =>
+        current && (list.length === 0 || list.some((v) => v.id === current))
+          ? current
+          : data.default || "default",
+      );
     } catch (e) {
       setVoicesError(`Voix indisponibles : ${e.message}`);
       setVoice((current) => current || "default");
@@ -965,9 +1073,15 @@ export default function Gemma4VoiceTranscriber() {
     setIsProcessing(true);
     setStreamingText("");
     setStreamingQuestion("");
+    setStreamingSearches([]);
+    setStreamingProposed("");
+    const confirmSearch = pendingSearchRef.current;
+    pendingSearchRef.current = ""; // a reply is used once
+    let proposedSearch = "";
     const speak = mode === "answer" && speakAnswers;
     spokenUpToRef.current = 0;
     let question = "";
+    const searches = [];
     currentMsgRef.current = msg.id;
     answerAbortRef.current?.abort(); // a newer question replaces the old one
     const controller = new AbortController();
@@ -985,6 +1099,15 @@ export default function Gemma4VoiceTranscriber() {
       };
       const onStats = (s) =>
         updateStats(msg.id, (prev) => ({ ...prev, ...s, stop_to_request_ms: stopToRequestMs }));
+      const onSearch = (q) => {
+        searches.push(q);
+        setStreamingSearches([...searches]);
+      };
+      const onConfirm = ({ token, query }) => {
+        pendingSearchRef.current = token || "";
+        proposedSearch = query || "";
+        setStreamingProposed(proposedSearch);
+      };
       const text = await transcribeWithGemma4(
         input,
         endpoint,
@@ -995,25 +1118,33 @@ export default function Gemma4VoiceTranscriber() {
         onStats,
         speak && expressive,
         mode === "answer" && relay,
+        webSearch,
+        onSearch,
+        confirmSearch,
+        onConfirm,
       );
       if (text && speak) speakNewSentences(text, true, msg);
       if (text) {
         const shown = stripSoundTags(text);
-        const entry = mode === "answer" ? { id: msg.id, question, answer: shown } : { id: msg.id, text };
+        const entry = mode === "answer" ? { id: msg.id, question, searches, proposedSearch, answer: shown } : { id: msg.id, text };
         setTranscripts((prev) => [entry, ...prev]);
       }
       setStreamingText("");
       setStreamingQuestion("");
+      setStreamingSearches([]);
+      setStreamingProposed("");
       setLiveText("");
     } catch (e) {
       if (e.name === "AbortError") return; // replaced by a newer question
       setError(e.message);
       setStreamingText("");
       setStreamingQuestion("");
+      setStreamingSearches([]);
+      setStreamingProposed("");
     } finally {
       if (currentMsgRef.current === msg.id) setIsProcessing(false);
     }
-  }, [endpoint, mode, speakAnswers, expressive, relay, speakNewSentences, updateStats, updateTts]);
+  }, [endpoint, mode, speakAnswers, expressive, relay, webSearch, speakNewSentences, updateStats, updateTts]);
   const processAudioRef = useRef(processAudio);
   processAudioRef.current = processAudio;
 
@@ -1067,6 +1198,7 @@ export default function Gemma4VoiceTranscriber() {
       let loudMs = 0;
       let speechMs = 0;
       let silenceMs = 0;
+      let prerollAtStartMs = 0; // part of speechMs that is pre-roll, not voice
       let inSpeech = false;
       let lastMeterAt = 0;
       setVadState("listening");
@@ -1121,6 +1253,7 @@ export default function Gemma4VoiceTranscriber() {
             inSpeech = true;
             frames = preroll;
             speechMs = prerollMs;
+            prerollAtStartMs = prerollMs;
             silenceMs = 0;
             preroll = [];
             prerollMs = 0;
@@ -1139,7 +1272,8 @@ export default function Gemma4VoiceTranscriber() {
         if (silenceMs >= VAD_END_SILENCE_MS || speechMs >= VAD_MAX_SPEECH_MS) {
           inSpeech = false;
           setVadState("listening");
-          const spokenMs = speechMs - silenceMs;
+          // Voice only: the detection time counts, the pre-roll before it doesn't.
+          const spokenMs = speechMs - prerollAtStartMs - silenceMs + VAD_START_MS;
           if (spokenMs >= VAD_MIN_SPEECH_MS) {
             // Latency counts from the real end of speech, including the pause wait.
             stopTimeRef.current = performance.now() - silenceMs;
@@ -1440,6 +1574,23 @@ export default function Gemma4VoiceTranscriber() {
             Relais modèle avancé
           </label>
         )}
+        {mode === "answer" && relay && (
+          <label
+            title="Le modèle avancé peut chercher sur le web quand la question demande une information récente (actualités, météo, prix…). Il décide seul ; une recherche ajoute 1 à 3 s. Nécessite WEB_SEARCH_TOOL dans .env."
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "rgba(237, 233, 228, 0.55)",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              cursor: "pointer",
+            }}
+          >
+            <input type="checkbox" checked={webSearch} onChange={(e) => setWebSearch(e.target.checked)} />
+            Recherche web
+          </label>
+        )}
         {mode === "answer" && speakAnswers && (
           <label
             title="Gemma ajoute dans sa réponse des balises que Voice Studio transforme en sons : rire, soupir, surprise, hésitation. Elles sont masquées dans le texte affiché."
@@ -1491,7 +1642,36 @@ export default function Gemma4VoiceTranscriber() {
             </select>
           </label>
         )}
-        {mode === "answer" && speakAnswers && (
+        {/* Few allowed voices (VOICE_STUDIO_VOICES on the server): radio buttons. */}
+        {mode === "answer" && speakAnswers && voices.length > 0 && voices.length <= MAX_RADIO_VOICES && (
+          <div
+            role="radiogroup"
+            aria-label="Voix"
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "rgba(237, 233, 228, 0.55)",
+              display: "flex",
+              alignItems: "center",
+              gap: 14,
+            }}
+          >
+            Voix
+            {voices.map((v) => (
+              <label key={v.id} style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                <input
+                  type="radio"
+                  name="voice"
+                  value={v.id}
+                  checked={voice === v.id}
+                  onChange={() => setVoice(v.id)}
+                />
+                {v.name}
+              </label>
+            ))}
+          </div>
+        )}
+        {mode === "answer" && speakAnswers && !(voices.length > 0 && voices.length <= MAX_RADIO_VOICES) && (
           <label
             style={{
               fontFamily: "'JetBrains Mono', monospace",
@@ -2041,6 +2221,7 @@ export default function Gemma4VoiceTranscriber() {
             Streaming…
           </div>
           {streamingQuestion && <QuestionBlock question={streamingQuestion} />}
+          <SearchLines searches={streamingSearches} proposed={streamingProposed} />
           <p
             style={{
               margin: 0,

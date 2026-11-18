@@ -4,11 +4,14 @@ import io
 import json
 import os
 import re
+import secrets
 import subprocess
 import tempfile
 import time
 import wave
+from datetime import date
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 from dotenv import load_dotenv
@@ -76,6 +79,22 @@ OPENER_PROMPT = os.getenv(
     "Et la réponse tient en quelques idées simples.' "
     "Plain text without markdown, because it will be read aloud.",
 )
+# Opener used instead of OPENER_PROMPT when Gemma decided the question needs a
+# web search: it says the information is not at hand and asks the user to
+# confirm the search. The answer stops there; the user's next spoken reply
+# confirms or declines (see SEARCH_REPLY_PROMPT).
+OPENER_SEARCH_PROMPT = os.getenv(
+    "OPENER_SEARCH_PROMPT",
+    "You are a French voice assistant. The user's message is their spoken question, "
+    "transcribed from French speech. You cannot answer it: it needs current information that "
+    "you don't have at hand. Do NOT answer or guess. Write only two short spoken sentences in "
+    "French (at most 25 words in all): first say naturally that you don't have this current "
+    "information at hand, then ask whether they want you to search the web for it. End with "
+    "the question. No fact, number or name. Vary the wording. For example, for 'Quelle "
+    "température fait-il à Saguenay aujourd'hui ?': 'Je n'ai pas la météo d'aujourd'hui sous "
+    "la main. Voulez-vous que je fasse une recherche sur le web ?' Plain text without "
+    "markdown, because it will be read aloud.",
+)
 CONTINUE_PROMPT = os.getenv(
     "CONTINUE_PROMPT",
     "The beginning of your answer, a short generic introduction written by a smaller "
@@ -119,6 +138,10 @@ VOICE_STUDIO_API_KEY = os.getenv("VOICE_STUDIO_API_KEY", "")
 # "whatever engine is active in Voice Studio" (KittenTTS speaks English only).
 VOICE_STUDIO_MODEL = os.getenv("VOICE_STUDIO_MODEL", "omnivoice")
 VOICE_STUDIO_VOICE = os.getenv("VOICE_STUDIO_VOICE", "default")
+# Voices the user may pick (Voice Studio names or ids, comma-separated, in the
+# order shown). /voices lists only these and /speak refuses any other voice.
+# Empty = every Voice Studio voice.
+VOICE_STUDIO_VOICES = [v.strip() for v in os.getenv("VOICE_STUDIO_VOICES", "").split(",") if v.strip()]
 # Language of the spoken answers (ISO 639-1). Without it the engine guesses,
 # and French text comes out with an English accent.
 VOICE_STUDIO_LANGUAGE = os.getenv("VOICE_STUDIO_LANGUAGE", "fr")
@@ -131,6 +154,300 @@ VOICE_STUDIO_PCM_RATE = 24000  # Voice Studio's raw PCM output: 24 kHz 16-bit mo
 # Voice Studio runs one generation and queues one more; it answers 429 beyond
 # that. /speak retries for up to this long before giving up.
 VOICE_STUDIO_BUSY_WAIT_S = 20.0
+
+# Web search in relay mode, with the user's spoken confirmation: Gemma decides
+# right after the transcription whether the question needs current information
+# (SEARCH_DECIDE_PROMPT, ~150 ms, no switch to CONTINUE_MODEL) and asks the
+# user; on "oui" the search runs through LiteLLM's search endpoint
+# (POST /v1/search/<WEB_SEARCH_TOOL>, provider configured only in LiteLLM)
+# and CONTINUE_MODEL answers from the results. Empty WEB_SEARCH_TOOL = off.
+WEB_SEARCH_TOOL = os.getenv("WEB_SEARCH_TOOL", "").strip()
+WEB_SEARCH_MAX_RESULTS = int(os.getenv("WEB_SEARCH_MAX_RESULTS", "5"))
+WEB_SEARCH_MAX_CALLS = int(os.getenv("WEB_SEARCH_MAX_CALLS", "2"))
+WEB_SEARCH_TIMEOUT_S = 8.0
+WEB_SEARCH_RESULTS_MAX_CHARS = 3000  # keeps LM Studio's prompt processing fast
+WEB_SEARCH_PROMPT = os.getenv(
+    "WEB_SEARCH_PROMPT",
+    "You can call the web_search tool. Use it only when the answer depends on recent or "
+    "changing information: news, prices, weather, schedules, results, events, or questions "
+    "with 'aujourd'hui', 'en ce moment', 'dernier', 'cette année'. Do not search for timeless "
+    "knowledge. Write a short query in the question's language. Answer from the results; if "
+    "they don't answer the question, say so briefly. Never read URLs aloud; name a source "
+    "only briefly when useful. "
+    "When you need the web_search tool, call it immediately, before writing any text: never "
+    "announce or promise a search in words, never say you will check or ask the user to wait, "
+    "and never say you cannot access current information. After the results arrive, write the answer.",
+)
+# Appended to the question when web search is offered: next to the question,
+# the 26B follows it far more reliably than in the system prompt alone
+# (measured: 12/12 searches on current-info questions vs 8/12 without, and
+# still 0/8 on timeless questions).
+WEB_SEARCH_HINT = (
+    "\n\n(Consigne : si la réponse dépend d'informations récentes ou du jour — météo, actualités, "
+    "sports, prix, horaires — appelle d'abord l'outil web_search, sans rien écrire avant.)"
+)
+WEB_SEARCH_FUNCTION = {
+    "type": "function",
+    "function": {
+        "name": "web_search",
+        "description": (
+            "Cherche sur le web des informations récentes ou changeantes "
+            "(actualités, prix, météo, horaires, résultats, événements du jour)."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {"query": {"type": "string", "description": "Requête de recherche courte"}},
+            "required": ["query"],
+        },
+    },
+}
+# Gemma's search decision: "NON" or a search query. {date} is replaced by
+# today's date, e.g. "18 novembre 2026" (measured: 48/48 right on 8 current-info
+# and 8 timeless questions, 151 ms on average).
+SEARCH_DECIDE_PROMPT = os.getenv(
+    "SEARCH_DECIDE_PROMPT",
+    "You decide whether a voice assistant needs a web search to answer the user's question. "
+    "Today is {date}. The assistant only knows general, timeless knowledge and has no current information. "
+    "A search is needed when a correct answer depends on recent or changing information: weather or "
+    "forecasts, news, sports results or scores, prices, opening hours, schedules, who currently holds a "
+    "position, today's or recent events. "
+    "No search for timeless knowledge, explanations, science, history, definitions, recipes, stories, "
+    "advice or conversation. "
+    "Reply with only one line: NON if no search is needed, otherwise a short search query in French "
+    "(add the place and the date when relevant). No other words.\n"
+    "Examples:\n"
+    "Quelle température fait-il à Saguenay aujourd'hui ? -> météo Saguenay {date}\n"
+    "Pourquoi la mer est salée ? -> NON",
+)
+# Gemma classifies the user's reply to the confirmation question when the
+# common words (SEARCH_YES_RE / SEARCH_NO_RE) don't settle it.
+SEARCH_REPLY_PROMPT = os.getenv(
+    "SEARCH_REPLY_PROMPT",
+    "The assistant just asked the user: « Voulez-vous que je fasse une recherche sur le web ? ». "
+    "The user's message is their spoken reply, transcribed from French speech. Reply with only one "
+    "word: OUI if they accept the search (for example 'D'accord', 'Vas-y'), NON if they decline it, "
+    "AUTRE if they ask something else instead.",
+)
+SEARCH_ACCEPTED_TEXT = os.getenv("SEARCH_ACCEPTED_TEXT", "D'accord, je lance la recherche.")
+SEARCH_DECLINED_TEXT = os.getenv("SEARCH_DECLINED_TEXT", "D'accord.")
+PENDING_SEARCH_TTL_S = 300  # a confirmation question older than this is forgotten
+SEARCH_YES_RE = re.compile(
+    r"^(oui|ouais|ouep|yes|ok|okay|d'accord|dac|vas-y|vas y|go|bien sûr|certainement|absolument|"
+    r"volontiers|parfait|allez|allez-y|cherche|fais-le|fais la recherche)\b"
+)
+SEARCH_NO_RE = re.compile(r"^(non|nan|no|pas besoin|pas nécessaire|laisse|laissez|oublie|oubliez|c'est correct)\b")
+FRENCH_WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+FRENCH_MONTHS = (
+    "janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+)
+
+
+def web_search_offered(relay: bool, requested: bool) -> bool:
+    """Web search is offered only to a relay continuation, when configured and
+    the request's option is on."""
+    return relay and requested and bool(WEB_SEARCH_TOOL)
+
+
+def french_date_sentence(day: date) -> str:
+    """'Nous sommes le mardi 18 novembre 2026.' (1er for the first of the month)."""
+    num = "1er" if day.day == 1 else str(day.day)
+    return f"Nous sommes le {FRENCH_WEEKDAYS[day.weekday()]} {num} {FRENCH_MONTHS[day.month - 1]} {day.year}."
+
+
+def format_search_results(query: str, results: list) -> tuple[str, int]:
+    """Compact text for the model and the number of results kept.
+    Skips results without a host (broken redirect links) and repeated titles,
+    and keeps at most WEB_SEARCH_MAX_RESULTS (the searxng provider ignores
+    max_results), within WEB_SEARCH_RESULTS_MAX_CHARS."""
+    lines, seen = [], set()
+    total = 0
+    for r in results:
+        if len(lines) >= WEB_SEARCH_MAX_RESULTS:
+            break
+        if not isinstance(r, dict):
+            continue
+        host = urlsplit(str(r.get("url") or "")).hostname or ""
+        title = " ".join(str(r.get("title") or "").split())
+        if not host or not title or title.lower() in seen:
+            continue
+        seen.add(title.lower())
+        snippet = " ".join(str(r.get("snippet") or "").split())
+        dated = str(r.get("date") or r.get("last_updated") or "")[:10]
+        line = f"- {title} — {snippet}" + (f" ({dated})" if dated else "") + f" [{host.removeprefix('www.')}]"
+        if total + len(line) > WEB_SEARCH_RESULTS_MAX_CHARS and lines:
+            break
+        lines.append(line[:WEB_SEARCH_RESULTS_MAX_CHARS])
+        total += len(line) + 1
+    if not lines:
+        return no_results_text(query), 0
+    return f"Résultats de recherche pour « {query} » :\n" + "\n".join(lines), len(lines)
+
+
+def no_results_text(query: str) -> str:
+    return (
+        f"La recherche web n'a rien trouvé pour « {query} ». Réponds avec ce que tu sais "
+        "et dis brièvement que tu n'as pas trouvé d'information récente."
+    )
+
+
+def search_failed_text(reason: str) -> str:
+    return (
+        f"La recherche web n'a pas fonctionné ({reason}). Réponds avec ce que tu sais "
+        "et dis brièvement que tu n'as pas pu vérifier en ligne."
+    )
+
+
+async def run_web_search(client: httpx.AsyncClient, query: str) -> tuple[str, int, str | None]:
+    """Run one search through LiteLLM. Returns (text for the model, results
+    kept, error or None). Never raises: a failure becomes text that tells the
+    model to answer without the search."""
+    url = f"{LITELLM_BASE_URL}/search/{WEB_SEARCH_TOOL}"
+    try:
+        r = await client.post(
+            url,
+            json={"query": query, "max_results": WEB_SEARCH_MAX_RESULTS},
+            headers={"Authorization": f"Bearer {LITELLM_API_KEY}"},
+            timeout=WEB_SEARCH_TIMEOUT_S,
+        )
+    except httpx.TimeoutException:
+        return search_failed_text("délai dépassé"), 0, "timeout"
+    except httpx.HTTPError as e:
+        return search_failed_text("service injoignable"), 0, f"unreachable: {e}"
+    if r.status_code != 200:
+        return search_failed_text(f"erreur {r.status_code}"), 0, f"HTTP {r.status_code}: {r.text[:200]}"
+    try:
+        results = r.json().get("results") or []
+    except ValueError:
+        return search_failed_text("réponse illisible"), 0, "invalid JSON"
+    text, kept = format_search_results(query, results)
+    return text, kept, None if kept else "no results"
+
+
+def accumulate_tool_calls(calls: dict, delta_tool_calls: list) -> None:
+    """Merge streamed delta.tool_calls fragments into calls, keyed by index:
+    {index: {"id", "name", "arguments"}}. The id and name come in the first
+    fragment, the argument JSON in many small pieces."""
+    for tc in delta_tool_calls or []:
+        entry = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "arguments": ""})
+        if tc.get("id"):
+            entry["id"] = tc["id"]
+        fn = tc.get("function") or {}
+        entry["name"] += fn.get("name") or ""
+        entry["arguments"] += fn.get("arguments") or ""
+
+
+def tool_call_query(arguments: str, fallback: str) -> str:
+    """The query of a web_search call. Malformed JSON: use the raw argument
+    text, or the user's question when there is none."""
+    try:
+        parsed = json.loads(arguments)
+        if isinstance(parsed, dict) and str(parsed.get("query") or "").strip():
+            return str(parsed["query"]).strip()
+    except ValueError:
+        pass
+    raw = arguments.strip().strip("{}").strip()
+    return raw or fallback
+
+
+def french_date(day: date) -> str:
+    """'18 novembre 2026' (1er for the first of the month)."""
+    return f"{'1er' if day.day == 1 else day.day} {FRENCH_MONTHS[day.month - 1]} {day.year}"
+
+
+async def gemma_line(client: httpx.AsyncClient, url: str, headers: dict, system: str, text: str, max_tokens: int) -> str:
+    """One short, deterministic Gemma completion (LITELLM_MODEL)."""
+    p = build_text_payload(system, text, stream=False)
+    p["max_tokens"] = max_tokens
+    p["temperature"] = 0
+    r = await client.post(url, json=p, headers=headers, timeout=20.0)
+    r.raise_for_status()
+    return ((r.json()["choices"][0]["message"]["content"]) or "").strip()
+
+
+async def decide_search(
+    client: httpx.AsyncClient, url: str, headers: dict, question: str, today: date | None = None,
+) -> tuple[str, str | None]:
+    """Ask Gemma whether the question needs a web search. Returns (query, or ""
+    for no search, error). Gemma is already loaded for the transcription, so
+    this costs no model switch. An error means no search."""
+    system = SEARCH_DECIDE_PROMPT.replace("{date}", french_date(today or date.today()))
+    try:
+        line = await gemma_line(client, url, headers, system, question, max_tokens=40)
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
+        return "", f"decision failed: {e}"
+    line = line.splitlines()[0].strip().strip('"«» ') if line else ""
+    if not line or re.match(r"^non\b", line, re.IGNORECASE):
+        return "", None
+    return line[:200], None
+
+
+def quick_reply(reply: str) -> str | None:
+    """'oui' / 'non' for the common short replies to the confirmation question,
+    None when Gemma has to decide."""
+    text = " ".join(reply.lower().replace("\u2019", "'").split()).lstrip("«\"' ")
+    if len(text.split()) > 6:
+        return None
+    if SEARCH_NO_RE.match(text):
+        return "non"
+    if SEARCH_YES_RE.match(text):
+        return "oui"
+    return None
+
+
+async def classify_reply(client: httpx.AsyncClient, url: str, headers: dict, reply: str) -> str:
+    """The user's reply to the confirmation question: 'oui', 'non' or 'autre'
+    (another question, handled as a new one). An error counts as 'autre'."""
+    if quick := quick_reply(reply):
+        return quick
+    try:
+        word = await gemma_line(client, url, headers, SEARCH_REPLY_PROMPT, reply, max_tokens=5)
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        return "autre"
+    word = (word.upper().strip(" .!«»\"").split() or [""])[0]
+    return {"OUI": "oui", "NON": "non"}.get(word, "autre")
+
+
+# Confirmation questions waiting for the user's reply: token -> {question,
+# query, expires}. In memory: the server runs as one process.
+PENDING_SEARCHES: dict[str, dict] = {}
+
+
+def add_pending_search(question: str, query: str) -> str:
+    now = time.monotonic()
+    for k in [k for k, v in PENDING_SEARCHES.items() if v["expires"] < now]:
+        del PENDING_SEARCHES[k]
+    token = secrets.token_urlsafe(9)
+    PENDING_SEARCHES[token] = {"question": question, "query": query, "expires": now + PENDING_SEARCH_TTL_S}
+    return token
+
+
+def take_pending_search(token: str) -> dict | None:
+    """The pending search for this token (removed: a reply is used once), or
+    None when unknown or expired."""
+    entry = PENDING_SEARCHES.pop(token, None) if token else None
+    if entry and entry["expires"] >= time.monotonic():
+        return entry
+    return None
+
+
+async def timed_search(client: httpx.AsyncClient, query: str) -> tuple[str, int, str | None, float]:
+    """run_web_search plus its duration in ms (searches run as parallel tasks)."""
+    t0 = time.perf_counter()
+    text, kept, error = await run_web_search(client, query)
+    return text, kept, error, ms_since(t0)
+
+
+async def aiter_empty():
+    """An async iterator with no items (no Gemma stream to read)."""
+    return
+    yield
+
+
+class SearchEvent(str):
+    """Yielded by relay_continuation (between text deltas) when a search starts;
+    the value is the query."""
+
 
 app = FastAPI()
 
@@ -194,20 +511,6 @@ def webm_to_wav_bytes(data: bytes) -> bytes:
             capture_output=True,
         )
         return wav_path.read_bytes()
-
-
-def sse_delta(payload_line: str) -> str | None:
-    """Text delta of one OpenAI-style SSE line, or None."""
-    if not payload_line.startswith("data:"):
-        return None
-    data = payload_line[5:].strip()
-    if not data or data == "[DONE]":
-        return None
-    try:
-        choices = json.loads(data).get("choices") or []
-    except ValueError:
-        return None
-    return choices[0].get("delta", {}).get("content") if choices else None
 
 
 def build_text_payload(system: str, text: str, stream: bool) -> dict:
@@ -278,6 +581,8 @@ async def transcribe(
     mode: str = Form("transcribe"),
     expressive: bool = Form(False),
     relay: bool = Form(False),
+    web_search: bool = Form(True),
+    confirm_search: str = Form(""),
 ):
     if mode not in PROMPTS:
         return JSONResponse({"error": f"Unknown mode: {mode}"}, status_code=400)
@@ -324,21 +629,196 @@ async def transcribe(
     return await stream_answer(
         client=client, url=url, headers=headers, stats=stats, t_request=t_request,
         question=question, question_task=question_task, wav_b64=wav_b64, prompt=prompt,
-        expressive=expressive, relay=relay,
+        expressive=expressive, relay=relay, web_search=web_search, confirm_search=confirm_search,
     )
+
+
+async def relay_continuation(
+    *, client: httpx.AsyncClient, url: str, headers: dict, stats: dict,
+    question: str, opener: str, expressive: bool, search: bool, today: date | None = None,
+    prefetched: list | None = None,
+):
+    """Stream CONTINUE_MODEL's continuation of the spoken opener.
+
+    Yields text deltas. When search is offered, the model gets the web_search
+    tool: content is still forwarded as it arrives, and if the model calls the
+    tool, a SearchEvent(query) is yielded, the search runs through LiteLLM, its
+    results go back as a tool message, and the next request's answer streams.
+    At most WEB_SEARCH_MAX_CALLS searches; the request after the limit has no
+    tools. A request with tools that the server rejects is retried without.
+
+    prefetched: the search the user confirmed, already running:
+    [{"id", "name", "arguments", "query", "task"}] (task None past
+    WEB_SEARCH_MAX_CALLS). Its results are added as the tool's answer and the
+    continuation is requested without the tool."""
+    system = f"{ANSWER_TEXT_PROMPT} {EXPRESSIVE_PROMPT}" if expressive else ANSWER_TEXT_PROMPT
+    system = f"{system} {CONTINUE_PROMPT}"
+    if search:
+        # The opener goes in the system prompt, not as an earlier assistant turn
+        # followed by "Continue": in that layout the 26B keeps writing text and
+        # announces a search ("Un instant, je vais vérifier…") instead of calling
+        # the tool (searched 4/12 times vs 12/12 with this layout and the hint).
+        system = (
+            f"{system} {WEB_SEARCH_PROMPT} {french_date_sentence(today or date.today())} "
+            f"L'introduction déjà dite à voix haute est : « {opener} » Écris seulement la suite."
+        )
+        stats.update(search_queries=[], search_results=[], search_ms=0.0)
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": question + WEB_SEARCH_HINT},
+        ]
+    else:
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": question},
+            {"role": "assistant", "content": opener},
+            {"role": "user", "content": "Continue ta réponse là où elle s'arrête."},
+        ]
+    tools_ok, searches = search, 0
+    if search and prefetched:
+        messages.append({
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {"id": c["id"], "type": "function",
+                 "function": {"name": c["name"] or "web_search", "arguments": c["arguments"]}}
+                for c in prefetched
+            ],
+        })
+        for c in prefetched:
+            if c["task"] is None:
+                result = "Limite de recherches atteinte : réponds maintenant avec ce que tu sais."
+            else:
+                result, kept, error, ms = await c["task"]
+                searches += 1
+                stats["search_ms"] = round(stats["search_ms"] + ms, 1)
+                stats["search_queries"].append(c["query"])
+                stats["search_results"].append(kept)
+                if error:
+                    stats["web_search_error"] = error
+            messages.append({"role": "tool", "tool_call_id": c["id"], "content": result})
+        tools_ok = False  # one search round, answered from its results
+    t0 = time.perf_counter()
+    for _ in range(WEB_SEARCH_MAX_CALLS + 3):  # searches + final answer + one retry
+        offer = tools_ok and searches < WEB_SEARCH_MAX_CALLS
+        p = {
+            "model": CONTINUE_MODEL,
+            "stream": True,
+            "max_tokens": 3000,  # thinking + a possibly long answer
+            "messages": messages,
+        }
+        if offer:
+            p["tools"] = [WEB_SEARCH_FUNCTION]
+        if CONTINUE_REASONING_EFFORT:
+            p["reasoning_effort"] = CONTINUE_REASONING_EFFORT
+        content, calls, rejected = "", {}, None
+        async with client.stream("POST", url, json=p, headers=headers) as r:
+            if r.status_code != 200:
+                print(f"[continuation {r.status_code}] {(await r.aread())[:300]!r}")
+                if not offer:
+                    return
+                rejected = r.status_code
+            else:
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        choices = json.loads(data).get("choices") or []
+                    except ValueError:
+                        continue
+                    if not choices:
+                        continue
+                    delta = choices[0].get("delta") or {}
+                    accumulate_tool_calls(calls, delta.get("tool_calls"))
+                    # gpt-oss tends to add markdown (**Chapitre 1**) despite the prompt.
+                    if text := (delta.get("content") or "").replace("*", "").replace("#", ""):
+                        stats.setdefault("continue_first_token_ms", ms_since(t0))
+                        content += text
+                        yield text
+        if rejected:  # the model server refused the tool: answer without it
+            tools_ok = False
+            stats["web_search_error"] = f"tools rejected: HTTP {rejected}"
+            continue
+        if not (offer and calls):
+            break
+        ordered = [(f"call_{i}" if not c["id"] else c["id"], c) for i, c in sorted(calls.items())]
+        messages.append({
+            "role": "assistant",
+            "content": content or None,
+            "tool_calls": [
+                {"id": cid, "type": "function",
+                 "function": {"name": c["name"] or "web_search", "arguments": c["arguments"]}}
+                for cid, c in ordered
+            ],
+        })
+        for cid, c in ordered:
+            if searches >= WEB_SEARCH_MAX_CALLS:
+                result = "Limite de recherches atteinte : réponds maintenant avec ce que tu sais."
+            else:
+                searches += 1
+                query = tool_call_query(c["arguments"], question)
+                yield SearchEvent(query)
+                ts = time.perf_counter()
+                result, kept, error = await run_web_search(client, query)
+                stats["search_ms"] = round(stats["search_ms"] + ms_since(ts), 1)
+                stats["search_queries"].append(query)
+                stats["search_results"].append(kept)
+                if error:
+                    stats["web_search_error"] = error
+            messages.append({"role": "tool", "tool_call_id": cid, "content": result})
+    stats["continue_ms"] = ms_since(t0)
 
 
 async def stream_answer(
     *, client: httpx.AsyncClient, url: str, headers: dict, stats: dict, t_request: float,
     question: str, question_task, wav_b64: str | None, prompt: str, expressive: bool, relay: bool,
+    web_search: bool = True, confirm_search: str = "",
 ):
     """Stream the reply as SSE: the question event, answer tokens (from the
     question text when there is one, else from the audio), then stats.
-    question_task: a transcription still running in parallel, or None."""
+    question_task: a transcription still running in parallel, or None.
+    web_search: the request's option; search is used only in relay mode, when
+    WEB_SEARCH_TOOL is set.
+    confirm_search: the token of a confirmation question asked in the previous
+    answer (SSE "event: confirm"); this request's question is then the reply."""
     relay = relay and bool(question) and bool(CONTINUE_MODEL)
     stats["relay"] = relay
+    search = web_search_offered(relay, web_search)
+    stats["web_search"] = search
+    prefetched = []  # the confirmed search, already running
+    fixed_text = None  # said instead of Gemma's opener, in reply to a confirmation
+    pending_query = ""  # Gemma asks the user to confirm this search; no continuation
+    answer_question = question  # the question the continuation answers
+    if search and (pending := take_pending_search(confirm_search)):
+        t_decide = time.perf_counter()
+        reply = await classify_reply(client, url, headers, question)
+        stats["search_decision_ms"] = ms_since(t_decide)
+        stats["confirm_reply"] = reply
+        if reply == "oui":
+            query = pending["query"]
+            answer_question = pending["question"]
+            fixed_text = SEARCH_ACCEPTED_TEXT
+            prefetched.append({
+                "id": "call_0", "name": "web_search",
+                "arguments": json.dumps({"query": query}, ensure_ascii=False),
+                "query": query, "task": asyncio.create_task(timed_search(client, query)),
+            })
+        elif reply == "non":
+            fixed_text = SEARCH_DECLINED_TEXT  # and stop there
+        # "autre": another question, handled as a new one below
+    if search and fixed_text is None:
+        t_decide = time.perf_counter()
+        pending_query, decide_error = await decide_search(client, url, headers, question)
+        stats["search_decision_ms"] = round(stats.get("search_decision_ms", 0) + ms_since(t_decide), 1)
+        if decide_error:
+            stats["web_search_error"] = decide_error
+        if pending_query:
+            stats["search_pending"] = pending_query
     if question:
-        base = OPENER_PROMPT if relay else ANSWER_TEXT_PROMPT
+        base = (OPENER_SEARCH_PROMPT if pending_query else OPENER_PROMPT) if relay else ANSWER_TEXT_PROMPT
         system = f"{base} {EXPRESSIVE_PROMPT}" if expressive else base
         payload = build_text_payload(system, question, stream=True)
         if relay:
@@ -350,15 +830,17 @@ async def stream_answer(
     payload["stream_options"] = {"include_usage": True}  # token counts in the last chunk
     req = client.build_request("POST", url, json=payload, headers=headers)
     t_send = time.perf_counter()
+    upstream = None
     try:
-        upstream = await client.send(req, stream=True)
+        if fixed_text is None:
+            upstream = await client.send(req, stream=True)
     except httpx.HTTPError as e:
         if question_task:
             question_task.cancel()
         await client.aclose()
         return JSONResponse({"error": f"LiteLLM unreachable: {e}"}, status_code=502)
 
-    if upstream.status_code != 200:
+    if upstream is not None and upstream.status_code != 200:
         body = (await upstream.aread()).decode(errors="replace")
         await upstream.aclose()
         if question_task:
@@ -393,34 +875,6 @@ async def stream_answer(
                 return m.end()
         return None
 
-    async def continuation(opener: str):
-        """Stream CONTINUE_MODEL's continuation of the spoken opener."""
-        system = f"{ANSWER_TEXT_PROMPT} {EXPRESSIVE_PROMPT}" if expressive else ANSWER_TEXT_PROMPT
-        p = {
-            "model": CONTINUE_MODEL,
-            "stream": True,
-            "max_tokens": 3000,  # thinking + a possibly long answer
-            "messages": [
-                {"role": "system", "content": f"{system} {CONTINUE_PROMPT}"},
-                {"role": "user", "content": question},
-                {"role": "assistant", "content": opener},
-                {"role": "user", "content": "Continue ta réponse là où elle s'arrête."},
-            ],
-        }
-        if CONTINUE_REASONING_EFFORT:
-            p["reasoning_effort"] = CONTINUE_REASONING_EFFORT
-        t0 = time.perf_counter()
-        async with client.stream("POST", url, json=p, headers=headers) as r:
-            if r.status_code != 200:
-                print(f"[continuation {r.status_code}] {(await r.aread())[:300]!r}")
-                return
-            async for line in r.aiter_lines():
-                # gpt-oss tends to add markdown (**Chapitre 1**) despite the prompt.
-                if delta := (sse_delta(line) or "").replace("*", "").replace("#", ""):
-                    stats.setdefault("continue_first_token_ms", ms_since(t0))
-                    yield delta
-        stats["continue_ms"] = ms_since(t0)
-
     async def token_stream():
         question_sent = question_task is None
         t_first = t_last = None
@@ -429,9 +883,16 @@ async def stream_answer(
         cut = False
         if question:  # two-step: the question is already known
             yield f"event: question\ndata: {one_line(question)}\n\n"
+        for c in prefetched:  # the confirmed search, before the first words
+            yield f"event: search\ndata: {one_line(c['query'])}\n\n"
+        if fixed_text is not None:
+            # A trailing space marks the sentence as complete, so the UI speaks it
+            # at once instead of waiting for the first word of the continuation.
+            answer = fixed_text + " "
+            yield f"data: {one_line(answer)}\n\n"
         try:
             try:
-                async for line in upstream.aiter_lines():
+                async for line in (upstream.aiter_lines() if upstream is not None else aiter_empty()):
                     # Send the question as soon as it is ready, between answer tokens.
                     if not question_sent and question_task.done():
                         question_sent = True
@@ -467,15 +928,29 @@ async def stream_answer(
             finally:
                 if question_task and not question_task.done():
                     question_task.cancel()
-                await upstream.aclose()
+                if upstream is not None:
+                    await upstream.aclose()
 
-            if relay and answer.strip():
+            if pending_query and answer.strip():
+                # Wait for the user's spoken reply instead of answering.
+                token = add_pending_search(question, pending_query)
+                payload = json.dumps({"token": token, "query": pending_query}, ensure_ascii=False)
+                yield f"event: confirm\ndata: {payload}\n\n"
+            elif relay and answer.strip() and stats.get("confirm_reply") != "non":
                 stats["opener_chars"] = len(answer)
                 stats["opener_cut"] = cut
                 # Hold back anything that may be the start of the end marker,
                 # and drop the marker itself.
                 pending, first = "", True
-                async for delta in continuation(answer):
+                async for delta in relay_continuation(
+                    client=client, url=url, headers=headers, stats=stats,
+                    question=answer_question, opener=answer, expressive=expressive,
+                    search=bool(prefetched), prefetched=prefetched,
+                ):
+                    if isinstance(delta, SearchEvent):
+                        # Shown on the message by the UI, never spoken.
+                        yield f"event: search\ndata: {one_line(delta)}\n\n"
+                        continue
                     pending = (pending + delta).replace(CONTINUE_END, "")
                     keep = next(
                         (k for k in range(len(CONTINUE_END) - 1, 0, -1)
@@ -487,12 +962,13 @@ async def stream_answer(
                         out = out.lstrip()
                         if not out:
                             continue
-                        out, first = " " + out, False
+                        out, first = ("" if answer.endswith(" ") else " ") + out, False
                     if out:
                         yield f"data: {one_line(out)}\n\n"
                 tail = pending.replace(CONTINUE_END, "").strip() if pending else ""
                 if tail and not CONTINUE_END.startswith(tail):
-                    yield f"data: {one_line((' ' if first else '') + tail)}\n\n"
+                    sep = " " if first and not answer.endswith(" ") else ""
+                    yield f"data: {one_line(sep + tail)}\n\n"
                 stats["continued"] = not first
         finally:
             await client.aclose()
@@ -507,6 +983,13 @@ async def stream_answer(
                 # Decode speed after the first token (excludes prompt/audio processing).
                 stats["tokens_per_s"] = round((tokens - 1) / (t_last - t_first), 1)
         stats["server_ms"] = ms_since(t_request)
+        print(
+            f"[answer] question={question!r} confirm_token={'yes' if confirm_search else 'no'} "
+            f"reply={stats.get('confirm_reply')} pending={stats.get('search_pending')!r} "
+            f"searches={stats.get('search_queries')} error={stats.get('web_search_error')} "
+            f"relay={relay} opener={answer[:80]!r} continued={stats.get('continued')}",
+            flush=True,
+        )
         yield f"event: stats\ndata: {json.dumps(stats)}\n\n"
         yield "data: [DONE]\n\n"
 
@@ -557,7 +1040,48 @@ async def voices():
         if v.get("id") or v.get("voice_id")
     ]
     items.sort(key=lambda v: (v["type"] != "profile", v["name"].lower()))
-    return {"voices": items, "default": VOICE_STUDIO_VOICE}
+    items, default = filter_voices(items, VOICE_STUDIO_VOICES, VOICE_STUDIO_VOICE)
+    ALLOWED_VOICES.clear()
+    if VOICE_STUDIO_VOICES:
+        ALLOWED_VOICES.update(ids={v["id"] for v in items}, default=default)
+    return {"voices": items, "default": default}
+
+
+# Allowed voices (VOICE_STUDIO_VOICES) as found by the last /voices call:
+# {"ids": set of ids, "default": id}. Empty = not loaded yet.
+ALLOWED_VOICES: dict = {}
+
+
+def filter_voices(items: list[dict], wanted: list[str], default: str) -> tuple[list[dict], str]:
+    """Keep only the wanted voices (matched by id, or by name ignoring case),
+    in the wanted order. The default stays if allowed, else the first one.
+    No wanted list, or none of them found: every voice, unchanged default."""
+    if not wanted:
+        return items, default
+    kept = []
+    for w in wanted:
+        match = next(
+            (v for v in items if v["id"] == w or v["name"].lower() == w.lower()), None
+        )
+        if match and match not in kept:
+            kept.append(match)
+    if not kept:
+        print(f"[voices] none of VOICE_STUDIO_VOICES={wanted} exists in Voice Studio; listing all")
+        return items, default
+    ids = [v["id"] for v in kept]
+    return kept, default if default in ids else ids[0]
+
+
+async def allowed_voice(voice: str | None) -> str:
+    """The voice /speak may use: the requested one if allowed, else the
+    default. Loads the allowed ids once from Voice Studio if needed."""
+    if not VOICE_STUDIO_VOICES:
+        return voice or VOICE_STUDIO_VOICE
+    if not ALLOWED_VOICES:
+        await voices()
+    if not ALLOWED_VOICES:  # Voice Studio down: keep the configured default
+        return VOICE_STUDIO_VOICE
+    return voice if voice in ALLOWED_VOICES["ids"] else ALLOWED_VOICES["default"]
 
 
 SOUND_TAG_RE = re.compile(
@@ -593,7 +1117,7 @@ async def speak(req: SpeakRequest, request: Request):
         return JSONResponse({"error": "Empty text"}, status_code=400)
     payload = {
         "model": VOICE_STUDIO_MODEL,
-        "voice": req.voice or VOICE_STUDIO_VOICE,
+        "voice": await allowed_voice(req.voice),
         "input": text,
         "response_format": "pcm",  # raw 24 kHz 16-bit little-endian mono
         "stream_format": "audio",

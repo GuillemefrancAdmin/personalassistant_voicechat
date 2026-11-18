@@ -13,3 +13,10 @@ dependencies = [
 
 [project.scripts]
 serve = "server:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+[tool.pytest.ini_options]
+testpaths = ["tests_py"]

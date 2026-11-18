@@ -3,7 +3,7 @@
 #
 # Every deploy pulls the newest images first (project rule).
 #
-#   .\deploy\start-all.ps1                      # gemma-audio, voicestudio
+#   .\deploy\start-all.ps1                      # searxng, gemma-audio, voicestudio
 #   .\deploy\start-all.ps1 -WithLiteLLM         # also the LiteLLM stack from this repo
 #   ... -Recreate                               # recreate containers even if unchanged
 #   ... -NoPull                                 # skip the pull (offline only)
@@ -11,7 +11,8 @@ param([switch]$WithLiteLLM, [switch]$NoPull, [switch]$Recreate)
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$stacks = @('gemma-audio', 'voicestudio')
+# searxng joins the litellm_default network, so it starts after LiteLLM.
+$stacks = @('searxng', 'gemma-audio', 'voicestudio')
 if ($WithLiteLLM) { $stacks = @('litellm') + $stacks }
 
 # Compose prints progress on stderr: PowerShell 5.1 would turn that into an
