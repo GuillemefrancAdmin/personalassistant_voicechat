@@ -38,13 +38,6 @@ For each request the app SHALL record `audio_ms`, `convert_ms` (resampling time)
 - **WHEN** a response has 101 completion tokens and 2 s pass between its first and last token
 - **THEN** `tokens_per_s` is 50.0
 
-### Requirement: Kyutai transcription stats
-For a recording transcribed by Kyutai, the app SHALL record `stt_engine` = `kyutai`, `audio_ms`, `stt_final_ms` (end of recording → final text), `stt_flush_ms` and `stt_step_ms` (processing time per 80 ms of audio). The STT group SHALL show "Moteur Kyutai (temps réel)", "Finalisation" and "Temps réel" (80 ms ÷ `stt_step_ms`) instead of the Gemma decoding chips, and SHALL omit the upload and conversion chips.
-
-#### Scenario: Kyutai transcript stats
-- **WHEN** a Kyutai transcript is final 340 ms after the recording stops, with 11 ms per step
-- **THEN** its entry shows "Finalisation 340 ms" and "Temps réel 7.3×"
-
 ### Requirement: TTS stats
 While an answer is read aloud, its entry SHALL keep updating with: the voice used, the number of chunks, the mean and first synthesis times, the total audio length, the RTF (synthesis time ÷ audio length), the stalls (time the player ran dry waiting for the next chunk), and "Voix → voix" (end of speech to first sound).
 

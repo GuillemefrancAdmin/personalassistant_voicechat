@@ -29,7 +29,7 @@ If the microphone cannot be opened, the app SHALL show the error "Microphone acc
 - **THEN** the error message is shown and no recording starts
 
 ### Requirement: Recording format sent to the model
-Every recording sent to Gemma SHALL be converted to 16 kHz, mono, 16-bit PCM WAV. Audio streamed to Kyutai SHALL be resampled frame by frame to 24 kHz mono 16-bit PCM while recording, with no discontinuity between frames. Both resamplings SHALL be band-limited, so the audio is free of aliasing.
+Every recording sent to Gemma SHALL be converted to 16 kHz, mono, 16-bit PCM WAV. The resampling SHALL be band-limited, so the audio is free of aliasing.
 
 #### Scenario: Microphone at 48 kHz stereo
 - **WHEN** the capture device delivers 48 kHz stereo audio

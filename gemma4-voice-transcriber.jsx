@@ -23,23 +23,6 @@ async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode =
   return demoTranscription(onToken, signal);
 }
 
-// Answer a question already transcribed in the browser (Kyutai streaming STT).
-// Same SSE stream and callbacks as transcribeWithGemma4 in "answer" mode.
-async function answerFromText(question, onToken, signal, onQuestion, onStats, expressive = false, relay = false) {
-  return streamSse(
-    ANSWER_ENDPOINT,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, expressive, relay }),
-    },
-    onToken,
-    signal,
-    onQuestion,
-    onStats,
-  );
-}
-
 async function streamSse(endpoint, init, onToken, signal, onQuestion, onStats) {
   {
     const tStart = performance.now();
@@ -130,153 +113,14 @@ const CHUNKING_STORAGE_KEY = "gemma4-transcribe.ttsChunking";
 const EXPRESSIVE_STORAGE_KEY = "gemma4-transcribe.expressive";
 const RELAY_STORAGE_KEY = "gemma4-transcribe.relay";
 const HANDS_FREE_STORAGE_KEY = "gemma4-transcribe.handsFree";
-const STT_ENGINE_STORAGE_KEY = "gemma4-transcribe.sttEngine"; // push-to-talk
-const STT_ENGINE_HF_STORAGE_KEY = "gemma4-transcribe.sttEngineHandsFree"; // hands-free
-const ANSWER_ENDPOINT = "/answer";
-const CONFIG_ENDPOINT = "/config";
-const STT_WS_PATH = "/ws/stt";
-const STT_RATE = 24000; // Kyutai STT (Mimi codec) input rate
-const STT_FINAL_TIMEOUT_MS = 10000;
-// Speech-to-text engines. Gemma: the recording is uploaded when it ends and
-// Gemma transcribes it. Kyutai: the microphone streams live to Kyutai STT 1B,
-// words appear while speaking, the text is final ~0.3 s after the end.
-const STT_ENGINES = [
-  ["gemma", "Gemma (après l'enregistrement)", "L'enregistrement est envoyé à la fin et Gemma 4 le transcrit d'un bloc."],
-  ["kyutai", "Kyutai (temps réel)", "Le micro est transmis en direct à Kyutai STT 1B (fr/en) : les mots s'affichent pendant que tu parles et le texte est prêt ~0,3 s après la fin. Gemma répond ensuite à partir de ce texte."],
-];
 
-// Audio context for capture. Kyutai wants 24 kHz: ask the browser to resample
-// (good quality); browsers that refuse a mic at another rate get the default
-// context, and SttStream resamples itself.
-function createCaptureContext(stream, rate) {
+// Audio context for capture, at the browser's default rate.
+function createCaptureContext(stream) {
   const AC = window.AudioContext || window.webkitAudioContext;
-  if (rate) {
-    let ctx;
-    try {
-      ctx = new AC({ sampleRate: rate });
-      return { ctx, source: ctx.createMediaStreamSource(stream) };
-    } catch {
-      if (ctx) ctx.close();
-    }
-  }
   const ctx = new AC();
   return { ctx, source: ctx.createMediaStreamSource(stream) };
 }
 
-// One live transcription session with Kyutai STT, through the server's
-// /ws/stt relay. push() takes Float32 microphone frames at inputRate; words
-// arrive in onText(textSoFar); finish() resolves with the final message
-// ({ text, audio_ms, flush_ms, step_ms }) or rejects if Kyutai is unreachable.
-class SttStream {
-  constructor(inputRate, onText) {
-    this.inputRate = inputRate;
-    this.onText = onText;
-    this.text = "";
-    this.failed = null;
-    this.ended = false;
-    this.done = false;
-    this.queue = []; // sent once the socket is open
-    this.t = 0; // resampler: next output position, in input samples
-    this.prev = 0; // resampler: last input sample of the previous frame
-    this.final = new Promise((resolve, reject) => {
-      this.resolve = resolve;
-      this.reject = reject;
-    });
-    this.final.catch(() => {}); // reported through finish()
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    this.ws = new WebSocket(`${proto}//${location.host}${STT_WS_PATH}`);
-    this.ws.binaryType = "arraybuffer";
-    this.ws.onopen = () => {
-      for (const m of this.queue) this.ws.send(m);
-      this.queue = [];
-    };
-    this.ws.onmessage = (e) => {
-      let m;
-      try {
-        m = JSON.parse(e.data);
-      } catch {
-        return;
-      }
-      if (m.type === "word") {
-        this.text += m.text;
-        if (this.onText && !this.done) this.onText(this.text.trim());
-      } else if (m.type === "final") {
-        this.done = true;
-        this.resolve(m);
-        this.ws.close();
-      } else if (m.type === "error") {
-        this.fail(m.message);
-      }
-    };
-    this.ws.onerror = () => this.fail("serveur Kyutai STT injoignable");
-    this.ws.onclose = () => this.fail("connexion Kyutai STT fermée");
-  }
-
-  fail(message) {
-    if (this.done || this.failed) return;
-    this.failed = message;
-    this.reject(new Error(message));
-    try {
-      this.ws.close();
-    } catch {}
-  }
-
-  send(message) {
-    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(message);
-    else if (this.ws.readyState === WebSocket.CONNECTING) this.queue.push(message);
-  }
-
-  push(frame) {
-    if (this.failed || this.ended) return;
-    const samples = this.resample(frame);
-    if (!samples.length) return;
-    const pcm = new Int16Array(samples.length);
-    for (let i = 0; i < samples.length; i++) {
-      const v = Math.max(-1, Math.min(1, samples[i]));
-      pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
-    }
-    this.send(pcm.buffer);
-  }
-
-  // Linear interpolation to 24 kHz, continuous across frames. Only used when
-  // the browser could not give a 24 kHz context.
-  resample(input) {
-    if (this.inputRate === STT_RATE || !input.length) return input;
-    const ratio = this.inputRate / STT_RATE;
-    const out = [];
-    let t = this.t;
-    while (t < input.length - 1) {
-      const i = Math.floor(t);
-      const a = i < 0 ? this.prev : input[i];
-      out.push(a + (input[i + 1] - a) * (t - i));
-      t += ratio;
-    }
-    this.t = t - input.length;
-    this.prev = input[input.length - 1];
-    return Float32Array.from(out);
-  }
-
-  finish() {
-    if (this.failed) return Promise.reject(new Error(this.failed));
-    if (!this.ended) {
-      this.ended = true;
-      this.send(JSON.stringify({ type: "end" }));
-      setTimeout(() => this.fail("pas de réponse de Kyutai STT"), STT_FINAL_TIMEOUT_MS);
-    }
-    return this.final;
-  }
-
-  cancel() {
-    if (this.done) return;
-    this.ended = true;
-    this.done = true;
-    this.cancelled = true;
-    this.reject(new Error("cancelled"));
-    try {
-      this.ws.close();
-    } catch {}
-  }
-}
 // Hands-free mode: the microphone stays open; speech starts a recording
 // (and stops the voice), and a pause sends it. Levels are in dBFS.
 const VAD_MIN_START_DB = -50; // never trigger below this level
@@ -479,39 +323,25 @@ function StatsBar({ stats, voiceName }) {
   if (!stats) return null;
   const tts = stats.tts;
   const isAnswer = stats.mode === "answer";
-  const kyutai = stats.stt_engine === "kyutai";
   const sttMs = isAnswer ? stats.question_ms : stats.generate_ms;
-  const sttGroup = kyutai
-    ? [
-        "STT",
-        [
-          ["Moteur", "Kyutai (temps réel)", "Kyutai STT 1B : transcription en direct pendant l'enregistrement"],
-          ["Finalisation", fmtMs(stats.stt_final_ms), "Fin de l'enregistrement → texte définitif (les mots arrivent pendant que tu parles)"],
-          [
-            "Temps réel",
-            stats.stt_step_ms ? `${(80 / stats.stt_step_ms).toFixed(1)}×` : null,
-            "80 ms d'audio / temps de calcul par pas (plus c'est haut, plus c'est rapide)",
-          ],
-        ],
-      ]
-    : [
-        "STT",
-        [
-          [
-            "Décodage",
-            fmtMs(sttMs),
-            isAnswer
-              ? "Transcription de la question (en parallèle de la réponse)"
-              : "Transcription complète : envoi à LiteLLM → dernier token",
-          ],
-          !isAnswer && ["1er token", fmtMs(stats.first_token_ms), "Envoi à LiteLLM → premier mot transcrit"],
-          [
-            "Temps réel",
-            sttMs && stats.audio_ms ? `${(stats.audio_ms / sttMs).toFixed(1)}×` : null,
-            "Durée de l'audio / temps de décodage (plus c'est haut, plus c'est rapide)",
-          ],
-        ],
-      ];
+  const sttGroup = [
+    "STT",
+    [
+      [
+        "Décodage",
+        fmtMs(sttMs),
+        isAnswer
+          ? "Transcription de la question (en parallèle de la réponse)"
+          : "Transcription complète : envoi à LiteLLM → dernier token",
+      ],
+      !isAnswer && ["1er token", fmtMs(stats.first_token_ms), "Envoi à LiteLLM → premier mot transcrit"],
+      [
+        "Temps réel",
+        sttMs && stats.audio_ms ? `${(stats.audio_ms / sttMs).toFixed(1)}×` : null,
+        "Durée de l'audio / temps de décodage (plus c'est haut, plus c'est rapide)",
+      ],
+    ],
+  ];
   const groups = [
     [
       "Entrée",
@@ -785,46 +615,6 @@ export default function Gemma4VoiceTranscriber() {
   // Hands-free, waiting for speech: blue (calm), not red, which reads as an
   // error or a recording in progress. Red stays for push-to-talk recording.
   const waitingForVoice = handsFree && listening && !voiceDetected && !isRecording;
-  // Speech-to-text engine, one choice per mode: the user's saved choice, else
-  // the server default (STT_ENGINE for push-to-talk, STT_ENGINE_HANDS_FREE,
-  // Kyutai by default, for hands-free).
-  const [sttEngine, setSttEngine] = useState(() => localStorage.getItem(STT_ENGINE_STORAGE_KEY) || "");
-  const [sttEngineHf, setSttEngineHf] = useState(() => localStorage.getItem(STT_ENGINE_HF_STORAGE_KEY) || "");
-  const [serverConfig, setServerConfig] = useState(null);
-  const loadConfig = useCallback(async () => {
-    try {
-      const res = await fetch(CONFIG_ENDPOINT);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const cfg = await res.json();
-      setServerConfig(cfg);
-      setSttEngine((cur) => cur || cfg.stt_default || "gemma");
-      setSttEngineHf((cur) => cur || cfg.stt_default_hands_free || "kyutai");
-    } catch {
-      setServerConfig(null);
-      setSttEngine((cur) => cur || "gemma");
-      setSttEngineHf((cur) => cur || "kyutai");
-    }
-  }, []);
-  useEffect(() => {
-    loadConfig();
-  }, [loadConfig]);
-  const activeSttEngine = (handsFree ? sttEngineHf : sttEngine) || (handsFree ? "kyutai" : "gemma");
-  const chooseSttEngine = useCallback((value) => {
-    if (handsFree) {
-      setSttEngineHf(value);
-      localStorage.setItem(STT_ENGINE_HF_STORAGE_KEY, value);
-    } else {
-      setSttEngine(value);
-      localStorage.setItem(STT_ENGINE_STORAGE_KEY, value);
-    }
-    if (value === "kyutai") loadConfig(); // refresh Kyutai's availability
-  }, [handsFree, loadConfig]);
-  // Streaming needs the app server (not the demo mode with a blank endpoint).
-  // A Kyutai server known to be down: Gemma transcribes meanwhile (the UI says so).
-  const kyutaiDown = !!serverConfig && !serverConfig.kyutai?.available;
-  const useKyutai = activeSttEngine === "kyutai" && !!endpoint.trim() && !kyutaiDown;
-  const useKyutaiRef = useRef(useKyutai);
-  useKyutaiRef.current = useKyutai;
   const [relay, setRelay] = useState(() => localStorage.getItem(RELAY_STORAGE_KEY) === "1");
   useEffect(() => {
     localStorage.setItem(RELAY_STORAGE_KEY, relay ? "1" : "0");
@@ -1139,7 +929,6 @@ export default function Gemma4VoiceTranscriber() {
   const liveIntervalRef = useRef(null);
   const liveAbortRef = useRef(null);
   const liveInFlightRef = useRef(false);
-  const sttRef = useRef(null); // Kyutai live session of the push-to-talk recording
   const captureCtxRef = useRef(null);
 
   // Send accumulated audio for live transcription
@@ -1169,20 +958,10 @@ export default function Gemma4VoiceTranscriber() {
   }, [endpoint]);
 
   // Send a recorded question and play/show the answer.
-  // input: the recording (Blob, Gemma transcribes it), or { text, sttStats }
-  // when Kyutai already transcribed it live.
+  // input: the recording (Blob); Gemma transcribes it.
   const answerAbortRef = useRef(null);
   const processAudio = useCallback(async (input) => {
-    const transcribed = input instanceof Blob ? null : input;
     const msg = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, tStop: stopTimeRef.current };
-    if (transcribed && mode !== "answer") {
-      // Transcribe mode with Kyutai: the text is already final.
-      setTranscripts((prev) => [{ id: msg.id, text: transcribed.text }, ...prev]);
-      updateStats(msg.id, () => ({ mode: "transcribe", ...transcribed.sttStats }));
-      setLiveText("");
-      setIsProcessing(false);
-      return;
-    }
     setIsProcessing(true);
     setStreamingText("");
     setStreamingQuestion("");
@@ -1205,20 +984,18 @@ export default function Gemma4VoiceTranscriber() {
         setStreamingQuestion(q);
       };
       const onStats = (s) =>
-        updateStats(msg.id, (prev) => ({ ...prev, ...s, ...transcribed?.sttStats, stop_to_request_ms: stopToRequestMs }));
-      const text = transcribed
-        ? await answerFromText(transcribed.text, onToken, controller.signal, onQuestion, onStats, speak && expressive, relay)
-        : await transcribeWithGemma4(
-            input,
-            endpoint,
-            onToken,
-            controller.signal,
-            mode,
-            onQuestion,
-            onStats,
-            speak && expressive,
-            mode === "answer" && relay,
-          );
+        updateStats(msg.id, (prev) => ({ ...prev, ...s, stop_to_request_ms: stopToRequestMs }));
+      const text = await transcribeWithGemma4(
+        input,
+        endpoint,
+        onToken,
+        controller.signal,
+        mode,
+        onQuestion,
+        onStats,
+        speak && expressive,
+        mode === "answer" && relay,
+      );
       if (text && speak) speakNewSentences(text, true, msg);
       if (text) {
         const shown = stripSoundTags(text);
@@ -1240,45 +1017,6 @@ export default function Gemma4VoiceTranscriber() {
   const processAudioRef = useRef(processAudio);
   processAudioRef.current = processAudio;
 
-  // End of a Kyutai live session: wait for the final text (~0.3 s), then show
-  // or answer it. If Kyutai fails, the same recording goes to Gemma instead.
-  const pendingSttRef = useRef(null); // session waiting for its final text
-  const processStt = useCallback(async (stt, recording) => {
-    setIsProcessing(true);
-    pendingSttRef.current = stt;
-    let final;
-    try {
-      final = await stt.finish();
-    } catch (e) {
-      if (stt.cancelled) return; // the stop button: drop it
-      const why = e.message.startsWith("Kyutai") ? e.message : `Kyutai STT : ${e.message}`;
-      setError(`${why} — transcription faite par Gemma à la place.`);
-      if (recording) processAudioRef.current(recording);
-      else setIsProcessing(false);
-      return;
-    } finally {
-      if (pendingSttRef.current === stt) pendingSttRef.current = null;
-    }
-    const text = (final.text || "").trim();
-    if (!text) {
-      setLiveText("");
-      setIsProcessing(false); // nothing was understood
-      return;
-    }
-    processAudioRef.current({
-      text,
-      sttStats: {
-        stt_engine: "kyutai",
-        audio_ms: final.audio_ms,
-        stt_final_ms: performance.now() - stopTimeRef.current,
-        stt_flush_ms: final.flush_ms,
-        stt_step_ms: final.step_ms,
-      },
-    });
-  }, []);
-  const processSttRef = useRef(processStt);
-  processSttRef.current = processStt;
-
   // Hands-free mode: keep the microphone open and watch its level. Speech
   // stops the voice (and any answer still coming); a pause sends what was
   // said. The browser's echo cancellation removes most of the assistant's
@@ -1291,7 +1029,6 @@ export default function Gemma4VoiceTranscriber() {
     if (!handsFree || !listening) return;
     let stopped = false;
     let stream, ctx;
-    let stt = null; // Kyutai live session for the speech in progress
     (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({
@@ -1306,7 +1043,7 @@ export default function Gemma4VoiceTranscriber() {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
-      const capture = createCaptureContext(stream, useKyutai ? STT_RATE : null);
+      const capture = createCaptureContext(stream);
       ctx = capture.ctx;
       const source = capture.source;
       const analyser = ctx.createAnalyser();
@@ -1391,17 +1128,11 @@ export default function Gemma4VoiceTranscriber() {
             speechPeakDb = levelDb;
             stopVoice();
             setVadState("speech");
-            if (useKyutai) {
-              setLiveText("");
-              stt = new SttStream(ctx.sampleRate, setLiveText);
-              for (const f of frames) stt.push(f); // the pre-roll
-            }
           }
           return;
         }
 
         frames.push(data);
-        if (stt) stt.push(data);
         speechMs += frameMs;
         speechPeakDb = Math.max(speechPeakDb, levelDb);
         silenceMs = db < endThreshold ? silenceMs + frameMs : 0;
@@ -1412,14 +1143,8 @@ export default function Gemma4VoiceTranscriber() {
           if (spokenMs >= VAD_MIN_SPEECH_MS) {
             // Latency counts from the real end of speech, including the pause wait.
             stopTimeRef.current = performance.now() - silenceMs;
-            const wav = framesToWav(frames, ctx.sampleRate);
-            if (stt) processSttRef.current(stt, wav);
-            else processAudioRef.current(wav);
-          } else if (stt) {
-            stt.cancel(); // a cough or a click: drop it
-            setLiveText("");
+            processAudioRef.current(framesToWav(frames, ctx.sampleRate));
           }
-          stt = null;
           frames = [];
           speechPeakDb = -90;
         }
@@ -1427,14 +1152,13 @@ export default function Gemma4VoiceTranscriber() {
     })();
     return () => {
       stopped = true;
-      if (stt) stt.cancel();
       vadAnalyserRef.current = null;
       setVadState("off");
       setVadMeter(null);
       if (stream) stream.getTracks().forEach((t) => t.stop());
       if (ctx) ctx.close();
     };
-  }, [handsFree, listening, stopVoice, useKyutai]);
+  }, [handsFree, listening, stopVoice]);
 
   const startRecording = useCallback(async () => {
     setError(null);
@@ -1445,25 +1169,12 @@ export default function Gemma4VoiceTranscriber() {
       streamRef.current = stream;
 
       // Set up analyser for visualization
-      const { ctx: audioCtx, source } = createCaptureContext(stream, useKyutai ? STT_RATE : null);
+      const { ctx: audioCtx, source } = createCaptureContext(stream);
       captureCtxRef.current = audioCtx;
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
       source.connect(analyser);
       analyserRef.current = analyser;
-
-      // Kyutai: stream the microphone live (words show up while speaking).
-      if (useKyutai) {
-        const stt = new SttStream(audioCtx.sampleRate, setLiveText);
-        sttRef.current = stt;
-        // ScriptProcessor only runs when connected to the output: through a muted gain.
-        const proc = audioCtx.createScriptProcessor(1024, 1, 1);
-        const mute = audioCtx.createGain();
-        mute.gain.value = 0;
-        source.connect(proc);
-        proc.connect(mute).connect(audioCtx.destination);
-        proc.onaudioprocess = (e) => stt.push(Float32Array.from(e.inputBuffer.getChannelData(0)));
-      }
 
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
@@ -1479,16 +1190,11 @@ export default function Gemma4VoiceTranscriber() {
         if (liveAbortRef.current) liveAbortRef.current.abort();
         liveInFlightRef.current = false;
 
-        const stt = sttRef.current;
-        sttRef.current = null;
         if (cancelRecordingRef.current) {
           cancelRecordingRef.current = false; // the stop button discards the recording
-          if (stt) stt.cancel();
           return;
         }
-        const recording = new Blob(chunksRef.current, { type: "audio/webm" });
-        if (stt) processSttRef.current(stt, recording);
-        else processAudioRef.current(recording);
+        processAudioRef.current(new Blob(chunksRef.current, { type: "audio/webm" }));
       };
 
       mediaRecorder.start(250);
@@ -1497,15 +1203,14 @@ export default function Gemma4VoiceTranscriber() {
       timerRef.current = setInterval(() => setDuration((d) => d + 1), 1000);
 
       // Start live transcription interval (transcribe mode only: answering
-      // a half-finished question every few seconds makes no sense). Kyutai
-      // already shows the words live, in both modes.
-      if (liveEnabled && mode === "transcribe" && !useKyutai) {
+      // a half-finished question every few seconds makes no sense).
+      if (liveEnabled && mode === "transcribe") {
         liveIntervalRef.current = setInterval(() => sendLiveChunk(), LIVE_INTERVAL_MS);
       }
     } catch (e) {
       setError("Microphone access denied. Please allow microphone permissions.");
     }
-  }, [liveEnabled, sendLiveChunk, mode, stopSpeaking, useKyutai]);
+  }, [liveEnabled, sendLiveChunk, mode, stopSpeaking]);
   const stopRecording = useCallback(() => {
     stopTimeRef.current = performance.now();
     clearInterval(timerRef.current);
@@ -1534,12 +1239,6 @@ export default function Gemma4VoiceTranscriber() {
     if (isRecording) {
       cancelRecordingRef.current = true;
       stopRecording();
-    }
-    if (pendingSttRef.current) {
-      pendingSttRef.current.cancel(); // Kyutai was finishing the transcription
-      pendingSttRef.current = null;
-      setIsProcessing(false);
-      setLiveText("");
     }
     if (answerAbortRef.current) {
       answerAbortRef.current.abort();
@@ -1678,61 +1377,6 @@ export default function Gemma4VoiceTranscriber() {
             </button>
           ))}
         </div>
-        <label
-          title={`${handsFree ? "Mode mains libres" : "Enregistrement"} : ${STT_ENGINES.find(([id]) => id === activeSttEngine)?.[2]}`}
-          style={{
-            fontFamily: "'JetBrains Mono', monospace",
-            fontSize: 11,
-            color: "rgba(237, 233, 228, 0.55)",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          Transcription
-          <select
-            value={activeSttEngine}
-            onChange={(e) => chooseSttEngine(e.target.value)}
-            disabled={isRecording || vadState === "speech"}
-            style={{
-              background: "rgba(255,255,255,0.06)",
-              color: "#ede9e4",
-              border: "1px solid rgba(255,255,255,0.12)",
-              borderRadius: 6,
-              padding: "5px 8px",
-              fontFamily: "'JetBrains Mono', monospace",
-              fontSize: 11,
-            }}
-          >
-            {STT_ENGINES.map(([id, label, help]) => (
-              <option key={id} value={id} title={help} style={{ background: "#1a1a24" }}>
-                {label}
-                {id === "kyutai" && serverConfig && !serverConfig.kyutai?.available ? " — indisponible" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        {activeSttEngine === "kyutai" && kyutaiDown && (
-          <div
-            style={{
-              fontFamily: "'JetBrains Mono', monospace",
-              fontSize: 10,
-              color: "rgba(248, 113, 113, 0.8)",
-              maxWidth: 420,
-              textAlign: "center",
-            }}
-          >
-            Kyutai STT ({serverConfig.kyutai?.url || "KYUTAI_STT_URL non défini"}) : {serverConfig.kyutai?.status}.
-            Lance D:\Github\kyutai-stt\start.ps1 ; en attendant, Gemma transcrit.{" "}
-            <button
-              onClick={loadConfig}
-              style={{ background: "transparent", border: "none", color: "inherit", cursor: "pointer", fontSize: 11 }}
-              title="Vérifier de nouveau"
-            >
-              ↻
-            </button>
-          </div>
-        )}
         <label
           title="Le micro reste ouvert : quand tu parles, la voix s'arrête et l'enregistrement commence ; quand tu fais une pause, ta question est envoyée. Avec des haut-parleurs, l'annulation d'écho du navigateur évite que la voix de l'assistant se déclenche elle-même ; un casque est plus sûr."
           style={{
@@ -2230,11 +1874,7 @@ export default function Gemma4VoiceTranscriber() {
                 animation: "spin 0.8s linear infinite",
               }}
             />
-            {!useKyutai
-              ? "Transcribing with Gemma 4…"
-              : !streamingQuestion && !streamingText
-                ? "Kyutai finalise la transcription…"
-                : "Réponse en cours…"}
+            Transcribing with Gemma 4…
           </span>
         ) : isRecording ? (
           mode === "answer"
@@ -2276,9 +1916,7 @@ export default function Gemma4VoiceTranscriber() {
       )}
 
       {/* Live transcription while recording */}
-      {liveText &&
-        (isRecording ||
-          (useKyutai && (vadState === "speech" || (isProcessing && !streamingQuestion && !streamingText)))) && (
+      {liveText && isRecording && (
         <div
           style={{
             maxWidth: 540,

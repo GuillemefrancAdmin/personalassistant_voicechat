@@ -103,24 +103,10 @@ Web Audio's `source.start(when)` scheduling is replaced by one `WasapiOut` (shar
 *Alternative:* `Microsoft.Extensions.Configuration` + DotNetEnv. Rejected: it adds two packages and key-mapping glue for 20 flat keys.
 
 ### 10. Preferences: JSON in `%APPDATA%\Gemma4Transcribe\preferences.json`
-A `UserPreferences` record (voice, chunking, expressive, relay, handsFree, liveEnabled, sttEngine, sttEngineHandsFree) is serialized with `System.Text.Json`. It is saved on each change, debounced to 500 ms. On load, an unknown chunking value or a parse error falls back to the defaults.
+A `UserPreferences` record (voice, chunking, expressive, relay, handsFree, liveEnabled) is serialized with `System.Text.Json`. It is saved on each change, debounced to 500 ms. On load, an unknown chunking value or a parse error falls back to the defaults.
 
 ### 11. Packaging
 `dotnet publish src/Gemma4Transcribe.App -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true` produces one exe, plus `.env.example` copied to the output folder. The .NET 10 Desktop Runtime is a prerequisite.
-
-### 12. Kyutai STT: a second, streaming speech-to-text engine
-The web app gained a per-mode choice between Gemma (record, then transcribe the clip) and Kyutai STT 1B fr/en (stream the microphone, words arrive live). The desktop app keeps the same choice and the same defaults: `STT_ENGINE` (gemma) for push-to-record, `STT_ENGINE_HANDS_FREE` (kyutai) for hands-free, the user's choice per mode saved in the preferences.
-
-- `KyutaiSttClient` (Core) connects with `ClientWebSocket` straight to `KYUTAI_STT_URL` (default `ws://localaitools:8093/ws`, empty = off); there is no relay as in the web app. Protocol: the client sends binary frames of int16 little-endian mono PCM at 24 kHz, then `{"type":"end"}`; the server answers `ready`, `word {text}` (pieces to append), then `final {text, audio_ms, flush_ms, step_ms}` or `error {message}`.
-- A session object exposes `Push(frame, sampleRate)`, a `TextChanged` callback with the text so far, `FinishAsync(ct)` (10 s timeout) and `Cancel()`. Frames pushed before the socket is open are queued, not lost.
-- `StreamingResampler` keeps one WDL resampler per session, so 48 kHz (or any device rate) frames become 24 kHz frame by frame without clicks at block edges; the one-shot `Resampler.Resample` stays for the 16 kHz Gemma path.
-- Availability: `GET <host:port>/health` at startup and when Kyutai is picked; `status: ok` = available. When it is known to be down, Gemma transcribes and the selector shows "— indisponible".
-- Fallback: the capture keeps buffering frames for the Gemma path even while streaming, so if the socket fails, closes or times out, the same recording is resampled to 16 kHz and sent to Gemma, with the notice "… — transcription faite par Gemma à la place.".
-- Answers: `AnswerPipeline.RunFromTextAsync(question, options, ct)` runs the second step of the two-step answer (relay and expressive included) and emits `QuestionReady` first, like `RunAsync`. In Transcrire mode the final text goes straight to the history; no LiteLLM request is made.
-- Stats: `stt_engine` = `kyutai`, `audio_ms`, `stt_final_ms` (end of recording → final text), `stt_flush_ms`, `stt_step_ms` (GPU time per 80 ms frame); the STT chips show Moteur, Finalisation and Temps réel (80 ms ÷ step).
-- Tests: the client is tested against an in-memory server built with `WebSocket.CreateFromStream` over a duplex stream pair, with no network.
-
-*Alternative:* go through the web app's `/ws/stt` relay. Rejected: the desktop app has no web server, and the relay only exists to keep the browser on one origin.
 
 ## Risks / Trade-offs
 
@@ -129,8 +115,6 @@ The web app gained a per-mode choice between Gemma (record, then transcribe the 
 - [WASAPI device changes (headset unplugged) can throw mid-stream.] → Catch `RecordingStopped`/`PlaybackStopped` exceptions, show "Microphone access denied…" or a TTS error, reset state, and recreate the output device on the next chunk.
 - [UI-thread saturation from per-token updates on long answers.] → Coalesce text updates per frame (Decision 8). The streaming card uses a single `TextBlock`.
 - [Breaking change: other devices can no longer use the app through a browser.] → Accepted, since the user chose the desktop app. The last Python commit stays in git history.
-- [Kyutai picks the language itself between French and English; a short French phrase can come out in English ("This the transcription…").] → Gemma stays selectable per mode and forces French through its prompt; the README explains the trade-off.
-- [The Kyutai server is a separate process that can be stopped, and uses about 2.3 GB of VRAM.] → Health check at startup, "indisponible" in the selector, automatic fallback to Gemma for the recording in progress.
 - [Default prompts duplicated by hand from Python could drift.] → A unit test asserts that the defaults contain key phrases ("Transcribe the audio in French", "[laughter]"), and the copy is done verbatim.
 
 ## Migration Plan

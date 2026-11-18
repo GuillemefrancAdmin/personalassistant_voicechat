@@ -13,13 +13,6 @@ When `ANSWER_FROM_TEXT` is on (the default), the app SHALL first transcribe the 
 - **WHEN** the user asks "Combien de pattes a une araignée ?" in Répondre mode
 - **THEN** the question text is shown in the "Ta question" block before any answer token, and the answer is generated from that text
 
-### Requirement: Answer from a Kyutai transcript
-When the question was transcribed by Kyutai, the app SHALL NOT send a transcription request. It SHALL show the Kyutai text in the "Ta question" block and stream the answer from it exactly as in the second step of the two-step answer, with relay and expressive style applying as usual. The stats SHALL report `answer_from` = `text` and `stt_engine` = `kyutai`.
-
-#### Scenario: Kyutai question with relay
-- **WHEN** Kyutai transcribes "Combien de pattes a une araignée ?" and relay is on
-- **THEN** no audio is sent to LiteLLM, Gemma writes the opening from that text, and `CONTINUE_MODEL` writes the rest
-
 ### Requirement: Fallback to answering from the audio
 If the transcription of the question fails, or `ANSWER_FROM_TEXT` is off, the app SHALL stream the answer straight from the audio, using `ANSWER_PROMPT` and `max_tokens` 500. When `ANSWER_FROM_TEXT` is off, the question SHALL be transcribed in parallel and shown as soon as it is ready, even if answer tokens are already streaming. An answer without a question SHALL still be shown and kept.
 

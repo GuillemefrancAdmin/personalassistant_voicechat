@@ -11,9 +11,8 @@ import wave
 from pathlib import Path
 
 import httpx
-import websockets
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
@@ -109,18 +108,6 @@ EXPRESSIVE_PROMPT = os.getenv(
     "the speaker's own story as if it were yours.",
 )
 
-# Speech-to-text engines the UI can choose between:
-#   "gemma"  - record, then upload: LITELLM_MODEL transcribes the whole clip.
-#   "kyutai" - stream: the microphone goes live over /ws/stt to a Kyutai STT
-#              server (D:\Github\kyutai-stt), words appear while speaking and
-#              the text is final ~0.3 s after the end; /answer then answers it.
-# Defaults per mode: STT_ENGINE for push-to-talk, STT_ENGINE_HANDS_FREE for
-# hands-free (live words, and it never answers instead of transcribing).
-# The UI's choice for each mode (saved in the browser) wins.
-STT_ENGINE = os.getenv("STT_ENGINE", "gemma").strip().lower()
-STT_ENGINE_HANDS_FREE = os.getenv("STT_ENGINE_HANDS_FREE", "kyutai").strip().lower()
-KYUTAI_STT_URL = os.getenv("KYUTAI_STT_URL", "ws://localaitools:8093/ws").strip()
-
 # ffmpeg converts the browser's webm to WAV. Set FFMPEG_BIN to its full path
 # when ffmpeg is not on the PATH of the process running the server.
 FFMPEG_BIN = os.getenv("FFMPEG_BIN") or "ffmpeg"
@@ -193,79 +180,6 @@ def index():
     )
     jsx_code = jsx_code.replace("export default function", "function")
     return HTML_TEMPLATE.replace("__JSX_CODE__", jsx_code)
-
-
-def kyutai_health_url() -> str:
-    """http(s)://host:port/health of the Kyutai STT server."""
-    base = re.sub(r"^ws", "http", KYUTAI_STT_URL)
-    return re.sub(r"/ws/?$", "", base) + "/health"
-
-
-@app.get("/config")
-async def config():
-    """Speech-to-text engines for the UI, and whether Kyutai is reachable."""
-    kyutai = {"url": KYUTAI_STT_URL, "available": False, "status": "not configured"}
-    if KYUTAI_STT_URL:
-        try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(2.0)) as c:
-                r = await c.get(kyutai_health_url())
-            kyutai["status"] = r.json().get("status", f"HTTP {r.status_code}")
-            kyutai["available"] = kyutai["status"] == "ok"
-        except (httpx.HTTPError, ValueError) as e:
-            kyutai["status"] = f"unreachable ({type(e).__name__})"
-    return {
-        "stt_default": STT_ENGINE if STT_ENGINE in ("gemma", "kyutai") else "gemma",
-        "stt_default_hands_free": STT_ENGINE_HANDS_FREE if STT_ENGINE_HANDS_FREE in ("gemma", "kyutai") else "kyutai",
-        "gemma": {"model": LITELLM_MODEL},
-        "kyutai": kyutai,
-    }
-
-
-@app.websocket("/ws/stt")
-async def ws_stt(ws: WebSocket):
-    """Relay the browser's live microphone audio to the Kyutai STT server and
-    its words back (see the protocol in kyutai-stt/stt_server.py). The browser
-    talks to this app only, so the Kyutai address stays a server setting."""
-    await ws.accept()
-    if not KYUTAI_STT_URL:
-        await ws.send_json({"type": "error", "message": "KYUTAI_STT_URL is not set"})
-        await ws.close()
-        return
-    try:
-        upstream = await websockets.connect(KYUTAI_STT_URL, max_size=None, open_timeout=5)
-    except (OSError, websockets.WebSocketException, TimeoutError) as e:
-        await ws.send_json({"type": "error", "message": f"Kyutai STT unreachable: {e}"})
-        await ws.close()
-        return
-
-    async def browser_to_kyutai():
-        while True:
-            msg = await ws.receive()
-            if msg["type"] == "websocket.disconnect":
-                return
-            if msg.get("bytes") is not None:
-                await upstream.send(msg["bytes"])
-            elif msg.get("text") is not None:
-                await upstream.send(msg["text"])
-
-    async def kyutai_to_browser():
-        async for message in upstream:
-            await ws.send_text(message if isinstance(message, str) else message.decode())
-
-    tasks = {asyncio.create_task(browser_to_kyutai()), asyncio.create_task(kyutai_to_browser())}
-    try:
-        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for t in done:
-            if (e := t.exception()) and not isinstance(e, (WebSocketDisconnect, websockets.ConnectionClosed)):
-                print(f"[stt relay] {e!r}")
-    finally:
-        for t in tasks:
-            t.cancel()
-        await upstream.close()
-        try:
-            await ws.close()
-        except RuntimeError:
-            pass  # already closed by the browser
 
 
 def webm_to_wav_bytes(data: bytes) -> bytes:
@@ -411,30 +325,6 @@ async def transcribe(
         client=client, url=url, headers=headers, stats=stats, t_request=t_request,
         question=question, question_task=question_task, wav_b64=wav_b64, prompt=prompt,
         expressive=expressive, relay=relay,
-    )
-
-
-class AnswerRequest(BaseModel):
-    question: str
-    expressive: bool = False
-    relay: bool = False
-
-
-@app.post("/answer")
-async def answer(req: AnswerRequest):
-    """Answer a question already transcribed by the browser (Kyutai streaming
-    STT). Same SSE stream as /transcribe in answer mode."""
-    question = one_line(req.question).strip()
-    if not question:
-        return JSONResponse({"error": "Empty question"}, status_code=400)
-    stats = {"mode": "answer", "expressive": req.expressive, "stt_engine": "kyutai"}
-    return await stream_answer(
-        client=httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=10.0)),
-        url=f"{LITELLM_BASE_URL}/chat/completions",
-        headers={"Authorization": f"Bearer {LITELLM_API_KEY}"},
-        stats=stats, t_request=time.perf_counter(),
-        question=question, question_task=None, wav_b64=None, prompt=ANSWER_PROMPT,
-        expressive=req.expressive, relay=req.relay,
     )
 
 

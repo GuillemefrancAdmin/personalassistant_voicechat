@@ -13,16 +13,9 @@ Forked from [hanneshapke/gemma4-transcribe](https://github.com/hanneshapke/gemma
 
 The default prompts assume the speaker talks **French** and ask for answers in French. You can change them in `.env` (see below).
 
-## Speech-to-text engines
+## Speech-to-text
 
-The **Transcription** list in the UI picks who turns your voice into text, with one choice per mode: push-to-talk and hands-free. Each choice is remembered in the browser. The defaults are Gemma for push-to-talk (`STT_ENGINE`) and Kyutai for hands-free (`STT_ENGINE_HANDS_FREE`); when the Kyutai server is down, Gemma transcribes meanwhile.
-
-| Engine | How it works | When the text is ready |
-| --- | --- | --- |
-| **Gemma (après l'enregistrement)** (push-to-talk default) | The recording is uploaded when you stop, and Gemma 4 transcribes the whole clip through LiteLLM (`POST /transcribe`). | ~0.4 s after you stop for a short question, more for long ones |
-| **Kyutai (temps réel)** (hands-free default) | The microphone streams live over `/ws/stt` to [Kyutai STT 1B (fr/en)](https://huggingface.co/kyutai/stt-1b-en_fr). Words appear while you speak, in both modes and in hands-free mode. In answer mode, Gemma then answers the text (`POST /answer`). | ~0.3 s after you stop, whatever the length |
-
-Kyutai needs its own server, in the sibling folder `kyutai-stt` (`start.ps1`, port 8093, about 2.3 GB of VRAM). If it is not running, the list marks it **indisponible**. If it fails during a recording, that recording goes to Gemma instead and a notice says so. In our tests on 5 French questions, both engines transcribed accurately; Kyutai wrote "pâtes à" for "pattes a" once, and it never answers the question instead of transcribing it.
+Gemma 4 always turns your voice into text, in push-to-talk and hands-free mode alike. The recording is uploaded when you stop (or when you pause in hands-free mode), and Gemma 4 transcribes the whole clip through LiteLLM (`POST /transcribe`). The text is ready about 0.4 s after you stop for a short question, more for long ones.
 
 ## How it works
 
@@ -82,9 +75,6 @@ Open http://localhost:8080.
 | `LITELLM_BASE_URL` | `http://localaitools:4000/v1` | OpenAI-compatible LiteLLM endpoint |
 | `LITELLM_API_KEY` | *(empty)* | LiteLLM virtual key |
 | `LITELLM_MODEL` | `fast-local` | Model group with audio input, e.g. `gemma-audio` |
-| `STT_ENGINE` | `gemma` | Default speech-to-text engine for push-to-talk (`gemma` or `kyutai`) until one is picked in the UI |
-| `STT_ENGINE_HANDS_FREE` | `kyutai` | Default speech-to-text engine for hands-free mode |
-| `KYUTAI_STT_URL` | `ws://localaitools:8093/ws` | WebSocket of the Kyutai STT server. Empty = Kyutai off |
 | `TRANSCRIBE_PROMPT` | French transcription prompt | Instruction sent with the audio in transcribe mode |
 | `TRANSCRIBE_TEMPERATURE` | `0` | Sampling temperature of transcription requests only (transcribe mode, live preview, and the question in answer mode); answers keep the server's default. Empty = not sent. At llama.cpp's default (0.8), Gemma E4B wrote the story a recording asked for instead of transcribing it in 1 run out of 3; at 0 it transcribed every test clip |
 | `ANSWER_FROM_TEXT` | `1` | Answer mode: answer the transcribed question (`1`) or straight from the audio (`0`) |
@@ -156,22 +146,6 @@ The UI shows these under each message, along with the TTS timings it measures it
 
 Errors from LiteLLM come back as HTTP 502 with `{"error": "..."}`. The UI displays that message.
 
-### `GET /config`
-
-The speech-to-text default and whether the Kyutai server answers its `/health`:
-
-```json
-{"stt_default": "gemma", "stt_default_hands_free": "kyutai", "gemma": {"model": "gemma-audio"}, "kyutai": {"url": "ws://localaitools:8093/ws", "available": true, "status": "ok"}}
-```
-
-### `WebSocket /ws/stt`
-
-Relays the browser's live microphone to the Kyutai STT server and its words back, so the browser only talks to this app. The browser sends binary frames of 16-bit mono PCM at 24 kHz, then `{"type": "end"}` when you stop. It receives `{"type": "word", "text": " bonjour"}` while you speak, then `{"type": "final", "text": "...", "audio_ms": ..., "flush_ms": ..., "step_ms": ...}`, or `{"type": "error", "message": "..."}`.
-
-### `POST /answer`
-
-JSON body `{"question": "...", "expressive": false, "relay": false}`: answers a question already transcribed (by Kyutai). The response is the same SSE stream as `/transcribe` in answer mode, starting with the `question` event. Its stats carry `"stt_engine": "kyutai"`; the UI adds Kyutai's own timings (end of recording → final text, and speed).
-
 ### `GET /voices`
 
 Lists Voice Studio's voices (from its `/v1/audio/voices`): saved profiles first, then the OpenAI alias names. The UI shows them in the **Voix** dropdown in answer mode and remembers your choice in the browser.
@@ -217,7 +191,6 @@ Text longer than 4,000 characters is cut at a sentence end (Voice Studio's limit
 | **python-multipart** | Parses the audio upload |
 | **httpx** | Async client for the LiteLLM and Voice Studio APIs |
 | **python-dotenv** | Loads `.env` |
-| **websockets** | Client for the Kyutai STT server (`/ws/stt` relay) |
 | **ffmpeg** (system) | Converts browser webm to WAV |
 
 ## Known limitations

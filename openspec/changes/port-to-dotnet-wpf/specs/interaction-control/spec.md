@@ -17,7 +17,7 @@ An "Arrêter" button SHALL stay centred below the waveform and the round button.
 Activating Arrêter, or pressing Escape while the window has focus, SHALL do all of the following:
 - stop the voice and drop the rest of the current answer's speech;
 - cancel the answer being generated, with its streaming card cleared and nothing added to the history;
-- discard a recording in progress without submitting it, and drop a Kyutai transcription that is still finishing;
+- discard a recording in progress without submitting it;
 - stop hands-free listening while leaving the hands-free option selected.
 
 #### Scenario: Stop during recording
@@ -31,7 +31,7 @@ Activating Arrêter, or pressing Escape while the window has focus, SHALL do all
 ### Requirement: Status line
 Below the record button, the app SHALL show one status line chosen in this order:
 1. "Je t'écoute…" (speech detected)
-2. a spinner with "Transcribing with Gemma 4…" (processing with Gemma), or, with Kyutai, "Kyutai finalise la transcription…" until the final text and then "Réponse en cours…" (processing)
+2. a spinner with "Transcribing with Gemma 4…" (processing)
 3. a recording hint
 4. "Mains libres — parle quand tu veux" (listening)
 5. "Mains libres — appuie sur Écouter pour commencer l'écoute"

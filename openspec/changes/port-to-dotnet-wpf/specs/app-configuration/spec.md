@@ -24,13 +24,6 @@ The app SHALL support `LITELLM_BASE_URL` (default `http://localaitools:4000/v1`,
 - **WHEN** `LITELLM_BASE_URL` is `http://host:4000/v1/`
 - **THEN** requests go to `http://host:4000/v1/chat/completions`
 
-### Requirement: Speech-to-text settings
-The app SHALL support `STT_ENGINE` (default `gemma`, the push-to-record engine), `STT_ENGINE_HANDS_FREE` (default `kyutai`, the hands-free engine) and `KYUTAI_STT_URL` (default `ws://localaitools:8093/ws`; empty = Kyutai off). An engine value other than `gemma` or `kyutai` SHALL fall back to that setting's default.
-
-#### Scenario: Kyutai off
-- **WHEN** `.env` sets `KYUTAI_STT_URL=`
-- **THEN** the Kyutai engine is shown as unavailable and Gemma transcribes in both modes
-
 ### Requirement: Prompt settings
 The app SHALL support `TRANSCRIBE_PROMPT`, `ANSWER_PROMPT`, `ANSWER_TEXT_PROMPT`, `OPENER_PROMPT`, `CONTINUE_PROMPT` and `EXPRESSIVE_PROMPT`. When one is not set, the app SHALL use the same default text as the current Python server.
 
@@ -53,21 +46,21 @@ The app SHALL support `VOICE_STUDIO_URL` (default `http://localaitools:3900`, tr
 - **THEN** answers are generated straight from the audio
 
 ### Requirement: Invalid settings reported at startup
-If a numeric setting (`RELAY_MAX_WORDS`, `VOICE_STUDIO_NUM_STEP`, `VOICE_STUDIO_SEED`) is not an integer, a URL setting is not an absolute http(s) URL, or a non-empty `KYUTAI_STT_URL` is not an absolute ws(s) URL, the app SHALL show an error naming the setting at startup instead of failing later.
+If a numeric setting (`RELAY_MAX_WORDS`, `VOICE_STUDIO_NUM_STEP`, `VOICE_STUDIO_SEED`) is not an integer, a URL setting is not an absolute http(s) URL, the app SHALL show an error naming the setting at startup instead of failing later.
 
 #### Scenario: Bad seed
 - **WHEN** `.env` sets `VOICE_STUDIO_SEED=abc`
 - **THEN** the app shows an error that mentions `VOICE_STUDIO_SEED`
 
 ### Requirement: Active configuration shown
-The settings panel ("▸ Server Settings") SHALL show the LiteLLM URL, the model, the continuation model, the Voice Studio URL and the Kyutai STT URL in use. It SHALL never show API keys.
+The settings panel ("▸ Server Settings") SHALL show the LiteLLM URL, the model, the continuation model, and the Voice Studio URL in use. It SHALL never show API keys.
 
 #### Scenario: Keys hidden
 - **WHEN** the user opens the settings panel with `LITELLM_API_KEY` set
 - **THEN** the key's value is not displayed
 
 ### Requirement: Remembered preferences
-The app SHALL save the selected voice, the Découpage choice, the expressions option (default on), the relay option (default off), the hands-free option (default off) and the speech-to-text engine chosen for each mode (unset = the setting's default) in a per-user settings file, and restore them at the next start. A saved Découpage value that is not recognized SHALL fall back to "Phrase par phrase". A missing or unreadable preferences file SHALL fall back to the defaults.
+The app SHALL save the selected voice, the Découpage choice, the expressions option (default on), the relay option (default off), and the hands-free option (default off) in a per-user settings file, and restore them at the next start. A saved Découpage value that is not recognized SHALL fall back to "Phrase par phrase". A missing or unreadable preferences file SHALL fall back to the defaults.
 
 #### Scenario: Restart keeps choices
 - **WHEN** the user picks voice "Narrateur" and "Tout d'un coup", closes the app and opens it again
