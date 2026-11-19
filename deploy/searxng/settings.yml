@@ -3,7 +3,7 @@
 use_default_settings: true
 
 general:
-  instance_name: "gemma4-transcribe search"
+  instance_name: "personalassistant_voicechat search"
 
 search:
   # The JSON API is what LiteLLM's searxng provider calls (/search?format=json).

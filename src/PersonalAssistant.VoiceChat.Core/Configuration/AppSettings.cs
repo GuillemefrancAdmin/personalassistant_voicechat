@@ -1,0 +1,185 @@
+using System.Collections;
+using System.Globalization;
+
+namespace PersonalAssistant.VoiceChat.Core.Configuration;
+
+/// <summary>Model, prompt and Voice Studio settings. Same variable names and
+/// defaults as the former Python server; <c>.env</c> values override the
+/// process environment (like <c>load_dotenv(override=True)</c>).</summary>
+public sealed record AppSettings
+{
+    public string LiteLlmBaseUrl { get; init; } = "http://localaitools:4000/v1";
+    public string LiteLlmApiKey { get; init; } = "";
+    public string LiteLlmModel { get; init; } = "fast-local";
+
+    public string TranscribePrompt { get; init; } = DefaultPrompts.Transcribe;
+    public string AnswerPrompt { get; init; } = DefaultPrompts.Answer;
+    public string AnswerTextPrompt { get; init; } = DefaultPrompts.AnswerText;
+    public string OpenerPrompt { get; init; } = DefaultPrompts.Opener;
+    public string ContinuePrompt { get; init; } = DefaultPrompts.Continue;
+    public string ExpressivePrompt { get; init; } = DefaultPrompts.Expressive;
+
+    public bool AnswerFromText { get; init; } = true;
+    /// <summary>Sampling temperature of transcription requests only (answers keep the
+    /// server's default); null = not sent. 0 stops Gemma from carrying out a spoken
+    /// request instead of transcribing it.</summary>
+    public double? TranscribeTemperature { get; init; } = 0;
+    /// <summary>Empty = relay off.</summary>
+    public string ContinueModel { get; init; } = "reasoning-local";
+    /// <summary>Empty = not sent.</summary>
+    public string ContinueReasoningEffort { get; init; } = "low";
+    public int RelayMaxWords { get; init; } = 25;
+    /// <summary>Conversation mode: most characters of earlier turns sent with an answer
+    /// (latest whole turns first); 0 sends none.</summary>
+    public int ConversationMaxChars { get; init; } = 8000;
+
+    public string VoiceStudioUrl { get; init; } = "http://localaitools:3900";
+    public string VoiceStudioApiKey { get; init; } = "";
+    public string VoiceStudioModel { get; init; } = "omnivoice";
+    public string VoiceStudioVoice { get; init; } = "default";
+    /// <summary>Empty = not sent (Voice Studio guesses).</summary>
+    public string VoiceStudioLanguage { get; init; } = "fr";
+    public int? VoiceStudioNumStep { get; init; }
+    public int? VoiceStudioSeed { get; init; } = 42;
+    /// <summary>Voices the user may pick (names or ids), in display order; empty = every voice.</summary>
+    public IReadOnlyList<string> VoiceStudioVoices { get; init; } = [];
+
+    /// <summary>LiteLLM search tool name (<c>search_tools:</c>); empty = web search off.</summary>
+    public string WebSearchTool { get; init; } = "";
+    public int WebSearchMaxResults { get; init; } = 5;
+    /// <summary>Read and validated for <c>.env</c> compatibility; the answer flow runs at most
+    /// the one search the user confirmed, so it has no effect.</summary>
+    public int WebSearchMaxCalls { get; init; } = 2;
+    public string WebSearchPrompt { get; init; } = DefaultPrompts.WebSearch;
+    public string OpenerSearchPrompt { get; init; } = DefaultPrompts.OpenerSearch;
+    public string SearchDecidePrompt { get; init; } = DefaultPrompts.SearchDecide;
+    public string SearchReplyPrompt { get; init; } = DefaultPrompts.SearchReply;
+    public string SearchAcceptedText { get; init; } = "D'accord, je lance la recherche.";
+    public string SearchDeclinedText { get; init; } = "D'accord.";
+
+    /// <summary>Problems found while loading (bad numbers, bad URLs), one message per setting.</summary>
+    public IReadOnlyList<string> Errors { get; init; } = [];
+
+    public const string DotEnvFileName = ".env";
+
+    /// <summary>Loads from <c>.env</c> in <paramref name="directory"/> merged over the process environment.</summary>
+    public static AppSettings Load(string directory)
+    {
+        var env = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (DictionaryEntry e in Environment.GetEnvironmentVariables())
+            env[(string)e.Key] = (string?)e.Value ?? "";
+        return FromSources(env, EnvFile.Read(Path.Combine(directory, DotEnvFileName)));
+    }
+
+    /// <summary>Merges <paramref name="dotEnv"/> over <paramref name="environment"/> and parses the settings.</summary>
+    public static AppSettings FromSources(
+        IReadOnlyDictionary<string, string> environment, IReadOnlyDictionary<string, string> dotEnv)
+    {
+        var merged = new Dictionary<string, string>(environment, StringComparer.Ordinal);
+        foreach (var (k, v) in dotEnv) merged[k] = v;
+        return FromValues(merged);
+    }
+
+    public static AppSettings FromValues(IReadOnlyDictionary<string, string> values)
+    {
+        var d = new AppSettings();
+        var errors = new List<string>();
+        string Str(string key, string fallback) => values.TryGetValue(key, out var v) ? v : fallback;
+
+        int? OptInt(string key, int? fallback)
+        {
+            if (!values.TryGetValue(key, out var v)) return fallback;
+            v = v.Trim();
+            if (v.Length == 0) return null;
+            if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) return n;
+            errors.Add($"{key} must be an integer (got \"{v}\").");
+            return fallback;
+        }
+
+        double? OptDouble(string key, double? fallback)
+        {
+            if (!values.TryGetValue(key, out var v)) return fallback;
+            v = v.Trim();
+            if (v.Length == 0) return null;
+            if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && n >= 0) return n;
+            errors.Add($"{key} must be a number of 0 or more (got \"{v}\").");
+            return fallback;
+        }
+
+        string Url(string key, string fallback)
+        {
+            var v = Str(key, fallback).Trim().TrimEnd('/');
+            if (!Uri.TryCreate(v, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
+            {
+                errors.Add($"{key} must be an absolute http(s) URL (got \"{v}\").");
+                return fallback.TrimEnd('/');
+            }
+            return v;
+        }
+
+        var answerFromText = values.TryGetValue("ANSWER_FROM_TEXT", out var aft)
+            ? aft.Trim().ToLowerInvariant() is not ("0" or "false" or "no" or "")
+            : d.AnswerFromText;
+
+        int ReqInt(string key, int fallback)
+        {
+            var n = OptInt(key, fallback);
+            if (n is not null) return n.Value;
+            errors.Add($"{key} must be an integer (got \"\").");
+            return fallback;
+        }
+
+        int NonNegative(string key, int fallback)
+        {
+            var n = ReqInt(key, fallback);
+            if (n >= 0) return n;
+            errors.Add($"{key} must be 0 or more (got {n}).");
+            return fallback;
+        }
+
+        return new AppSettings
+        {
+            LiteLlmBaseUrl = Url("LITELLM_BASE_URL", d.LiteLlmBaseUrl),
+            LiteLlmApiKey = Str("LITELLM_API_KEY", d.LiteLlmApiKey),
+            LiteLlmModel = Str("LITELLM_MODEL", d.LiteLlmModel),
+            TranscribePrompt = Str("TRANSCRIBE_PROMPT", d.TranscribePrompt),
+            AnswerPrompt = Str("ANSWER_PROMPT", d.AnswerPrompt),
+            AnswerTextPrompt = Str("ANSWER_TEXT_PROMPT", d.AnswerTextPrompt),
+            OpenerPrompt = Str("OPENER_PROMPT", d.OpenerPrompt),
+            ContinuePrompt = Str("CONTINUE_PROMPT", d.ContinuePrompt),
+            ExpressivePrompt = Str("EXPRESSIVE_PROMPT", d.ExpressivePrompt),
+            AnswerFromText = answerFromText,
+            TranscribeTemperature = OptDouble("TRANSCRIBE_TEMPERATURE", d.TranscribeTemperature),
+            ContinueModel = Str("CONTINUE_MODEL", d.ContinueModel).Trim(),
+            ContinueReasoningEffort = Str("CONTINUE_REASONING_EFFORT", d.ContinueReasoningEffort).Trim(),
+            RelayMaxWords = ReqInt("RELAY_MAX_WORDS", d.RelayMaxWords),
+            ConversationMaxChars = NonNegative("CONVERSATION_MAX_CHARS", d.ConversationMaxChars),
+            VoiceStudioUrl = Url("VOICE_STUDIO_URL", d.VoiceStudioUrl),
+            VoiceStudioApiKey = Str("VOICE_STUDIO_API_KEY", d.VoiceStudioApiKey),
+            VoiceStudioModel = Str("VOICE_STUDIO_MODEL", d.VoiceStudioModel),
+            VoiceStudioVoice = Str("VOICE_STUDIO_VOICE", d.VoiceStudioVoice),
+            VoiceStudioLanguage = Str("VOICE_STUDIO_LANGUAGE", d.VoiceStudioLanguage).Trim(),
+            VoiceStudioNumStep = OptInt("VOICE_STUDIO_NUM_STEP", d.VoiceStudioNumStep),
+            VoiceStudioSeed = OptInt("VOICE_STUDIO_SEED", d.VoiceStudioSeed),
+            VoiceStudioVoices = Str("VOICE_STUDIO_VOICES", "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            WebSearchTool = Str("WEB_SEARCH_TOOL", d.WebSearchTool).Trim(),
+            WebSearchMaxResults = ReqInt("WEB_SEARCH_MAX_RESULTS", d.WebSearchMaxResults),
+            WebSearchMaxCalls = ReqInt("WEB_SEARCH_MAX_CALLS", d.WebSearchMaxCalls),
+            WebSearchPrompt = Str("WEB_SEARCH_PROMPT", d.WebSearchPrompt),
+            OpenerSearchPrompt = Str("OPENER_SEARCH_PROMPT", d.OpenerSearchPrompt),
+            SearchDecidePrompt = Str("SEARCH_DECIDE_PROMPT", d.SearchDecidePrompt),
+            SearchReplyPrompt = Str("SEARCH_REPLY_PROMPT", d.SearchReplyPrompt),
+            SearchAcceptedText = Str("SEARCH_ACCEPTED_TEXT", d.SearchAcceptedText),
+            SearchDeclinedText = Str("SEARCH_DECLINED_TEXT", d.SearchDeclinedText),
+            Errors = errors,
+        };
+    }
+
+    /// <summary>Configuration problems to show at startup (empty when valid).</summary>
+    public IReadOnlyList<string> Validate() => Errors;
+
+    public bool RelayAvailable => ContinueModel.Length > 0;
+
+    public bool WebSearchConfigured => WebSearchTool.Length > 0;
+}

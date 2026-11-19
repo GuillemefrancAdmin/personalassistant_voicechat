@@ -1,0 +1,481 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
+using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Search;
+using PersonalAssistant.VoiceChat.Core.Text;
+
+namespace PersonalAssistant.VoiceChat.Core.Llm;
+
+public enum PipelineMode { Transcribe, Answer }
+
+/// <summary>One recording to transcribe or answer.</summary>
+/// <param name="Wav">16 kHz mono 16-bit WAV.</param>
+/// <param name="Expressive">Ask for sound tags (answer mode only).</param>
+/// <param name="Relay">Gemma writes the opening, CONTINUE_MODEL the rest (answer mode only).</param>
+/// <param name="AudioMs">Recording duration.</param>
+/// <param name="ConvertMs">Time spent resampling/encoding the recording.</param>
+/// <param name="WebSearch">The "Recherche web" option (used with relay only).</param>
+/// <param name="Pending">The search proposed by the previous answer, taken once: this
+/// recording is then read as the user's reply to it.</param>
+public sealed record AnswerRequest(
+    byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
+    bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null);
+
+public abstract record PipelineEvent;
+/// <summary>The transcribed question (answer mode), sent once.</summary>
+public sealed record QuestionReady(string Text) : PipelineEvent;
+/// <summary>A chunk of transcript/answer text, already on one line.</summary>
+public sealed record TextDelta(string Text) : PipelineEvent;
+/// <summary>Gemma asks the user to confirm this search; the answer ends after the opener.
+/// Keep <see cref="Pending"/> and pass it with the next recording.</summary>
+public sealed record SearchProposed(PendingSearch Pending) : PipelineEvent;
+/// <summary>A confirmed search starts (shown on the answer, never spoken).</summary>
+public sealed record SearchStarted(string Query) : PipelineEvent;
+/// <summary>Timing and token stats, sent once at the end.</summary>
+public sealed record Completed(AnswerStats Stats) : PipelineEvent;
+
+/// <summary>Per-request stats (milliseconds and token counts). Same meaning as the former SSE "stats" event.</summary>
+public sealed class AnswerStats
+{
+    public PipelineMode Mode { get; set; }
+    public bool Expressive { get; set; }
+    public double AudioMs { get; set; }
+    public double ConvertMs { get; set; }
+    public double? QuestionMs { get; set; }
+    public int? QuestionTokens { get; set; }
+    /// <summary>"text" or "audio" (answer mode).</summary>
+    public string? AnswerFrom { get; set; }
+    public bool Relay { get; set; }
+    public int? OpenerChars { get; set; }
+    public bool? OpenerCut { get; set; }
+    public bool? Continued { get; set; }
+    public double? ContinueFirstTokenMs { get; set; }
+    public double? ContinueMs { get; set; }
+    public double? FirstTokenMs { get; set; }
+    public double? GenerateMs { get; set; }
+    public int? PromptTokens { get; set; }
+    public int? CompletionTokens { get; set; }
+    public double? TokensPerS { get; set; }
+    public double ServerMs { get; set; }
+
+    /// <summary>Web search offered for this answer (relay + WEB_SEARCH_TOOL + option).</summary>
+    public bool WebSearch { get; set; }
+    /// <summary>Time of Gemma's search decision and/or reply classification.</summary>
+    public double? SearchDecisionMs { get; set; }
+    /// <summary>Search proposed to the user, waiting for « oui » / « non ».</summary>
+    public string? SearchPending { get; set; }
+    /// <summary>"oui", "non" or "autre": how the reply to a proposed search was understood.</summary>
+    public string? ConfirmReply { get; set; }
+    public List<string>? SearchQueries { get; set; }
+    /// <summary>Results kept, per query.</summary>
+    public List<int>? SearchResults { get; set; }
+    public double? SearchMs { get; set; }
+    public string? WebSearchError { get; set; }
+}
+
+/// <summary>Transcribes a recording or answers the spoken question, streaming
+/// events. Port of the former <c>/transcribe</c> endpoint, in-process.</summary>
+public sealed class AnswerPipeline(
+    LiteLlmClient client, AppSettings settings, TimeProvider? timeProvider = null, WebSearchClient? searchClient = null)
+{
+    /// <summary>How long a proposed search waits for the user's reply.</summary>
+    public static readonly TimeSpan PendingSearchTtl = TimeSpan.FromMinutes(5);
+
+    private static readonly TimeSpan GemmaLineTimeout = TimeSpan.FromSeconds(20);
+
+    private TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;
+
+    private double MsSince(long start) => Math.Round(Time.GetElapsedTime(start).TotalMilliseconds, 1);
+
+    private double MsBetween(long start, long end) => Math.Round(Time.GetElapsedTime(start, end).TotalMilliseconds, 1);
+
+    public async IAsyncEnumerable<PipelineEvent> RunAsync(
+        AnswerRequest req, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var tRequest = Time.GetTimestamp();
+        var answerMode = req.Mode == PipelineMode.Answer;
+        var expressive = req.Expressive && answerMode;
+        var prompt = answerMode ? settings.AnswerPrompt : settings.TranscribePrompt;
+        if (expressive) prompt = $"{prompt} {settings.ExpressivePrompt}";
+        var stats = new AnswerStats
+        {
+            Mode = req.Mode,
+            Expressive = expressive,
+            AudioMs = req.AudioMs,
+            ConvertMs = req.ConvertMs,
+        };
+        var wavB64 = Convert.ToBase64String(req.Wav);
+        // Conversation mode: the latest earlier turns that fit, sent with every answer request.
+        var history = answerMode ? Conversation.Window(req.History ?? [], settings.ConversationMaxChars) : [];
+        using var questionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        // In answer mode, transcribe the question so the UI can show "question +
+        // answer". With ANSWER_FROM_TEXT the answer is generated from that
+        // transcription; otherwise both run in parallel from the audio and the
+        // question is sent between answer tokens as soon as it is ready.
+        Task<CompletionResult>? questionTask = null;
+        var question = "";
+        if (answerMode)
+        {
+            questionTask = client.CompleteAsync(
+                ChatPayloads.Audio(settings.LiteLlmModel, wavB64, settings.TranscribePrompt, stream: false,
+                    settings.TranscribeTemperature), questionCts.Token);
+        }
+        if (answerMode && settings.AnswerFromText)
+        {
+            question = await AwaitQuestionAsync(questionTask!, stats).ConfigureAwait(false) ?? "";
+            ct.ThrowIfCancellationRequested();
+            questionTask = null;
+        }
+
+        var relay = req.Relay && question.Length > 0 && settings.RelayAvailable;
+        stats.Relay = relay;
+        var search = relay && req.WebSearch && settings.WebSearchConfigured && searchClient is not null;
+        stats.WebSearch = search;
+        Task<SearchOutcome>? searchTask = null; // the confirmed search, already running
+        var searchQuery = "";
+        string? fixedText = null; // said instead of Gemma's opener, in reply to a proposed search
+        var pendingQuery = ""; // Gemma asks the user to confirm this search; no continuation
+        var answerQuestion = question; // the question the continuation answers
+        if (search && req.Pending is { } pending && pending.ExpiresAt >= Time.GetUtcNow())
+        {
+            var tDecide = Time.GetTimestamp();
+            var reply = await ClassifyReplyAsync(question, ct).ConfigureAwait(false);
+            stats.SearchDecisionMs = MsSince(tDecide);
+            stats.ConfirmReply = reply;
+            if (reply == ConfirmReply.Yes)
+            {
+                searchQuery = pending.Query;
+                answerQuestion = pending.Question;
+                fixedText = settings.SearchAcceptedText;
+                searchTask = searchClient!.SearchAsync(searchQuery, ct);
+            }
+            else if (reply == ConfirmReply.No)
+            {
+                fixedText = settings.SearchDeclinedText; // and stop there
+            }
+            // "autre": another question, handled as a new one below
+        }
+        if (search && fixedText is null)
+        {
+            var tDecide = Time.GetTimestamp();
+            var (query, error) = await DecideSearchAsync(question, history, ct).ConfigureAwait(false);
+            stats.SearchDecisionMs = Math.Round((stats.SearchDecisionMs ?? 0) + MsSince(tDecide), 1);
+            if (error is not null) stats.WebSearchError = error;
+            pendingQuery = query;
+            if (query.Length > 0) stats.SearchPending = query;
+        }
+
+        JsonObject payload;
+        if (question.Length > 0)
+        {
+            var baseSystem = relay
+                ? (pendingQuery.Length > 0 ? settings.OpenerSearchPrompt : settings.OpenerPrompt)
+                : settings.AnswerTextPrompt;
+            var system = expressive ? $"{baseSystem} {settings.ExpressivePrompt}" : baseSystem;
+            payload = ChatPayloads.Text(settings.LiteLlmModel, system, question, stream: true,
+                relay ? ChatPayloads.OpenerMaxTokens : ChatPayloads.TextMaxTokens, history);
+            stats.AnswerFrom = "text";
+        }
+        else
+        {
+            // Transcrire mode is a transcription; answering from the audio is not.
+            payload = ChatPayloads.Audio(settings.LiteLlmModel, wavB64, prompt, stream: true,
+                answerMode ? null : settings.TranscribeTemperature, history);
+            if (answerMode) stats.AnswerFrom = "audio";
+        }
+        ChatPayloads.WithUsage(payload);
+
+        var tSend = Time.GetTimestamp();
+        ChatStream? upstream = null;
+        try
+        {
+            if (fixedText is null) upstream = await client.OpenStreamAsync(payload, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            await questionCts.CancelAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        long? tFirst = null, tLast = null;
+        TokenUsage usage = new(null, null);
+        var answer = ""; // Gemma's text sent so far
+        var cut = false;
+        if (question.Length > 0) yield return new QuestionReady(TextNormalizer.OneLine(question));
+        if (searchTask is not null) yield return new SearchStarted(TextNormalizer.OneLine(searchQuery));
+        if (fixedText is not null)
+        {
+            // A trailing space marks the sentence as complete, so it is spoken at once
+            // instead of waiting for the first word of the continuation.
+            answer = fixedText + " ";
+            yield return new TextDelta(TextNormalizer.OneLine(answer));
+        }
+        var questionSent = questionTask is null;
+        try
+        {
+            await foreach (var chunk in (upstream?.ReadAsync(ct) ?? EmptyChunks()).ConfigureAwait(false))
+            {
+                // Send the question as soon as it is ready, between answer tokens.
+                if (!questionSent && questionTask!.IsCompleted)
+                {
+                    questionSent = true;
+                    if (await AwaitQuestionAsync(questionTask, stats).ConfigureAwait(false) is { Length: > 0 } q)
+                        yield return new QuestionReady(TextNormalizer.OneLine(q));
+                }
+                if (chunk.IsDone) break;
+                usage = chunk.Usage ?? usage;
+                var delta = chunk.Delta;
+                if (string.IsNullOrEmpty(delta)) continue;
+                tLast = Time.GetTimestamp();
+                tFirst ??= tLast;
+                if (relay && RelayCutter.FindCut(answer, answer + delta, settings.RelayMaxWords) is { } end)
+                {
+                    delta = (answer + delta)[answer.Length..end];
+                    cut = true;
+                }
+                answer += delta;
+                if (delta.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(delta));
+                if (cut) break;
+            }
+            if (!questionSent)
+            {
+                questionSent = true;
+                if (await AwaitQuestionAsync(questionTask!, stats).ConfigureAwait(false) is { Length: > 0 } q)
+                    yield return new QuestionReady(TextNormalizer.OneLine(q));
+            }
+        }
+        finally
+        {
+            if (questionTask is { IsCompleted: false }) await questionCts.CancelAsync().ConfigureAwait(false);
+            if (upstream is not null) await upstream.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (pendingQuery.Length > 0 && answer.Trim().Length > 0)
+        {
+            // Wait for the user's spoken reply instead of answering.
+            yield return new SearchProposed(new PendingSearch(question, pendingQuery, Time.GetUtcNow() + PendingSearchTtl));
+        }
+        else if (relay && answer.Trim().Length > 0 && stats.ConfirmReply != ConfirmReply.No)
+        {
+            stats.OpenerChars = answer.Length;
+            stats.OpenerCut = cut;
+            var filter = new ContinuationFilter(leadingSpace: !answer.EndsWith(' '));
+            var deltas = searchTask is null
+                ? ContinuationAsync(answerQuestion, answer, expressive, history, stats, ct)
+                : SearchContinuationAsync(answerQuestion, answer, expressive, searchQuery, searchTask, history, stats, ct);
+            await foreach (var delta in deltas.ConfigureAwait(false))
+            {
+                var output = filter.Push(delta);
+                if (output.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(output));
+            }
+            var tail = filter.Flush();
+            if (tail.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(tail));
+            stats.Continued = filter.Continued;
+        }
+
+        stats.PromptTokens = usage.PromptTokens;
+        stats.CompletionTokens = usage.CompletionTokens;
+        if (tFirst is { } first && tLast is { } last)
+        {
+            stats.FirstTokenMs = MsBetween(tSend, first);
+            stats.GenerateMs = MsBetween(tSend, last);
+            var decodeS = Time.GetElapsedTime(first, last).TotalSeconds;
+            if (usage.CompletionTokens is int tokens && tokens > 1 && decodeS > 0)
+                stats.TokensPerS = Math.Round((tokens - 1) / decodeS, 1);
+        }
+        stats.ServerMs = Math.Round(req.ConvertMs + MsSince(tRequest), 1);
+        yield return new Completed(stats);
+    }
+
+#pragma warning disable CS1998 // an empty async stream
+    private static async IAsyncEnumerable<SseChunk> EmptyChunks()
+    {
+        yield break;
+    }
+#pragma warning restore CS1998
+
+    /// <summary>One short, deterministic Gemma answer (20 s at most).</summary>
+    private async Task<string> GemmaLineAsync(string system, string text, int maxTokens, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(GemmaLineTimeout);
+        try
+        {
+            var payload = ChatPayloads.GemmaLine(settings.LiteLlmModel, system, text, maxTokens);
+            var r = await client.CompleteAsync(payload, timeout.Token).ConfigureAwait(false);
+            return r.Text.Trim();
+        }
+        catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
+        {
+            throw new ModelException("LiteLLM: timeout", e);
+        }
+    }
+
+    private DateOnly Today => DateOnly.FromDateTime(Time.GetLocalNow().DateTime);
+
+    /// <summary>Gemma's search decision: (query, or "" for no search; error). An error means no search.</summary>
+    public const int DecisionContextTurns = 2;
+    public const int DecisionContextAnswerChars = 300;
+
+    /// <summary>The search decision's user text: the question alone, or, in a conversation, the
+    /// last turns folded in as plain context. Chat turns before a one-line classifier make Gemma
+    /// answer the question instead of replying NON or a query.</summary>
+    public static string SearchDecisionText(string question, IReadOnlyList<ConversationTurn> history)
+    {
+        if (history.Count == 0) return question;
+        var lines = new List<string> { "Conversation récente :" };
+        foreach (var turn in history.Skip(Math.Max(0, history.Count - DecisionContextTurns)))
+        {
+            var answer = turn.Assistant.Length > DecisionContextAnswerChars ? turn.Assistant[..DecisionContextAnswerChars] + "…" : turn.Assistant;
+            lines.Add($"Q : {turn.User}");
+            lines.Add($"R : {answer}");
+        }
+        return string.Join('\n', lines) + $"\n\nNouvelle question : {question}";
+    }
+
+    private async Task<(string Query, string? Error)> DecideSearchAsync(
+        string question, IReadOnlyList<ConversationTurn> history, CancellationToken ct)
+    {
+        var system = settings.SearchDecidePrompt.Replace("{date}", FrenchDates.Date(Today));
+        try
+        {
+            var line = await GemmaLineAsync(system, SearchDecisionText(question, history), ChatPayloads.SearchDecideMaxTokens, ct)
+                .ConfigureAwait(false);
+            return (SearchReplies.ParseDecision(line), null);
+        }
+        catch (ModelException e)
+        {
+            return ("", $"decision failed: {e.Message}");
+        }
+    }
+
+    /// <summary>The user's reply to a proposed search: "oui", "non" or "autre" (an error counts as "autre").</summary>
+    private async Task<string> ClassifyReplyAsync(string reply, CancellationToken ct)
+    {
+        if (SearchReplies.Quick(reply) is { } quick) return quick;
+        try
+        {
+            var word = await GemmaLineAsync(settings.SearchReplyPrompt, reply, ChatPayloads.SearchReplyMaxTokens, ct)
+                .ConfigureAwait(false);
+            return SearchReplies.ParseClassification(word);
+        }
+        catch (ModelException)
+        {
+            return ConfirmReply.Other;
+        }
+    }
+
+    /// <summary>Awaits the question transcription; null (logged) when it failed.</summary>
+    private static async Task<string?> AwaitQuestionAsync(Task<CompletionResult> task, AnswerStats stats)
+    {
+        try
+        {
+            var r = await task.ConfigureAwait(false);
+            stats.QuestionMs = r.ElapsedMs;
+            stats.QuestionTokens = r.Usage.CompletionTokens;
+            return r.Text;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Trace.WriteLine($"[question transcription failed] {e.Message}");
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Streams CONTINUE_MODEL's continuation of the spoken opener (raw deltas).
+    /// Failures end the continuation quietly: the answer stays with the opener.</summary>
+    private async IAsyncEnumerable<string> ContinuationAsync(
+        string question, string opener, bool expressive, IReadOnlyList<ConversationTurn> history, AnswerStats stats,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
+        var payload = ChatPayloads.Continuation(
+            settings.ContinueModel, $"{system} {settings.ContinuePrompt}", question, opener, settings.ContinueReasoningEffort, history);
+        await foreach (var delta in StreamContinuationAsync(payload, stats, ct).ConfigureAwait(false))
+            yield return delta;
+    }
+
+    /// <summary>The continuation after a confirmed search: the search's results go to the model
+    /// as an earlier <c>web_search</c> call, with the date and the search hint; no tool offered.</summary>
+    private async IAsyncEnumerable<string> SearchContinuationAsync(
+        string question, string opener, bool expressive, string query, Task<SearchOutcome> searchTask,
+        IReadOnlyList<ConversationTurn> history, AnswerStats stats, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
+        // The opener goes in the system prompt, not as an earlier assistant turn: in that
+        // layout the relay model keeps announcing instead of using the results.
+        system = $"{system} {settings.ContinuePrompt} {settings.WebSearchPrompt} {FrenchDates.Sentence(Today)} " +
+                 $"L'introduction déjà dite à voix haute est : « {opener} » Écris seulement la suite.";
+        var outcome = await searchTask.ConfigureAwait(false);
+        stats.SearchQueries = [query];
+        stats.SearchResults = [outcome.Kept];
+        stats.SearchMs = Math.Round(outcome.ElapsedMs, 1);
+        if (outcome.Error is not null) stats.WebSearchError = outcome.Error;
+        var payload = ChatPayloads.SearchContinuation(settings.ContinueModel, system, question + DefaultPrompts.WebSearchHint,
+            query, outcome.Text, settings.ContinueReasoningEffort, history);
+        await foreach (var delta in StreamContinuationAsync(payload, stats, ct).ConfigureAwait(false))
+            yield return delta;
+    }
+
+    /// <summary>Streams one continuation request's raw deltas; failures end it quietly.</summary>
+    private async IAsyncEnumerable<string> StreamContinuationAsync(
+        JsonObject payload, AnswerStats stats, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var t0 = Time.GetTimestamp();
+        var stream = await TryOpenAsync(payload, ct).ConfigureAwait(false);
+        if (stream is null) yield break;
+        await using (stream.ConfigureAwait(false))
+        {
+            var e = stream.ReadAsync(ct).GetAsyncEnumerator(ct);
+            try
+            {
+                while (await TryMoveNextAsync(e, ct).ConfigureAwait(false))
+                {
+                    if (e.Current.IsDone) break;
+                    var delta = e.Current.Delta;
+                    if (string.IsNullOrEmpty(delta)) continue;
+                    if (delta.Replace("*", "").Replace("#", "").Length > 0)
+                        stats.ContinueFirstTokenMs ??= MsSince(t0);
+                    yield return delta;
+                }
+            }
+            finally
+            {
+                await e.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        stats.ContinueMs = MsSince(t0);
+    }
+
+    private async Task<ChatStream?> TryOpenAsync(JsonObject payload, CancellationToken ct)
+    {
+        try
+        {
+            return await client.OpenStreamAsync(payload, ct).ConfigureAwait(false);
+        }
+        catch (ModelException e)
+        {
+            Trace.WriteLine($"[continuation] {e.Message}");
+            return null;
+        }
+    }
+
+    private static async Task<bool> TryMoveNextAsync(IAsyncEnumerator<SseChunk> e, CancellationToken ct)
+    {
+        try
+        {
+            return await e.MoveNextAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            Trace.WriteLine($"[continuation] {ex.Message}");
+            return false;
+        }
+    }
+}

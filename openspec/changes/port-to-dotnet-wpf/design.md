@@ -4,8 +4,8 @@
 
 The app is split across two processes (see proposal.md, Why):
 
-- `server.py` (FastAPI, ~630 lines) holds the model logic: the prompts, the two-step answer, the parallel question transcription, the relay with `relay_cut` and the `[FIN]` hold-back, `one_line` normalization, the Voice Studio 429 retry and sound-tag normalization. It also runs ffmpeg to turn webm into 16 kHz WAV.
-- `gemma4-voice-transcriber.jsx` (React, ~2,000 lines) holds the interaction and audio logic: MediaRecorder recording, the hands-free VAD state machine (the `VAD_*` constants), the live preview, `speakNewSentences` chunking, the TTS queue (2 in flight, merging, a generation counter), and Web Audio playback with `trimSilence`, `loudnessGain`, fades and the scheduled pauses. It also renders the stats chips.
+- `server.py` (FastAPI, ~1,180 lines since `add-relay-web-search`) holds the model logic: the prompts, the two-step answer, the parallel question transcription, the relay with `relay_cut` and the `[FIN]` hold-back, `one_line` normalization, the Voice Studio 429 retry, sound-tag normalization, the `VOICE_STUDIO_VOICES` filter and the web search flow (Gemma's search decision, the confirmation question, the reply classification, the LiteLLM search call and the answer from the results). It also runs ffmpeg to turn webm into 16 kHz WAV.
+- `personalassistant-voicechat.jsx` (React, ~2,000 lines) holds the interaction and audio logic: MediaRecorder recording, the hands-free VAD state machine (the `VAD_*` constants), the live preview, `speakNewSentences` chunking, the TTS queue (2 in flight, merging, a generation counter), and Web Audio playback with `trimSilence`, `loudnessGain`, fades and the scheduled pauses. It also renders the stats chips.
 
 Both halves are being ported. The behaviour to preserve is pinned down in `specs/`. Today the two halves talk over an SSE stream with the events `question`, the text deltas, `stats` and `[DONE]`. That event model is a good seam to keep in-process.
 
@@ -31,9 +31,9 @@ Constraints:
 ## Decisions
 
 ### 1. Solution layout: Core library + WPF app + tests
-- `src/Gemma4Transcribe.Core` (`net10.0`): configuration, LiteLLM client, answer pipeline, Voice Studio client, text utilities, speech chunker, speech queue, VAD state machine, DSP helpers (WAV, resample, trim, gain).
-- `src/Gemma4Transcribe.App` (`net10.0-windows`, WPF): views, view models, WASAPI capture, the playback engine, preferences.
-- `tests/Gemma4Transcribe.Core.Tests` (xUnit).
+- `src/PersonalAssistant.VoiceChat.Core` (`net10.0`): configuration, LiteLLM client, answer pipeline, Voice Studio client, text utilities, speech chunker, speech queue, VAD state machine, DSP helpers (WAV, resample, trim, gain).
+- `src/PersonalAssistant.VoiceChat.App` (`net10.0-windows`, WPF): views, view models, WASAPI capture, the playback engine, preferences.
+- `tests/PersonalAssistant.VoiceChat.Core.Tests` (xUnit).
 
 *Why:* the risky logic is pure and testable without audio devices or a UI. *Alternative:* a single WPF project. Rejected because it makes the core logic hard to test.
 
@@ -102,11 +102,35 @@ Web Audio's `source.start(when)` scheduling is replaced by one `WasapiOut` (shar
 
 *Alternative:* `Microsoft.Extensions.Configuration` + DotNetEnv. Rejected: it adds two packages and key-mapping glue for 20 flat keys.
 
-### 10. Preferences: JSON in `%APPDATA%\Gemma4Transcribe\preferences.json`
+### 10. Preferences: JSON in `%APPDATA%\PersonalAssistantVoiceChat\preferences.json`
 A `UserPreferences` record (voice, chunking, expressive, relay, handsFree, liveEnabled) is serialized with `System.Text.Json`. It is saved on each change, debounced to 500 ms. On load, an unknown chunking value or a parse error falls back to the defaults.
 
-### 11. Packaging
-`dotnet publish src/Gemma4Transcribe.App -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true` produces one exe, plus `.env.example` copied to the output folder. The .NET 10 Desktop Runtime is a prerequisite.
+### 11. Web search ported in-process (live flow only)
+The final `add-relay-web-search` flow (its design, revision 2) is ported. The model-driven tool loop in `relay_continuation` is not, because nothing reaches it anymore.
+
+- **Decision and reply classification** use one short, non-streaming Gemma request each (`LITELLM_MODEL`, `temperature` 0, `max_tokens` 40 and 5, 20 s timeout), with `SEARCH_DECIDE_PROMPT` (`{date}` → « 18 novembre 2026 ») and `SEARCH_REPLY_PROMPT`. The decision keeps the first line, strips quotes and guillemets, reads « NON… » as no search, and caps the query at 200 characters. Before asking Gemma, the reply is checked against the `SEARCH_YES_RE` / `SEARCH_NO_RE` regexes for 6 words or fewer, after lowercasing and normalizing apostrophes. A failed decision means no search (error in the stats). A failed classification counts as « autre ».
+- **Pending search instead of a token.** `AnswerPipeline` emits `SearchProposed(query)` after the opener (with `OPENER_SEARCH_PROMPT`) and ends. `MainViewModel` keeps `PendingSearch(question, query, expiresAt = now + 5 min)` and passes it, taken once, in the `RequestOptions` of the next submitted recording. That replaces `PENDING_SEARCHES` and `confirm_search`. Arrêter does not clear it, as in the web UI.
+- **On « oui »** the pipeline first emits `TextDelta(SEARCH_ACCEPTED_TEXT + " ")`. The trailing space lets the chunker speak it at once. It then emits `SearchStarted(query)` and starts the search as a `Task`, so the search runs while that sentence is spoken. The continuation uses the search layout: the opener in the system prompt, plus `WEB_SEARCH_PROMPT`, the French date sentence and `WEB_SEARCH_HINT` on the original question, followed by an assistant `tool_calls` message (`call_0`, `web_search`) and the `tool` result. No `tools` field is sent. **On « non »**, `SEARCH_DECLINED_TEXT` is emitted and the pipeline ends. **On « autre »**, the reply is answered as a new question, and a new decision runs.
+- **`WebSearchClient`** sends `POST {LITELLM_BASE_URL}/search/{WEB_SEARCH_TOOL}` with `{query, max_results}`, bearer auth and an 8 s timeout, on the "litellm" `HttpClient`. It never throws: timeout, unreachable, non-200 or invalid JSON become the French failure text for the model plus an error string for the stats. Results are formatted as in `format_search_results`: results without a URL host or with a repeated title are skipped, at most `WEB_SEARCH_MAX_RESULTS` are kept (the searxng provider ignores `max_results`), each line is `- title — snippet (date) [domain]`, and the total is capped at 3,000 characters. No result gives the "rien trouvé" text.
+- **French dates** come from fixed weekday and month tables, not `CultureInfo`, so the date is the same on an English Windows.
+- **Stats** add `web_search`, `search_decision_ms`, `search_pending`, `confirm_reply`, `search_queries`, `search_results`, `search_ms` and `web_search_error`, with the same names as the Python stats so the chips port one-to-one.
+- **Voices.** `VoiceStudioClient.ListVoicesAsync` applies `filter_voices` (match by id or by name ignoring case, in the configured order; if none match, every voice). The view model maps a saved voice that is not allowed to the allowed default before each synthesis, replacing `allowed_voice`. The UI uses radio buttons when there are 3 voices or fewer.
+
+*Alternative:* port the tool loop too, for parity with `server.py`'s code. Rejected (user decision, 2026-11-19): dead path, more code and tests, and the spec now leaves it out.
+
+### 12. Startup model warm-up
+`ModelWarmUp` (Core) loads every model once the voice list is loaded, in the background, with `max_tokens` 5 requests whose results are discarded. Two chains run side by side:
+- the relay model (with `reasoning_effort`), then Gemma with text, then Gemma with 0.5 s of silence (the audio encoder). Gemma goes last because every question starts with it, and it shares GPU 0 with the relay model;
+- the web search (when configured), then one synthesis of "Bonjour." per allowed voice (`VOICE_STUDIO_VOICES`), or the resolved voice.
+
+It never throws: each step returns its name, result and duration, and the view model writes them to `app.log`. The existing per-voice TTS warm-up (answer-playback) stays for voice changes.
+
+On the deployment side, `deploy\warm-up.ps1` sends the same requests from the repository's `.env`, retrying until `-TimeoutSec` while services start. `start-all.ps1` runs it at the end (`-NoWarmUp` skips it). It stays after the cut-over. The Python server's own startup warm-up (`WARM_UP_ON_START`) goes away with `server.py`.
+
+Limits: the ~1.3 s cost of switching between Gemma and the relay model on GPU 0 remains on every relay answer, and an LM Studio that unloads the relay model when idle makes the next relay question slow again. Turning off LM Studio's idle unload avoids the latter.
+
+### 13. Packaging
+`dotnet publish src/PersonalAssistant.VoiceChat.App -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true` produces one exe, plus `.env.example` copied to the output folder. The .NET 10 Desktop Runtime is a prerequisite.
 
 ## Risks / Trade-offs
 
@@ -119,7 +143,8 @@ A `UserPreferences` record (voice, chunking, expressive, relay, handsFree, liveE
 
 ## Migration Plan
 
-1. Build the .NET solution next to the existing Python files (groups 1–9). Both versions can run against the same LiteLLM and Voice Studio.
-2. Run the parity checks (group 10): the same recordings in both apps, comparing transcripts, the answer flow, relay, chunking modes, stop and hands-free.
-3. Cut over (group 11): delete `server.py`, `gemma4-voice-transcriber.jsx`, `pyproject.toml`, `uv.lock`, `__pycache__` and the `.venv` instructions, and rewrite the README.
+0. Archive `add-relay-web-search` (complete), so its `answer-web-search` spec is in `openspec/specs/` before this change's delta modifies it.
+1. Build the .NET solution next to the existing Python files (groups 1–9, 12 and 13). Both versions can run against the same LiteLLM and Voice Studio.
+2. Run the parity checks (group 10): the same recordings in both apps, comparing transcripts, the answer flow, relay, web search (confirm, decline, another question), chunking modes, stop and hands-free.
+3. Cut over (group 11): delete `server.py`, `personalassistant-voicechat.jsx`, `pyproject.toml`, `uv.lock`, `tests_py/`, `__pycache__` and the `.venv` instructions, and rewrite the README.
 4. Rollback: `git revert` the cut-over commit restores the Python app unchanged. `.env` is shared, so no configuration migration is needed.

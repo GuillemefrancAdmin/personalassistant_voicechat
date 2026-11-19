@@ -1,5 +1,5 @@
 # SearXNG: self-hosted metasearch (Google, Bing, DuckDuckGo, Wikipedia, ...).
-# LiteLLM uses it as its "web-search" search tool (deploy/litellm/config.yaml),
+# LiteLLM uses it as its "web-search" search tool (D:\Github\memory\mem0\litellm\config.yaml),
 # which gives the relay model web search. No API key, no account.
 #
 #   copy .env.example .env      # then set SEARXNG_SECRET
@@ -35,5 +35,5 @@ services:
 
 networks:
   litellm:
-    name: litellm_default   # created by deploy/litellm
+    name: litellm_default   # created by the litellm stack (D:\Github\memory\mem0\litellm)
     external: true

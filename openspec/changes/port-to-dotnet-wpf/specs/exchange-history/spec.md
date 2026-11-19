@@ -38,6 +38,13 @@ For each request the app SHALL record `audio_ms`, `convert_ms` (resampling time)
 - **WHEN** a response has 101 completion tokens and 2 s pass between its first and last token
 - **THEN** `tokens_per_s` is 50.0
 
+### Requirement: Web search stats shown
+When web search was offered for an answer, its entry SHALL show, each only when it has a value: the decision time, the search proposed to the user ("Recherche proposée"), how the reply was understood (« oui, recherche lancée », « non, arrêt » or « autre question »), the queries run with their result counts ("Recherche web"), the total search time ("Temps recherche") and the last search error ("Erreur recherche"), each with a French tooltip.
+
+#### Scenario: Confirmed search
+- **WHEN** an answer used one confirmed search that returned 5 results in 900 ms
+- **THEN** the entry shows « oui, recherche lancée », the query with 5 results, and "Temps recherche 900 ms"
+
 ### Requirement: TTS stats
 While an answer is read aloud, its entry SHALL keep updating with: the voice used, the number of chunks, the mean and first synthesis times, the total audio length, the RTF (synthesis time ÷ audio length), the stalls (time the player ran dry waiting for the next chunk), and "Voix → voix" (end of speech to first sound).
 

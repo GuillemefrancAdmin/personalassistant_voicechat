@@ -31,8 +31,19 @@ The app SHALL support `TRANSCRIBE_PROMPT`, `ANSWER_PROMPT`, `ANSWER_TEXT_PROMPT`
 - **WHEN** `.env` sets `TRANSCRIBE_PROMPT=Transcribe in English.`
 - **THEN** transcription requests carry "Transcribe in English." as the text part
 
+### Requirement: Web search settings
+The app SHALL support `WEB_SEARCH_TOOL` (empty = web search off), `WEB_SEARCH_MAX_RESULTS` (5), `WEB_SEARCH_MAX_CALLS` (2, accepted but without effect), `WEB_SEARCH_PROMPT`, `OPENER_SEARCH_PROMPT`, `SEARCH_DECIDE_PROMPT`, `SEARCH_REPLY_PROMPT`, `SEARCH_ACCEPTED_TEXT` (« D'accord, je lance la recherche. ») and `SEARCH_DECLINED_TEXT` (« D'accord. »). An unset prompt SHALL use the Python server's default text.
+
+#### Scenario: Web search off by default
+- **WHEN** the app starts with no `WEB_SEARCH_TOOL`
+- **THEN** relay answers never decide, propose or run a web search
+
+#### Scenario: Search tool configured
+- **WHEN** `.env` sets `WEB_SEARCH_TOOL=web-search`
+- **THEN** confirmed searches are sent to `<LITELLM_BASE_URL>/search/web-search`
+
 ### Requirement: Voice Studio settings
-The app SHALL support `VOICE_STUDIO_URL` (default `http://localaitools:3900`, trailing slash removed), `VOICE_STUDIO_API_KEY` (empty), `VOICE_STUDIO_MODEL` (`omnivoice`), `VOICE_STUDIO_VOICE` (`default`), `VOICE_STUDIO_LANGUAGE` (`fr`), `VOICE_STUDIO_NUM_STEP` (empty) and `VOICE_STUDIO_SEED` (42).
+The app SHALL support `VOICE_STUDIO_URL` (default `http://localaitools:3900`, trailing slash removed), `VOICE_STUDIO_API_KEY` (empty), `VOICE_STUDIO_MODEL` (`omnivoice`), `VOICE_STUDIO_VOICE` (`default`), `VOICE_STUDIO_LANGUAGE` (`fr`), `VOICE_STUDIO_NUM_STEP` (empty), `VOICE_STUDIO_SEED` (42) and `VOICE_STUDIO_VOICES` (empty = every voice; otherwise a comma-separated list of voice names or ids the user may pick).
 
 #### Scenario: Voice Studio defaults
 - **WHEN** the app starts with no `.env` and no related environment variables
@@ -46,21 +57,32 @@ The app SHALL support `VOICE_STUDIO_URL` (default `http://localaitools:3900`, tr
 - **THEN** answers are generated straight from the audio
 
 ### Requirement: Invalid settings reported at startup
-If a numeric setting (`RELAY_MAX_WORDS`, `VOICE_STUDIO_NUM_STEP`, `VOICE_STUDIO_SEED`) is not an integer, a URL setting is not an absolute http(s) URL, the app SHALL show an error naming the setting at startup instead of failing later.
+If a numeric setting (`RELAY_MAX_WORDS`, `VOICE_STUDIO_NUM_STEP`, `VOICE_STUDIO_SEED`, `WEB_SEARCH_MAX_RESULTS`, `WEB_SEARCH_MAX_CALLS`) is not an integer, a URL setting is not an absolute http(s) URL, the app SHALL show an error naming the setting at startup instead of failing later.
 
 #### Scenario: Bad seed
 - **WHEN** `.env` sets `VOICE_STUDIO_SEED=abc`
 - **THEN** the app shows an error that mentions `VOICE_STUDIO_SEED`
 
 ### Requirement: Active configuration shown
-The settings panel ("▸ Server Settings") SHALL show the LiteLLM URL, the model, the continuation model, and the Voice Studio URL in use. It SHALL never show API keys.
+The settings panel ("▸ Server Settings") SHALL show the LiteLLM URL, the model, the continuation model, the web search tool (or that web search is off), and the Voice Studio URL in use. It SHALL never show API keys.
 
 #### Scenario: Keys hidden
 - **WHEN** the user opens the settings panel with `LITELLM_API_KEY` set
 - **THEN** the key's value is not displayed
 
+### Requirement: Models loaded at startup
+At startup the app SHALL load, in the background with small requests whose results are discarded: the relay model (when `CONTINUE_MODEL` is set), then Gemma with text and with a short silent recording, and alongside them the web search (when `WEB_SEARCH_TOOL` is set) and each allowed voice, or the selected voice. The window SHALL be usable at once, and failures SHALL only be logged.
+
+#### Scenario: Startup
+- **WHEN** the app starts with LiteLLM, the relay model, the search tool and Voice Studio available
+- **THEN** each step and its duration are written to the app log, and the first question does not pay the model loading
+
+#### Scenario: Service down
+- **WHEN** the app starts while Voice Studio is stopped
+- **THEN** the voice step is logged as failed, no error banner is shown, and the app stays usable
+
 ### Requirement: Remembered preferences
-The app SHALL save the selected voice, the Découpage choice, the expressions option (default on), the relay option (default off), and the hands-free option (default off) in a per-user settings file, and restore them at the next start. A saved Découpage value that is not recognized SHALL fall back to "Phrase par phrase". A missing or unreadable preferences file SHALL fall back to the defaults.
+The app SHALL save the selected voice, the Découpage choice, the expressions option (default on), the relay option (default on), the "Recherche web" option (default on), and the hands-free option (default off) in a per-user settings file, and restore them at the next start. A saved Découpage value that is not recognized SHALL fall back to "Phrase par phrase". A missing or unreadable preferences file SHALL fall back to the defaults.
 
 #### Scenario: Restart keeps choices
 - **WHEN** the user picks voice "Narrateur" and "Tout d'un coup", closes the app and opens it again

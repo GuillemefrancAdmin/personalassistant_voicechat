@@ -1,4 +1,4 @@
-# Gemma 4 Voice Transcriber
+# Personal Assistant Voicechat
 
 A small web app that uses **Gemma 4's native audio understanding** to either transcribe what you say or answer your spoken question. A browser recorder sends audio to a FastAPI backend, which forwards it to Gemma 4 through an OpenAI-compatible **[LiteLLM](https://github.com/BerriAI/litellm) proxy** and streams the result back.
 
@@ -37,6 +37,8 @@ In answer mode the server works in two steps: Gemma first transcribes the questi
 
 **Web search in relay mode** (`WEB_SEARCH_TOOL` set, UI option **Recherche web**), with the user's spoken confirmation: right after the question is transcribed, Gemma decides whether the answer needs current information (`SEARCH_DECIDE_PROMPT`, about 0.1–0.3 s; Gemma is already loaded, so this costs no switch to the relay model) and writes a dated search query. If it does, Gemma's opening (`OPENER_SEARCH_PROMPT`) says it doesn't have this information at hand and asks whether to search the web, and the answer stops there (`event: confirm`). The user's next recording is the reply: « oui » (or « d'accord », « vas-y »…) says `SEARCH_ACCEPTED_TEXT` at once, runs the search through LiteLLM (SearXNG) and `CONTINUE_MODEL` answers the original question from the results; « non » says `SEARCH_DECLINED_TEXT` and stops; anything else is handled as a new question. Common short replies are recognised directly, others by Gemma (`SEARCH_REPLY_PROMPT`). A question that needs no search gets the usual opening and answer, without any tool.
 
+**Conversation** (UI option in Répondre mode, off by default and remembered): the assistant keeps the thread of the conversation, like ChatGPT, Gemini or Claude, so follow-ups such as « Et pourquoi ? » work. The page keeps the questions and answers of the conversation in memory and sends them with each recording (form field `history`); the server puts the latest ones that fit in `CONVERSATION_MAX_CHARS` before the new question, in Gemma's answer, the relay opener and continuation, and the answer after a confirmed search. Gemma's search decision also sees the last two turns, so « Et demain ? » after a weather question is searched correctly. **Nouvelle conversation** starts over; reloading the page ends the conversation. Stopped answers are not remembered.
+
 ## Requirements
 
 - Python 3.10+ and [uv](https://docs.astral.sh/uv/)
@@ -63,8 +65,8 @@ Everything needed to deploy the services (compose files for `gemma-audio`, Voice
 ## Quick start
 
 ```bash
-git clone https://github.com/GuillemefrancAdmin/gemma4-transcribe.git
-cd gemma4-transcribe
+git clone https://github.com/GuillemefrancAdmin/personalassistant_voicechat.git
+cd personalassistant_voicechat
 cp .env.example .env      # then fill in your LiteLLM URL, key and model
 uv sync
 uv run server.py
@@ -72,10 +74,15 @@ uv run server.py
 
 Open http://localhost:8080.
 
+To run the server as a Windows service (always on, starts with Windows, restarts after a crash), see [deploy/server-service/](deploy/server-service/README.md): one administrator command, `.\deploy\server-service\install.ps1`.
+
 ### Configuration (`.env`)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `SERVER_HOST` | `0.0.0.0` | Address the web server listens on |
+| `SERVER_PORT` | `8080` | Port the web server listens on (a whole number from 1 to 65535, otherwise the server refuses to start) |
+| `SERVER_RELOAD` | `1` | Restart the server when `server.py` or `.env` changes. For development: `0`, `false` or `no` turn it off. The Windows service always runs with it off, so restart the service after changing `.env` |
 | `LITELLM_BASE_URL` | `http://localaitools:4000/v1` | OpenAI-compatible LiteLLM endpoint |
 | `LITELLM_API_KEY` | *(empty)* | LiteLLM virtual key |
 | `LITELLM_MODEL` | `fast-local` | Model group with audio input, e.g. `gemma-audio` |
@@ -92,7 +99,8 @@ Open http://localhost:8080.
 | `SEARCH_ACCEPTED_TEXT` | `D'accord, je lance la recherche.` | Said at once when the user confirms the search |
 | `SEARCH_DECLINED_TEXT` | `D'accord.` | Said when the user declines the search; the answer ends there |
 | `RELAY_MAX_WORDS` | `25` | Relay mode: safety cap, Gemma is stopped at the first sentence end after this many words |
-| `WEB_SEARCH_TOOL` | *(empty)* | Relay mode: name of the LiteLLM search tool (`web-search` in [deploy/litellm/config.yaml](deploy/litellm/config.yaml)) the relay model may call to search the web. Empty = web search off |
+| `CONVERSATION_MAX_CHARS` | `8000` | Conversation option: most characters of earlier questions and answers sent with each answer (latest whole turns first, about 2,500 tokens); `0` sends none |
+| `WEB_SEARCH_TOOL` | *(empty)* | Relay mode: name of the LiteLLM search tool (`web-search` in `D:\Github\memory\mem0\litellm\config.yaml`) the relay model may call to search the web. Empty = web search off |
 | `WEB_SEARCH_MAX_RESULTS` | `5` | Results given to the model per search |
 | `WEB_SEARCH_MAX_CALLS` | `2` | Searches allowed per answer; after that the model must answer |
 | `WEB_SEARCH_PROMPT` | Search-results prompt | Added to the relay model's prompt, with today's date, when it answers from a confirmed search |
@@ -115,7 +123,7 @@ Open http://localhost:8080.
 
 ### `GET /`
 
-Serves the UI as a single page (React 18 from a CDN, with in-browser Babel transpiling `gemma4-voice-transcriber.jsx`).
+Serves the UI as a single page (React 18 from a CDN, with in-browser Babel transpiling `personalassistant-voicechat.jsx`).
 
 ### `POST /transcribe`
 
@@ -125,6 +133,7 @@ Serves the UI as a single page (React 18 from a CDN, with in-browser Babel trans
 - `mode`: `transcribe` (default) or `answer`
 - `expressive`: `true` to ask Gemma, in answer mode, for spoken-style French with Voice Studio sound tags. OmniVoice turns `[laughter]`, `[sigh]`, `[surprise-oh]`, `[surprise-ah]`, `[question-ah]` and `[dissatisfaction-hnn]` into a laugh, a sigh or an interjection instead of reading them. The UI's **Expressions (rires, soupirs…)** option sends it (on by default), passes the tags to `/speak` and hides them in the text shown on screen. `/speak` lowercases these tags (models sometimes write `[Surprise-oh]`, which OmniVoice would read aloud) and drops any other bracketed word.
 - `web_search`: `false` to turn off web search for this answer (default `true`). It only matters with `relay=true` and `WEB_SEARCH_TOOL` set. The UI's **Recherche web** option sends it.
+- `history`: Conversation option, the earlier turns as a JSON list of `{"user": …, "assistant": …}` (answer mode only). The server keeps the latest turns that fit in `CONVERSATION_MAX_CHARS`; malformed input is ignored.
 - `confirm_search`: the `token` of the previous answer's `event: confirm`. This recording is then the user's reply to the search question (the UI sends it automatically with the next recording). A token is used once and expires after 5 minutes.
 
 The response is a Server-Sent Events stream, with one text chunk per `data:` line:
@@ -199,7 +208,7 @@ Text longer than 4,000 characters is cut at a sentence end (Voice Studio's limit
 
 ```text
 ├── server.py                      # FastAPI: serves the UI, proxies to LiteLLM and Voice Studio
-├── gemma4-voice-transcriber.jsx   # React UI: recorder, waveform, modes, speech output
+├── personalassistant-voicechat.jsx   # React UI: recorder, waveform, modes, speech output
 ├── pyproject.toml / uv.lock       # Dependencies (uv)
 ├── .env.example                   # Configuration template
 ├── deploy/                        # Services to run: gemma-audio, voicestudio, litellm, lm-studio
@@ -220,7 +229,7 @@ Text longer than 4,000 characters is cut at a sentence end (Voice Studio's limit
 
 ## Known limitations
 
-- Each question is answered on its own, without conversation memory.
+- Without the **Conversation** option each question is answered on its own; with it, there is one conversation per page, kept in memory only (not saved), and old turns beyond `CONVERSATION_MAX_CHARS` are dropped, not summarized.
 - The spoken language and accent depend on the Voice Studio voice you pick.
 - llama.cpp flags its Gemma 4 audio support as experimental, so quality can vary.
 

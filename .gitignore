@@ -13,3 +13,7 @@ publish/
 
 # Local-only compose additions (e.g. a Tailscale port)
 deploy/**/docker-compose.override.yml
+
+# Windows service wrapper downloaded by deploy/server-service/install.ps1, and its logs
+deploy/server-service/bin/
+deploy/server-service/logs/

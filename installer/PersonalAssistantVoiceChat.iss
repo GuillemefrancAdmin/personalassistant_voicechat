@@ -1,0 +1,93 @@
+﻿; Inno Setup 6 script for the Personal Assistant Voicechat desktop app (client only: LiteLLM,
+; Voice Studio, SearXNG and LM Studio run elsewhere and are not installed here).
+; Built by installer\build-installer.ps1, which publishes the app and passes:
+;   /DAppVersion=<x.y.z>  /DSourceDir=<published app folder>  /DOutputDir=<folder>
+;
+; Per-user install (no administrator rights) in %LOCALAPPDATA%\Programs\PersonalAssistantVoiceChat.
+; No question asked: the developer's settings (env.template = their .env, keys included,
+; server host set to their Tailscale address by the build script) are installed as .env,
+; so the app works at once. Reinstalling replaces .env with those settings and keeps the
+; previous one as .env.previous.
+
+#ifndef AppVersion
+  #define AppVersion "0.1.0"
+#endif
+#ifndef SourceDir
+  #define SourceDir "..\publish\installer-app"
+#endif
+#ifndef OutputDir
+  #define OutputDir "..\publish\installer"
+#endif
+
+#define AppName "Personal Assistant Voicechat"
+#define AppExe "PersonalAssistant.VoiceChat.App.exe"
+
+[Setup]
+AppId={{6F1E8C2A-4B7D-4E39-9A51-3C2D7B8E9F10}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher=personalassistant_voicechat
+DefaultDirName={autopf}\PersonalAssistantVoiceChat
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+DisableDirPage=auto
+DisableReadyPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+OutputDir={#OutputDir}
+OutputBaseFilename=PersonalAssistantVoiceChat-Setup-{#AppVersion}
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName}
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+fr.DesktopIcon=Créer une icône sur le Bureau
+en.DesktopIcon=Create a desktop icon
+fr.EditSettings=Modifier les réglages (.env)
+en.EditSettings=Edit settings (.env)
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
+
+[Files]
+Source: "{#SourceDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\.env.example"; DestDir: "{app}"; Flags: ignoreversion
+; The developer's settings, keys included: installed as .env, replacing any previous one.
+Source: "{#SourceDir}\env.template"; DestDir: "{app}"; DestName: ".env"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{group}\{cm:EditSettings}"; Filename: "{sys}\notepad.exe"; Parameters: """{app}\.env"""
+Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
+Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// Keep the previous settings (they may have been edited by hand) before .env is replaced.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Env: String;
+begin
+  if CurStep = ssInstall then
+  begin
+    Env := ExpandConstant('{app}\.env');
+    if FileExists(Env) then
+    begin
+      DeleteFile(Env + '.previous');
+      RenameFile(Env, Env + '.previous');
+    end;
+  end;
+end;

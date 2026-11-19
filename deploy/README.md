@@ -6,8 +6,9 @@ Everything the transcriber needs besides its own code, one folder per service:
 | --- | --- | --- | --- |
 | [gemma-audio/](gemma-audio/) | Gemma 4 E4B (audio + vision) through llama.cpp: transcription, short answers, relay opening | 8091 | 0 |
 | [voicestudio/](voicestudio/) | Voice Studio / OmniVoice: reads answers aloud | 3900 | 1 |
-| [litellm/](litellm/) | LiteLLM proxy + Postgres: the app's single endpoint for the models and for web search | 4000 | — |
+| [litellm/](litellm/) | LiteLLM proxy + Postgres (+ Qdrant/Mem0): the app's single endpoint for the models and for web search. **Moved to `D:\Github\memory\mem0\litellm`** | 4000 | — |
 | [searxng/](searxng/) | SearXNG metasearch: LiteLLM's `web-search` tool, gives the relay model web search | 8095 (loopback) | — |
+| [server-service/](server-service/) | The app's own web server (`server.py`) as a Windows service, so the UI is always up | 8080 | — |
 | [lm-studio/](lm-studio/) | LM Studio on the host (not Docker): `gemma-4-26b-a4b-it` for relay mode | 1234 | 0 + 1 |
 
 Why each setting is what it is (GPU pinning under Docker Desktop, the VRAM budget, troubleshooting) is explained in [../docs/docker-containers.md](../docs/docker-containers.md).
@@ -22,9 +23,9 @@ Why each setting is what it is (GPU pinning under Docker Desktop, the VRAM budge
 ## First deployment
 
 1. **Secrets and paths.** In each Docker folder, copy `.env.example` to `.env` and fill it in. The `.env` files are git-ignored.
-2. **LiteLLM.** If you already run LiteLLM for other apps, you can add the `gemma-audio` and `reasoning-local` entries from [litellm/config.yaml](litellm/config.yaml) to your own config instead. Otherwise:
+2. **LiteLLM.** If you already run LiteLLM for other apps, you can add the `gemma-audio` and `reasoning-local` entries from `D:\Github\memory\mem0\litellm\config.yaml` to your own config instead. Otherwise:
    ```powershell
-   cd deploy\litellm; docker compose up -d
+   cd D:\Github\memory\mem0\litellm; docker compose up -d
    ```
 3. **LM Studio.** Load `gemma-4-26b-a4b-it` and start its server on port 1234, as described in [lm-studio/README.md](lm-studio/README.md). Load it **before** the containers, so the GPU split is decided while both cards are still free.
 4. **Gemma and Voice Studio:**
@@ -42,7 +43,7 @@ Why each setting is what it is (GPU pinning under Docker Desktop, the VRAM budge
    VOICE_STUDIO_URL=http://localhost:3900
    VOICE_STUDIO_API_KEY=<OMNIVOICE_API_KEY from voicestudio/.env>
    ```
-   Then `uv run server.py` and open http://localhost:8080.
+   Then `uv run server.py` and open http://localhost:8080. To keep the server always on instead (starts with Windows, restarts after a crash), install it as a service from an administrator PowerShell: `.\deploy\server-service\install.ps1` ([details](server-service/README.md)).
 
 ## Updating
 
@@ -65,7 +66,7 @@ The compose files keep the project and container names of the original stacks (`
 
 SearXNG has no data to keep: its `.env` only needs a new random `SEARXNG_SECRET`.
 
-[litellm/config.yaml](litellm/config.yaml) is the full config of the local stack: this app's `gemma-audio` and `reasoning-local`, plus `fast-local`, `complex-local`, `router-judge` and `smart-router` for other clients. Edit models here, then run `docker compose restart litellm`.
+`D:\Github\memory\mem0\litellm\config.yaml` is the full config of the local stack: this app's `gemma-audio` and `reasoning-local`, plus `fast-local`, `complex-local`, `router-judge` and `smart-router` for other clients. Edit models here, then run `docker compose restart litellm`.
 
 With `LITELLM_DB_VOLUME=default_litellm_postgres_data`, `docker compose up` warns that the volume "was created for project default". The warning is harmless: the existing keys and spend are used.
 
@@ -75,7 +76,7 @@ With `LITELLM_DB_VOLUME=default_litellm_postgres_data`, `docker compose up` warn
 docker ps --format "{{.Names}} | {{.Status}}"
 nvidia-smi --query-gpu=index,memory.used,memory.free --format=csv
 docker exec omnivoice-studio-gpu python -c "import torch;print(torch.cuda.get_device_properties(0).uuid)"   # UUID of GPU 1
-.\deploy\litellm\test-smart-router.ps1   # which real model smart-router picks for a simple and a hard prompt
+D:\Github\memory\mem0\litellm\test-smart-router.ps1   # which real model smart-router picks for a simple and a hard prompt
 curl.exe -s "http://127.0.0.1:8095/search?q=test&format=json"   # SearXNG answers (JSON with "results")
 ```
 

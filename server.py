@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import contextlib
 import io
 import json
 import os
@@ -67,6 +68,14 @@ ANSWER_TEXT_PROMPT = os.getenv(
 CONTINUE_MODEL = os.getenv("CONTINUE_MODEL", "reasoning-local")
 CONTINUE_REASONING_EFFORT = os.getenv("CONTINUE_REASONING_EFFORT", "low")
 RELAY_MAX_WORDS = int(os.getenv("RELAY_MAX_WORDS", "25"))
+# Conversation option (Répondre mode): most characters of earlier turns sent
+# with an answer, latest whole turns first (about 2,500 tokens); 0 sends none.
+try:
+    CONVERSATION_MAX_CHARS = int(os.getenv("CONVERSATION_MAX_CHARS", "8000"))
+except ValueError:
+    raise ValueError("CONVERSATION_MAX_CHARS must be an integer of 0 or more") from None
+if CONVERSATION_MAX_CHARS < 0:
+    raise ValueError("CONVERSATION_MAX_CHARS must be an integer of 0 or more")
 OPENER_PROMPT = os.getenv(
     "OPENER_PROMPT",
     "You are a French voice assistant. The user's message is their spoken question, "
@@ -367,13 +376,14 @@ async def gemma_line(client: httpx.AsyncClient, url: str, headers: dict, system:
 
 async def decide_search(
     client: httpx.AsyncClient, url: str, headers: dict, question: str, today: date | None = None,
+    history: list[dict] | None = None,
 ) -> tuple[str, str | None]:
     """Ask Gemma whether the question needs a web search. Returns (query, or ""
     for no search, error). Gemma is already loaded for the transcription, so
     this costs no model switch. An error means no search."""
     system = SEARCH_DECIDE_PROMPT.replace("{date}", french_date(today or date.today()))
     try:
-        line = await gemma_line(client, url, headers, system, question, max_tokens=40)
+        line = await gemma_line(client, url, headers, system, decision_text(question, history), max_tokens=40)
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
         return "", f"decision failed: {e}"
     line = line.splitlines()[0].strip().strip('"«» ') if line else ""
@@ -449,7 +459,17 @@ class SearchEvent(str):
     the value is the query."""
 
 
-app = FastAPI()
+@contextlib.asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Loads the models in the background at startup (see warm_up), so the server
+    answers at once and the first question doesn't pay the model loading."""
+    task = asyncio.create_task(warm_up()) if WARM_UP_ON_START else None
+    yield
+    if task:
+        task.cancel()
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -465,7 +485,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gemma 4 Voice Transcriber</title>
+  <title>Personal Assistant Voicechat</title>
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
@@ -491,7 +511,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    jsx_code = (STATIC_DIR / "gemma4-voice-transcriber.jsx").read_text(encoding="utf-8")
+    jsx_code = (STATIC_DIR / "personalassistant-voicechat.jsx").read_text(encoding="utf-8")
     jsx_code = jsx_code.replace(
         'import { useState, useRef, useCallback, useEffect } from "react";', ""
     )
@@ -513,16 +533,75 @@ def webm_to_wav_bytes(data: bytes) -> bytes:
         return wav_path.read_bytes()
 
 
-def build_text_payload(system: str, text: str, stream: bool) -> dict:
+def parse_history(raw: str) -> list[dict]:
+    """The page's conversation turns (form field "history", a JSON list of
+    {"user", "assistant"}). Malformed input is ignored: answer without context."""
+    if not raw:
+        return []
+    try:
+        turns = json.loads(raw)
+        if not isinstance(turns, list):
+            raise ValueError("not a list")
+        return [
+            {"user": str(t["user"]), "assistant": str(t["assistant"])}
+            for t in turns
+            if isinstance(t, dict) and isinstance(t.get("user"), str) and isinstance(t.get("assistant"), str)
+        ]
+    except (ValueError, KeyError, TypeError) as e:
+        print(f"[history ignored] {e}")
+        return []
+
+
+def history_window(turns: list[dict], max_chars: int) -> list[dict]:
+    """The latest whole turns whose total length fits in max_chars, oldest first.
+    A latest turn larger than the cap is left out; 0 gives none."""
+    start, total = len(turns), 0
+    while start > 0 and total + len(turns[start - 1]["user"]) + len(turns[start - 1]["assistant"]) <= max_chars:
+        total += len(turns[start - 1]["user"]) + len(turns[start - 1]["assistant"])
+        start -= 1
+    return turns[start:]
+
+
+def turn_messages(turns: list[dict] | None) -> list[dict]:
+    """Conversation turns as user/assistant message pairs."""
+    out = []
+    for t in turns or []:
+        out.append({"role": "user", "content": t["user"]})
+        out.append({"role": "assistant", "content": t["assistant"]})
+    return out
+
+
+DECISION_CONTEXT_TURNS = 2
+DECISION_CONTEXT_ANSWER_CHARS = 300
+
+
+def decision_text(question: str, turns: list[dict] | None) -> str:
+    """The search decision's user text: the question alone, or the last turns
+    folded in as plain context (chat turns before a one-line classifier make
+    Gemma answer the question instead of replying NON or a query)."""
+    if not turns:
+        return question
+    lines = ["Conversation récente :"]
+    for t in turns[-DECISION_CONTEXT_TURNS:]:
+        answer = t["assistant"]
+        if len(answer) > DECISION_CONTEXT_ANSWER_CHARS:
+            answer = answer[:DECISION_CONTEXT_ANSWER_CHARS] + "…"
+        lines += [f"Q : {t['user']}", f"R : {answer}"]
+    return "\n".join(lines) + f"\n\nNouvelle question : {question}"
+
+
+def build_text_payload(system: str, text: str, stream: bool, history: list[dict] | None = None) -> dict:
+    """System prompt, the conversation's turns (if any), then the question."""
     return {
         "model": LITELLM_MODEL,
         "stream": stream,
         "max_tokens": 2000,  # room for a long story
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
+        "messages": [{"role": "system", "content": system}, *turn_messages(history), {"role": "user", "content": text}],
     }
 
 
-def build_payload(wav_b64: str, prompt: str, stream: bool, transcription: bool = False) -> dict:
+def build_payload(wav_b64: str, prompt: str, stream: bool, transcription: bool = False,
+                  history: list[dict] | None = None) -> dict:
     """Audio + prompt. transcription=True adds TRANSCRIBE_TEMPERATURE (not
     used when answering straight from the audio)."""
     payload = {
@@ -533,6 +612,7 @@ def build_payload(wav_b64: str, prompt: str, stream: bool, transcription: bool =
     if transcription and TRANSCRIBE_TEMPERATURE:
         payload["temperature"] = float(TRANSCRIBE_TEMPERATURE)
     payload["messages"] = [
+            *turn_messages(history),
             {
                 "role": "user",
                 "content": [
@@ -583,6 +663,7 @@ async def transcribe(
     relay: bool = Form(False),
     web_search: bool = Form(True),
     confirm_search: str = Form(""),
+    history: str = Form(""),
 ):
     if mode not in PROMPTS:
         return JSONResponse({"error": f"Unknown mode: {mode}"}, status_code=400)
@@ -630,13 +711,14 @@ async def transcribe(
         client=client, url=url, headers=headers, stats=stats, t_request=t_request,
         question=question, question_task=question_task, wav_b64=wav_b64, prompt=prompt,
         expressive=expressive, relay=relay, web_search=web_search, confirm_search=confirm_search,
+        history=history_window(parse_history(history), CONVERSATION_MAX_CHARS) if mode == "answer" else [],
     )
 
 
 async def relay_continuation(
     *, client: httpx.AsyncClient, url: str, headers: dict, stats: dict,
     question: str, opener: str, expressive: bool, search: bool, today: date | None = None,
-    prefetched: list | None = None,
+    prefetched: list | None = None, history: list[dict] | None = None,
 ):
     """Stream CONTINUE_MODEL's continuation of the spoken opener.
 
@@ -665,11 +747,13 @@ async def relay_continuation(
         stats.update(search_queries=[], search_results=[], search_ms=0.0)
         messages = [
             {"role": "system", "content": system},
+            *turn_messages(history),
             {"role": "user", "content": question + WEB_SEARCH_HINT},
         ]
     else:
         messages = [
             {"role": "system", "content": system},
+            *turn_messages(history),
             {"role": "user", "content": question},
             {"role": "assistant", "content": opener},
             {"role": "user", "content": "Continue ta réponse là où elle s'arrête."},
@@ -775,7 +859,7 @@ async def relay_continuation(
 async def stream_answer(
     *, client: httpx.AsyncClient, url: str, headers: dict, stats: dict, t_request: float,
     question: str, question_task, wav_b64: str | None, prompt: str, expressive: bool, relay: bool,
-    web_search: bool = True, confirm_search: str = "",
+    web_search: bool = True, confirm_search: str = "", history: list[dict] | None = None,
 ):
     """Stream the reply as SSE: the question event, answer tokens (from the
     question text when there is one, else from the audio), then stats.
@@ -811,7 +895,7 @@ async def stream_answer(
         # "autre": another question, handled as a new one below
     if search and fixed_text is None:
         t_decide = time.perf_counter()
-        pending_query, decide_error = await decide_search(client, url, headers, question)
+        pending_query, decide_error = await decide_search(client, url, headers, question, history=history)
         stats["search_decision_ms"] = round(stats.get("search_decision_ms", 0) + ms_since(t_decide), 1)
         if decide_error:
             stats["web_search_error"] = decide_error
@@ -820,12 +904,13 @@ async def stream_answer(
     if question:
         base = (OPENER_SEARCH_PROMPT if pending_query else OPENER_PROMPT) if relay else ANSWER_TEXT_PROMPT
         system = f"{base} {EXPRESSIVE_PROMPT}" if expressive else base
-        payload = build_text_payload(system, question, stream=True)
+        payload = build_text_payload(system, question, stream=True, history=history)
         if relay:
             payload["max_tokens"] = 100  # the opener is one or two sentences
         stats["answer_from"] = "text"
     else:
-        payload = build_payload(wav_b64, prompt, stream=True, transcription=stats.get("mode") == "transcribe")
+        payload = build_payload(wav_b64, prompt, stream=True, transcription=stats.get("mode") == "transcribe",
+                                history=history)
         stats["answer_from"] = "audio"
     payload["stream_options"] = {"include_usage": True}  # token counts in the last chunk
     req = client.build_request("POST", url, json=payload, headers=headers)
@@ -945,7 +1030,7 @@ async def stream_answer(
                 async for delta in relay_continuation(
                     client=client, url=url, headers=headers, stats=stats,
                     question=answer_question, opener=answer, expressive=expressive,
-                    search=bool(prefetched), prefetched=prefetched,
+                    search=bool(prefetched), prefetched=prefetched, history=history,
                 ):
                     if isinstance(delta, SearchEvent):
                         # Shown on the message by the UI, never spoken.
@@ -1166,13 +1251,108 @@ async def speak(req: SpeakRequest, request: Request):
     return Response(buf.getvalue(), media_type="audio/wav")
 
 
+# Load every model at startup: 0, false, no or empty turns it off.
+WARM_UP_ON_START = os.getenv("WARM_UP_ON_START", "1").strip().lower() not in ("0", "false", "no", "")
+
+
+def silent_wav(seconds: float = 0.5) -> bytes:
+    """Silence as a 16 kHz mono 16-bit WAV, the format sent to Gemma."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x00" * int(16000 * seconds))
+    return buf.getvalue()
+
+
+async def warm_up():
+    """Load every model the app uses with tiny requests, results discarded: the relay
+    model (CONTINUE_MODEL), then Gemma with text and audio (last, since every question
+    starts with it and it shares GPU 0 with the relay model), and alongside, the web
+    search and each allowed voice. Failures are only logged."""
+    t0 = time.perf_counter()
+    url = f"{LITELLM_BASE_URL}/chat/completions"
+    headers = {"Authorization": f"Bearer {LITELLM_API_KEY}"}
+
+    async def step(name, fn):
+        ts = time.perf_counter()
+        try:
+            r = await fn()
+            ok = getattr(r, "status_code", 200) == 200
+            print(f"[warm-up] {name}: {'ok' if ok else f'HTTP {r.status_code}'} in {ms_since(ts):.0f} ms", flush=True)
+        except Exception as e:  # noqa: BLE001 - a warm-up never fails the server
+            print(f"[warm-up] {name}: failed ({e})", flush=True)
+
+    def chat(model: str, content, extra: dict | None = None):
+        p = {"model": model, "max_tokens": 5, "stream": False, "messages": [{"role": "user", "content": content}]}
+        p.update(extra or {})
+        return lambda: client.post(url, json=p, headers=headers)
+
+    async def models():
+        if CONTINUE_MODEL:
+            effort = {"reasoning_effort": CONTINUE_REASONING_EFFORT} if CONTINUE_REASONING_EFFORT else None
+            await step(f"relay model {CONTINUE_MODEL}", chat(CONTINUE_MODEL, "Dis bonjour.", effort))
+        await step(f"gemma text {LITELLM_MODEL}", chat(LITELLM_MODEL, "Dis bonjour."))
+        audio = build_payload(base64.b64encode(silent_wav()).decode(), TRANSCRIBE_PROMPT, stream=False, transcription=True)
+        audio["max_tokens"] = 5
+        await step(f"gemma audio {LITELLM_MODEL}", lambda: client.post(url, json=audio, headers=headers))
+
+    async def search_and_voices():
+        if WEB_SEARCH_TOOL:
+            await step(f"web search {WEB_SEARCH_TOOL}", lambda: run_web_search(client, "météo Montréal"))
+        listed = await voices()  # also fills ALLOWED_VOICES
+        ids = [VOICE_STUDIO_VOICE]
+        if isinstance(listed, dict) and VOICE_STUDIO_VOICES:
+            ids = [v["id"] for v in listed["voices"]]
+        for v in ids:
+            payload = {"model": VOICE_STUDIO_MODEL, "voice": v, "input": "Bonjour.",
+                       "response_format": "pcm", "stream_format": "audio"}
+            if VOICE_STUDIO_LANGUAGE:
+                payload["language"] = VOICE_STUDIO_LANGUAGE
+            await step(f"voice {v}", lambda p=payload: client.post(
+                f"{VOICE_STUDIO_URL}/v1/audio/speech", json=p, headers=voice_studio_headers()))
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=10.0)) as client:
+        await asyncio.gather(models(), search_and_voices())
+    print(f"[warm-up] done in {ms_since(t0) / 1000:.1f} s", flush=True)
+
+
+def server_settings(env=None) -> tuple[str, int, bool]:
+    """Listen host, port and auto-reload from SERVER_HOST, SERVER_PORT and SERVER_RELOAD.
+    Defaults are the development ones (0.0.0.0, 8080, reload on). The Windows service
+    sets GEMMA4_SERVICE=1, which forces reload off whatever .env says. An invalid
+    SERVER_PORT raises ValueError naming the setting and the value."""
+    env = os.environ if env is None else env
+    host = env.get("SERVER_HOST", "").strip() or "0.0.0.0"
+    raw_port = env.get("SERVER_PORT", "").strip() or "8080"
+    try:
+        port = int(raw_port)
+        if not 1 <= port <= 65535:
+            raise ValueError
+    except ValueError:
+        raise ValueError(f"SERVER_PORT must be a whole number between 1 and 65535, got {raw_port!r}") from None
+    reload = env.get("SERVER_RELOAD", "1").strip().lower() not in ("0", "false", "no", "")
+    if env.get("GEMMA4_SERVICE", "").strip().lower() not in ("", "0", "false", "no"):
+        reload = False
+    return host, port, reload
+
+
 def main():
+    import sys
+
     import uvicorn
 
-    # Also restart when .env changes: settings are only read at startup.
-    uvicorn.run(
-        "server:app", host="0.0.0.0", port=8080, reload=True, reload_includes=[".env"]
-    )
+    try:
+        host, port, reload = server_settings()
+    except ValueError as e:
+        sys.exit(str(e))
+    if reload:
+        # Also restart when .env changes: settings are only read at startup.
+        uvicorn.run("server:app", host=host, port=port, reload=True, reload_includes=[".env"])
+    else:
+        # One process, so a service manager supervises the server itself.
+        uvicorn.run(app, host=host, port=port)
 
 
 if __name__ == "__main__":

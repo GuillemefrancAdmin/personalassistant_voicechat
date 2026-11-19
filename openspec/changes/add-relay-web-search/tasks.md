@@ -29,7 +29,7 @@
 
 ## 5. UI
 
-- [x] 5.1 Add the "Recherche web" option under "Relais modèle avancé" in `gemma4-voice-transcriber.jsx` (shown only with relay, default on, remembered in `localStorage`) and send it as `web_search`; verify in the browser that it hides with relay off and survives a reload.
+- [x] 5.1 Add the "Recherche web" option under "Relais modèle avancé" in `personalassistant-voicechat.jsx` (shown only with relay, default on, remembered in `localStorage`) and send it as `web_search`; verify in the browser that it hides with relay off and survives a reload.
 - [x] 5.2 Handle `event: search`: show "Recherche : <query>" on the answer message, never in the spoken text; show the search stats with the other relay stats; verify in the browser with a current-events question.
 
 ## 6. Integration check

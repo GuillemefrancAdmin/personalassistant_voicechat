@@ -1,4 +1,4 @@
-# Convert Gemma 4 Voice Transcriber to C#/.NET
+# Convert Personal Assistant Voicechat to C#/.NET
 
 ## What & Why
 The current project is a small Python + FastAPI backend with a React frontend that forwards audio recordings to a LiteLLM proxy, which in turn talks to a Gemma‑4 model capable of processing raw audio.  The goal is to rewrite the entire stack in C#/.NET while preserving all public behaviour:

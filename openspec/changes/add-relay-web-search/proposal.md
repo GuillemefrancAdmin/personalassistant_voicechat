@@ -25,7 +25,7 @@ The relay model (`gemma-4-26b-a4b-it` in LM Studio) only knows what was in its t
 
 ## Impact
 
-- **Code**: `server.py` (`stream_answer` continuation: tool loop, search call, date in prompt, new SSE event and stats; `/transcribe` form field `web_search`), `gemma4-voice-transcriber.jsx` (option, event, stats display).
+- **Code**: `server.py` (`stream_answer` continuation: tool loop, search call, date in prompt, new SSE event and stats; `/transcribe` form field `web_search`), `personalassistant-voicechat.jsx` (option, event, stats display).
 - **Deployment**: new `deploy/searxng/` (compose file, `settings.yml` with the JSON API enabled); `deploy/litellm/config.yaml` gains `search_tools:`; `deploy/start-all.ps1` starts SearXNG; docs updated (`deploy/README.md`, `docs/docker-containers.md`, `README.md`, `.env.example`).
 - **Dependencies**: no new Python package (httpx already in use). Relies on LM Studio returning OpenAI-style `tool_calls` for Gemma 4 26B and on LiteLLM ≥ 1.110 `/v1/search` with the `searxng` provider; both are checked first.
 - **Latency**: no change for questions the model answers without searching; one search plus a second model call (about 1.5–3 s) when it does search, heard after Gemma's spoken opener.

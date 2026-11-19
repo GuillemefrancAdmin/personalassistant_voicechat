@@ -24,6 +24,21 @@ The app SHALL load the voices from Voice Studio's `/v1/audio/voices`. Saved prof
 - **WHEN** the voice list request fails
 - **THEN** the error text is shown and answers are still spoken with the remembered or default voice
 
+### Requirement: Allowed voices
+When `VOICE_STUDIO_VOICES` is set, the app SHALL list only those voices, matched by id or by name ignoring case, in the configured order. With 3 voices or fewer it SHALL show them as radio buttons instead of a list. A saved voice that is not allowed SHALL fall back to `VOICE_STUDIO_VOICE` when allowed, otherwise the first allowed voice. If none of the configured voices exists in Voice Studio, every voice SHALL be listed.
+
+#### Scenario: Two allowed voices
+- **WHEN** `VOICE_STUDIO_VOICES=female-standard,Male-standard` and Voice Studio has those two profiles among ten voices
+- **THEN** the app shows two radio buttons, "female-standard" then "Male-standard"
+
+#### Scenario: Saved voice no longer allowed
+- **WHEN** the saved voice is "alloy" and it is not in `VOICE_STUDIO_VOICES`
+- **THEN** answers are spoken with the default allowed voice
+
+#### Scenario: No configured voice found
+- **WHEN** none of the names in `VOICE_STUDIO_VOICES` matches a Voice Studio voice
+- **THEN** every voice is listed, as when the setting is empty
+
 ### Requirement: Synthesis request
 Each chunk SHALL be synthesized by POSTing to `VOICE_STUDIO_URL/v1/audio/speech` with model, voice, input, `response_format` `pcm` and `stream_format` `audio`, plus `language`, `num_step` and `seed` when they are configured. A bearer token SHALL be sent only when `VOICE_STUDIO_API_KEY` is set. The response SHALL be read as 24 kHz 16-bit mono PCM.
 

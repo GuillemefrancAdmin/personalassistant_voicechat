@@ -1,0 +1,33 @@
+<!-- WinSW v2 configuration for the Personal Assistant Voicechat web server.
+     install.ps1 fills the {{...}} values and writes the result next to the wrapper
+     (bin\PersonalAssistantVoiceChat.xml). Do not edit the generated file: edit this template. -->
+<service>
+  <id>PersonalAssistantVoiceChat</id>
+  <name>Personal Assistant Voicechat</name>
+  <description>Web server of personalassistant_voicechat (server.py): the browser UI on port {{PORT}} and its proxy to LiteLLM and Voice Studio.</description>
+
+  <executable>{{REPO}}\.venv\Scripts\python.exe</executable>
+  <arguments>server.py</arguments>
+  <workingdirectory>{{REPO}}</workingdirectory>
+
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 day</resetfailure>
+  <stopparentprocessfirst>true</stopparentprocessfirst>
+  <stoptimeout>15 sec</stoptimeout>
+
+  <env name="GEMMA4_SERVICE" value="1"/>
+  <env name="SERVER_RELOAD" value="0"/>
+  <env name="PYTHONUNBUFFERED" value="1"/>
+  <env name="PYTHONUTF8" value="1"/>
+{{FFMPEG_ENV}}
+  <logpath>{{LOGS}}</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+{{SERVICE_ACCOUNT}}
+</service>

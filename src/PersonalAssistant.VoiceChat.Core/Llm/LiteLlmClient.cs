@@ -1,0 +1,150 @@
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using PersonalAssistant.VoiceChat.Core.Text;
+
+namespace PersonalAssistant.VoiceChat.Core.Llm;
+
+/// <summary>A LiteLLM failure, with the message shown to the user
+/// ("LiteLLM unreachable: …", "LiteLLM 400: …").</summary>
+public sealed class ModelException(string message, Exception? inner = null) : Exception(message, inner);
+
+public sealed record CompletionResult(string Text, TokenUsage Usage, double ElapsedMs);
+
+/// <summary>OpenAI-compatible chat completions through the LiteLLM proxy.</summary>
+public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey)
+{
+    private Uri Endpoint => new($"{baseUrl.TrimEnd('/')}/chat/completions");
+
+    private HttpRequestMessage Request(JsonObject payload) => new(HttpMethod.Post, Endpoint)
+    {
+        Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
+        Headers = { Authorization = new AuthenticationHeaderValue("Bearer", apiKey) },
+    };
+
+    /// <summary>Non-streaming completion. Throws <see cref="ModelException"/> on failure.</summary>
+    public async Task<CompletionResult> CompleteAsync(JsonObject payload, CancellationToken ct)
+    {
+        var t0 = Stopwatch.GetTimestamp();
+        using var response = await SendAsync(payload, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
+        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var content = root.GetProperty("choices")[0].GetProperty("message").GetProperty("content");
+            var text = (content.ValueKind == JsonValueKind.String ? content.GetString() : null) ?? "";
+            TokenUsage usage = new(null, null);
+            if (root.TryGetProperty("usage", out var u) && u.ValueKind == JsonValueKind.Object)
+                usage = new TokenUsage(SseLineParser.GetInt(u, "prompt_tokens"), SseLineParser.GetInt(u, "completion_tokens"));
+            return new CompletionResult(text.Trim(), usage, Timing.MsSince(t0));
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
+        {
+            throw new ModelException($"LiteLLM: unexpected response: {Truncate(body)}", e);
+        }
+    }
+
+    /// <summary>Opens a streaming completion. Throws <see cref="ModelException"/> when LiteLLM
+    /// is unreachable or answers with a non-200 status.</summary>
+    public async Task<ChatStream> OpenStreamAsync(JsonObject payload, CancellationToken ct)
+    {
+        var response = await SendAsync(payload, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        try
+        {
+            var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            return new ChatStream(response, body);
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(JsonObject payload, HttpCompletionOption option, CancellationToken ct)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            using var request = Request(payload);
+            response = await http.SendAsync(request, option, ct).ConfigureAwait(false);
+        }
+        catch (HttpRequestException e)
+        {
+            throw new ModelException($"LiteLLM unreachable: {e.Message}", e);
+        }
+        catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
+        {
+            throw new ModelException("LiteLLM unreachable: request timed out", e);
+        }
+        if (response.IsSuccessStatusCode) return response;
+        using (response)
+        {
+            var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            var message = ErrorMessage(body);
+            Trace.WriteLine($"[LiteLLM {(int)response.StatusCode}] {message}");
+            throw new ModelException($"LiteLLM {(int)response.StatusCode}: {message}");
+        }
+    }
+
+    /// <summary><c>error.message</c> from a JSON error body, else the raw body.</summary>
+    internal static string ErrorMessage(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.Object
+                && err.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String)
+                return msg.GetString()!;
+        }
+        catch (JsonException) { }
+        return body;
+    }
+
+    private static string Truncate(string s) => s.Length <= 300 ? s : s[..300] + "…";
+}
+
+/// <summary>An open streaming response; disposing it closes the connection.</summary>
+public sealed class ChatStream(HttpResponseMessage response, Stream body) : IAsyncDisposable
+{
+    public async IAsyncEnumerable<SseChunk> ReadAsync([EnumeratorCancellation] CancellationToken ct)
+    {
+        // Disposing the response on cancellation unblocks a pending read on any transport.
+        await using var _ = ct.Register(response.Dispose);
+        using var reader = new StreamReader(body, Encoding.UTF8);
+        while (true)
+        {
+            string? line;
+            try
+            {
+                line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (ct.IsCancellationRequested && e is not OperationCanceledException)
+            {
+                throw new OperationCanceledException(ct);
+            }
+            if (line is null) yield break;
+            if (SseLineParser.Parse(line) is { } chunk) yield return chunk;
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        response.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
+
+internal static class Timing
+{
+    public static double MsSince(long startTimestamp) =>
+        Math.Round(Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds, 1);
+
+    public static double MsBetween(long start, long end) =>
+        Math.Round(Stopwatch.GetElapsedTime(start, end).TotalMilliseconds, 1);
+}

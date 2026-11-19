@@ -1,5 +1,5 @@
 [project]
-name = "gemma4-transcribe"
+name = "personalassistant_voicechat"
 version = "0.1.0"
 description = "Gemma 4 voice transcription server (inference via a LiteLLM proxy)"
 requires-python = ">=3.10"

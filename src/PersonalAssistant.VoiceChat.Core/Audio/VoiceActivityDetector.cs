@@ -1,0 +1,160 @@
+namespace PersonalAssistant.VoiceChat.Core.Audio;
+
+public enum VadEvent { None, SpeechStarted, SpeechEnded, SpeechDropped }
+
+/// <summary>Result of one frame. For <see cref="VadEvent.SpeechEnded"/>, <see cref="Frames"/>
+/// holds the recording (preroll included) and <see cref="SilenceMs"/> the trailing pause.</summary>
+public readonly record struct VadResult(VadEvent Event, IReadOnlyList<float[]>? Frames = null, double SilenceMs = 0);
+
+/// <summary>Hands-free voice activity detection (port of the web UI's state machine). The
+/// microphone level is compared with a background noise floor tracked on every frame; speech
+/// starts after <see cref="StartMs"/> of loud signal and ends after <see cref="EndSilenceMs"/>
+/// of quiet. Create one detector per listening session: the first <see cref="WarmupMs"/> only
+/// learn the room. Levels are in dBFS.</summary>
+public sealed class VoiceActivityDetector
+{
+    public const double MinStartDb = -50; // never trigger below this level
+    public const double StartAboveFloorDb = 12; // speech = this much above the background noise
+    public const double EndAboveFloorDb = 6; // lower threshold to end speech (hysteresis)
+    public const double EchoExtraDb = 10; // stricter while the assistant talks (speaker echo)
+    public const double StartMs = 200; // loud for this long = speech has started
+    public const double EndSilenceMs = 900; // quiet for this long = the question is over
+    public const double MinSpeechMs = 500; // shorter bursts (a cough, a click) are dropped
+    public const double MaxSpeechMs = 30000;
+    public const double PrerollMs = 400; // audio kept from just before speech was detected
+    // A pause is not broken by a blip shorter than this (a breath or click on a close-talk
+    // headset mic): only sound that lasts resets the end-of-speech timer.
+    public const double ResumeMs = 100;
+    public const double WarmupMs = 500; // learn the background noise before detecting speech
+    // The floor moves this share of the gap per frame toward a quieter frame (~0.3 s at 1,024
+    // samples), so it sits at the noise's average rather than its dips...
+    public const double FloorFallRate = 0.15;
+    // ...and rises at most this fast when everything stays louder (a fan, the mic's automatic
+    // gain), never during speech, so a loud room cannot pass for endless speech.
+    public const double FloorRiseDbPerS = 4;
+    public const double FloorMinDb = -90; // digital silence (mic warming up) does not pin the floor
+    public const double EndBelowSpeechDb = 20; // also "quiet": this far below the speech's own peak
+
+    private double? _floorDb; // background noise level, set from the first frame
+    private double _warmupMs;
+    private double _levelDb = FloorMinDb; // short-term smoothed level
+    private double _speechPeakDb = FloorMinDb; // loudest smoothed level of the speech in progress
+    private readonly LinkedList<float[]> _preroll = new();
+    private double _prerollMs;
+    private List<float[]> _frames = [];
+    private double _loudMs, _speechMs, _silenceMs, _resumeMs;
+
+    public bool InSpeech { get; private set; }
+
+    /// <summary>Length of the current pause while in speech (ms).</summary>
+    public double SilenceMs => _silenceMs;
+
+    /// <summary>Current noise floor estimate (dBFS), for the UI meter.</summary>
+    public double FloorDb => _floorDb ?? FloorMinDb;
+
+    /// <summary>Short-term smoothed input level (dBFS), for the UI meter.</summary>
+    public double CurrentLevelDb => _levelDb;
+
+    /// <summary>Threshold in force for the last frame (dBFS): the start threshold while
+    /// waiting, the pause threshold during speech. For the UI meter.</summary>
+    public double ThresholdDb { get; private set; } = MinStartDb;
+
+    public static double LevelDb(ReadOnlySpan<float> frame)
+    {
+        double sum = 0;
+        foreach (var v in frame) sum += v * v;
+        return 10 * Math.Log10(sum / Math.Max(frame.Length, 1) + 1e-12);
+    }
+
+    public VadResult Process(ReadOnlySpan<float> frame, int sampleRate, bool assistantSpeaking)
+    {
+        if (frame.Length == 0) return default;
+        var data = frame.ToArray();
+        var frameMs = data.Length * 1000.0 / sampleRate;
+        var db = LevelDb(data);
+        _levelDb = _levelDb * 0.6 + db * 0.4;
+
+        var fDb = Math.Max(db, FloorMinDb);
+        if (_floorDb is not { } floor) _floorDb = fDb;
+        else if (fDb < floor) _floorDb = floor + (fDb - floor) * FloorFallRate;
+        else if (!InSpeech) _floorDb = floor + Math.Min(fDb - floor, FloorRiseDbPerS * frameMs / 1000);
+        var floorDb = _floorDb.Value;
+
+        var startThreshold = Math.Max(MinStartDb, floorDb + StartAboveFloorDb) + (assistantSpeaking ? EchoExtraDb : 0);
+        // Quiet = near the noise floor, or far below the speaker's own level (catches a
+        // misjudged floor). Outside speech the peak term is -110 dB: no effect.
+        var endThreshold = Math.Max(Math.Max(MinStartDb, floorDb + EndAboveFloorDb), _speechPeakDb - EndBelowSpeechDb);
+        ThresholdDb = InSpeech ? endThreshold : startThreshold;
+
+        if (!InSpeech)
+        {
+            _preroll.AddLast(data);
+            _prerollMs += frameMs;
+            while (_prerollMs > PrerollMs && _preroll.Count > 1)
+            {
+                _prerollMs -= _preroll.First!.Value.Length * 1000.0 / sampleRate;
+                _preroll.RemoveFirst();
+            }
+            if (_warmupMs < WarmupMs)
+            {
+                _warmupMs += frameMs; // still learning the room
+                return default;
+            }
+            _loudMs = db > startThreshold ? _loudMs + frameMs : 0;
+            if (_loudMs >= StartMs)
+            {
+                InSpeech = true;
+                _frames = [.. _preroll];
+                _speechMs = _prerollMs;
+                _silenceMs = 0;
+                _resumeMs = 0;
+                _preroll.Clear();
+                _prerollMs = 0;
+                _loudMs = 0;
+                _speechPeakDb = _levelDb;
+                return new VadResult(VadEvent.SpeechStarted);
+            }
+            return default;
+        }
+
+        _frames.Add(data);
+        _speechMs += frameMs;
+        _speechPeakDb = Math.Max(_speechPeakDb, _levelDb);
+        if (db < endThreshold)
+        {
+            _resumeMs = 0;
+            _silenceMs += frameMs;
+        }
+        else
+        {
+            // Speech resumes only once the sound lasts; a short blip keeps the pause running.
+            _resumeMs += frameMs;
+            if (_resumeMs >= ResumeMs) _silenceMs = 0;
+            else if (_silenceMs > 0) _silenceMs += frameMs;
+        }
+        if (_silenceMs >= EndSilenceMs || _speechMs >= MaxSpeechMs)
+        {
+            InSpeech = false;
+            _speechPeakDb = FloorMinDb;
+            var frames = _frames;
+            _frames = [];
+            var spokenMs = _speechMs - _silenceMs;
+            return spokenMs >= MinSpeechMs
+                ? new VadResult(VadEvent.SpeechEnded, frames, _silenceMs)
+                : new VadResult(VadEvent.SpeechDropped);
+        }
+        return default;
+    }
+
+    /// <summary>Forgets any speech in progress and the preroll (keeps the noise floor and
+    /// the finished warm-up).</summary>
+    public void Reset()
+    {
+        InSpeech = false;
+        _preroll.Clear();
+        _prerollMs = 0;
+        _frames = [];
+        _speechPeakDb = FloorMinDb;
+        _loudMs = _speechMs = _silenceMs = _resumeMs = 0;
+    }
+}

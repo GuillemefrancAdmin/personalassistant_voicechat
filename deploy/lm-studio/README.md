@@ -1,6 +1,6 @@
 # LM Studio (relay model)
 
-Relay mode's stronger model runs in LM Studio on the Windows host, not in Docker. LiteLLM reaches it as `reasoning-local` (see [../litellm/config.yaml](../litellm/config.yaml)).
+Relay mode's stronger model runs in LM Studio on the Windows host, not in Docker. LiteLLM reaches it as `reasoning-local` (see `D:\Github\memory\mem0\litellm\config.yaml`).
 
 ## Model
 
