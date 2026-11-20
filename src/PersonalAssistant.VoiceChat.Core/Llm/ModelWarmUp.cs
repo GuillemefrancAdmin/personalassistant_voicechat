@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Search;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Tts;
 
 namespace PersonalAssistant.VoiceChat.Core.Llm;
@@ -15,7 +16,8 @@ public sealed record WarmUpStep(string Name, bool Ok, double ElapsedMs, string? 
 /// with a short silent clip (last, since every question starts with it and it shares GPU 0
 /// with the relay model), and alongside, the web search and each voice. Never throws.</summary>
 public sealed class ModelWarmUp(
-    LiteLlmClient llm, AppSettings settings, ISpeechSynthesizer? speech = null, WebSearchClient? search = null)
+    LiteLlmClient llm, AppSettings settings, ISpeechSynthesizer? speech = null, WebSearchClient? search = null,
+    SpeakerIdentifier? speakers = null)
 {
     public async Task<IReadOnlyList<WarmUpStep>> RunAsync(IReadOnlyList<string> voices, CancellationToken ct = default)
     {
@@ -55,6 +57,15 @@ public sealed class ModelWarmUp(
     private async Task<List<WarmUpStep>> SearchAndVoicesAsync(IReadOnlyList<string> voices, CancellationToken ct)
     {
         var steps = new List<WarmUpStep>();
+        if (speakers is not null)
+        {
+            // The speaker model and the profile file (CPU). A failure is reported, never fatal.
+            steps.Add(await StepAsync("speaker model", () => Task.Run(() =>
+            {
+                speakers.Preload();
+                if (speakers.UnavailableReason is { } reason) throw new InvalidOperationException(reason);
+            }, ct)).ConfigureAwait(false));
+        }
         if (search is not null)
         {
             steps.Add(await StepAsync($"web search {settings.WebSearchTool}", async () =>

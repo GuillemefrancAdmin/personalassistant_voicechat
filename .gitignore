@@ -17,3 +17,7 @@ deploy/**/docker-compose.override.yml
 # Windows service wrapper downloaded by deploy/server-service/install.ps1, and its logs
 deploy/server-service/bin/
 deploy/server-service/logs/
+
+# Speaker recognition: downloaded model and local voice profiles
+models/
+speakers.json

@@ -1,5 +1,6 @@
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Presentation;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Tts;
 
 namespace PersonalAssistant.VoiceChat.Core.Tests;
@@ -124,5 +125,64 @@ public class StatsPresenterTests
         Assert.All(groups.SelectMany(g => g.Chips), c => Assert.False(string.IsNullOrWhiteSpace(c.Help)));
         Assert.DoesNotContain(groups, g => g.Name == "TTS");
         Assert.DoesNotContain(groups, g => g.Name == "Latence");
+    }
+}
+
+public class SpeakerStatsTests
+{
+    private static Dictionary<string, string> Chips(AnswerStats server) =>
+        StatsPresenter.Build(new MessageStats(server))
+            .SelectMany(g => g.Chips.Select(c => (Key: $"{g.Name}/{c.Label}", c.Value)))
+            .ToDictionary(x => x.Key, x => x.Value);
+
+    private static AnswerStats Stats(SpeakerResult? speaker, PipelineMode mode = PipelineMode.Answer) =>
+        new() { Mode = mode, AudioMs = 3000, Speaker = speaker };
+
+    [Fact]
+    public void Known_speaker_shows_name_score_and_time()
+    {
+        var c = Chips(Stats(new SpeakerResult("id1", "Marie", 0.724, 33.6)));
+        Assert.Equal("Marie", c["Voix/Qui parle"]);
+        Assert.Equal("0,72", c["Voix/Score"]);
+        Assert.Equal("34 ms", c["Voix/Temps"]);
+    }
+
+    [Fact]
+    public void Unknown_voice_shows_inconnue_with_its_best_score()
+    {
+        var c = Chips(Stats(new SpeakerResult(null, null, 0.31, 28)));
+        Assert.Equal("inconnue", c["Voix/Qui parle"]);
+        Assert.Equal("0,31", c["Voix/Score"]);
+        Assert.Equal("28 ms", c["Voix/Temps"]);
+    }
+
+    [Fact]
+    public void Short_recording_says_trop_court_without_score_or_time()
+    {
+        var c = Chips(Stats(new SpeakerResult(null, null, null, 1, Skipped: "short")));
+        Assert.Equal("trop court", c["Voix/Qui parle"]);
+        Assert.DoesNotContain("Voix/Score", c.Keys);
+        Assert.DoesNotContain("Voix/Temps", c.Keys);
+    }
+
+    [Fact]
+    public void Unavailable_shows_the_reason_and_a_timeout_says_so()
+    {
+        var c = Chips(Stats(new SpeakerResult(null, null, null, 0, Error: "modèle introuvable (x.onnx)")));
+        Assert.Equal("indisponible — modèle introuvable (x.onnx)", c["Voix/Qui parle"]);
+        Assert.DoesNotContain("Voix/Temps", c.Keys);
+
+        var t = Chips(Stats(new SpeakerResult(null, null, null, 412, Error: "timeout")));
+        Assert.Equal("délai dépassé", t["Voix/Qui parle"]);
+        Assert.Equal("412 ms", t["Voix/Temps"]);
+    }
+
+    [Fact]
+    public void No_recognition_means_no_voice_group()
+    {
+        Assert.DoesNotContain(StatsPresenter.Build(new MessageStats(Stats(null))), g => g.Name == "Voix");
+        Assert.DoesNotContain(
+            StatsPresenter.Build(new MessageStats(Stats(new SpeakerResult("i", "Marie", 0.9, 5), PipelineMode.Transcribe))),
+            g => g.Name == "Voix");
     }
 }

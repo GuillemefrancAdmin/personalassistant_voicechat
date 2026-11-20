@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "model": "m.onnx",
+  "dim": 3,
+  "profiles": [
+    {
+      "id": "dafad4f21da34ffd858ca949f536ea2e",
+      "name": "Fran\u00E7ois",
+      "embedding": [
+        0.6,
+        0.8,
+        0
+      ],
+      "samples": 3,
+      "created": "2026-11-19T20:56:29.7775818+00:00"
+    },
+    {
+      "id": "f7a4147872014168a64820d50a64d8c1",
+      "name": "Marie",
+      "embedding": [
+        0,
+        0,
+        1
+      ],
+      "samples": 2,
+      "created": "2026-11-19T20:56:29.8001339+00:00"
+    }
+  ]
+}

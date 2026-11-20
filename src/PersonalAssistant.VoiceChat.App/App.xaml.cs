@@ -32,7 +32,7 @@ public partial class App : Application
         {
             Timeout = TimeSpan.FromSeconds(120),
         };
-        _viewModel = new MainViewModel(settings, llmHttp, voiceHttp, UserPreferences.DefaultPath);
+        _viewModel = new MainViewModel(settings, llmHttp, voiceHttp, UserPreferences.DefaultPath, settingsDir);
         var window = new MainWindow { DataContext = _viewModel };
         MainWindow = window;
         window.Show();

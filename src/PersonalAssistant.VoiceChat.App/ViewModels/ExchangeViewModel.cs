@@ -28,6 +28,42 @@ public sealed record SearchLines(string Proposed, IReadOnlyList<string> Searches
     public bool HasAny => HasProposed || Searches.Count > 0;
 }
 
+/// <summary>A question with its label (« Ta question », or « Question de Marie » when the voice is recognised).</summary>
+public sealed record QuestionBlock(string Label, string Text);
+
+/// <summary>A recognised voice in the settings list; the name can be edited in place.</summary>
+public sealed partial class SpeakerProfileViewModel(string id, string name, MainViewModel owner) : ObservableObject
+{
+    public string Id { get; } = id;
+    public string Name { get; } = name;
+
+    [ObservableProperty]
+    public partial bool IsEditing { get; set; }
+
+    [ObservableProperty]
+    public partial string EditName { get; set; } = name;
+
+    /// <summary>Renommer: shows the name field; pressing again (OK) saves it.</summary>
+    [RelayCommand]
+    private void Rename()
+    {
+        if (!IsEditing)
+        {
+            EditName = Name;
+            IsEditing = true;
+            return;
+        }
+        IsEditing = false;
+        if (EditName.Trim() != Name) owner.RenameSpeaker(this, EditName);
+    }
+
+    [RelayCommand]
+    private void CancelRename() => IsEditing = false;
+
+    [RelayCommand]
+    private void Delete() => owner.DeleteSpeaker(this);
+}
+
 /// <summary>A "Nouvelle conversation" line in the history list.</summary>
 public sealed record ConversationSeparator;
 
@@ -35,10 +71,11 @@ public sealed record ConversationSeparator;
 public sealed partial class ExchangeViewModel : ObservableObject
 {
     public ExchangeViewModel(int number, string? text, string? question, string? answer, MessageStatsViewModel stats,
-        SearchLines? searches = null, int? turn = null)
+        SearchLines? searches = null, int? turn = null, string? speakerName = null)
     {
         Number = number;
         Turn = turn;
+        SpeakerName = speakerName;
         Text = text;
         Question = question;
         Answer = answer;
@@ -53,6 +90,12 @@ public sealed partial class ExchangeViewModel : ObservableObject
     public string? Question { get; }
     public string? Answer { get; }
     public MessageStatsViewModel Stats { get; }
+
+    /// <summary>First name of the recognised speaker, or null.</summary>
+    public string? SpeakerName { get; }
+
+    /// <summary>The question and its label: « TA QUESTION », or the speaker's name when recognised.</summary>
+    public QuestionBlock QuestionBlock => new(SpeakerName is { } n ? $"Question de {n}" : "Ta question", Question ?? "");
 
     public bool IsQa => Answer is not null;
     public bool HasQuestion => !string.IsNullOrEmpty(Question);

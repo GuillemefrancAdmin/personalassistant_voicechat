@@ -31,6 +31,23 @@ public sealed class FalseToVisibility : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
+/// <summary>Visible when the bound number is zero.</summary>
+public sealed class ZeroToVisibility : IValueConverter
+{
+    public static readonly ZeroToVisibility Instance = new();
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is int n && n == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>The opposite of the bound boolean.</summary>
+public sealed class InvertBool : IValueConverter
+{
+    public static readonly InvertBool Instance = new();
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
+}
+
 /// <summary>Visible when the bound number is greater than zero.</summary>
 public sealed class PositiveToVisibility : IValueConverter
 {

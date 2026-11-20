@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Search;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Text;
 
 namespace PersonalAssistant.VoiceChat.Core.Llm;
@@ -18,9 +19,13 @@ public enum PipelineMode { Transcribe, Answer }
 /// <param name="WebSearch">The "Recherche web" option (used with relay only).</param>
 /// <param name="Pending">The search proposed by the previous answer, taken once: this
 /// recording is then read as the user's reply to it.</param>
+/// <param name="RecognizeSpeakers">The "Reconnaître les voix" option (answer mode only).</param>
+/// <param name="PreviousSpeakerId">Speaker of the previous completed answer; a known speaker is greeted
+/// by name only when they differ from it (null at the start of a session or conversation).</param>
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
-    bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null);
+    bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
+    bool RecognizeSpeakers = false, string? PreviousSpeakerId = null);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -32,6 +37,9 @@ public sealed record TextDelta(string Text) : PipelineEvent;
 public sealed record SearchProposed(PendingSearch Pending) : PipelineEvent;
 /// <summary>A confirmed search starts (shown on the answer, never spoken).</summary>
 public sealed record SearchStarted(string Query) : PipelineEvent;
+/// <summary>Who spoke, when recognition ran: sent right after <see cref="QuestionReady"/> (before it when the
+/// answer is made from the audio, where the question comes later). Keep the id for the next recording.</summary>
+public sealed record SpeakerIdentified(SpeakerResult Result) : PipelineEvent;
 /// <summary>Timing and token stats, sent once at the end.</summary>
 public sealed record Completed(AnswerStats Stats) : PipelineEvent;
 
@@ -72,15 +80,23 @@ public sealed class AnswerStats
     public List<int>? SearchResults { get; set; }
     public double? SearchMs { get; set; }
     public string? WebSearchError { get; set; }
+
+    /// <summary>Speaker recognition outcome; null when it didn't run (option off, no profile, Transcrire mode).
+    /// <c>Error</c> is "timeout" when it was not ready in time.</summary>
+    public SpeakerResult? Speaker { get; set; }
 }
 
 /// <summary>Transcribes a recording or answers the spoken question, streaming
 /// events. Port of the former <c>/transcribe</c> endpoint, in-process.</summary>
 public sealed class AnswerPipeline(
-    LiteLlmClient client, AppSettings settings, TimeProvider? timeProvider = null, WebSearchClient? searchClient = null)
+    LiteLlmClient client, AppSettings settings, TimeProvider? timeProvider = null, WebSearchClient? searchClient = null,
+    SpeakerIdentifier? speakers = null)
 {
     /// <summary>How long a proposed search waits for the user's reply.</summary>
     public static readonly TimeSpan PendingSearchTtl = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long the answer waits for the speaker's identification once the question is transcribed.</summary>
+    public static readonly TimeSpan SpeakerGrace = TimeSpan.FromMilliseconds(50);
 
     private static readonly TimeSpan GemmaLineTimeout = TimeSpan.FromSeconds(20);
 
@@ -116,11 +132,16 @@ public sealed class AnswerPipeline(
         // question is sent between answer tokens as soon as it is ready.
         Task<CompletionResult>? questionTask = null;
         var question = "";
+        // Speaker recognition runs on the CPU next to the transcription. With the speaker model
+        // unavailable it still reports why, since that is worth showing.
+        Task<SpeakerResult>? speakerTask = null;
         if (answerMode)
         {
             questionTask = client.CompleteAsync(
                 ChatPayloads.Audio(settings.LiteLlmModel, wavB64, settings.TranscribePrompt, stream: false,
                     settings.TranscribeTemperature), questionCts.Token);
+            if (req.RecognizeSpeakers && speakers is not null && (!speakers.Available || speakers.HasProfiles))
+                speakerTask = Task.Run(() => speakers.Identify(req.Wav), CancellationToken.None);
         }
         if (answerMode && settings.AnswerFromText)
         {
@@ -128,6 +149,18 @@ public sealed class AnswerPipeline(
             ct.ThrowIfCancellationRequested();
             questionTask = null;
         }
+        // Waits at most SpeakerGrace after the transcription (after the start of the request when the
+        // answer is made from the audio, which waited for nothing).
+        var speaker = speakerTask is null
+            ? null
+            : await AwaitSpeakerAsync(speakerTask, answerMode && settings.AnswerFromText ? Time.GetTimestamp() : tRequest, tRequest, ct)
+                .ConfigureAwait(false);
+        stats.Speaker = speaker;
+        // Who is named in the prompts: a known speaker, greeted unless it is the same person as in the
+        // previous answer.
+        var known = speaker is { Known: true } ? speaker : null;
+        var speakerName = known?.Name;
+        var greet = known is not null && known.Id != req.PreviousSpeakerId;
 
         var relay = req.Relay && question.Length > 0 && settings.RelayAvailable;
         stats.Relay = relay;
@@ -138,6 +171,7 @@ public sealed class AnswerPipeline(
         string? fixedText = null; // said instead of Gemma's opener, in reply to a proposed search
         var pendingQuery = ""; // Gemma asks the user to confirm this search; no continuation
         var answerQuestion = question; // the question the continuation answers
+        var searchSpeakerName = speakerName; // a « oui » is too short to be identified: keep who asked
         if (search && req.Pending is { } pending && pending.ExpiresAt >= Time.GetUtcNow())
         {
             var tDecide = Time.GetTimestamp();
@@ -148,6 +182,7 @@ public sealed class AnswerPipeline(
             {
                 searchQuery = pending.Query;
                 answerQuestion = pending.Question;
+                searchSpeakerName ??= pending.SpeakerName;
                 fixedText = settings.SearchAcceptedText;
                 searchTask = searchClient!.SearchAsync(searchQuery, ct);
             }
@@ -174,6 +209,7 @@ public sealed class AnswerPipeline(
                 ? (pendingQuery.Length > 0 ? settings.OpenerSearchPrompt : settings.OpenerPrompt)
                 : settings.AnswerTextPrompt;
             var system = expressive ? $"{baseSystem} {settings.ExpressivePrompt}" : baseSystem;
+            system = SpeakerPrompts.Apply(system, speakerName, greet, settings);
             payload = ChatPayloads.Text(settings.LiteLlmModel, system, question, stream: true,
                 relay ? ChatPayloads.OpenerMaxTokens : ChatPayloads.TextMaxTokens, history);
             stats.AnswerFrom = "text";
@@ -181,6 +217,7 @@ public sealed class AnswerPipeline(
         else
         {
             // Transcrire mode is a transcription; answering from the audio is not.
+            if (answerMode) prompt = SpeakerPrompts.Apply(prompt, speakerName, greet, settings);
             payload = ChatPayloads.Audio(settings.LiteLlmModel, wavB64, prompt, stream: true,
                 answerMode ? null : settings.TranscribeTemperature, history);
             if (answerMode) stats.AnswerFrom = "audio";
@@ -204,6 +241,7 @@ public sealed class AnswerPipeline(
         var answer = ""; // Gemma's text sent so far
         var cut = false;
         if (question.Length > 0) yield return new QuestionReady(TextNormalizer.OneLine(question));
+        if (speaker is not null) yield return new SpeakerIdentified(speaker);
         if (searchTask is not null) yield return new SearchStarted(TextNormalizer.OneLine(searchQuery));
         if (fixedText is not null)
         {
@@ -255,16 +293,18 @@ public sealed class AnswerPipeline(
         if (pendingQuery.Length > 0 && answer.Trim().Length > 0)
         {
             // Wait for the user's spoken reply instead of answering.
-            yield return new SearchProposed(new PendingSearch(question, pendingQuery, Time.GetUtcNow() + PendingSearchTtl));
+            yield return new SearchProposed(new PendingSearch(
+                question, pendingQuery, Time.GetUtcNow() + PendingSearchTtl, known?.Id, speakerName));
         }
         else if (relay && answer.Trim().Length > 0 && stats.ConfirmReply != ConfirmReply.No)
         {
             stats.OpenerChars = answer.Length;
             stats.OpenerCut = cut;
             var filter = new ContinuationFilter(leadingSpace: !answer.EndsWith(' '));
+            // Only the opener greets; the continuation gets the name as context.
             var deltas = searchTask is null
-                ? ContinuationAsync(answerQuestion, answer, expressive, history, stats, ct)
-                : SearchContinuationAsync(answerQuestion, answer, expressive, searchQuery, searchTask, history, stats, ct);
+                ? ContinuationAsync(answerQuestion, answer, expressive, speakerName, history, stats, ct)
+                : SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, searchQuery, searchTask, history, stats, ct);
             await foreach (var delta in deltas.ConfigureAwait(false))
             {
                 var output = filter.Push(delta);
@@ -367,6 +407,19 @@ public sealed class AnswerPipeline(
         }
     }
 
+    /// <summary>The identification if it is ready within <see cref="SpeakerGrace"/> of <paramref name="graceFrom"/>,
+    /// otherwise an unknown speaker with the error "timeout" (the work finishes in the background and is dropped).</summary>
+    private async Task<SpeakerResult> AwaitSpeakerAsync(Task<SpeakerResult> task, long graceFrom, long started, CancellationToken ct)
+    {
+        var remaining = SpeakerGrace - Time.GetElapsedTime(graceFrom);
+        if (!task.IsCompleted && remaining > TimeSpan.Zero)
+            await Task.WhenAny(task, Task.Delay(remaining, ct)).ConfigureAwait(false);
+        if (task.IsCompletedSuccessfully) return task.Result;
+        if (task.IsFaulted)
+            return new SpeakerResult(null, null, null, MsSince(started), Error: task.Exception!.GetBaseException().Message);
+        return new SpeakerResult(null, null, null, MsSince(started), Error: "timeout");
+    }
+
     /// <summary>Awaits the question transcription; null (logged) when it failed.</summary>
     private static async Task<string?> AwaitQuestionAsync(Task<CompletionResult> task, AnswerStats stats)
     {
@@ -391,10 +444,11 @@ public sealed class AnswerPipeline(
     /// <summary>Streams CONTINUE_MODEL's continuation of the spoken opener (raw deltas).
     /// Failures end the continuation quietly: the answer stays with the opener.</summary>
     private async IAsyncEnumerable<string> ContinuationAsync(
-        string question, string opener, bool expressive, IReadOnlyList<ConversationTurn> history, AnswerStats stats,
-        [EnumeratorCancellation] CancellationToken ct)
+        string question, string opener, bool expressive, string? speakerName, IReadOnlyList<ConversationTurn> history,
+        AnswerStats stats, [EnumeratorCancellation] CancellationToken ct)
     {
         var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
+        system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
         var payload = ChatPayloads.Continuation(
             settings.ContinueModel, $"{system} {settings.ContinuePrompt}", question, opener, settings.ContinueReasoningEffort, history);
         await foreach (var delta in StreamContinuationAsync(payload, stats, ct).ConfigureAwait(false))
@@ -404,10 +458,11 @@ public sealed class AnswerPipeline(
     /// <summary>The continuation after a confirmed search: the search's results go to the model
     /// as an earlier <c>web_search</c> call, with the date and the search hint; no tool offered.</summary>
     private async IAsyncEnumerable<string> SearchContinuationAsync(
-        string question, string opener, bool expressive, string query, Task<SearchOutcome> searchTask,
+        string question, string opener, bool expressive, string? speakerName, string query, Task<SearchOutcome> searchTask,
         IReadOnlyList<ConversationTurn> history, AnswerStats stats, [EnumeratorCancellation] CancellationToken ct)
     {
         var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
+        system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
         // The opener goes in the system prompt, not as an earlier assistant turn: in that
         // layout the relay model keeps announcing instead of using the results.
         system = $"{system} {settings.ContinuePrompt} {settings.WebSearchPrompt} {FrenchDates.Sentence(Today)} " +

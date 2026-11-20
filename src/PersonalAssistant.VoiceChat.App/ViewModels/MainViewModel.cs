@@ -11,6 +11,7 @@ using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Presentation;
 using PersonalAssistant.VoiceChat.Core.Search;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Text;
 using PersonalAssistant.VoiceChat.Core.Tts;
 
@@ -62,6 +63,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // The search Gemma proposed in the last answer: the next recording is the user's reply.
     private PendingSearch? _pendingSearch;
 
+    // Speaker recognition: who spoke in the last completed answer (greeting only when it changes), and
+    // the voice enrolment in progress.
+    private readonly SpeakerIdentifier _speakers;
+    private string? _previousSpeakerId;
+    private readonly List<byte[]> _enrollWavs = [];
+    private bool _resumeListeningAfterEnroll;
+    private bool _speakersLoaded;
+
     // Current answer.
     private CancellationTokenSource? _answerCts;
     private string? _currentMessageId;
@@ -70,7 +79,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _pendingStreamingText = "";
     private bool _streamingUpdateQueued;
 
-    public MainViewModel(AppSettings settings, HttpClient llmHttp, HttpClient voiceHttp, string preferencesPath)
+    /// <param name="appDirectory">Where a relative <c>SPEAKER_MODEL</c> starts (the folder holding <c>.env</c>);
+    /// the application folder when null.</param>
+    public MainViewModel(AppSettings settings, HttpClient llmHttp, HttpClient voiceHttp, string preferencesPath,
+        string? appDirectory = null)
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
         Settings = settings;
@@ -79,9 +91,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var search = settings.WebSearchConfigured
             ? new WebSearchClient(llmHttp, settings.LiteLlmBaseUrl, settings.LiteLlmApiKey, settings.WebSearchTool, settings.WebSearchMaxResults)
             : null;
-        _pipeline = new AnswerPipeline(llm, settings, searchClient: search);
+        // The model and the profile file load in the background warm-up, never on the UI thread.
+        _speakers = SpeakerRecognition.Create(settings, appDirectory ?? AppContext.BaseDirectory);
+        _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers);
         _voiceStudio = new VoiceStudioClient(voiceHttp, settings);
-        _warmUp = new ModelWarmUp(llm, settings, _voiceStudio, search);
+        _warmUp = new ModelWarmUp(llm, settings, _voiceStudio, search, _speakers);
         _playback = new PlaybackEngine();
         _speech = new SpeechQueue(_voiceStudio, _playback, SynthesisVoice);
         _speech.SpeakingChanged += s => { _speakingForVad = s; Post(() => IsSpeaking = s); };
@@ -98,6 +112,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Relay = prefs.Relay;
         WebSearch = prefs.WebSearch;
         ConversationEnabled = prefs.Conversation;
+        RecognizeSpeakers = prefs.RecognizeSpeakers;
         HandsFree = prefs.HandsFree;
         LiveEnabled = prefs.LiveEnabled;
         SettingsErrors = string.Join(Environment.NewLine, settings.Validate());
@@ -180,6 +195,49 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool CanStartNewConversation => ConversationEnabled && _conversation.Count > 0;
 
+    /// <summary>"Reconnaître les voix": a recognised speaker is called by name (Répondre mode).</summary>
+    [ObservableProperty]
+    public partial bool RecognizeSpeakers { get; set; } = true;
+
+    /// <summary>The recognised voices ("Voix reconnues" in the settings).</summary>
+    public ObservableCollection<SpeakerProfileViewModel> SpeakerProfiles { get; } = [];
+
+    /// <summary>Why recognition can't be used (model missing…), or empty.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSpeakerStatus))]
+    public partial string SpeakerStatus { get; set; } = "";
+
+    public bool HasSpeakerStatus => SpeakerStatus.Length > 0;
+
+    // Voice enrolment: first name, then three sentences read aloud.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EnrollCounter), nameof(EnrollSentence), nameof(EnrollCanRecord), nameof(EnrollRecordLabel))]
+    public partial bool IsEnrolling { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EnrollCanRecord))]
+    public partial string EnrollName { get; set; } = "";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EnrollCounter), nameof(EnrollSentence))]
+    public partial int EnrollStep { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasEnrollMessage))]
+    public partial string EnrollMessage { get; set; } = "";
+
+    /// <summary>The recording is being checked and turned into a voice print.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EnrollCanRecord))]
+    public partial bool EnrollBusy { get; set; }
+
+    public static readonly IReadOnlyList<string> EnrollSentences =
+    [
+        "Le petit chat gris saute sur la table de la cuisine.",
+        "Quelle heure est-il à Montréal en ce moment ?",
+        "J'aimerais écouter de la musique douce ce soir.",
+    ];
+
+    public string EnrollSentence => EnrollSentences[Math.Min(EnrollStep, EnrollSentences.Count - 1)];
+    public string EnrollCounter => $"{Math.Min(EnrollStep + 1, EnrollSentences.Count)}/{EnrollSentences.Count}";
+    public bool HasEnrollMessage => EnrollMessage.Length > 0;
+    public bool EnrollCanRecord => IsEnrolling && !EnrollBusy && (IsRecording || EnrollName.Trim().Length > 0);
+    public string EnrollRecordLabel => IsRecording ? "Arrêter" : "Enregistrer";
+
     [ObservableProperty]
     public partial SearchLines StreamingSearches { get; set; } = SearchLines.Empty;
 
@@ -257,6 +315,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         $"LiteLLM : {Settings.LiteLlmBaseUrl}\nModèle : {Settings.LiteLlmModel}\n" +
         $"Modèle avancé (relais) : {(Settings.RelayAvailable ? Settings.ContinueModel : "désactivé")}\n" +
         $"Recherche web : {(Settings.WebSearchConfigured ? Settings.WebSearchTool : "désactivée (WEB_SEARCH_TOOL vide)")}\n" +
+        $"Reconnaissance des voix : seuil {StatsPresenter.FormatScore(Settings.SpeakerThreshold)}, modèle {System.IO.Path.GetFileName(Settings.SpeakerModel)}\n" +
         $"Voice Studio : {Settings.VoiceStudioUrl}";
 
     // ---- Property change hooks ----------------------------------------------------------
@@ -295,8 +354,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_conversation.Count > 0) Exchanges.Insert(0, new ConversationSeparator());
         _conversation.Clear();
+        _previousSpeakerId = null; // the next known speaker is greeted again
         OnPropertyChanged(nameof(CanStartNewConversation));
     }
+
+    partial void OnRecognizeSpeakersChanged(bool value) => QueueSave();
     partial void OnLiveEnabledChanged(bool value) => QueueSave();
 
     partial void OnHandsFreeChanged(bool value)
@@ -334,6 +396,167 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         foreach (var s in steps)
             AppLog.Write($"warm-up: {s.Name} {(s.Ok ? "ok" : $"failed ({s.Error})")} in {s.ElapsedMs:0} ms");
         AppLog.Write($"warm-up: done in {Stopwatch.GetElapsedTime(t0).TotalSeconds:0.0} s");
+        // The model and the profile file are loaded now: show the voices.
+        _speakersLoaded = true;
+        Post(RefreshSpeakerProfiles);
+    }
+
+    // ---- Voix reconnues -----------------------------------------------------------------
+
+    private void RefreshSpeakerProfiles()
+    {
+        if (!_speakersLoaded) return;
+        SpeakerStatus = _speakers.UnavailableReason is { } reason
+            ? $"Reconnaissance des voix indisponible : {reason}"
+            : _speakers.Store?.IgnoredReason is { } ignored ? $"Voix enregistrées inutilisables : {ignored}" : "";
+        SpeakerProfiles.Clear();
+        foreach (var p in _speakers.Store?.Profiles ?? [])
+            SpeakerProfiles.Add(new SpeakerProfileViewModel(p.Id, p.Name, this));
+    }
+
+    /// <summary>"Ajouter une voix": first name, then three sentences. Hands-free listening is paused meanwhile.</summary>
+    [RelayCommand]
+    private void StartEnrollment()
+    {
+        if (IsEnrolling || IsRecording || IsProcessing) return;
+        if (!_speakers.Available)
+        {
+            Error = _speakers.UnavailableReason ?? "La reconnaissance des voix n'est pas disponible.";
+            return;
+        }
+        Error = null;
+        _speech.Stop();
+        _enrollWavs.Clear();
+        EnrollName = "";
+        EnrollStep = 0;
+        EnrollMessage = "";
+        _resumeListeningAfterEnroll = Listening;
+        if (Listening) Listening = false;
+        IsEnrolling = true;
+    }
+
+    [RelayCommand]
+    private void CancelEnrollment()
+    {
+        if (!IsEnrolling) return;
+        if (IsRecording)
+        {
+            _cancelRecording = true;
+            StopRecording();
+        }
+        EndEnrollment();
+    }
+
+    private void EndEnrollment()
+    {
+        _enrollWavs.Clear();
+        EnrollName = "";
+        EnrollStep = 0;
+        EnrollMessage = "";
+        EnrollBusy = false;
+        IsEnrolling = false;
+        if (_resumeListeningAfterEnroll && HandsFree) Listening = true;
+        _resumeListeningAfterEnroll = false;
+    }
+
+    /// <summary>Why the typed first name can't be used, or null.</summary>
+    private string? EnrollNameProblem()
+    {
+        try
+        {
+            var clean = SpeakerProfileStore.CleanName(EnrollName);
+            return _speakers.Store!.Profiles.Any(p => SpeakerProfileStore.NameKey(p.Name) == SpeakerProfileStore.NameKey(clean))
+                ? $"Le prénom « {clean} » est déjà utilisé."
+                : null;
+        }
+        catch (SpeakerProfileException e)
+        {
+            return e.Message;
+        }
+    }
+
+    /// <summary>One enrolment recording: checked for enough speech, kept, and after the third the profile is made.</summary>
+    private async Task HandleEnrollmentRecordingAsync(List<float[]> frames, int sampleRate)
+    {
+        EnrollBusy = true;
+        try
+        {
+            var wav = await Task.Run(() =>
+                WavEncoder.Encode16BitMono(Resampler.To16kMono(frames, sampleRate), Resampler.ModelSampleRate));
+            var speechMs = SpeakerAudio.Prepare(wav).SpeechMs;
+            if (speechMs < SpeakerIdentifier.EnrollmentMinSpeechMs)
+            {
+                EnrollMessage = $"Enregistrement trop court ({speechMs / 1000:0.0} s de voix, 2 s au minimum) : recommence cette phrase.";
+                return;
+            }
+            _enrollWavs.Add(wav);
+            EnrollMessage = "";
+            EnrollStep = _enrollWavs.Count;
+            if (_enrollWavs.Count < SpeakerIdentifier.EnrollmentRecordings) return;
+
+            var recordings = _enrollWavs.ToList();
+            var result = await Task.Run(() => _speakers.Enroll(EnrollName, recordings));
+            if (result.TooShort.Count > 0)
+            {
+                // Not expected (each recording was checked), but nothing was saved: start the sentences over.
+                _enrollWavs.Clear();
+                EnrollStep = 0;
+                EnrollMessage = "Un enregistrement était trop court : recommence les trois phrases.";
+                return;
+            }
+            AppLog.Write($"voice profile added: {result.Profile!.Name}");
+            RefreshSpeakerProfiles();
+            EndEnrollment();
+        }
+        catch (SpeakerProfileException e)
+        {
+            // Name taken or invalid at the last moment: keep the recordings, let the user fix the name.
+            _enrollWavs.RemoveAt(_enrollWavs.Count - 1);
+            EnrollStep = _enrollWavs.Count;
+            EnrollMessage = e.Message + " Corrige le prénom puis enregistre de nouveau la dernière phrase.";
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            AppLog.Write($"voice enrolment failed: {e.Message}");
+            EnrollMessage = $"Impossible d'enregistrer la voix : {e.Message}";
+        }
+        finally
+        {
+            EnrollBusy = false;
+        }
+    }
+
+    internal void RenameSpeaker(SpeakerProfileViewModel profile, string name)
+    {
+        try
+        {
+            _speakers.Store!.Rename(profile.Id, name);
+            Error = null;
+        }
+        catch (SpeakerProfileException e)
+        {
+            Error = e.Message;
+        }
+        RefreshSpeakerProfiles();
+    }
+
+    internal void DeleteSpeaker(SpeakerProfileViewModel profile)
+    {
+        var answer = System.Windows.MessageBox.Show(
+            $"Supprimer la voix de « {profile.Name} » ? Son empreinte vocale sera effacée.",
+            "Voix reconnues", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+        if (answer != System.Windows.MessageBoxResult.Yes) return;
+        try
+        {
+            _speakers.Store!.Delete(profile.Id);
+            if (_previousSpeakerId == profile.Id) _previousSpeakerId = null;
+            Error = null;
+        }
+        catch (SpeakerProfileException e)
+        {
+            Error = e.Message;
+        }
+        RefreshSpeakerProfiles();
     }
 
     [RelayCommand]
@@ -396,6 +619,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void RecordButton()
     {
+        if (IsEnrolling)
+        {
+            // Enrolment is always push-to-record, hands-free or not.
+            if (IsRecording) StopRecording();
+            else if (!EnrollBusy) StartEnrollmentRecording();
+            return;
+        }
         if (HandsFree) Listening = !Listening;
         else if (IsRecording) StopRecording();
         else StartRecording();
@@ -428,6 +658,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // ---- Push-to-record -----------------------------------------------------------------
 
+    private void StartEnrollmentRecording()
+    {
+        if (EnrollNameProblem() is { } problem)
+        {
+            EnrollMessage = problem;
+            return;
+        }
+        EnrollMessage = "";
+        StartRecording();
+    }
+
     private void StartRecording()
     {
         Error = null;
@@ -450,7 +691,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsRecording = true;
         _durationTimer.Start();
         // Live preview in transcribe mode only: answering a half-finished question makes no sense.
-        if (LiveEnabled && Mode == PipelineMode.Transcribe) _liveTimer.Start();
+        if (LiveEnabled && Mode == PipelineMode.Transcribe && !IsEnrolling) _liveTimer.Start();
     }
 
     private void StopRecording()
@@ -475,6 +716,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
         if (frames.Count == 0) return;
+        if (IsEnrolling)
+        {
+            _ = HandleEnrollmentRecordingAsync(frames, _mic.SampleRate);
+            return;
+        }
         _ = ProcessAudioAsync(frames, _mic.SampleRate, _stopTimestamp);
     }
 
@@ -571,7 +817,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Read from the capture thread; set on the UI thread before the mic starts/stops.
     private volatile bool _isRecordingUnsafe;
     private bool IsRecordingUnsafe => _isRecordingUnsafe;
-    partial void OnIsRecordingChanged(bool value) => _isRecordingUnsafe = value;
+    partial void OnIsRecordingChanged(bool value)
+    {
+        _isRecordingUnsafe = value;
+        OnPropertyChanged(nameof(EnrollCanRecord));
+        OnPropertyChanged(nameof(EnrollRecordLabel));
+    }
 
     private void OnMicFailed(Exception e)
     {
@@ -666,6 +917,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var question = "";
         var full = "";
         string? answerFrom = null;
+        SpeakerResult? speaker = null;
         // Conversation mode: the turns so far go with the request; the generation tells whether
         // the conversation was started over while this answer was being made.
         IReadOnlyList<ConversationTurn>? history =
@@ -676,9 +928,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var relay = mode == PipelineMode.Answer && Relay;
             var request = await Task.Run(
                 () => Convert(frames, sampleRate, mode, speak && Expressive, relay), cts.Token);
-            request = request with { WebSearch = relay && WebSearch, Pending = pending, History = history };
+            request = request with
+            {
+                WebSearch = relay && WebSearch, Pending = pending, History = history,
+                RecognizeSpeakers = mode == PipelineMode.Answer && RecognizeSpeakers,
+                PreviousSpeakerId = _previousSpeakerId,
+            };
             AppLog.SaveRecording(request.Wav);
-            AppLog.Write($"send {mode}: audio={request.AudioMs} ms, convert={request.ConvertMs} ms, wav={request.Wav.Length} bytes, expressive={request.Expressive}, relay={request.Relay}, webSearch={request.WebSearch}, pending={(pending is null ? "-" : pending.Query)}");
+            AppLog.Write($"send {mode}: audio={request.AudioMs} ms, convert={request.ConvertMs} ms, wav={request.Wav.Length} bytes, expressive={request.Expressive}, relay={request.Relay}, webSearch={request.WebSearch}, pending={(pending is null ? "-" : pending.Query)}, recognize={request.RecognizeSpeakers}");
             var tStart = _time.GetTimestamp();
             double? clientFirstTokenMs = null;
             await foreach (var e in _pipeline.RunAsync(request, cts.Token))
@@ -688,6 +945,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     case QuestionReady q:
                         question = q.Text;
                         StreamingQuestion = q.Text;
+                        break;
+                    case SpeakerIdentified who:
+                        speaker = who.Result;
+                        AppLog.Write($"speaker: {(who.Result.Known ? who.Result.Name : "unknown")} score={who.Result.Score} skipped={who.Result.Skipped} error={who.Result.Error} in {who.Result.Ms} ms");
                         break;
                     case SearchStarted started:
                         searches = searches with { Searches = [.. searches.Searches, started.Query] };
@@ -734,9 +995,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     turn = _conversation.Count;
                     OnPropertyChanged(nameof(CanStartNewConversation));
                 }
+                // Who spoke last (greeting only when it changes); not updated if the conversation was
+                // started over while this answer was being made.
+                if (mode == PipelineMode.Answer && generation == _conversation.Generation)
+                    _previousSpeakerId = SpeakerTracking.Next(_previousSpeakerId, speaker);
                 var number = ExchangeCount + 1;
                 Exchanges.Insert(0, mode == PipelineMode.Answer
-                    ? new ExchangeViewModel(number, null, question, shown, stats, searches, turn)
+                    ? new ExchangeViewModel(number, null, question, shown, stats, searches, turn,
+                        speaker is { Known: true } ? speaker.Name : null)
                     : new ExchangeViewModel(number, full, null, null, stats));
                 OnPropertyChanged(nameof(ExchangeCount));
             }
@@ -810,6 +1076,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Relay = Relay,
                 WebSearch = WebSearch,
                 Conversation = ConversationEnabled,
+                RecognizeSpeakers = RecognizeSpeakers,
                 HandsFree = HandsFree,
                 LiveEnabled = LiveEnabled,
             }.Save(_preferencesPath);
@@ -830,5 +1097,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _speech.Stop();
         _mic.Dispose();
         _playback.Dispose();
+        _speakers.Dispose();
     }
 }

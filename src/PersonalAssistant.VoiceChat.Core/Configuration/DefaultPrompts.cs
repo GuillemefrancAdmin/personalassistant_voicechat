@@ -106,4 +106,14 @@ public static class DefaultPrompts
         "user's message is their spoken reply, transcribed from French speech. Reply with only one word: OUI " +
         "if they accept the search (for example 'D'accord', 'Vas-y'), NON if they decline it, AUTRE if they " +
         "ask something else instead.";
+
+    // Speaker recognition: {name} is the recognised speaker's first name. Greet asks for the name
+    // once, near the start of the reply; Context gives it without asking to say it.
+    public const string SpeakerGreet =
+        "The person speaking is named {name}. Address them by their first name once, naturally, near the " +
+        "start of your reply (for example \"Bonne question, {name} !\"), and not again.";
+
+    public const string SpeakerContext =
+        "The person speaking is named {name}. Don't use their name unless the question is about it or " +
+        "calls for it.";
 }

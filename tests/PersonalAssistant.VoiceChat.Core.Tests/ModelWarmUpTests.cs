@@ -2,6 +2,7 @@ using System.Net;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Search;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Tts;
 using PersonalAssistant.VoiceChat.Core.Tests.Fakes;
 using static PersonalAssistant.VoiceChat.Core.Tests.Fakes.Responses;
@@ -77,5 +78,62 @@ public class ModelWarmUpTests
         Assert.Contains(steps, s => s is { Name: "relay model big", Ok: false });
         Assert.Contains(steps, s => s is { Name: "voice default", Ok: false } && s.Error!.Contains("unreachable"));
         Assert.Contains(steps, s => s is { Name: "web search web-search", Ok: true });
+    }
+}
+
+[Collection(SpeakerModelCollection.Name)]
+public class SpeakerWarmUpTests
+{
+    private static (ModelWarmUp Warm, SpeakerIdentifier Speakers) Create(string model, string profiles)
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>
+        {
+            ["LITELLM_MODEL"] = "gemma", ["CONTINUE_MODEL"] = "", ["SPEAKER_MODEL"] = model, ["SPEAKER_PROFILES_PATH"] = profiles,
+        });
+        var handler = new FakeHandler((_, _) => Task.FromResult(Completion("Bonjour")));
+        var speakers = SpeakerRecognition.Create(s, AppContext.BaseDirectory);
+        return (new ModelWarmUp(new LiteLlmClient(new HttpClient(handler), s.LiteLlmBaseUrl, ""), s, speakers: speakers), speakers);
+    }
+
+    [Fact]
+    public async Task Missing_model_is_reported_and_never_fatal()
+    {
+        using var dir = new TempDir();
+        var (warm, speakers) = Create(dir.File("absent.onnx"), dir.File("s.json"));
+        using var _ = speakers;
+        var steps = await warm.RunAsync([]);
+
+        var step = Assert.Single(steps, s => s.Name == "speaker model");
+        Assert.False(step.Ok);
+        Assert.Contains("modèle introuvable", step.Error);
+        Assert.Contains(steps, s => s.Name == "gemma text gemma" && s.Ok);
+        Assert.False(speakers.Available);
+        Assert.Contains("modèle introuvable", speakers.UnavailableReason);
+        Assert.Contains("modèle introuvable", speakers.Identify([1, 2]).Error);
+    }
+
+    [ModelFact]
+    public async Task Real_model_loads_and_the_profile_file_is_opened()
+    {
+        using var dir = new TempDir();
+        var (warm, speakers) = Create(SpeakerFixtures.ModelPath!, dir.File("s.json"));
+        using var _ = speakers;
+        var steps = await warm.RunAsync([]);
+        Assert.True(Assert.Single(steps, s => s.Name == "speaker model").Ok);
+        Assert.True(speakers.Available);
+        Assert.Null(speakers.UnavailableReason);
+        Assert.Empty(speakers.Store!.Profiles);
+        Assert.False(speakers.HasProfiles);
+    }
+
+    [Fact]
+    public void Relative_paths_start_at_the_app_folder_and_the_default_profile_file_sits_with_the_preferences()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>());
+        Assert.Equal(Path.Combine(@"C:\app", @"models\speaker\x.onnx"), SpeakerRecognition.ResolvePath(@"models\speaker\x.onnx", @"C:\app"));
+        Assert.Equal(@"D:\abs\x.onnx", SpeakerRecognition.ResolvePath(@"D:\abs\x.onnx", @"C:\app"));
+        Assert.Equal(Path.Combine(Path.GetDirectoryName(UserPreferences.DefaultPath)!, "speakers.json"), SpeakerRecognition.ProfilesPath(s, @"C:\app"));
+        var custom = AppSettings.FromValues(new Dictionary<string, string> { ["SPEAKER_PROFILES_PATH"] = @"voices\s.json" });
+        Assert.Equal(Path.GetFullPath(@"C:\app\voices\s.json"), SpeakerRecognition.ProfilesPath(custom, @"C:\app"));
     }
 }

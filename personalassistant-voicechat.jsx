@@ -17,7 +17,10 @@ const VISUALIZER_BARS = 32;
 // this recording is then the user's reply (« oui » / « non » / another question).
 // onConfirm: called with {token, query} when Gemma asks to confirm a search (SSE "event: confirm").
 // history: Conversation option, the earlier turns [{user, assistant}] (the server keeps the latest that fit).
-async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion, onStats, expressive = false, relay = false, webSearch = true, onSearch, confirmSearch = "", onConfirm, history = null) {
+// recognizeSpeakers: the "Reconnaître les voix" option; previousSpeaker: id of the speaker of the previous answer
+// (a known speaker is greeted by name only when it changes); onSpeaker: called with {id, name, score, ms, skipped,
+// error} when recognition ran (SSE "event: speaker").
+async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode = "transcribe", onQuestion, onStats, expressive = false, relay = false, webSearch = true, onSearch, confirmSearch = "", onConfirm, history = null, recognizeSpeakers = false, previousSpeaker = "", onSpeaker) {
   if (endpoint && endpoint.trim()) {
     const formData = new FormData();
     formData.append("audio", audioBlob, "recording.webm");
@@ -29,12 +32,16 @@ async function transcribeWithGemma4(audioBlob, endpoint, onToken, signal, mode =
       if (webSearch && confirmSearch) formData.append("confirm_search", confirmSearch);
     }
     if (mode === "answer" && history && history.length) formData.append("history", JSON.stringify(history));
-    return streamSse(endpoint, { method: "POST", body: formData }, onToken, signal, onQuestion, onStats, onSearch, onConfirm);
+    if (mode === "answer" && recognizeSpeakers) {
+      formData.append("recognize_speakers", "true");
+      if (previousSpeaker) formData.append("previous_speaker", previousSpeaker);
+    }
+    return streamSse(endpoint, { method: "POST", body: formData }, onToken, signal, onQuestion, onStats, onSearch, onConfirm, onSpeaker);
   }
   return demoTranscription(onToken, signal);
 }
 
-async function streamSse(endpoint, init, onToken, signal, onQuestion, onStats, onSearch, onConfirm) {
+async function streamSse(endpoint, init, onToken, signal, onQuestion, onStats, onSearch, onConfirm, onSpeaker) {
   {
     const tStart = performance.now();
     let clientFirstTokenMs = null;
@@ -67,6 +74,10 @@ async function streamSse(endpoint, init, onToken, signal, onQuestion, onStats, o
             const data = line.slice(6);
             if (eventName === "question") {
               if (onQuestion) onQuestion(data);
+              continue;
+            }
+            if (eventName === "speaker") {
+              try { if (onSpeaker) onSpeaker(JSON.parse(data)); } catch {}
               continue;
             }
             if (eventName === "search") {
@@ -137,6 +148,25 @@ const EXPRESSIVE_STORAGE_KEY = "personalassistant_voicechat.expressive";
 const RELAY_STORAGE_KEY = "personalassistant_voicechat.relay.v2";
 const WEB_SEARCH_STORAGE_KEY = "personalassistant_voicechat.webSearch";
 const CONVERSATION_STORAGE_KEY = "personalassistant_voicechat.conversation";
+const RECOGNIZE_STORAGE_KEY = "personalassistant_voicechat.recognizeSpeakers";
+const SPEAKERS_ENDPOINT = "/speakers";
+// Sentences read aloud to enrol a voice (about 3 s each).
+const ENROLL_SENTENCES = [
+  "Le petit chat gris saute sur la table de la cuisine.",
+  "Quelle heure est-il à Montréal en ce moment ?",
+  "J'aimerais écouter de la musique douce ce soir.",
+];
+
+// Who spoke last after an answer completed (same rule as the server's and the desktop app's): a known voice;
+// "" when a voice was compared and not recognised; unchanged when the recording was too short, had nothing
+// to compare with, or recognition failed.
+function nextPreviousSpeaker(previous, s) {
+  if (!s) return previous;
+  if (s.id) return s.id;
+  if (s.skipped || s.error) return previous;
+  if (s.score != null) return "";
+  return previous;
+}
 const HANDS_FREE_STORAGE_KEY = "personalassistant_voicechat.handsFree";
 
 // The app was renamed from gemma4-transcribe: copy settings saved under the old keys once.
@@ -375,6 +405,20 @@ function fmtBytes(n) {
 
 // Per-message timings: server stats from /transcribe, plus TTS stats measured
 // in the browser while the answer is read aloud.
+// Recognition ran for this answer when the server sent any speaker_* stat.
+function speakerStatsPresent(stats) {
+  return ["speaker_name", "speaker_score", "speaker_skipped", "speaker_error"].some((k) => stats[k] != null);
+}
+
+function speakerWho(stats) {
+  if (stats.speaker_name) return stats.speaker_name;
+  if (stats.speaker_skipped === "short") return "trop court";
+  if (stats.speaker_error === "timeout") return "délai dépassé";
+  if (stats.speaker_error) return `indisponible — ${stats.speaker_error}`;
+  if (stats.speaker_score != null) return "inconnue";
+  return null;
+}
+
 function StatsBar({ stats, voiceName }) {
   if (!stats) return null;
   const tts = stats.tts;
@@ -408,6 +452,22 @@ function StatsBar({ stats, voiceName }) {
       ],
     ],
     sttGroup,
+    isAnswer && speakerStatsPresent(stats) && [
+      "Voix",
+      [
+        ["Qui parle", speakerWho(stats), "Personne reconnue à sa voix, ou « inconnue » : réponse sans prénom"],
+        [
+          "Score",
+          stats.speaker_score != null ? stats.speaker_score.toFixed(2).replace(".", ",") : null,
+          "Ressemblance (0 à 1) avec la voix enregistrée la plus proche ; reconnue à partir du seuil",
+        ],
+        [
+          "Temps",
+          !stats.speaker_skipped && (!stats.speaker_error || stats.speaker_error === "timeout") ? fmtMs(stats.speaker_ms) : null,
+          "Temps de la reconnaissance de la voix (en parallèle de la transcription)",
+        ],
+      ],
+    ],
     isAnswer && [
       "LLM",
       [
@@ -596,7 +656,7 @@ function TranscriptCard({ text: item, index, number, stats, voiceName }) {
           Copy
         </button>
       </div>
-      {isQA && item.question && <QuestionBlock question={item.question} />}
+      {isQA && item.question && <QuestionBlock question={item.question} speakerName={item.speakerName} />}
       {isQA && <SearchLines searches={item.searches} proposed={item.proposedSearch} />}
       <p
         style={{
@@ -652,7 +712,8 @@ function SearchLines({ searches, proposed }) {
   );
 }
 
-function QuestionBlock({ question }) {
+// speakerName: the recognised speaker, shown instead of "Ta question".
+function QuestionBlock({ question, speakerName }) {
   return (
     <div
       style={{
@@ -671,7 +732,7 @@ function QuestionBlock({ question }) {
           marginBottom: 4,
         }}
       >
-        Ta question
+        {speakerName ? `Question de ${speakerName}` : "Ta question"}
       </div>
       <p
         style={{
@@ -685,6 +746,204 @@ function QuestionBlock({ question }) {
       >
         {question}
       </p>
+    </div>
+  );
+}
+
+// "Voix reconnues" (settings): the voices the assistant recognises, to call people by name.
+// Lists, renames and deletes profiles, and enrols a new one from three recorded sentences
+// (POST /speakers; the server computes the voice print and never sends it back).
+function SpeakerSettings() {
+  const [state, setState] = useState({ available: true, status: null, speakers: [] });
+  const [loaded, setLoaded] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
+  const [name, setName] = useState("");
+  const [blobs, setBlobs] = useState([null, null, null]);
+  const [recording, setRecording] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const recorderRef = useRef(null);
+  const streamRef = useRef(null);
+  const cancelledRef = useRef(false);
+  const stepRef = useRef(0);
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch(SPEAKERS_ENDPOINT);
+      if (res.ok) setState(await res.json());
+    } catch {
+      setState((s) => ({ ...s, available: false, status: "Serveur injoignable" }));
+    }
+    setLoaded(true);
+  }, []);
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const step = blobs.findIndex((b) => b === null); // the sentence to read next, -1 when all are recorded
+
+  const stopTracks = () => {
+    if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  };
+
+  const reset = () => {
+    cancelledRef.current = true;
+    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
+    stopTracks();
+    setRecording(false);
+    setEnrolling(false);
+    setName("");
+    setBlobs([null, null, null]);
+    setMessage("");
+    setBusy(false);
+  };
+
+  const submit = async (all) => {
+    setBusy(true);
+    setMessage("");
+    const form = new FormData();
+    form.append("name", name);
+    all.forEach((b, i) => form.append(`audio${i + 1}`, b, `voice${i + 1}.webm`));
+    try {
+      const res = await fetch(SPEAKERS_ENDPOINT, { method: "POST", body: form });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        await refresh();
+        reset();
+        return;
+      }
+      if (body.error === "too_short") {
+        // Only the recordings with too little speech are asked for again.
+        const again = body.recordings || [];
+        setBlobs(all.map((b, i) => (again.includes(i + 1) ? null : b)));
+        setMessage(`Enregistrement trop court (2 s de voix au minimum) : recommence la phrase ${again.join(" et ")}.`);
+      } else {
+        // A name problem is fixed in place; the three recordings are kept.
+        setBlobs(all.map((b, i) => (i === 2 ? null : b)));
+        setMessage((body.message || `Erreur ${res.status}`) + " Corrige puis enregistre de nouveau la dernière phrase.");
+      }
+    } catch (e) {
+      setMessage(`Serveur injoignable : ${e.message}`);
+      setBlobs(all.map((b, i) => (i === 2 ? null : b)));
+    }
+    setBusy(false);
+  };
+
+  const startRecording = async () => {
+    if (name.trim() === "") { setMessage("Entre d'abord le prénom."); return; }
+    setMessage("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const recorder = new MediaRecorder(stream);
+      const chunks = [];
+      stepRef.current = step;
+      cancelledRef.current = false;
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => {
+        stopTracks();
+        setRecording(false);
+        if (cancelledRef.current) return;
+        const next = blobs.map((b, i) => (i === stepRef.current ? new Blob(chunks, { type: "audio/webm" }) : b));
+        setBlobs(next);
+        if (next.every((b) => b !== null)) submit(next);
+      };
+      recorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      setMessage("Accès au micro refusé. Autorise le micro pour enregistrer ta voix.");
+    }
+  };
+  const stopRecording = () => {
+    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
+  };
+
+  const rename = async (s) => {
+    const next = window.prompt("Nouveau prénom", s.name);
+    if (next === null || next.trim() === s.name) return;
+    const res = await fetch(`${SPEAKERS_ENDPOINT}/${s.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: next }),
+    });
+    if (!res.ok) setMessage((await res.json().catch(() => ({}))).message || `Erreur ${res.status}`);
+    await refresh();
+  };
+  const remove = async (s) => {
+    if (!window.confirm(`Supprimer la voix de « ${s.name} » ? Son empreinte vocale sera effacée.`)) return;
+    const res = await fetch(`${SPEAKERS_ENDPOINT}/${s.id}`, { method: "DELETE" });
+    if (!res.ok) setMessage((await res.json().catch(() => ({}))).message || `Erreur ${res.status}`);
+    await refresh();
+  };
+
+  const mono = { fontFamily: "'JetBrains Mono', monospace" };
+  const small = {
+    ...mono,
+    background: "rgba(255, 255, 255, 0.04)",
+    border: "1px solid rgba(255, 255, 255, 0.12)",
+    borderRadius: 8,
+    color: "rgba(237, 233, 228, 0.75)",
+    padding: "4px 12px",
+    fontSize: 11,
+    cursor: "pointer",
+  };
+  return (
+    <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+      <div style={{ ...mono, fontSize: 11, color: "rgba(237, 233, 228, 0.45)", letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>
+        Voix reconnues
+      </div>
+      {loaded && !state.available && (
+        <p style={{ margin: "0 0 10px", fontSize: 12, color: "rgba(239, 68, 68, 0.85)" }}>
+          Reconnaissance des voix indisponible : {state.status}
+        </p>
+      )}
+      {loaded && state.available && state.status && (
+        <p style={{ margin: "0 0 10px", fontSize: 12, color: "rgba(239, 68, 68, 0.85)" }}>
+          Voix enregistrées inutilisables : {state.status}
+        </p>
+      )}
+      {loaded && state.speakers.length === 0 && (
+        <p style={{ margin: "0 0 10px", fontSize: 12, color: "rgba(237,233,228,0.35)" }}>Aucune voix enregistrée.</p>
+      )}
+      {state.speakers.map((s) => (
+        <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+          <span style={{ flex: 1, fontSize: 14 }}>{s.name}</span>
+          <button style={small} onClick={() => rename(s)}>Renommer</button>
+          <button style={small} onClick={() => remove(s)}>Supprimer</button>
+        </div>
+      ))}
+      {!enrolling && state.available && (
+        <button style={{ ...small, marginTop: 6 }} onClick={() => setEnrolling(true)}>Ajouter une voix</button>
+      )}
+      {enrolling && (
+        <div style={{ marginTop: 10, background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 10, padding: 14 }}>
+          <div style={{ fontSize: 12, color: "rgba(237,233,228,0.5)", marginBottom: 4 }}>Prénom</div>
+          <input
+            type="text"
+            value={name}
+            maxLength={40}
+            disabled={busy || recording}
+            onChange={(e) => setName(e.target.value)}
+            style={{ width: "100%", boxSizing: "border-box", background: "rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 8, padding: "8px 12px", color: "#ede9e4", ...mono, fontSize: 13, marginBottom: 12 }}
+          />
+          <div style={{ ...mono, fontSize: 10, letterSpacing: 1.5, textTransform: "uppercase", color: "rgba(56, 189, 248, 0.7)", marginBottom: 4 }}>
+            Lis cette phrase à voix haute · {Math.min(Math.max(step, 0) + 1, 3)}/3
+          </div>
+          <div style={{ fontSize: 17, lineHeight: 1.5, marginBottom: 12 }}>{ENROLL_SENTENCES[Math.max(step, 0)]}</div>
+          {message && <p style={{ margin: "0 0 10px", fontSize: 12, color: "rgba(251, 146, 60, 0.9)" }}>{message}</p>}
+          <div style={{ display: "flex", gap: 8 }}>
+            {!recording ? (
+              <button style={small} disabled={busy || step < 0} onClick={startRecording}>Enregistrer</button>
+            ) : (
+              <button style={small} onClick={stopRecording}>Arrêter</button>
+            )}
+            <button style={small} onClick={reset}>Annuler</button>
+          </div>
+          <p style={{ margin: "10px 0 0", fontSize: 11, color: "rgba(237,233,228,0.35)" }}>
+            Environ 3 secondes par phrase, dans le même environnement que d'habitude (même micro, même distance).
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -744,6 +1003,14 @@ export default function Gemma4VoiceTranscriber() {
   // Conversation option (off by default, remembered): answers keep the earlier turns of
   // this page (memory only: a reload ends the conversation). gen changes when it is
   // started over, so an answer in flight is not recorded into the new conversation.
+  // "Reconnaître les voix" (on by default, remembered): the server recognises who speaks and the assistant
+  // calls them by name. previousSpeakerRef: speaker of the last completed answer, so a known speaker is
+  // greeted only when it changes (empty at page load and after "Nouvelle conversation").
+  const [recognizeOn, setRecognizeOn] = useState(() => localStorage.getItem(RECOGNIZE_STORAGE_KEY) !== "0");
+  const previousSpeakerRef = useRef("");
+  useEffect(() => {
+    localStorage.setItem(RECOGNIZE_STORAGE_KEY, recognizeOn ? "1" : "0");
+  }, [recognizeOn]);
   const [conversationOn, setConversationOn] = useState(() => localStorage.getItem(CONVERSATION_STORAGE_KEY) === "1");
   const conversationRef = useRef({ turns: [], gen: 0 });
   const conversationOnRef = useRef(conversationOn);
@@ -754,6 +1021,7 @@ export default function Gemma4VoiceTranscriber() {
     if (c.turns.length) setTranscripts((prev) => [{ id: `sep-${Date.now()}`, type: "separator" }, ...prev]);
     c.turns = [];
     c.gen += 1;
+    previousSpeakerRef.current = ""; // the next known speaker is greeted again
     setTurnCount(0);
   }, []);
   useEffect(() => {
@@ -1122,6 +1390,7 @@ export default function Gemma4VoiceTranscriber() {
     let answerFrom = null;
     const history = mode === "answer" && conversationOn ? [...conversationRef.current.turns] : null;
     const gen = conversationRef.current.gen;
+    let speaker = null;
     const searches = [];
     currentMsgRef.current = msg.id;
     answerAbortRef.current?.abort(); // a newer question replaces the old one
@@ -1146,6 +1415,9 @@ export default function Gemma4VoiceTranscriber() {
         searches.push(q);
         setStreamingSearches([...searches]);
       };
+      const onSpeaker = (s) => {
+        speaker = s;
+      };
       const onConfirm = ({ token, query }) => {
         pendingSearchRef.current = token || "";
         proposedSearch = query || "";
@@ -1166,6 +1438,9 @@ export default function Gemma4VoiceTranscriber() {
         confirmSearch,
         onConfirm,
         history,
+        mode === "answer" && recognizeOn,
+        previousSpeakerRef.current,
+        onSpeaker,
       );
       if (text && speak) speakNewSentences(text, true, msg);
       if (text) {
@@ -1179,7 +1454,11 @@ export default function Gemma4VoiceTranscriber() {
           turn = c.turns.length;
           setTurnCount(turn);
         }
-        const entry = mode === "answer" ? { id: msg.id, question, searches, proposedSearch, answer: shown, turn } : { id: msg.id, text };
+        // Who spoke last (greeting only when it changes); not updated if the conversation was started over meanwhile.
+        if (mode === "answer" && gen === c.gen) previousSpeakerRef.current = nextPreviousSpeaker(previousSpeakerRef.current, speaker);
+        const entry = mode === "answer"
+          ? { id: msg.id, question, searches, proposedSearch, answer: shown, turn, speakerName: speaker?.id ? speaker.name : null }
+          : { id: msg.id, text };
         setTranscripts((prev) => [entry, ...prev]);
       }
       setStreamingText("");
@@ -1197,7 +1476,7 @@ export default function Gemma4VoiceTranscriber() {
     } finally {
       if (currentMsgRef.current === msg.id) setIsProcessing(false);
     }
-  }, [endpoint, mode, speakAnswers, expressive, relay, webSearch, conversationOn, speakNewSentences, updateStats, updateTts]);
+  }, [endpoint, mode, speakAnswers, expressive, relay, webSearch, conversationOn, recognizeOn, speakNewSentences, updateStats, updateTts]);
   const processAudioRef = useRef(processAudio);
   processAudioRef.current = processAudio;
 
@@ -1661,6 +1940,23 @@ export default function Gemma4VoiceTranscriber() {
             Conversation
           </label>
         )}
+        {mode === "answer" && (
+          <label
+            title="L'assistant reconnaît ta voix (parmi celles enregistrées dans les réglages, « Voix reconnues ») et t'appelle par ton prénom : en début de conversation et quand la personne change. Une voix inconnue reçoit quand même une réponse, sans prénom. Les empreintes vocales restent sur le serveur."
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "rgba(237, 233, 228, 0.55)",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              cursor: "pointer",
+            }}
+          >
+            <input type="checkbox" checked={recognizeOn} onChange={(e) => setRecognizeOn(e.target.checked)} />
+            Reconnaître les voix
+          </label>
+        )}
         {mode === "answer" && conversationOn && turnCount > 0 && (
           <button
             onClick={endConversation}
@@ -1953,6 +2249,7 @@ export default function Gemma4VoiceTranscriber() {
               Live transcription (every {LIVE_INTERVAL_MS / 1000}s while recording)
             </span>
           </div>
+          <SpeakerSettings />
         </div>
       )}
 

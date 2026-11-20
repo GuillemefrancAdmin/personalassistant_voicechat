@@ -180,6 +180,57 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void Speaker_settings_defaults()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>());
+        Assert.Equal(@"models\speaker\wespeaker_en_voxceleb_resnet34_LM.onnx", s.SpeakerModel);
+        Assert.Equal("", s.SpeakerProfilesPath);
+        Assert.Equal(0.5, s.SpeakerThreshold);
+        Assert.Equal(1000, s.SpeakerMinAudioMs);
+        Assert.Contains("{name}", s.SpeakerGreetPrompt);
+        Assert.Contains("{name}", s.SpeakerContextPrompt);
+        Assert.Empty(s.Validate());
+    }
+
+    [Fact]
+    public void Speaker_settings_custom_values()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>
+        {
+            ["SPEAKER_MODEL"] = @"D:\models\x.onnx", ["SPEAKER_PROFILES_PATH"] = @" D:\voices\s.json ",
+            ["SPEAKER_THRESHOLD"] = "0.65", ["SPEAKER_MIN_AUDIO_MS"] = "0", ["SPEAKER_GREET_PROMPT"] = "Dis {name}",
+        });
+        Assert.Equal(@"D:\models\x.onnx", s.SpeakerModel);
+        Assert.Equal(@"D:\voices\s.json", s.SpeakerProfilesPath);
+        Assert.Equal(0.65, s.SpeakerThreshold);
+        Assert.Equal(0, s.SpeakerMinAudioMs);
+        Assert.Equal("Dis {name}", s.SpeakerGreetPrompt);
+        Assert.Empty(s.Validate());
+    }
+
+    [Theory]
+    [InlineData("SPEAKER_THRESHOLD", "1.5")]
+    [InlineData("SPEAKER_THRESHOLD", "-0.1")]
+    [InlineData("SPEAKER_THRESHOLD", "haut")]
+    [InlineData("SPEAKER_THRESHOLD", "")]
+    [InlineData("SPEAKER_MIN_AUDIO_MS", "-1")]
+    [InlineData("SPEAKER_MIN_AUDIO_MS", "une seconde")]
+    public void Speaker_settings_invalid_are_reported_by_name(string key, string value)
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string> { [key] = value });
+        Assert.Contains(s.Validate(), e => e.Contains(key));
+        Assert.Equal(0.5, s.SpeakerThreshold);
+        Assert.Equal(1000, s.SpeakerMinAudioMs);
+    }
+
+    [Fact]
+    public void Empty_speaker_model_falls_back_to_the_default()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string> { ["SPEAKER_MODEL"] = "  " });
+        Assert.Equal(AppSettings.DefaultSpeakerModel, s.SpeakerModel);
+    }
+
+    [Fact]
     public void Web_search_defaults()
     {
         var s = AppSettings.FromValues(new Dictionary<string, string>());
@@ -223,7 +274,7 @@ public class UserPreferencesTests
     public void Round_trip()
     {
         var path = TempPath();
-        var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true };
+        var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true, RecognizeSpeakers = false };
         p.Save(path);
         Assert.Equal(p, UserPreferences.Load(path));
     }
@@ -237,6 +288,7 @@ public class UserPreferencesTests
         Assert.True(p.Relay);
         Assert.True(p.WebSearch);
         Assert.False(p.Conversation);
+        Assert.True(p.RecognizeSpeakers);
         Assert.False(p.HandsFree);
         Assert.Equal(TtsChunking.Sentences, p.Chunking);
     }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using PersonalAssistant.VoiceChat.Core.Llm;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Tts;
 
 namespace PersonalAssistant.VoiceChat.Core.Presentation;
@@ -32,6 +33,31 @@ public static class StatsPresenter
             : Math.Round(v, MidpointRounding.AwayFromZero).ToString("0", Inv) + " ms";
     }
 
+    /// <summary>"0,72": the similarity with a French decimal comma.</summary>
+    public static string FormatScore(double score) => score.ToString("0.00", Inv).Replace('.', ',');
+
+    private static (string Label, string? Value, string Help)?[] SpeakerChips(SpeakerResult r)
+    {
+        var who = r switch
+        {
+            { Known: true } => r.Name,
+            { Skipped: "short" } => "trop court",
+            { Error: "timeout" } => "délai dépassé",
+            { Error: { } e } => $"indisponible — {e}",
+            { Score: not null } => "inconnue",
+            _ => null,
+        };
+        var ran = r.Skipped is null && r.Error is null;
+        return
+        [
+            ("Qui parle", who, "Personne reconnue à sa voix, ou « inconnue » : réponse sans prénom"),
+            ("Score", r.Score is { } sc ? FormatScore(sc) : null,
+                "Ressemblance (0 à 1) avec la voix enregistrée la plus proche ; reconnue à partir du seuil"),
+            ("Temps", ran || r.Error == "timeout" ? FormatMs(r.Ms) : null,
+                "Temps de la reconnaissance de la voix (en parallèle de la transcription)"),
+        ];
+    }
+
     public static IReadOnlyList<StatGroup> Build(MessageStats stats, string? voiceName = null)
     {
         var s = stats.Server;
@@ -56,6 +82,8 @@ public static class StatsPresenter
                 ("Temps réel", sttMs is > 0 && s.AudioMs > 0 ? (s.AudioMs / sttMs.Value).ToString("0.0", Inv) + "×" : null,
                     "Durée de l'audio / temps de décodage (plus c'est haut, plus c'est rapide)"),
             ]));
+            if (isAnswer && s.Speaker is { } speaker)
+                groups.Add(("Voix", SpeakerChips(speaker)));
             if (isAnswer)
             {
                 groups.Add(("LLM",

@@ -33,6 +33,18 @@ public sealed record AppSettings
     /// (latest whole turns first); 0 sends none.</summary>
     public int ConversationMaxChars { get; init; } = 8000;
 
+    /// <summary>Speaker recognition: the sherpa-onnx speaker model (relative paths start at the app folder).</summary>
+    public string SpeakerModel { get; init; } = DefaultSpeakerModel;
+    /// <summary>The voice-profile file; empty = <c>speakers.json</c> next to the preferences.</summary>
+    public string SpeakerProfilesPath { get; init; } = "";
+    /// <summary>Lowest cosine similarity (0 to 1) at which a voice is taken for a profile.</summary>
+    public double SpeakerThreshold { get; init; } = 0.5;
+    /// <summary>Recordings with less speech than this (ms) are not identified.</summary>
+    public int SpeakerMinAudioMs { get; init; } = 1000;
+    public string SpeakerGreetPrompt { get; init; } = DefaultPrompts.SpeakerGreet;
+    public string SpeakerContextPrompt { get; init; } = DefaultPrompts.SpeakerContext;
+    public const string DefaultSpeakerModel = @"models\speaker\wespeaker_en_voxceleb_resnet34_LM.onnx";
+
     public string VoiceStudioUrl { get; init; } = "http://localaitools:3900";
     public string VoiceStudioApiKey { get; init; } = "";
     public string VoiceStudioModel { get; init; } = "omnivoice";
@@ -137,6 +149,15 @@ public sealed record AppSettings
             return fallback;
         }
 
+        double Unit(string key, double fallback)
+        {
+            if (!values.TryGetValue(key, out var v)) return fallback;
+            if (double.TryParse(v.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && n is >= 0 and <= 1)
+                return n;
+            errors.Add($"{key} must be a number from 0 to 1 (got \"{v.Trim()}\").");
+            return fallback;
+        }
+
         return new AppSettings
         {
             LiteLlmBaseUrl = Url("LITELLM_BASE_URL", d.LiteLlmBaseUrl),
@@ -154,6 +175,12 @@ public sealed record AppSettings
             ContinueReasoningEffort = Str("CONTINUE_REASONING_EFFORT", d.ContinueReasoningEffort).Trim(),
             RelayMaxWords = ReqInt("RELAY_MAX_WORDS", d.RelayMaxWords),
             ConversationMaxChars = NonNegative("CONVERSATION_MAX_CHARS", d.ConversationMaxChars),
+            SpeakerModel = Str("SPEAKER_MODEL", d.SpeakerModel).Trim() is { Length: > 0 } m ? m : d.SpeakerModel,
+            SpeakerProfilesPath = Str("SPEAKER_PROFILES_PATH", d.SpeakerProfilesPath).Trim(),
+            SpeakerThreshold = Unit("SPEAKER_THRESHOLD", d.SpeakerThreshold),
+            SpeakerMinAudioMs = NonNegative("SPEAKER_MIN_AUDIO_MS", d.SpeakerMinAudioMs),
+            SpeakerGreetPrompt = Str("SPEAKER_GREET_PROMPT", d.SpeakerGreetPrompt),
+            SpeakerContextPrompt = Str("SPEAKER_CONTEXT_PROMPT", d.SpeakerContextPrompt),
             VoiceStudioUrl = Url("VOICE_STUDIO_URL", d.VoiceStudioUrl),
             VoiceStudioApiKey = Str("VOICE_STUDIO_API_KEY", d.VoiceStudioApiKey),
             VoiceStudioModel = Str("VOICE_STUDIO_MODEL", d.VoiceStudioModel),

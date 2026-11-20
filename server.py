@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+import speakers
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -76,6 +77,61 @@ except ValueError:
     raise ValueError("CONVERSATION_MAX_CHARS must be an integer of 0 or more") from None
 if CONVERSATION_MAX_CHARS < 0:
     raise ValueError("CONVERSATION_MAX_CHARS must be an integer of 0 or more")
+# Speaker recognition ("Reconnaître les voix", Répondre mode; openspec change
+# add-speaker-recognition): a local sherpa-onnx speaker model compares each recording with the
+# enrolled voices while Gemma transcribes, and the recognised first name goes into the answer
+# prompts. A relative path starts at the repo root. Profiles are kept in SPEAKER_PROFILES_PATH
+# (default: speakers.json in the repo root), in the same file format as the .NET app.
+SPEAKER_MODEL = os.getenv("SPEAKER_MODEL", "").strip() or r"models\speaker\wespeaker_en_voxceleb_resnet34_LM.onnx"
+SPEAKER_PROFILES_PATH = os.getenv("SPEAKER_PROFILES_PATH", "").strip()
+try:
+    SPEAKER_THRESHOLD = float(os.getenv("SPEAKER_THRESHOLD", "0.5"))
+except ValueError:
+    raise ValueError("SPEAKER_THRESHOLD must be a number from 0 to 1") from None
+if not 0 <= SPEAKER_THRESHOLD <= 1:
+    raise ValueError("SPEAKER_THRESHOLD must be a number from 0 to 1")
+try:
+    SPEAKER_MIN_AUDIO_MS = int(os.getenv("SPEAKER_MIN_AUDIO_MS", "1000"))
+except ValueError:
+    raise ValueError("SPEAKER_MIN_AUDIO_MS must be an integer of 0 or more") from None
+if SPEAKER_MIN_AUDIO_MS < 0:
+    raise ValueError("SPEAKER_MIN_AUDIO_MS must be an integer of 0 or more")
+# {name} is the speaker's first name. GREET asks to say it once, near the start of the reply;
+# CONTEXT gives it without asking to say it.
+SPEAKER_GREET_PROMPT = os.getenv(
+    "SPEAKER_GREET_PROMPT",
+    "The person speaking is named {name}. Address them by their first name once, naturally, near the "
+    "start of your reply (for example \"Bonne question, {name} !\"), and not again.",
+)
+SPEAKER_CONTEXT_PROMPT = os.getenv(
+    "SPEAKER_CONTEXT_PROMPT",
+    "The person speaking is named {name}. Don't use their name unless the question is about it or calls for it.",
+)
+SPEAKER_GRACE_S = 0.05  # how long an answer waits for the identification once the question is transcribed
+
+
+def _repo_path(value: str) -> Path:
+    p = Path(value)
+    return p if p.is_absolute() else Path(__file__).parent / p
+
+
+def load_speaker_components():
+    """(embedder, profile store, reason it is unavailable): the model and the profile file, loaded once.
+    Never raises: a failure is the reason recognition is unavailable, and answers go on without a name."""
+    model = _repo_path(SPEAKER_MODEL)
+    embedder = None
+    try:
+        embedder = speakers.SpeakerEmbedder(model)
+        embedder.load()
+        path = _repo_path(SPEAKER_PROFILES_PATH or "speakers.json")
+        return embedder, speakers.ProfileStore(path, embedder.model_name, embedder.dim), None
+    except Exception as e:  # noqa: BLE001
+        if embedder is not None:
+            embedder.close()
+        return None, None, f"modèle introuvable ({model})" if isinstance(e, FileNotFoundError) else str(e)
+
+
+SPEAKERS = speakers.SpeakerIdentifier(load_speaker_components, SPEAKER_THRESHOLD, SPEAKER_MIN_AUDIO_MS)
 OPENER_PROMPT = os.getenv(
     "OPENER_PROMPT",
     "You are a French voice assistant. The user's message is their spoken question, "
@@ -423,12 +479,16 @@ async def classify_reply(client: httpx.AsyncClient, url: str, headers: dict, rep
 PENDING_SEARCHES: dict[str, dict] = {}
 
 
-def add_pending_search(question: str, query: str) -> str:
+def add_pending_search(question: str, query: str, speaker_id: str | None = None, speaker_name: str | None = None) -> str:
+    """speaker_*: who asked. A « oui » is too short to be identified, so the answer after the search keeps this name."""
     now = time.monotonic()
     for k in [k for k, v in PENDING_SEARCHES.items() if v["expires"] < now]:
         del PENDING_SEARCHES[k]
     token = secrets.token_urlsafe(9)
-    PENDING_SEARCHES[token] = {"question": question, "query": query, "expires": now + PENDING_SEARCH_TTL_S}
+    PENDING_SEARCHES[token] = {
+        "question": question, "query": query, "expires": now + PENDING_SEARCH_TTL_S,
+        "speaker_id": speaker_id, "speaker_name": speaker_name,
+    }
     return token
 
 
@@ -664,6 +724,8 @@ async def transcribe(
     web_search: bool = Form(True),
     confirm_search: str = Form(""),
     history: str = Form(""),
+    recognize_speakers: bool = Form(False),
+    previous_speaker: str = Form(""),
 ):
     if mode not in PROMPTS:
         return JSONResponse({"error": f"Unknown mode: {mode}"}, status_code=400)
@@ -698,6 +760,10 @@ async def transcribe(
         question_task = asyncio.create_task(
             fetch_text(client, url, headers, build_payload(wav_b64, TRANSCRIBE_PROMPT, stream=False, transcription=True))
         )
+    # Speaker recognition runs on the CPU next to the transcription (in a thread).
+    speaker_task = None
+    if mode == "answer" and recognize_speakers and SPEAKERS is not None:
+        speaker_task = asyncio.create_task(asyncio.to_thread(identify_for_answer, wav))
     if mode == "answer" and ANSWER_FROM_TEXT:
         try:
             question, usage, elapsed = await question_task
@@ -706,21 +772,53 @@ async def transcribe(
         except Exception as e:  # fall back to answering from the audio
             print(f"[question transcription failed] {e}")
         question_task = None
+    # Wait at most SPEAKER_GRACE_S after the transcription (after the start of the request when the
+    # answer is made from the audio, which waited for nothing).
+    speaker = None
+    if speaker_task is not None:
+        grace_from = time.perf_counter() if mode == "answer" and ANSWER_FROM_TEXT else t_request
+        speaker = await await_speaker(speaker_task, grace_from, t_request)
 
     return await stream_answer(
         client=client, url=url, headers=headers, stats=stats, t_request=t_request,
         question=question, question_task=question_task, wav_b64=wav_b64, prompt=prompt,
         expressive=expressive, relay=relay, web_search=web_search, confirm_search=confirm_search,
         history=history_window(parse_history(history), CONVERSATION_MAX_CHARS) if mode == "answer" else [],
+        speaker=speaker, previous_speaker=previous_speaker,
     )
+
+
+def identify_for_answer(wav: bytes) -> dict | None:
+    """Identification of an answer-mode recording (runs in a thread), or None when there is nothing to do: no
+    profile to compare with. With the model unavailable it still returns the reason, worth showing in the stats."""
+    s = SPEAKERS
+    if s is None or (s.available and not s.has_profiles):
+        return None
+    return s.identify(wav)
+
+
+async def await_speaker(task: asyncio.Task, grace_from: float, started: float) -> dict | None:
+    """The identification if it is ready within SPEAKER_GRACE_S of grace_from; otherwise an unknown speaker with
+    the error "timeout" (the thread finishes in the background and its result is dropped)."""
+    remaining = SPEAKER_GRACE_S - (time.perf_counter() - grace_from)
+    if not task.done() and remaining > 0:
+        await asyncio.wait({task}, timeout=remaining)
+    if not task.done():
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())  # nobody awaits it: don't log "never retrieved"
+        return {"id": None, "name": None, "score": None, "ms": ms_since(started), "skipped": None, "error": "timeout"}
+    if task.exception() is not None:
+        return {"id": None, "name": None, "score": None, "ms": ms_since(started), "skipped": None,
+                "error": str(task.exception())}
+    return task.result()
 
 
 async def relay_continuation(
     *, client: httpx.AsyncClient, url: str, headers: dict, stats: dict,
     question: str, opener: str, expressive: bool, search: bool, today: date | None = None,
-    prefetched: list | None = None, history: list[dict] | None = None,
+    prefetched: list | None = None, history: list[dict] | None = None, speaker_name: str | None = None,
 ):
-    """Stream CONTINUE_MODEL's continuation of the spoken opener.
+    """Stream CONTINUE_MODEL's continuation of the spoken opener. speaker_name: the recognised speaker,
+    given to the model as context (only the opener greets).
 
     Yields text deltas. When search is offered, the model gets the web_search
     tool: content is still forwarded as it arrives, and if the model calls the
@@ -734,6 +832,7 @@ async def relay_continuation(
     WEB_SEARCH_MAX_CALLS). Its results are added as the tool's answer and the
     continuation is requested without the tool."""
     system = f"{ANSWER_TEXT_PROMPT} {EXPRESSIVE_PROMPT}" if expressive else ANSWER_TEXT_PROMPT
+    system = speakers.apply_speaker(system, speaker_name, False, SPEAKER_GREET_PROMPT, SPEAKER_CONTEXT_PROMPT)
     system = f"{system} {CONTINUE_PROMPT}"
     if search:
         # The opener goes in the system prompt, not as an earlier assistant turn
@@ -860,14 +959,28 @@ async def stream_answer(
     *, client: httpx.AsyncClient, url: str, headers: dict, stats: dict, t_request: float,
     question: str, question_task, wav_b64: str | None, prompt: str, expressive: bool, relay: bool,
     web_search: bool = True, confirm_search: str = "", history: list[dict] | None = None,
+    speaker: dict | None = None, previous_speaker: str = "",
 ):
-    """Stream the reply as SSE: the question event, answer tokens (from the
+    """speaker: the identification result of speakers.SpeakerIdentifier.identify (None when recognition did
+    not run); a known speaker is greeted by name unless they are previous_speaker, the speaker of the
+    previous answer.
+
+    Stream the reply as SSE: the question event, answer tokens (from the
     question text when there is one, else from the audio), then stats.
     question_task: a transcription still running in parallel, or None.
     web_search: the request's option; search is used only in relay mode, when
     WEB_SEARCH_TOOL is set.
     confirm_search: the token of a confirmation question asked in the previous
     answer (SSE "event: confirm"); this request's question is then the reply."""
+    known = speaker if speaker and speaker.get("id") else None
+    speaker_name = known["name"] if known else None
+    greet = bool(known) and known["id"] != previous_speaker
+    search_speaker_name = speaker_name  # a « oui » is too short to be identified: keep who asked
+    if speaker is not None:
+        stats.update(
+            speaker_id=speaker.get("id"), speaker_name=speaker.get("name"), speaker_score=speaker.get("score"),
+            speaker_ms=speaker.get("ms"), speaker_skipped=speaker.get("skipped"), speaker_error=speaker.get("error"),
+        )
     relay = relay and bool(question) and bool(CONTINUE_MODEL)
     stats["relay"] = relay
     search = web_search_offered(relay, web_search)
@@ -884,6 +997,7 @@ async def stream_answer(
         if reply == "oui":
             query = pending["query"]
             answer_question = pending["question"]
+            search_speaker_name = search_speaker_name or pending.get("speaker_name")
             fixed_text = SEARCH_ACCEPTED_TEXT
             prefetched.append({
                 "id": "call_0", "name": "web_search",
@@ -904,11 +1018,14 @@ async def stream_answer(
     if question:
         base = (OPENER_SEARCH_PROMPT if pending_query else OPENER_PROMPT) if relay else ANSWER_TEXT_PROMPT
         system = f"{base} {EXPRESSIVE_PROMPT}" if expressive else base
+        system = speakers.apply_speaker(system, speaker_name, greet, SPEAKER_GREET_PROMPT, SPEAKER_CONTEXT_PROMPT)
         payload = build_text_payload(system, question, stream=True, history=history)
         if relay:
             payload["max_tokens"] = 100  # the opener is one or two sentences
         stats["answer_from"] = "text"
     else:
+        if stats.get("mode") == "answer":
+            prompt = speakers.apply_speaker(prompt, speaker_name, greet, SPEAKER_GREET_PROMPT, SPEAKER_CONTEXT_PROMPT)
         payload = build_payload(wav_b64, prompt, stream=True, transcription=stats.get("mode") == "transcribe",
                                 history=history)
         stats["answer_from"] = "audio"
@@ -968,6 +1085,9 @@ async def stream_answer(
         cut = False
         if question:  # two-step: the question is already known
             yield f"event: question\ndata: {one_line(question)}\n\n"
+        if speaker is not None:
+            who = {k: speaker.get(k) for k in ("id", "name", "score", "ms", "skipped", "error")}
+            yield f"event: speaker\ndata: {json.dumps(who, ensure_ascii=False)}\n\n"
         for c in prefetched:  # the confirmed search, before the first words
             yield f"event: search\ndata: {one_line(c['query'])}\n\n"
         if fixed_text is not None:
@@ -1018,7 +1138,7 @@ async def stream_answer(
 
             if pending_query and answer.strip():
                 # Wait for the user's spoken reply instead of answering.
-                token = add_pending_search(question, pending_query)
+                token = add_pending_search(question, pending_query, known["id"] if known else None, speaker_name)
                 payload = json.dumps({"token": token, "query": pending_query}, ensure_ascii=False)
                 yield f"event: confirm\ndata: {payload}\n\n"
             elif relay and answer.strip() and stats.get("confirm_reply") != "non":
@@ -1031,6 +1151,7 @@ async def stream_answer(
                     client=client, url=url, headers=headers, stats=stats,
                     question=answer_question, opener=answer, expressive=expressive,
                     search=bool(prefetched), prefetched=prefetched, history=history,
+                    speaker_name=search_speaker_name if prefetched else speaker_name,
                 ):
                     if isinstance(delta, SearchEvent):
                         # Shown on the message by the UI, never spoken.
@@ -1079,6 +1200,83 @@ async def stream_answer(
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(token_stream(), media_type="text/event-stream")
+
+
+def speakers_error(status: int, code: str, message: str, **extra) -> JSONResponse:
+    return JSONResponse({"error": code, "message": message, **extra}, status_code=status)
+
+
+def profile_error_response(e: speakers.ProfileError) -> JSONResponse:
+    status = {"not_found": 404, "duplicate_name": 409, "model_mismatch": 409}.get(e.code, 400)
+    return speakers_error(status, e.code, str(e))
+
+
+def speakers_unavailable() -> JSONResponse | None:
+    reason = SPEAKERS.unavailable_reason if SPEAKERS is not None else "indisponible"
+    return speakers_error(503, "unavailable", reason) if reason else None
+
+
+@app.get("/speakers")
+async def list_speakers():
+    """The enrolled voices (id and first name only: voice prints never leave the server)."""
+    def snapshot():
+        unavailable = SPEAKERS.unavailable_reason
+        store = SPEAKERS.store
+        return {
+            "available": unavailable is None,
+            "status": unavailable or (store.ignored_reason if store else None),
+            "speakers": [{"id": p["id"], "name": p["name"]} for p in (store.profiles if store else [])],
+        }
+
+    return await asyncio.to_thread(snapshot)
+
+
+@app.post("/speakers")
+async def enroll_speaker(
+    name: str = Form(...), audio1: UploadFile = File(...), audio2: UploadFile = File(...), audio3: UploadFile = File(...),
+):
+    """Enrols a voice from three recordings of the person. 400 {"error": "too_short", "recordings": [2]} lists
+    (from 1) the recordings with less than 2 s of speech; nothing is saved then."""
+    if (down := await asyncio.to_thread(speakers_unavailable)) is not None:
+        return down
+    try:
+        clean = speakers.clean_name(name)
+        wavs = [await asyncio.to_thread(webm_to_wav_bytes, await a.read()) for a in (audio1, audio2, audio3)]
+        profile, too_short = await asyncio.to_thread(SPEAKERS.enroll, clean, wavs)
+    except speakers.ProfileError as e:
+        return profile_error_response(e)
+    except subprocess.CalledProcessError:
+        return speakers_error(400, "bad_audio", "Enregistrement illisible.")
+    if too_short:
+        return speakers_error(
+            400, "too_short", "Enregistrement trop court (2 s de voix au minimum).", recordings=too_short)
+    return {"id": profile["id"], "name": profile["name"]}
+
+
+class RenameSpeakerRequest(BaseModel):
+    name: str
+
+
+@app.patch("/speakers/{speaker_id}")
+async def rename_speaker(speaker_id: str, req: RenameSpeakerRequest):
+    if (down := await asyncio.to_thread(speakers_unavailable)) is not None:
+        return down
+    try:
+        profile = await asyncio.to_thread(SPEAKERS.store.rename, speaker_id, req.name)
+    except speakers.ProfileError as e:
+        return profile_error_response(e)
+    return {"id": profile["id"], "name": profile["name"]}
+
+
+@app.delete("/speakers/{speaker_id}")
+async def delete_speaker(speaker_id: str):
+    if (down := await asyncio.to_thread(speakers_unavailable)) is not None:
+        return down
+    try:
+        await asyncio.to_thread(SPEAKERS.store.delete, speaker_id)
+    except speakers.ProfileError as e:
+        return profile_error_response(e)
+    return {"deleted": speaker_id}
 
 
 class SpeakRequest(BaseModel):
@@ -1298,7 +1496,15 @@ async def warm_up():
         audio["max_tokens"] = 5
         await step(f"gemma audio {LITELLM_MODEL}", lambda: client.post(url, json=audio, headers=headers))
 
+    async def speaker_model():
+        """The speaker model and the profile file (CPU, in a thread)."""
+        ts = time.perf_counter()
+        await asyncio.to_thread(SPEAKERS.preload)
+        reason = SPEAKERS.unavailable_reason
+        print(f"[warm-up] speaker model: {'ok' if reason is None else f'failed ({reason})'} in {ms_since(ts):.0f} ms", flush=True)
+
     async def search_and_voices():
+        await speaker_model()
         if WEB_SEARCH_TOOL:
             await step(f"web search {WEB_SEARCH_TOOL}", lambda: run_web_search(client, "météo Montréal"))
         listed = await voices()  # also fills ALLOWED_VOICES

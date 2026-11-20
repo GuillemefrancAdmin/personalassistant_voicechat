@@ -35,6 +35,8 @@ public sealed record UserPreferences
     public bool WebSearch { get; init; } = true;
     /// <summary>"Conversation": Répondre answers keep the previous turns (off = one question at a time).</summary>
     public bool Conversation { get; init; }
+    /// <summary>"Reconnaître les voix": Répondre answers call a recognised speaker by name.</summary>
+    public bool RecognizeSpeakers { get; init; } = true;
     public bool HandsFree { get; init; }
     public bool LiveEnabled { get; init; } = true;
 
