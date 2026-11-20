@@ -1,6 +1,6 @@
 # Deploying the services
 
-Everything the transcriber needs besides its own code, one folder per service:
+Everything the desktop app needs besides its own code, one folder per service:
 
 | Folder | Service | Port | GPU |
 | --- | --- | --- | --- |
@@ -8,7 +8,7 @@ Everything the transcriber needs besides its own code, one folder per service:
 | [voicestudio/](voicestudio/) | Voice Studio / OmniVoice: reads answers aloud | 3900 | 1 |
 | [litellm/](litellm/) | LiteLLM proxy + Postgres (+ Qdrant/Mem0): the app's single endpoint for the models and for web search. **Moved to `D:\Github\memory\mem0\litellm`** | 4000 | — |
 | [searxng/](searxng/) | SearXNG metasearch: LiteLLM's `web-search` tool, gives the relay model web search | 8095 (loopback) | — |
-| [server-service/](server-service/) | The app's own web server (`server.py`) as a Windows service, so the UI is always up | 8080 | — |
+| [server-service/](server-service/) | **Obsolete**: the former Python web server as a Windows service. Run its `uninstall.ps1` (administrator) if it is installed | — | — |
 | [lm-studio/](lm-studio/) | LM Studio on the host (not Docker): `gemma-4-26b-a4b-it` for relay mode | 1234 | 0 + 1 |
 
 Why each setting is what it is (GPU pinning under Docker Desktop, the VRAM budget, troubleshooting) is explained in [../docs/docker-containers.md](../docs/docker-containers.md).
@@ -43,7 +43,7 @@ Why each setting is what it is (GPU pinning under Docker Desktop, the VRAM budge
    VOICE_STUDIO_URL=http://localhost:3900
    VOICE_STUDIO_API_KEY=<OMNIVOICE_API_KEY from voicestudio/.env>
    ```
-   Then `uv run server.py` and open http://localhost:8080. To keep the server always on instead (starts with Windows, restarts after a crash), install it as a service from an administrator PowerShell: `.\deploy\server-service\install.ps1` ([details](server-service/README.md)).
+   Then build and run the desktop app as described in the [main README](../README.md#build-and-run). For speaker recognition, also run `.\deploy\speaker-model\download.ps1` once.
 
 ## Updating
 

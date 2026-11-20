@@ -71,9 +71,9 @@
 
 ## 11. Cut-over
 
-- [ ] 11.1 Delete `server.py`, `personalassistant-voicechat.jsx`, `pyproject.toml`, `uv.lock`, `tests_py/` and `__pycache__/`, and remove the Python entries from `.gitignore` (keep `deploy/searxng` and LiteLLM's `search_tools:`). Verify that `git grep -n "uvicorn\|fastapi\|ffmpeg"` returns nothing outside the README history notes and `openspec/`.
-- [ ] 11.2 Rewrite `README.md` for the .NET app: requirements (.NET 10 Desktop Runtime / SDK, LiteLLM with audio input, Voice Studio), build/run/publish commands, the configuration table (same variables, minus `FFMPEG_BIN`, including `WEB_SEARCH_*`, `SEARCH_*` and `VOICE_STUDIO_VOICES`), the modes and options, web search with voice confirmation and its SearXNG/LiteLLM setup, the stats meanings, hands-free with the headphones advice, the startup warm-up and `deploy\warm-up.ps1`, the known limitations, and the removed HTTP API noted as a breaking change. Verify that following the README from a fresh clone builds and runs the app.
-- [ ] 11.3 Run `dotnet build -c Release` and `dotnet test` at the repo root after the cut-over, and verify that both succeed with all tests green.
+- [x] 11.1 Delete `server.py`, `personalassistant-voicechat.jsx`, `pyproject.toml`, `uv.lock`, `tests_py/` and `__pycache__/`, and remove the Python entries from `.gitignore` (keep `deploy/searxng` and LiteLLM's `search_tools:`). Verify that `git grep -n "uvicorn\|fastapi\|ffmpeg"` returns nothing outside the README history notes and `openspec/`.
+- [x] 11.2 Rewrite `README.md` for the .NET app: requirements (.NET 10 Desktop Runtime / SDK, LiteLLM with audio input, Voice Studio), build/run/publish commands, the configuration table (same variables, minus `FFMPEG_BIN`, including `WEB_SEARCH_*`, `SEARCH_*` and `VOICE_STUDIO_VOICES`), the modes and options, web search with voice confirmation and its SearXNG/LiteLLM setup, the stats meanings, hands-free with the headphones advice, the startup warm-up and `deploy\warm-up.ps1`, the known limitations, and the removed HTTP API noted as a breaking change. Verify that following the README from a fresh clone builds and runs the app.
+- [x] 11.3 Run `dotnet build -c Release` and `dotnet test` at the repo root after the cut-over, and verify that both succeed with all tests green.
 
 ## 12. VAD fix (Core, to do before groups 10–11; voice-capture)
 

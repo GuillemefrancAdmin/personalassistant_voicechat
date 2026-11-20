@@ -156,16 +156,17 @@ public class SpeakerProfileStoreTests
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var path = System.IO.Path.Combine(dir.FullName, "tests_py", "fixtures", name);
+            var path = System.IO.Path.Combine(dir.FullName, "tests", "PersonalAssistant.VoiceChat.Core.Tests", "Fixtures", name);
             if (File.Exists(path)) return path;
         }
         throw new FileNotFoundException(name);
     }
 
     [Fact]
-    public void Reads_the_file_written_by_the_web_app()
+    public void Reads_a_file_written_by_the_former_web_app()
     {
-        // tests_py/fixtures/speakers_python.json was written by the Python ProfileStore (speakers.py).
+        // Fixtures/speakers_python.json was written by the former Python web app (speakers.py): profiles
+        // enrolled there still load after the cut-over.
         using var dir = new TempDir();
         var copy = dir.File("s.json");
         File.Copy(Fixture("speakers_python.json"), copy);
@@ -180,9 +181,9 @@ public class SpeakerProfileStoreTests
     }
 
     [Fact]
-    public void The_dotnet_fixture_read_by_the_web_app_still_matches_what_this_store_writes()
+    public void The_dotnet_fixture_still_matches_what_this_store_writes()
     {
-        // tests_py/fixtures/speakers_dotnet.json was written by this store; check the layout hasn't drifted.
+        // Fixtures/speakers_dotnet.json was written by this store; check the layout hasn't drifted.
         using var dir = new TempDir();
         var path = dir.File("s.json");
         var store = new SpeakerProfileStore(path, Model, 3);
