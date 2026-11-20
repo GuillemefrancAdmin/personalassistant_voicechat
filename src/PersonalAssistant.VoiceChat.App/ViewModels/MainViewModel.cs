@@ -6,6 +6,8 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.App.Audio;
+using PersonalAssistant.VoiceChat.App.Control;
+using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
@@ -98,7 +100,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _warmUp = new ModelWarmUp(llm, settings, _voiceStudio, search, _speakers);
         _playback = new PlaybackEngine();
         _speech = new SpeechQueue(_voiceStudio, _playback, SynthesisVoice);
-        _speech.SpeakingChanged += s => { _speakingForVad = s; Post(() => IsSpeaking = s); };
+        _speech.SpeakingChanged += s =>
+        {
+            _speakingForVad = s;
+            Report(s ? "voice_started" : "voice_stopped");
+            Post(() => IsSpeaking = s);
+        };
         _speech.Error += e => Post(() => Error = e);
         _speech.StatsChanged += (id, tts) => Post(() => StatsFor(id).Update(m => m with { Tts = tts }));
         _playback.Failed += e => Post(() => Error = e);
@@ -247,7 +254,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(RecordButtonLabel), nameof(RecordButtonActive), nameof(RecordButtonTooltip))]
     public partial bool Listening { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(WaveformActive), nameof(IsSpeechDetected))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(WaveformActive), nameof(IsSpeechDetected), nameof(IsListeningIdle))]
     public partial VadState VadState { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ChunkingHelp))]
@@ -289,6 +296,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool HasStreamingQuestion => StreamingQuestion.Length > 0;
     public bool WaveformActive => IsRecording || VadState != VadState.Off;
     public bool IsSpeechDetected => VadState == VadState.Speech;
+    /// <summary>Hands-free listening with no speech detected (blue button).</summary>
+    public bool IsListeningIdle => VadState == VadState.Listening;
     public bool RecordButtonEnabled => !(IsProcessing && !HandsFree);
     public bool RecordButtonActive => IsRecording || Listening;
     public string RecordButtonLabel => IsRecording || Listening ? "Arrêter" : HandsFree ? "Écouter" : "Enregistrer";
@@ -316,7 +325,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         $"Modèle avancé (relais) : {(Settings.RelayAvailable ? Settings.ContinueModel : "désactivé")}\n" +
         $"Recherche web : {(Settings.WebSearchConfigured ? Settings.WebSearchTool : "désactivée (WEB_SEARCH_TOOL vide)")}\n" +
         $"Reconnaissance des voix : seuil {StatsPresenter.FormatScore(Settings.SpeakerThreshold)}, modèle {System.IO.Path.GetFileName(Settings.SpeakerModel)}\n" +
-        $"Voice Studio : {Settings.VoiceStudioUrl}";
+        $"Voice Studio : {Settings.VoiceStudioUrl}\n" +
+        $"Contrôle IA : {ControlStatus}";
+
+    /// <summary>The local control point: its address, or why it is not running.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ConfigSummary))]
+    public partial string ControlStatus { get; set; } = "désactivé (CONTROL_MCP_ENABLED)";
+
+    /// <summary>The search Gemma proposed, waiting for « oui » or « non » (local control point).</summary>
+    internal string? PendingSearchQuery => _pendingSearch?.Query;
+
+    internal int ConversationTurns => _conversation.Count;
+
+    partial void OnVadStateChanged(VadState value) =>
+        Report("listening", new { state = value switch { VadState.Speech => "speech", VadState.Listening => "listening", _ => "off" } });
+
+    partial void OnErrorChanged(string? value)
+    {
+        if (!string.IsNullOrEmpty(value)) Report("error", new { message = value });
+    }
 
     // ---- Property change hooks ----------------------------------------------------------
 
@@ -758,19 +785,72 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnMicFrame(float[] frame)
     {
+        if (_injecting) return; // audio sent by an agent stands in for the microphone meanwhile
+        HandleMicFrame(frame);
+    }
+
+    // ---- Audio sent through the local control point ---------------------------------------
+
+    private volatile bool _injecting;
+    // The question an agent's microphone audio belongs to, until speech ends (or the audio ends).
+    private ControlQuestion? _injectedQuestion;
+
+    /// <summary>Plays an agent's audio into the voice detection in real time, in place of the
+    /// microphone (hands-free listening must be on). Its question is the speech that ends meanwhile.</summary>
+    internal async Task InjectMicrophoneAsync(float[] mono, int sampleRate, ControlQuestion control)
+    {
+        var frames = WavDecoder.ToFrames(mono, sampleRate, _mic.SampleRate, MicrophoneCapture.FrameSize, InjectionTailS);
+        AppLog.Write($"control: microphone audio, {mono.Length * 1000.0 / sampleRate:0} ms at {sampleRate} Hz");
+        if (Interlocked.Exchange(ref _injectedQuestion, control) is { } earlier)
+            earlier.Done.TrySetResult(new QuestionResult { Id = earlier.Id, Status = "replaced" });
+        _injecting = true;
+        try
+        {
+            await AudioInjector.PlayAsync(frames, _mic.SampleRate, HandleMicFrame).ConfigureAwait(false);
+        }
+        finally
+        {
+            _injecting = false;
+        }
+        // No speech ended while it played: a burst too short, or nothing loud enough.
+        if (Interlocked.CompareExchange(ref _injectedQuestion, null, control) == control)
+            control.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "dropped" });
+    }
+
+    /// <summary>Silence played after an agent's microphone audio, longer than the 900 ms pause.</summary>
+    private const double InjectionTailS = 1.5;
+
+    /// <summary>Processes an agent's audio as a push-to-record recording in the current mode.</summary>
+    internal Task ProcessRecordingAsync(float[] mono, int sampleRate, ControlQuestion control) =>
+        ProcessAudioAsync([mono], sampleRate, _time.GetTimestamp(), control);
+
+    private void HandleMicFrame(float[] frame)
+    {
         if (IsRecordingUnsafe) lock (_framesLock) _frames.Add(frame);
         var vad = _vad;
         if (vad is null) return;
         var result = vad.Process(frame, _mic.SampleRate, _speakingForVad);
         LogSpeechLevel(frame, vad);
+        // Barge-in: while the assistant speaks, its voice stops only once the speech is real
+        // (long enough not to be dropped), so a knock or a breath doesn't cut the answer.
+        if (_bargeInPending && vad.SpeechConfirmed)
+        {
+            _bargeInPending = false;
+            AppLog.Write("vad: speech confirmed, interrupting the assistant");
+            Report("speech_confirmed");
+            Post(() => { if (_vad == vad) StopVoice(); });
+        }
         switch (result.Event)
         {
             case VadEvent.SpeechStarted:
                 AppLog.Write($"vad: speech started (floor={vad.FloorDb:0.0} dB, level={VoiceActivityDetector.LevelDb(frame):0.0} dB)");
+                var interruptNow = !_speakingForVad;
+                _bargeInPending = !interruptNow;
+                Report("speech_started", new { assistant_speaking = _speakingForVad });
                 Post(() =>
                 {
                     if (_vad != vad) return;
-                    StopVoice();
+                    if (interruptNow) StopVoice();
                     VadState = VadState.Speech;
                 });
                 break;
@@ -780,15 +860,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 var stop = _time.GetTimestamp() - (long)(result.SilenceMs / 1000 * _time.TimestampFrequency);
                 var frames = result.Frames!.ToList();
                 var rate = _mic.SampleRate;
+                var interrupt = _bargeInPending; // a question long enough to be sent is real speech
+                _bargeInPending = false;
+                var control = _injecting ? Interlocked.Exchange(ref _injectedQuestion, null) : null;
+                Report("speech_ended", new { ms = Math.Round(frames.Sum(f => f.Length) * 1000.0 / rate), pause_ms = Math.Round(result.SilenceMs) });
                 Post(() =>
                 {
-                    if (_vad != vad) return;
+                    if (_vad != vad)
+                    {
+                        control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "stopped" });
+                        return;
+                    }
+                    if (interrupt) StopVoice();
                     VadState = VadState.Listening;
-                    _ = ProcessAudioAsync(frames, rate, stop);
+                    _ = ProcessAudioAsync(frames, rate, stop, control);
                 });
                 break;
             case VadEvent.SpeechDropped:
+                _bargeInPending = false; // the answer keeps playing
                 AppLog.Write("vad: burst too short, dropped");
+                Report("speech_dropped");
                 Post(() => { if (_vad == vad) VadState = VadState.Listening; });
                 break;
         }
@@ -796,6 +887,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // Diagnostic: one log line per second of hands-free speech (capture thread only).
     private int _levelFrames;
+
+    // Speech started while the assistant was speaking; its voice stops once the speech is
+    // confirmed (capture thread only).
+    private bool _bargeInPending;
     private double _levelMin = 0, _levelMax = -200;
 
     private void LogSpeechLevel(float[] frame, VoiceActivityDetector vad)
@@ -892,7 +987,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Sends a recording and shows (and reads aloud) the result.</summary>
-    private async Task ProcessAudioAsync(List<float[]> frames, int sampleRate, long stopTimestamp)
+    private Task ProcessAudioAsync(List<float[]> frames, int sampleRate, long stopTimestamp, ControlQuestion? control = null) =>
+        ProcessAsync(frames, sampleRate, null, stopTimestamp, control);
+
+    /// <summary>Answers a question given as text (local control point), exactly as a transcribed one.</summary>
+    internal Task ProcessTextAsync(string question, ControlQuestion control) =>
+        ProcessAsync(null, 0, question, _time.GetTimestamp(), control);
+
+    /// <summary>Something an agent following the app can see (local control point): a type and its data.</summary>
+    public event Action<string, object?>? Activity;
+
+    private void Report(string type, object? data = null) => Activity?.Invoke(type, data);
+
+    /// <summary>From recorded frames, or from <paramref name="textQuestion"/> (no transcription); then
+    /// streams, reads aloud and records the result. <paramref name="control"/> learns how it ended.</summary>
+    private async Task ProcessAsync(List<float[]>? frames, int sampleRate, string? textQuestion, long stopTimestamp, ControlQuestion? control)
     {
         IsProcessing = true;
         SetStreamingText("");
@@ -923,18 +1032,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IReadOnlyList<ConversationTurn>? history =
             mode == PipelineMode.Answer && ConversationEnabled ? [.. _conversation.Turns] : null;
         var generation = _conversation.Generation;
+        AnswerStats? serverStats = null;
+        string Finish(string status, string? error = null)
+        {
+            control?.Done.TrySetResult(new QuestionResult
+            {
+                Id = control.Id, Status = status, Question = question.Length > 0 ? question : null,
+                Answer = full.Length > 0 ? (mode == PipelineMode.Answer ? SoundTags.StripForDisplay(full) : full) : null,
+                Searches = searches.Searches, ProposedSearch = searches.HasProposed ? searches.Proposed : null,
+                Error = error, Stats = serverStats,
+            });
+            return status;
+        }
         try
         {
             var relay = mode == PipelineMode.Answer && Relay;
-            var request = await Task.Run(
-                () => Convert(frames, sampleRate, mode, speak && Expressive, relay), cts.Token);
+            var request = textQuestion is not null
+                ? new AnswerRequest([], mode, speak && Expressive, relay, QuestionText: textQuestion)
+                : await Task.Run(() => Convert(frames!, sampleRate, mode, speak && Expressive, relay), cts.Token);
             request = request with
             {
                 WebSearch = relay && WebSearch, Pending = pending, History = history,
-                RecognizeSpeakers = mode == PipelineMode.Answer && RecognizeSpeakers,
+                RecognizeSpeakers = mode == PipelineMode.Answer && RecognizeSpeakers && textQuestion is null,
                 PreviousSpeakerId = _previousSpeakerId,
             };
-            AppLog.SaveRecording(request.Wav);
+            if (textQuestion is null) AppLog.SaveRecording(request.Wav);
+            else AppLog.Write($"control question: \"{textQuestion}\"");
             AppLog.Write($"send {mode}: audio={request.AudioMs} ms, convert={request.ConvertMs} ms, wav={request.Wav.Length} bytes, expressive={request.Expressive}, relay={request.Relay}, webSearch={request.WebSearch}, pending={(pending is null ? "-" : pending.Query)}, recognize={request.RecognizeSpeakers}");
             var tStart = _time.GetTimestamp();
             double? clientFirstTokenMs = null;
@@ -945,29 +1068,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     case QuestionReady q:
                         question = q.Text;
                         StreamingQuestion = q.Text;
+                        Report("question", new { id = msg.Id, control_id = control?.Id, text = q.Text });
                         break;
                     case SpeakerIdentified who:
                         speaker = who.Result;
+                        Report("speaker", new { id = msg.Id, name = who.Result.Known ? who.Result.Name : null, score = who.Result.Score, skipped = who.Result.Skipped, error = who.Result.Error });
                         AppLog.Write($"speaker: {(who.Result.Known ? who.Result.Name : "unknown")} score={who.Result.Score} skipped={who.Result.Skipped} error={who.Result.Error} in {who.Result.Ms} ms");
                         break;
                     case SearchStarted started:
                         searches = searches with { Searches = [.. searches.Searches, started.Query] };
                         StreamingSearches = searches;
+                        Report("search_started", new { id = msg.Id, query = started.Query });
                         break;
                     case SearchProposed proposed:
                         _pendingSearch = proposed.Pending;
                         searches = searches with { Proposed = proposed.Pending.Query };
                         StreamingSearches = searches;
                         AppLog.Write($"search proposed: {proposed.Pending.Query}");
+                        Report("search_proposed", new { id = msg.Id, query = proposed.Pending.Query });
                         break;
                     case TextDelta d:
                         clientFirstTokenMs ??= _time.GetElapsedTime(tStart).TotalMilliseconds;
                         full += d.Text;
+                        Report("answer_text", new { id = msg.Id, text = d.Text });
                         SetStreamingText(mode == PipelineMode.Answer ? SoundTags.StripForDisplay(full) : full);
                         if (speak) foreach (var chunk in chunker.Feed(full, false)) _speech.Enqueue(chunk, msg);
                         break;
                     case Completed c:
                         answerFrom = c.Stats.AnswerFrom;
+                        serverStats = c.Stats;
                         AppLog.Write($"done: question=\"{question}\" text=\"{(full.Length > 200 ? full[..200] + "…" : full)}\" first={c.Stats.FirstTokenMs} gen={c.Stats.GenerateMs} tokens={c.Stats.PromptTokens}->{c.Stats.CompletionTokens} from={c.Stats.AnswerFrom}");
                         var total = _time.GetElapsedTime(tStart).TotalMilliseconds;
                         stats.Update(s => s with { Server = c.Stats, ClientFirstTokenMs = clientFirstTokenMs, ClientTotalMs = total });
@@ -1002,23 +1131,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 var number = ExchangeCount + 1;
                 Exchanges.Insert(0, mode == PipelineMode.Answer
                     ? new ExchangeViewModel(number, null, question, shown, stats, searches, turn,
-                        speaker is { Known: true } ? speaker.Name : null)
-                    : new ExchangeViewModel(number, full, null, null, stats));
+                        speaker is { Known: true } ? speaker.Name : null, control is not null)
+                    : new ExchangeViewModel(number, full, null, null, stats, fromControl: control is not null));
                 OnPropertyChanged(nameof(ExchangeCount));
             }
             SetStreamingText("");
             StreamingQuestion = "";
             StreamingSearches = SearchLines.Empty;
             LiveText = "";
+            var status = Finish(full.Length > 0 ? "completed" : "empty");
+            Report("completed", new { id = msg.Id, control_id = control?.Id, status, question, stats = serverStats });
         }
         catch (OperationCanceledException)
         {
             // Replaced by a newer question, or stopped.
             AppLog.Write("answer cancelled");
+            var status = Finish(_currentMessageId is { } current && current != msg.Id ? "replaced" : "stopped");
+            Report("failed", new { id = msg.Id, control_id = control?.Id, status });
         }
         catch (ModelException e)
         {
             AppLog.Write($"model error: {e.Message}");
+            Finish("failed", e.Message);
+            Report("failed", new { id = msg.Id, control_id = control?.Id, status = "failed", error = e.Message });
             Error = e.Message;
             SetStreamingText("");
             StreamingQuestion = "";
@@ -1026,6 +1161,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception e) when (e is HttpRequestException or IOException)
         {
+            Finish("failed", $"LiteLLM unreachable: {e.Message}");
+            Report("failed", new { id = msg.Id, control_id = control?.Id, status = "failed", error = e.Message });
             Error = $"LiteLLM unreachable: {e.Message}";
             SetStreamingText("");
             StreamingQuestion = "";

@@ -303,8 +303,13 @@
                 </StackPanel>
             </Border>
 
-            <!-- Visualizer -->
-            <Border Background="#CC14141A" BorderThickness="1" CornerRadius="20" Padding="32,28" Margin="0,8,0,28">
+            <!-- Visualizer, with the record / listen button on its right -->
+            <Grid Margin="0,8,0,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="#CC14141A" BorderThickness="1" CornerRadius="20" Padding="32,28" VerticalAlignment="Center">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="BorderBrush" Value="{StaticResource Hairline}" />
@@ -323,14 +328,9 @@
                 </StackPanel>
             </Border>
 
-            <!-- Stop everything -->
-            <Button Style="{StaticResource StopButton}" Command="{Binding StopAllCommand}" IsEnabled="{Binding SomethingToStop}"
-                    HorizontalAlignment="Center" Margin="0,0,0,16"
-                    ToolTip="Arrêter la voix, la réponse en cours, l'enregistrement et l'écoute mains libres (Échap)" />
-
             <!-- Record / listen -->
-            <Button Command="{Binding RecordButtonCommand}" IsEnabled="{Binding RecordButtonEnabled}" ToolTip="{Binding RecordButtonTooltip}"
-                    HorizontalAlignment="Center" Margin="0,0,0,12" Cursor="Hand">
+            <Button Grid.Column="1" Command="{Binding RecordButtonCommand}" IsEnabled="{Binding RecordButtonEnabled}" ToolTip="{Binding RecordButtonTooltip}"
+                    VerticalAlignment="Center" Margin="24,0,0,0" Cursor="Hand">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Grid Width="88" Height="88">
@@ -399,10 +399,32 @@
                                     <StopStoryboard BeginStoryboardName="PulseVad" />
                                 </DataTrigger.ExitActions>
                             </DataTrigger>
+                            <!-- Hands-free: blue while listening with no sound, green while speech is detected
+                                 (after the red "active" trigger, so these win). -->
+                            <DataTrigger Binding="{Binding IsListeningIdle}" Value="True">
+                                <Setter TargetName="Ring" Property="Stroke" Value="#9938BDF8" />
+                                <Setter TargetName="Ring" Property="Fill" Value="#3338BDF8" />
+                                <Setter TargetName="Square" Property="Background" Value="{StaticResource Blue}" />
+                                <Setter TargetName="Label" Property="Foreground" Value="#F238BDF8" />
+                                <Setter TargetName="Glow" Property="Fill" Value="#4038BDF8" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsSpeechDetected}" Value="True">
+                                <Setter TargetName="Ring" Property="Stroke" Value="#9922C55E" />
+                                <Setter TargetName="Ring" Property="Fill" Value="#3322C55E" />
+                                <Setter TargetName="Square" Property="Background" Value="#22C55E" />
+                                <Setter TargetName="Label" Property="Foreground" Value="#F24ADE80" />
+                                <Setter TargetName="Glow" Property="Fill" Value="#4022C55E" />
+                            </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Button.Template>
             </Button>
+            </Grid>
+
+            <!-- Stop everything, centred below the waveform and the button -->
+            <Button Style="{StaticResource StopButton}" Command="{Binding StopAllCommand}" IsEnabled="{Binding SomethingToStop}"
+                    HorizontalAlignment="Center" Margin="0,0,0,16"
+                    ToolTip="Arrêter la voix, la réponse en cours, l'enregistrement et l'écoute mains libres (Échap)" />
 
             <!-- Status line -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,40">

@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PersonalAssistant.VoiceChat.Core\PersonalAssistant.VoiceChat.Core.csproj" />
+    <ProjectReference Include="..\PersonalAssistant.VoiceChat.Control\PersonalAssistant.VoiceChat.Control.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -21,8 +22,7 @@
 
   <ItemGroup>
     <!-- Configuration template, placed next to the exe (copy it to .env). -->
-    <None Include="..\..\.env.example" Link=".env.example" CopyToOutputDirectory="PreserveNewest"
-          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="..\..\.env.example" Link=".env.example" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
 </Project>

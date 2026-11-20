@@ -1,0 +1,62 @@
+# Gemma 4 E4B (audio + vision) served by llama.cpp llama-server: OpenAI API on port 8091.
+# LiteLLM reaches it as http://host.docker.internal:8091/v1 (model groups gemma-audio, ...).
+#
+#   copy .env.example .env      # then set GEMMA_MODELS_DIR
+#   docker compose up -d        # start, or apply a change
+#   docker compose logs -f      # ready at "listening on http://0.0.0.0:8091" (~50 s)
+#
+# Same project and container name as the existing stack, so running this file
+# replaces that container instead of conflicting with it.
+name: gemma-audio
+
+services:
+  gemma-audio:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: gemma-audio
+    restart: unless-stopped
+    ports:
+      - "8091:8091"
+    environment:
+      # Docker Desktop (WSL 2) ignores device_ids: without this, llama.cpp splits
+      # the model over every GPU it sees.
+      - CUDA_VISIBLE_DEVICES=${GEMMA_GPU:-0}
+    volumes:
+      # Folder holding both GGUF files (the LM Studio download folder works, read-only)
+      - ${GEMMA_MODELS_DIR:?set GEMMA_MODELS_DIR in .env}:/models:ro
+    command:
+      - -m
+      - /models/gemma-4-E4B-it-Q4_K_M.gguf
+      - --mmproj
+      - /models/mmproj-gemma-4-E4B-it-BF16.gguf   # audio + vision projector: needed for input_audio
+      - --alias
+      - gemma-4-e4b-it-audio                       # model name LiteLLM asks for
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8091"
+      - -ngl
+      - "99"                                       # every layer on the GPU
+      # Total context shared by the parallel slots (65536 / 2 = 32k per request).
+      # 16384 saves 1-2 GB of VRAM and is enough for transcription and short answers.
+      - -c
+      - "${GEMMA_CONTEXT:-65536}"
+      - -np
+      - "2"
+      - --jinja
+      # No thinking phase: transcription doesn't need it and it delays the first word.
+      - --reasoning
+      - "off"
+    # The image checks port 8080 by default (always "unhealthy"): the server listens on 8091.
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8091/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GEMMA_GPU:-0}"]     # honoured on Linux hosts; keep in step
+              capabilities: [gpu]

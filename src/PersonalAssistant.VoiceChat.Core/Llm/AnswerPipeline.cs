@@ -25,7 +25,7 @@ public enum PipelineMode { Transcribe, Answer }
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
-    bool RecognizeSpeakers = false, string? PreviousSpeakerId = null);
+    bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -135,7 +135,14 @@ public sealed class AnswerPipeline(
         // Speaker recognition runs on the CPU next to the transcription. With the speaker model
         // unavailable it still reports why, since that is worth showing.
         Task<SpeakerResult>? speakerTask = null;
-        if (answerMode)
+        // A question given as text (local control point): no transcription, no speaker recognition;
+        // everything after is the same as for a transcribed question.
+        var textQuestion = answerMode && !string.IsNullOrWhiteSpace(req.QuestionText);
+        if (textQuestion)
+        {
+            question = req.QuestionText!.Trim();
+        }
+        else if (answerMode)
         {
             questionTask = client.CompleteAsync(
                 ChatPayloads.Audio(settings.LiteLlmModel, wavB64, settings.TranscribePrompt, stream: false,
@@ -143,7 +150,7 @@ public sealed class AnswerPipeline(
             if (req.RecognizeSpeakers && speakers is not null && (!speakers.Available || speakers.HasProfiles))
                 speakerTask = Task.Run(() => speakers.Identify(req.Wav), CancellationToken.None);
         }
-        if (answerMode && settings.AnswerFromText)
+        if (answerMode && settings.AnswerFromText && !textQuestion)
         {
             question = await AwaitQuestionAsync(questionTask!, stats).ConfigureAwait(false) ?? "";
             ct.ThrowIfCancellationRequested();

@@ -181,6 +181,24 @@ public class VoiceActivityDetectorTests
     }
 
     [Fact]
+    public void Speech_with_short_dips_starts_while_the_assistant_speaks()
+    {
+        // Barge-in: syllables well above the raised threshold, with a one-frame dip between them.
+        // Before, each dip reset the 200 ms count and speech never started.
+        var vad = Settled();
+        var results = Feed(vad, i => i % 4 == 3 ? Quiet(i) : Loud(), 400, speaking: true);
+        Assert.Equal(VadEvent.SpeechStarted, Assert.Single(results).Event);
+    }
+
+    [Fact]
+    public void Quiet_stretch_of_100ms_restarts_the_start_count()
+    {
+        // 150 ms loud, 107 ms quiet, repeated: never 200 ms of speech without a real pause.
+        var vad = Settled();
+        Assert.Empty(Feed(vad, i => i % 12 < 7 ? Loud() : Quiet(i), 1500));
+    }
+
+    [Fact]
     public void Speech_ends_after_900ms_of_silence_and_includes_preroll()
     {
         var vad = Settled();
@@ -259,6 +277,42 @@ public class VoiceActivityDetectorTests
         var talking = new VoiceActivityDetector();
         Feed(talking, Floor, 2000);
         Assert.Empty(Feed(talking, Echo, 1000, speaking: true));
+    }
+
+    [Fact]
+    public void Soft_voice_interrupts_in_a_quiet_room()
+    {
+        // Headphones in a silent room (floor near -90 dB): a voice at about -45 dB must start speech
+        // while the assistant talks. The extra 10 dB applies above the floor, not to the -50 dB minimum.
+        float[] Silent(int i) => Noise(0.00005f, i);
+        float[] Voice(int i) => Noise(0.0097f, i + 1000);
+        var vad = new VoiceActivityDetector();
+        Feed(vad, Silent, 2000);
+        Assert.InRange(VoiceActivityDetector.LevelDb(Voice(1)), -47, -43);
+        Assert.Contains(Feed(vad, Voice, 400, speaking: true), r => r.Event == VadEvent.SpeechStarted);
+    }
+
+    [Fact]
+    public void A_knock_is_never_confirmed_but_speech_is_within_150ms()
+    {
+        // Knock: just long enough to start, then quiet: dropped, and never confirmed on the way.
+        var knock = Settled();
+        var confirmed = false;
+        var results = Feed(knock, i =>
+        {
+            confirmed |= knock.SpeechConfirmed;
+            return i * FrameMs < 210 ? Loud() : Quiet(i);
+        }, 1500);
+        Assert.Equal([VadEvent.SpeechStarted, VadEvent.SpeechDropped], results.Select(r => r.Event));
+        Assert.False(confirmed);
+
+        // Speech: confirmed shortly after it starts.
+        var speech = Settled();
+        Feed(speech, _ => Loud(), 210);
+        Assert.True(speech.InSpeech);
+        Assert.False(speech.SpeechConfirmed);
+        Feed(speech, _ => Loud(), 150);
+        Assert.True(speech.SpeechConfirmed);
     }
 
     [Fact]

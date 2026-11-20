@@ -42,12 +42,17 @@ public sealed class VoiceActivityDetector
     private readonly LinkedList<float[]> _preroll = new();
     private double _prerollMs;
     private List<float[]> _frames = [];
-    private double _loudMs, _speechMs, _silenceMs, _resumeMs;
+    private double _loudMs, _startGapMs, _speechMs, _silenceMs, _resumeMs;
 
     public bool InSpeech { get; private set; }
 
     /// <summary>Length of the current pause while in speech (ms).</summary>
     public double SilenceMs => _silenceMs;
+
+    /// <summary>True once the speech in progress has enough voiced time that it will not be
+    /// dropped as a short burst (the same <see cref="MinSpeechMs"/> rule as at the end). Used to
+    /// interrupt the assistant only for real speech, not for a knock or a breath.</summary>
+    public bool SpeechConfirmed => InSpeech && _speechMs - _silenceMs >= MinSpeechMs;
 
     /// <summary>Current noise floor estimate (dBFS), for the UI meter.</summary>
     public double FloorDb => _floorDb ?? FloorMinDb;
@@ -80,7 +85,11 @@ public sealed class VoiceActivityDetector
         else if (!InSpeech) _floorDb = floor + Math.Min(fDb - floor, FloorRiseDbPerS * frameMs / 1000);
         var floorDb = _floorDb.Value;
 
-        var startThreshold = Math.Max(MinStartDb, floorDb + StartAboveFloorDb) + (assistantSpeaking ? EchoExtraDb : 0);
+        // While the assistant talks, the margin above the noise floor grows by EchoExtraDb (speaker
+        // echo raises the level relative to the room). The absolute minimum does not: in a quiet
+        // room with headphones, -50 + 10 dB was above a normal voice on a raw (no gain control)
+        // microphone, so the user could not interrupt.
+        var startThreshold = Math.Max(MinStartDb, floorDb + StartAboveFloorDb + (assistantSpeaking ? EchoExtraDb : 0));
         // Quiet = near the noise floor, or far below the speaker's own level (catches a
         // misjudged floor). Outside speech the peak term is -110 dB: no effect.
         var endThreshold = Math.Max(Math.Max(MinStartDb, floorDb + EndAboveFloorDb), _speechPeakDb - EndBelowSpeechDb);
@@ -100,7 +109,20 @@ public sealed class VoiceActivityDetector
                 _warmupMs += frameMs; // still learning the room
                 return default;
             }
-            _loudMs = db > startThreshold ? _loudMs + frameMs : 0;
+            // Loud time adds up across the short dips between syllables: only a quiet stretch of
+            // ResumeMs or more starts the count again. Without this, a dip of one frame (21 ms)
+            // reset it, and with the higher threshold while the assistant speaks, speech that
+            // was well above it never stayed above for 200 ms in a row (no barge-in).
+            if (db > startThreshold)
+            {
+                _loudMs += frameMs;
+                _startGapMs = 0;
+            }
+            else if (_loudMs > 0 && (_startGapMs += frameMs) >= ResumeMs)
+            {
+                _loudMs = 0;
+                _startGapMs = 0;
+            }
             if (_loudMs >= StartMs)
             {
                 InSpeech = true;
@@ -111,6 +133,7 @@ public sealed class VoiceActivityDetector
                 _preroll.Clear();
                 _prerollMs = 0;
                 _loudMs = 0;
+                _startGapMs = 0;
                 _speechPeakDb = _levelDb;
                 return new VadResult(VadEvent.SpeechStarted);
             }
@@ -155,6 +178,6 @@ public sealed class VoiceActivityDetector
         _prerollMs = 0;
         _frames = [];
         _speechPeakDb = FloorMinDb;
-        _loudMs = _speechMs = _silenceMs = _resumeMs = 0;
+        _loudMs = _startGapMs = _speechMs = _silenceMs = _resumeMs = 0;
     }
 }
