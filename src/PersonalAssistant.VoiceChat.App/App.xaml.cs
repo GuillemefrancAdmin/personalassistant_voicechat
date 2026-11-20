@@ -1,7 +1,9 @@
 ﻿using System.IO;
 using System.Net.Http;
 using System.Windows;
+using PersonalAssistant.VoiceChat.App.Control;
 using PersonalAssistant.VoiceChat.App.ViewModels;
+using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 
 namespace PersonalAssistant.VoiceChat.App;
@@ -9,6 +11,7 @@ namespace PersonalAssistant.VoiceChat.App;
 public partial class App : Application
 {
     private MainViewModel? _viewModel;
+    private ControlServer? _control;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -37,10 +40,41 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
         _ = _viewModel.InitializeAsync();
+        _ = StartControlAsync(settings, _viewModel);
+    }
+
+    /// <summary>The local control point for an AI agent (CONTROL_MCP_ENABLED). A failure is shown in the
+    /// settings panel and logged; the app goes on without it.</summary>
+    private async Task StartControlAsync(AppSettings settings, MainViewModel vm)
+    {
+        if (!settings.ControlMcpEnabled) return;
+        if (settings.ControlMcpToken.Length == 0)
+        {
+            vm.ControlStatus = "non démarré : CONTROL_MCP_TOKEN est vide";
+            return;
+        }
+        var events = new ControlEventLog();
+        var adapter = new AssistantControlAdapter(vm, Dispatcher, events);
+        try
+        {
+            _control = await ControlServer.StartAsync(settings.ControlMcpPort, settings.ControlMcpToken, adapter, events, AppLog.Write);
+            vm.ControlStatus = _control.Endpoint.ToString();
+            AppLog.Write($"control point listening on {_control.Endpoint}");
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or System.Net.Sockets.SocketException)
+        {
+            vm.ControlStatus = $"n'a pas pu démarrer sur le port {settings.ControlMcpPort} : {e.Message}";
+            AppLog.Write($"control point failed to start: {e.Message}");
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        if (_control is not null)
+        {
+            try { _control.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); }
+            catch (AggregateException) { /* closing anyway */ }
+        }
         _viewModel?.Dispose();
         base.OnExit(e);
     }

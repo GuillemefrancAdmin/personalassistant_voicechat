@@ -47,11 +47,15 @@ A "Mains libres (détection de la voix)" option SHALL choose hands-free mode. Tu
 - **THEN** listening starts and then stops, and the hands-free option stays on
 
 ### Requirement: Voice activity detection
-While listening, the app SHALL keep the microphone open. Speech starts when the level stays at least 12 dB above the noise floor (and above -50 dBFS) for 200 ms. While the assistant is speaking, that threshold SHALL be 10 dB higher.
+While listening, the app SHALL keep the microphone open. Speech starts when the level stays at least 12 dB above the noise floor (and above -50 dBFS) for 200 ms. Dips below the threshold shorter than 100 ms (the gaps between syllables) SHALL NOT restart that count; a quieter stretch of 100 ms or more SHALL. While the assistant is speaking, the margin above the noise floor SHALL be 10 dB higher (22 dB); the -50 dBFS minimum SHALL stay the same, so a normal voice can interrupt in a quiet room.
 
 #### Scenario: Speech detected
 - **WHEN** the user speaks loudly enough for 200 ms while listening
 - **THEN** the app enters the speech state and shows "Je t'écoute…"
+
+#### Scenario: Barge-in over the assistant's voice
+- **WHEN** the assistant is speaking and the user talks well above the raised threshold, with short dips between syllables
+- **THEN** speech is detected after 200 ms of loud signal, counted across the dips
 
 #### Scenario: Assistant voice does not trigger itself
 - **WHEN** the assistant is speaking and the microphone picks up its voice at 15 dB above the noise floor
@@ -65,11 +69,15 @@ While listening, the app SHALL track the background noise level on every frame, 
 - **THEN** no speech start is detected, because the floor climbs to the noise level
 
 ### Requirement: Speech start interrupts the assistant
-When speech is detected, the app SHALL stop the voice currently playing and drop the rest of the answer being read. The recording SHALL begin with the 400 ms of audio from just before speech was detected.
+When speech is detected, the app SHALL stop the voice currently playing and drop the rest of the answer being read. While the assistant is speaking, it SHALL do so only once the speech is confirmed, that is once it has 500 ms of voiced time including the 400 ms before detection (the length below which a recording is dropped), so a knock or a breath does not cut the answer; a burst that is dropped SHALL leave the answer playing. The recording SHALL begin with the 400 ms of audio from just before speech was detected.
 
 #### Scenario: Barge-in
 - **WHEN** the assistant is reading an answer and the user starts speaking
-- **THEN** the voice stops at once and the new recording includes the 400 ms preceding detection
+- **THEN** the voice stops about 0.1 s after speech is detected, and the new recording includes the 400 ms preceding detection
+
+#### Scenario: Knock during an answer
+- **WHEN** the assistant is reading an answer and a short loud sound (a knock, a breath) is detected as speech, then dropped as too short
+- **THEN** the answer keeps playing
 
 ### Requirement: End of speech submits the question
 Speech ends after a 900 ms pause (see Pause detection), or after 30 s of speech. Sounds above the threshold shorter than 100 ms (breaths, clicks) SHALL NOT break the pause. Recordings with less than 500 ms of actual speech SHALL be dropped. Longer ones SHALL be submitted, and the app SHALL go on listening. Latency SHALL count from the real end of speech, before the 900 ms pause.

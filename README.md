@@ -58,7 +58,7 @@ Every choice above is remembered in `%APPDATA%\PersonalAssistantVoiceChat\prefer
 ## Requirements
 
 - Windows 10/11 x64
-- To run a published build: the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (the installer bundles it). To build: the .NET 10 SDK.
+- To run a published build: the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) and the ASP.NET Core Runtime 10 (used by the [local control point](#local-control-point-for-an-ai-agent)); the installer bundles both. To build: the .NET 10 SDK.
 - A LiteLLM proxy with a model that **accepts `input_audio`** content
 - [Voice Studio](https://github.com/debpalash/VoiceStudio) for reading answers aloud
 - Optional: a stronger model for relay mode (LM Studio), SearXNG + LiteLLM `search_tools` for web search, the speaker model for "Reconnaître les voix"
@@ -99,7 +99,7 @@ The app reads `.env` from its own folder, or from the current folder when its fo
 dotnet publish src\PersonalAssistant.VoiceChat.App -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
 ```
 
-Copy the exe from `src\PersonalAssistant.VoiceChat.App\bin\Release\net10.0-windows\win-x64\publish\` to any folder, with a `.env` next to it (and `models\speaker\` for speaker recognition).
+Copy the contents of `src\PersonalAssistant.VoiceChat.App\bin\Release\net10.0-windows\win-x64\publish\` to any folder: the exe, plus `onnxruntime.dll` and `sherpa-onnx-c-api.dll`, which speaker recognition needs and which stay outside the single file. Put a `.env` next to them (and `models\speaker\` for speaker recognition). Without the DLLs or the model, the app still runs and answers, without names.
 
 **Installer**: `.\installer\build-installer.ps1` builds a self-contained Inno Setup installer in `publish\installer\`. It carries this repo's `.env` **with its keys** (`-StripKeys` empties them), so keep it on your own machines; see the script header for the options.
 
@@ -151,8 +151,40 @@ When the app starts (in Répondre mode with reading aloud), it loads every model
 | `VOICE_STUDIO_LANGUAGE` | `fr` | Language of the spoken answers (ISO 639-1); empty lets Voice Studio guess |
 | `VOICE_STUDIO_NUM_STEP` | *(empty)* | OmniVoice generation steps. Empty = Voice Studio's default (16) |
 | `VOICE_STUDIO_SEED` | `42` | Seed sent with every chunk, so the sentences of an answer sound alike. Empty = random |
+| `CONTROL_MCP_ENABLED` | off | `1` starts the [local control point](#local-control-point-for-an-ai-agent) for an AI agent |
+| `CONTROL_MCP_PORT` | `8765` | Its port, on 127.0.0.1 only (1 to 65535) |
+| `CONTROL_MCP_TOKEN` | *(empty)* | Bearer token every control request must carry; required when enabled |
 
 `.env` is git-ignored. Never commit your keys. `FFMPEG_BIN` and the `SERVER_*` settings of the former web app are no longer used.
+
+## Local control point for an AI agent
+
+With `CONTROL_MCP_ENABLED=1`, the app runs a [Model Context Protocol](https://modelcontextprotocol.io) server at `http://127.0.0.1:8765/mcp` (Streamable HTTP), so an AI agent on this PC, such as Claude Code, can drive it in real time: ask questions without speaking, send recordings, change options and follow answers as they stream. It is how the voice scenarios (web search confirmation, interruption, Découpage) can be tested without someone at the microphone. Off by default; with it off, no port is opened.
+
+```dotenv
+CONTROL_MCP_ENABLED=1
+CONTROL_MCP_PORT=8765
+CONTROL_MCP_TOKEN=<a long random string>
+```
+
+Restart the app; the settings panel shows « Contrôle IA : http://127.0.0.1:8765/mcp », or why it could not start (for example, port already in use). Then register it with the agent, for example Claude Code:
+
+```powershell
+claude mcp add --transport http personalassistant http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
+```
+
+| Tool | What it does |
+| --- | --- |
+| `get_state` | Mode, options, voice and voices offered, hands-free state (off / listening / speech), whether an answer is being generated or spoken, the pending search, conversation turns, last error |
+| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free) and start or stop listening. Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
+| `ask_text` | Ask a question as text (Répondre mode): answered like a spoken one (relay, web search and « oui » / « non », conversation, reading aloud, history), without transcription. `wait=true` returns the answer and its stats |
+| `ask_audio` | Send a WAV (PCM 16-bit or float 32-bit, mono or stereo, 16 kHz or more, at most 60 s) by path or base64. `as=recording`: processed like push-to-record. `as=microphone`: played in real time into the voice detection in place of the microphone (listening must be on), to test speech start, barge-in and dropped bursts; the real microphone is ignored meanwhile |
+| `stop` | Same as Arrêter / Escape |
+| `new_conversation` | Same as « Nouvelle conversation » |
+| `get_history` | History entries with question, answer, searches, turn, speaker and stats; questions from the control point are marked « via contrôle IA » |
+| `get_events` | Live events after a sequence number (question, answer text, searches, speaker, completed, voice started and stopped, listening state, speech started, confirmed, ended and dropped, errors), with an optional wait of up to 30 s |
+
+**Security.** The server listens on 127.0.0.1 only: nothing on the LAN or tailnet can reach it. Every request needs the token (HTTP 401 otherwise). Any process on this PC that knows the token can make the app speak, listen and send questions to the models, so keep the token private. Keys from `.env` are never returned. Every call is written to `app.log`.
 
 ## Stats
 

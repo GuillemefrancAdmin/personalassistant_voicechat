@@ -160,6 +160,49 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void Control_mcp_defaults_off()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>());
+        Assert.False(s.ControlMcpEnabled);
+        Assert.Equal(8765, s.ControlMcpPort);
+        Assert.Equal("", s.ControlMcpToken);
+        Assert.Empty(s.Validate());
+        var example = AppSettings.FromSources(None, EnvFile.Read(Path.Combine(RepoRoot.Path, ".env.example")));
+        Assert.False(example.ControlMcpEnabled);
+    }
+
+    [Fact]
+    public void Control_mcp_enabled_with_token_and_port()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>
+        {
+            ["CONTROL_MCP_ENABLED"] = "1", ["CONTROL_MCP_PORT"] = "9001", ["CONTROL_MCP_TOKEN"] = " secret ",
+        });
+        Assert.True(s.ControlMcpEnabled);
+        Assert.Equal(9001, s.ControlMcpPort);
+        Assert.Equal("secret", s.ControlMcpToken);
+        Assert.Empty(s.Validate());
+    }
+
+    [Fact]
+    public void Control_mcp_enabled_without_token_is_reported()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string> { ["CONTROL_MCP_ENABLED"] = "true" });
+        Assert.Contains(s.Validate(), e => e.Contains("CONTROL_MCP_TOKEN"));
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("70000")]
+    [InlineData("0")]
+    public void Control_mcp_port_invalid_is_reported(string value)
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string> { ["CONTROL_MCP_PORT"] = value });
+        Assert.Contains(s.Validate(), e => e.Contains("CONTROL_MCP_PORT"));
+        Assert.Equal(8765, s.ControlMcpPort);
+    }
+
+    [Fact]
     public void Conversation_max_chars_default_and_custom()
     {
         Assert.Equal(8000, AppSettings.FromValues(new Dictionary<string, string>()).ConversationMaxChars);

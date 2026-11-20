@@ -1,0 +1,17 @@
+{
+  "version": 3,
+  "processes": [
+    {
+      "id": "06435bac-7263-48cf-a0e9-8e12a5580219",
+      "operation": "plan",
+      "changeName": "changes",
+      "agentId": "claude-cli",
+      "mutating": false,
+      "state": "running",
+      "createdAt": "2026-11-13T18:35:22.193Z",
+      "startedAt": "2026-11-13T18:35:22.193Z",
+      "progress": "waiting for the operator's answer to 2 questions"
+    }
+  ],
+  "checkpointSessions": []
+}

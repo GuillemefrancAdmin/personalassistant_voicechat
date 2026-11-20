@@ -10,18 +10,28 @@ namespace PersonalAssistant.VoiceChat.App.Audio;
 
 /// <summary>One always-open WASAPI output that plays a <see cref="ScheduledMixer"/> at the
 /// device's own rate (the speech queue resamples Voice Studio's 24 kHz audio to it), so
-/// consecutive chunks join without device start gaps.</summary>
+/// consecutive chunks join without device start gaps. It follows the Windows default output:
+/// when that changes, the output is reopened on the new device.</summary>
 public sealed class PlaybackEngine : IAudioScheduler, IDisposable
 {
     private const int LatencyMs = 50;
     private readonly object _lock = new();
     private WasapiPlayer? _output;
     private ScheduledMixer _mixer;
+    private readonly MMDeviceEnumerator _notifier = new();
+    private readonly MMDeviceNotificationClient _devices;
+    private bool _disposed;
 
     public PlaybackEngine()
     {
         _mixer = new ScheduledMixer(DeviceSampleRate());
         _mixer.Idle += OnMixerIdle;
+        // Raised on a Windows audio thread that must not open or close streams: hand it off.
+        _devices = _notifier.CreateNotificationClient(useSynchronizationContext: false);
+        _devices.DefaultDeviceChanged += (_, e) =>
+        {
+            if (e.Flow == DataFlow.Render && e.Role == Role.Console) Task.Run(OnDefaultDeviceChanged);
+        };
     }
 
     public event Action? Idle;
@@ -84,6 +94,36 @@ public sealed class PlaybackEngine : IAudioScheduler, IDisposable
         _output = output;
     }
 
+    /// <summary>The default output changed: close the current output and, if audio is playing,
+    /// reopen at once on the new device (same mixer, so the queued chunks keep their timing).
+    /// Otherwise the next chunk opens it.</summary>
+    private void OnDefaultDeviceChanged()
+    {
+        lock (_lock)
+        {
+            if (_disposed || _output is null) return;
+            CloseOutput();
+            if (!_mixer.IsPlaying) return;
+            try
+            {
+                EnsureOutput();
+            }
+            catch (Exception e) when (e is COMException or InvalidOperationException)
+            {
+                Trace.WriteLine($"[playback] reopen on the new default device failed: {e.Message}");
+            }
+        }
+    }
+
+    // Called under _lock.
+    private void CloseOutput()
+    {
+        if (_output is null) return;
+        _output.PlaybackStopped -= OnPlaybackStopped;
+        _output.Dispose();
+        _output = null;
+    }
+
     private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
     {
         lock (_lock)
@@ -104,11 +144,12 @@ public sealed class PlaybackEngine : IAudioScheduler, IDisposable
     {
         lock (_lock)
         {
-            if (_output is null) return;
-            _output.PlaybackStopped -= OnPlaybackStopped;
-            _output.Dispose();
-            _output = null;
+            if (_disposed) return;
+            _disposed = true;
+            CloseOutput();
         }
+        _devices.Dispose();
+        _notifier.Dispose();
     }
 
     /// <summary>Copies a mono source to every output channel.</summary>

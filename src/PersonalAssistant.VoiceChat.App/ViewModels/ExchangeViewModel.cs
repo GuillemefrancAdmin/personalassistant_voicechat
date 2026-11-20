@@ -71,9 +71,10 @@ public sealed record ConversationSeparator;
 public sealed partial class ExchangeViewModel : ObservableObject
 {
     public ExchangeViewModel(int number, string? text, string? question, string? answer, MessageStatsViewModel stats,
-        SearchLines? searches = null, int? turn = null, string? speakerName = null)
+        SearchLines? searches = null, int? turn = null, string? speakerName = null, bool fromControl = false)
     {
         Number = number;
+        FromControl = fromControl;
         Turn = turn;
         SpeakerName = speakerName;
         Text = text;
@@ -94,8 +95,13 @@ public sealed partial class ExchangeViewModel : ObservableObject
     /// <summary>First name of the recognised speaker, or null.</summary>
     public string? SpeakerName { get; }
 
-    /// <summary>The question and its label: « TA QUESTION », or the speaker's name when recognised.</summary>
-    public QuestionBlock QuestionBlock => new(SpeakerName is { } n ? $"Question de {n}" : "Ta question", Question ?? "");
+    /// <summary>Asked through the local control point (an AI agent), not at the microphone.</summary>
+    public bool FromControl { get; }
+
+    /// <summary>The question and its label: « TA QUESTION », or the speaker's name when recognised;
+    /// « via contrôle IA » when an agent asked it.</summary>
+    public QuestionBlock QuestionBlock => new(
+        (SpeakerName is { } n ? $"Question de {n}" : "Ta question") + (FromControl ? " · via contrôle IA" : ""), Question ?? "");
 
     public bool IsQa => Answer is not null;
     public bool HasQuestion => !string.IsNullOrEmpty(Question);

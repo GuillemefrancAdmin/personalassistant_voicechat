@@ -50,8 +50,8 @@
 
 ## 8. Windows audio devices (voice-capture, answer-playback)
 
-- [ ] 8.1 Implement `MicrophoneCapture` (WASAPI shared mode, communications category, float mono frames, levels/FFT for the waveform, exceptions mapped to the microphone-denied error). Verify manually: the waveform moves when speaking, and unplugging or disabling the mic shows the error.
-- [ ] 8.2 Implement `ScheduledMixer` + `PlaybackEngine` (one `WasapiOut`, 24 kHz→device resampling, a sample clock, `Schedule` returning the start time and stall, `Stop`, the `Idle` event) implementing `IAudioScheduler`. Verify with a unit test of the mixer's scheduling math (start = max(now+50 ms, prevEnd), pauses of 0.2/0.4 s), and manually that two chunks play without a click or gap.
+- [x] 8.1 Implement `MicrophoneCapture` (WASAPI shared mode, communications category, float mono frames, levels/FFT for the waveform, exceptions mapped to the microphone-denied error). Verify manually: the waveform moves when speaking, and unplugging or disabling the mic shows the error.
+- [x] 8.2 Implement `ScheduledMixer` + `PlaybackEngine` (one `WasapiOut`, 24 kHz→device resampling, a sample clock, `Schedule` returning the start time and stall, `Stop`, the `Idle` event) implementing `IAudioScheduler`. Verify with a unit test of the mixer's scheduling math (start = max(now+50 ms, prevEnd), pauses of 0.2/0.4 s), and manually that two chunks play without a click or gap.
 
 ## 9. WPF user interface (all capabilities)
 
@@ -59,7 +59,7 @@
 - [x] 9.2 Implement `MainViewModel` startup (load settings, show validation errors, load preferences, load voices with "Voix indisponibles : …" on failure, ↻ refresh, warm-up when Répondre + reading aloud is selected or the voice changes). Verify by running against Voice Studio, then with Voice Studio stopped.
 - [ ] 9.3 Wire push-to-record and live preview (timer mm:ss, preview every 5 s in Transcrire mode only, one at a time, errors ignored, live toggle in settings). Verify manually: record 12 s in Transcrire mode and watch the preview update twice, then confirm no preview runs in Répondre mode.
 - [ ] 9.4 Wire the answer flow (from `RunAsync`): the streaming card with the "Ta question" block, tags stripped for display, chunker + queue fed from the deltas, a newer question cancelling the older one, history entries added on completion, model errors shown. Verify manually in Répondre mode with each Découpage option and with relay on and off.
-- [ ] 9.5 Wire hands-free mode (the checkbox only relabels the button to Écouter, toggle listening, VAD results stop the voice and submit, "Je t'écoute…" status, turning it on during a recording submits it; blue button while waiting, green while speech is detected). Verify manually with headphones: ask two questions in a row, and interrupt an answer by speaking.
+- [x] 9.5 Wire hands-free mode (the checkbox only relabels the button to Écouter, toggle listening, VAD results stop the voice and submit, "Je t'écoute…" status, turning it on during a recording submits it; blue button while waiting, green while speech is detected). Verify manually with headphones: ask two questions in a row, and interrupt an answer by speaking.
 - [ ] 9.6 Wire Arrêter + Escape (`StopAllCommand`: voice, generation, recording discarded, listening off; enabled state; mode selector locked while busy). Verify manually for each of the four situations in the interaction-control spec.
 - [ ] 9.7 Implement the history cards (Transcript/Échange #n, Copy formats) and the stats chips with French tooltips, ms/s formatting and live TTS stats (voice, count, mean/first synthesis, audio, RTF, stalls, Voix → voix). Add unit tests for the formatting helper (349.6 ms → "350 ms", 1400 → "1.40 s") and verify the chips manually after one transcription and one spoken answer.
 - [ ] 9.8 Persist preferences on change (voice, Découpage, expressions, relay, hands-free, live) and show the active configuration without keys in the settings panel. Verify manually by restarting the app, and check that `LITELLM_API_KEY` never appears.
@@ -67,7 +67,7 @@
 ## 10. Parity verification
 
 - [ ] 10.1 Run the Python app and the .NET app against the same LiteLLM and Voice Studio with the same five French recordings (including the spider and octopus questions). Compare the transcripts, the answers and the first-token / Voix → voix latencies, in push-to-record and hands-free, plus the three web search turns (the Saguenay weather question answered « oui », then « non », then « Pourquoi le ciel est bleu ? »), and record the results in the change folder as `parity.md`. Verify that no latency regresses by more than 10% and that the transcripts are at least as accurate.
-- [ ] 10.2 Publish with `dotnet publish src/PersonalAssistant.VoiceChat.App -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true` and run the exe from a clean folder with only `.env`. Verify that it starts, lists the voices and answers a question.
+- [x] 10.2 Publish with `dotnet publish src/PersonalAssistant.VoiceChat.App -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true` and run the exe from a clean folder with only `.env`. Verify that it starts, lists the voices and answers a question.
 
 ## 11. Cut-over
 

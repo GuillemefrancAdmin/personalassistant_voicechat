@@ -69,6 +69,12 @@ public sealed record AppSettings
     public string SearchAcceptedText { get; init; } = "D'accord, je lance la recherche.";
     public string SearchDeclinedText { get; init; } = "D'accord.";
 
+    /// <summary>Local control point for an AI agent (MCP on 127.0.0.1); off by default.</summary>
+    public bool ControlMcpEnabled { get; init; }
+    public int ControlMcpPort { get; init; } = 8765;
+    /// <summary>Bearer token every control request must carry; required when enabled.</summary>
+    public string ControlMcpToken { get; init; } = "";
+
     /// <summary>Problems found while loading (bad numbers, bad URLs), one message per setting.</summary>
     public IReadOnlyList<string> Errors { get; init; } = [];
 
@@ -127,6 +133,20 @@ public sealed record AppSettings
                 return fallback.TrimEnd('/');
             }
             return v;
+        }
+
+        var controlEnabled = values.TryGetValue("CONTROL_MCP_ENABLED", out var cme)
+            && cme.Trim().ToLowerInvariant() is "1" or "true" or "yes" or "on";
+        var controlToken = Str("CONTROL_MCP_TOKEN", d.ControlMcpToken).Trim();
+        if (controlEnabled && controlToken.Length == 0)
+            errors.Add("CONTROL_MCP_TOKEN must be set when CONTROL_MCP_ENABLED is on.");
+        var controlPort = d.ControlMcpPort;
+        if (values.TryGetValue("CONTROL_MCP_PORT", out var cmp))
+        {
+            if (int.TryParse(cmp.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) && port is >= 1 and <= 65535)
+                controlPort = port;
+            else
+                errors.Add($"CONTROL_MCP_PORT must be a whole number from 1 to 65535 (got \"{cmp.Trim()}\").");
         }
 
         var answerFromText = values.TryGetValue("ANSWER_FROM_TEXT", out var aft)
@@ -199,6 +219,9 @@ public sealed record AppSettings
             SearchReplyPrompt = Str("SEARCH_REPLY_PROMPT", d.SearchReplyPrompt),
             SearchAcceptedText = Str("SEARCH_ACCEPTED_TEXT", d.SearchAcceptedText),
             SearchDeclinedText = Str("SEARCH_DECLINED_TEXT", d.SearchDeclinedText),
+            ControlMcpEnabled = controlEnabled,
+            ControlMcpPort = controlPort,
+            ControlMcpToken = controlToken,
             Errors = errors,
         };
     }

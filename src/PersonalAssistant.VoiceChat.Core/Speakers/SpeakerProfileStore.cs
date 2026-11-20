@@ -99,8 +99,26 @@ public sealed class SpeakerProfileStore
         var file = new FileModel { Model = _modelName, Dim = _dim, Profiles = _profiles };
         var tmp = Path.Combine(dir, $"{Path.GetFileName(_path)}.{Guid.NewGuid():N}.tmp");
         File.WriteAllText(tmp, JsonSerializer.Serialize(file, Json));
-        if (File.Exists(_path)) File.Replace(tmp, _path, null);
-        else File.Move(tmp, _path);
+        // Antivirus or the search indexer can hold the file for a moment after it was written
+        // ("Unable to remove the file to be replaced"): retry briefly before giving up.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (File.Exists(_path)) File.Replace(tmp, _path, null);
+                else File.Move(tmp, _path);
+                return;
+            }
+            catch (IOException) when (attempt < 10)
+            {
+                Thread.Sleep(20 * attempt);
+            }
+            catch
+            {
+                File.Delete(tmp);
+                throw;
+            }
+        }
     }
 
     /// <summary>Name with surrounding spaces removed, checked for length. Throws when empty or too long.</summary>
