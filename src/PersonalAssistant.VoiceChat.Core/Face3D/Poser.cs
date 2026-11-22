@@ -56,12 +56,25 @@ public sealed class Poser
                 minY = MathF.Min(minY, v.Y);
             }
         if (top == float.MinValue) { top = 1; minY = 0; }
-        if (model.Head >= 0)
+        if (model.Neck >= 0)
+        {
+            // A bust: from the top of the head down to the upper chest, as far below the neck's base as 0.9 of the
+            // neck-to-top height (about armpit height on a human), never below the model's lowest point.
+            var neck = Vector3.Transform(Vector3.Zero, _world[model.Neck] * _root);
+            var bottom = MathF.Max(minY, neck.Y - BustBelowNeck * MathF.Max(0.01f, top - neck.Y));
+            FrameCenter = new Vector3(neck.X, (top + bottom) / 2, neck.Z);
+            FrameHeight = top - bottom;
+            // The head and hair must fit side to side; the arms and sleeves may leave the frame, as in a portrait.
+            FrameWidth = 2 * HalfWidthAbove(neck.Y, neck.X);
+            _pivot = model.Head >= 0 ? Vector3.Transform(Vector3.Zero, _world[model.Head] * _root) : neck;
+        }
+        else if (model.Head >= 0)
         {
             var head = Vector3.Transform(Vector3.Zero, _world[model.Head] * _root);
             var bottom = head.Y - 0.55f * MathF.Max(0.01f, top - head.Y);
             FrameCenter = new Vector3(head.X, (top + bottom) / 2, head.Z);
             FrameHeight = top - bottom;
+            FrameWidth = 2 * HalfWidthAbove(bottom, head.X);
             _pivot = head;
         }
         else
@@ -70,15 +83,33 @@ public sealed class Poser
             var center = Centroid(bottom);
             FrameCenter = new Vector3(center.X, (top + bottom) / 2, center.Z);
             FrameHeight = top - bottom;
+            FrameWidth = 2 * HalfWidthAbove(bottom, center.X);
             _pivot = new Vector3(center.X, bottom, center.Z);
         }
     }
 
-    /// <summary>The middle of the head and neck in face space, for <see cref="HeadCamera.Frame"/>.</summary>
+    /// <summary>How far below the neck's base the bust framing goes, as a share of the neck-to-top height.</summary>
+    public const float BustBelowNeck = 0.9f;
+
+    /// <summary>The largest sideways distance from <paramref name="centerX"/> of a rest-pose vertex above <paramref name="bottom"/>.</summary>
+    private float HalfWidthAbove(float bottom, float centerX)
+    {
+        var half = 0f;
+        foreach (var d in _draws)
+            foreach (var v in d.Pos)
+                if (v.Y >= bottom) half = MathF.Max(half, MathF.Abs(v.X - centerX));
+        return half;
+    }
+
+    /// <summary>The middle of the framed part (head to upper chest, or head and neck without a neck bone) in face space,
+    /// for <see cref="HeadCamera.Frame"/>.</summary>
     public Vector3 FrameCenter { get; }
 
-    /// <summary>The height of the head and neck, for <see cref="HeadCamera.Frame"/>.</summary>
+    /// <summary>The height of the framed part, for <see cref="HeadCamera.Frame"/>.</summary>
     public float FrameHeight { get; }
+
+    /// <summary>The width of the framed part (shoulder to shoulder on a bust), for <see cref="HeadCamera.Frame"/>.</summary>
+    public float FrameWidth { get; }
 
     /// <summary>The point the head turns around when the model has no skin.</summary>
     public Vector3 Pivot => _pivot;

@@ -45,8 +45,8 @@ if (args.Length > 4 && args[4] == "--bench")
     var bw = int.Parse(args[2]);
     var bh = int.Parse(args[3]);
     var fb = new FrameBuffer(bw, bh);
-    var cam = HeadCamera.Frame(poser.FrameCenter, poser.FrameHeight, (float)bw / bh);
-    foreach (var threads in new[] { 1, new Rasterizer().Threads })
+    var cam = HeadCamera.Frame(poser.FrameCenter, poser.FrameHeight, (float)bw / bh, width: poser.FrameWidth);
+    foreach (var threads in new[] { 1, 2, 3, 4, new Rasterizer().Threads }.Distinct())
     {
         var r = new Rasterizer { Threads = threads };
         var l = new Lighting();
@@ -70,7 +70,7 @@ var rasterizer = new Rasterizer();
 var lighting = new Lighting { RimStrength = 0.45f };
 var hi = new FrameBuffer(width * 2, height * 2);
 var frame = new FrameBuffer(width, height);
-var camera = HeadCamera.Frame(poser.FrameCenter, poser.FrameHeight, (float)width / height);
+var camera = HeadCamera.Frame(poser.FrameCenter, poser.FrameHeight, (float)width / height, width: poser.FrameWidth);
 
 var shots = new (string Name, FacePose Pose)[]
 {

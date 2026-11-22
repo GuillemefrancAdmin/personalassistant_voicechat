@@ -397,6 +397,30 @@ public class BuiltInHeadTests
     }
 
     [Theory]
+    [InlineData("head-female.glb")]
+    [InlineData("head-male.glb")]
+    public void The_head_and_both_shoulders_are_inside_the_card(string file)
+    {
+        var poser = new Poser(ModelLoader.Load(AssetPath(file), new FakeDecoder()));
+        const float aspect = 560f / 440f;          // the record card's face view
+        var cam = HeadCamera.Frame(poser.FrameCenter, poser.FrameHeight, aspect, width: poser.FrameWidth);
+        var viewProjection = cam.View * cam.Projection;
+        // Everything from just below the neck's base up (head, neck, shoulders) projects inside the image.
+        var shoulderLine = poser.FrameCenter.Y - 0.1f * poser.FrameHeight;
+        var upper = poser.Apply(new FacePose()).SelectMany(b => b.Positions.ToArray()).Where(v => v.Y >= shoulderLine).ToList();
+        Assert.NotEmpty(upper);
+        foreach (var v in upper)
+        {
+            var c = System.Numerics.Vector4.Transform(new System.Numerics.Vector4(v, 1), viewProjection);
+            Assert.InRange(c.X / c.W, -1f, 1f);
+            Assert.InRange(c.Y / c.W, -1f, 1f);
+        }
+        // And the shoulders are really there: at that line the body is far wider than a neck (about 0.06 m each side).
+        var shoulders = upper.Where(v => v.Y < shoulderLine + 0.03f).Max(v => MathF.Abs(v.X - poser.FrameCenter.X));
+        Assert.True(shoulders > 0.12f, $"half-width at the shoulder line {shoulders:F3} m");
+    }
+
+    [Theory]
     [InlineData("head-female.glb", "Tête intégrée (femme)")]
     [InlineData("head-male.glb", "Tête intégrée (homme)")]
     public void Each_bundled_head_has_every_expression_and_bone_and_its_credits(string file, string title)
@@ -408,12 +432,15 @@ public class BuiltInHeadTests
         Assert.Equal("CC0 1.0", m.License);
         Assert.Equal(title, m.Title);
         var triangles = m.Meshes.SelectMany(x => x.Primitives).Sum(p => p.Indices.Length / 3);
-        Assert.InRange(triangles, 1000, 30_000);
+        Assert.InRange(triangles, 1000, 45_000);
+        // A bust: the top is part of the model.
+        Assert.Contains(m.Meshes, x => x.Name is { } n && n.Contains("suit", StringComparison.OrdinalIgnoreCase));
         Assert.InRange(m.Materials.Count(x => x.Texture is not null), 1, 8);
 
         // It poses: the framing is a human head (metres) and an open mouth moves vertices.
         var poser = new Poser(m);
-        Assert.InRange(poser.FrameHeight, 0.2f, 0.5f);
+        Assert.InRange(poser.FrameHeight, 0.35f, 0.7f);   // head to upper chest, in metres
+        Assert.InRange(poser.FrameWidth, 0.12f, 0.35f);   // the head and hair side to side
         var rest = poser.Apply(new FacePose()).Select(b => b.Positions.ToArray()).ToList();
         var open = poser.Apply(new FacePose { Aa = 1 });
         var moved = open.Select((b, i) => b.Positions.Zip(rest[i]).Max(z => System.Numerics.Vector3.Distance(z.First, z.Second))).Max();
