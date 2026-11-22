@@ -106,13 +106,12 @@ public sealed class AnswerPipeline(
 
     private static readonly TimeSpan GemmaLineTimeout = TimeSpan.FromSeconds(20);
 
-    private static readonly IReadOnlyDictionary<string, string> CiteHeaders =
-        new Dictionary<string, string> { [MemoryHeaders.Cite] = "1" };
-
-    /// <summary>Memories reported by a continuation stream, handed to the main loop, and the headers it sends.</summary>
-    private sealed class MemorySink(IReadOnlyDictionary<string, string>? headers)
+    /// <summary>Memories reported by a continuation stream, handed to the main loop, and the Mem0 headers answer
+    /// streams send (null for audio: the proxy gives no memories to audio).</summary>
+    private sealed class MemorySink(bool textAnswer, bool cite)
     {
-        public IReadOnlyDictionary<string, string>? Headers { get; } = headers;
+        public IReadOnlyDictionary<string, string>? HeadersFor(string question) =>
+            textAnswer && question.Trim().Length > 0 ? MemoryHeaders.ForAnswer(question, cite) : null;
         public IReadOnlyList<UsedMemory>? Pending { get; set; }
 
         public MemoriesUsed? Take()
@@ -232,8 +231,8 @@ public sealed class AnswerPipeline(
             if (query.Length > 0) stats.SearchPending = query;
         }
 
-        // Citations are asked for on answer streams made from the question's text (the proxy gives no memories to audio).
-        var memories = new MemorySink(answerMode && req.CiteMemory && question.Length > 0 ? CiteHeaders : null);
+        // Answer streams made from the question's text name it to the proxy's Mem0 hook, and ask for citations when on.
+        var memories = new MemorySink(answerMode && question.Length > 0, req.CiteMemory);
         JsonObject payload;
         if (question.Length > 0)
         {
@@ -260,7 +259,7 @@ public sealed class AnswerPipeline(
         ChatStream? upstream = null;
         try
         {
-            if (fixedText is null) upstream = await client.OpenStreamAsync(payload, ct, memories.Headers).ConfigureAwait(false);
+            if (fixedText is null) upstream = await client.OpenStreamAsync(payload, ct, memories.HeadersFor(question)).ConfigureAwait(false);
         }
         catch
         {
@@ -486,7 +485,7 @@ public sealed class AnswerPipeline(
         system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
         var payload = ChatPayloads.Continuation(
             settings.ContinueModel, $"{system} {settings.ContinuePrompt}", question, opener, settings.ContinueReasoningEffort, history);
-        await foreach (var delta in StreamContinuationAsync(payload, stats, memories, ct).ConfigureAwait(false))
+        await foreach (var delta in StreamContinuationAsync(payload, memories.HeadersFor(question), stats, memories, ct).ConfigureAwait(false))
             yield return delta;
     }
 
@@ -509,16 +508,17 @@ public sealed class AnswerPipeline(
         if (outcome.Error is not null) stats.WebSearchError = outcome.Error;
         var payload = ChatPayloads.SearchContinuation(settings.ContinueModel, system, question + DefaultPrompts.WebSearchHint,
             query, outcome.Text, settings.ContinueReasoningEffort, history);
-        await foreach (var delta in StreamContinuationAsync(payload, stats, memories, ct).ConfigureAwait(false))
+        await foreach (var delta in StreamContinuationAsync(payload, memories.HeadersFor(question), stats, memories, ct).ConfigureAwait(false))
             yield return delta;
     }
 
     /// <summary>Streams one continuation request's raw deltas; failures end it quietly.</summary>
     private async IAsyncEnumerable<string> StreamContinuationAsync(
-        JsonObject payload, AnswerStats stats, MemorySink memories, [EnumeratorCancellation] CancellationToken ct)
+        JsonObject payload, IReadOnlyDictionary<string, string>? headers, AnswerStats stats, MemorySink memories,
+        [EnumeratorCancellation] CancellationToken ct)
     {
         var t0 = Time.GetTimestamp();
-        var stream = await TryOpenAsync(payload, memories.Headers, ct).ConfigureAwait(false);
+        var stream = await TryOpenAsync(payload, headers, ct).ConfigureAwait(false);
         if (stream is null) yield break;
         if (stream.Memories.Count > 0) memories.Pending = stream.Memories;
         await using (stream.ConfigureAwait(false))
