@@ -332,7 +332,7 @@ public sealed class AnswerPipeline(
         {
             stats.OpenerChars = answer.Length;
             stats.OpenerCut = cut;
-            var filter = new ContinuationFilter(leadingSpace: !answer.EndsWith(' '));
+            var filter = new ContinuationFilter(leadingSpace: !answer.EndsWith(' '), alreadySaid: answer);
             // Only the opener greets; the continuation gets the name as context.
             var deltas = searchTask is null
                 ? ContinuationAsync(answerQuestion, answer, expressive, speakerName, history, stats, memories, ct)
