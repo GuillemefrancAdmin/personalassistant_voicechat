@@ -1,9 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace PersonalAssistant.VoiceChat.Core.Llm;
 
 /// <summary>One completed exchange of a conversation: the transcribed question and the
 /// answer as shown (one line, sound tags stripped).</summary>
 public sealed record ConversationTurn(string User, string Assistant)
 {
+    [JsonIgnore]
     public int Length => User.Length + Assistant.Length;
 }
 

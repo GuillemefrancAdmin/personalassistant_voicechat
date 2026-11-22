@@ -7,7 +7,7 @@
         xmlns:controls="clr-namespace:PersonalAssistant.VoiceChat.App.Controls"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-        Title="Personal Assistant Voicechat" Width="760" Height="940" MinWidth="560" MinHeight="600"
+        Title="Personal Assistant Voicechat" Width="1440" Height="940" MinWidth="1000" MinHeight="600"
         Background="{StaticResource WindowBg}" Foreground="{StaticResource Text}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
@@ -94,456 +94,638 @@
                 </ItemsControl>
             </StackPanel>
         </DataTemplate>
+        <!-- Enregistrer / Écouter: the big button at the bottom of the side bar, and a small copy in the activity bar
+             while the side bar is hidden (Tag="compact": no label) -->
+        <Style x:Key="RecordButtonStyle" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Command" Value="{Binding RecordButtonCommand}" />
+            <Setter Property="IsEnabled" Value="{Binding RecordButtonEnabled}" />
+            <Setter Property="ToolTip" Value="{Binding RecordButtonTooltip}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding RecordButtonLabel}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                                                <Viewbox Stretch="Uniform">
+                    <Grid Width="88" Height="88" Margin="12">
+                                                    <Ellipse x:Name="Glow" Fill="#40EF4444" Margin="-10" Opacity="0">
+                                                        <Ellipse.Effect>
+                                                            <BlurEffect Radius="18" />
+                                                        </Ellipse.Effect>
+                                                    </Ellipse>
+                                                    <Ellipse x:Name="Ring" StrokeThickness="3" Stroke="#4DFB923C">
+                                                        <Ellipse.Fill>
+                                                            <RadialGradientBrush>
+                                                                <GradientStop x:Name="Inner" Color="#26FB923C" Offset="0" />
+                                                                <GradientStop Color="#08FB923C" Offset="0.7" />
+                                                            </RadialGradientBrush>
+                                                        </Ellipse.Fill>
+                                                    </Ellipse>
+                                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <Grid Height="28" HorizontalAlignment="Center">
+                                                            <Ellipse x:Name="Dot" Width="28" Height="28">
+                                                                <Ellipse.Fill>
+                                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                                        <GradientStop Color="{StaticResource OrangeColor}" Offset="0" />
+                                                                        <GradientStop Color="{StaticResource MagentaColor}" Offset="1" />
+                                                                    </LinearGradientBrush>
+                                                                </Ellipse.Fill>
+                                                            </Ellipse>
+                                                            <Border x:Name="Square" Width="24" Height="24" CornerRadius="6" Background="{StaticResource Red}" Visibility="Collapsed" />
+                                                        </Grid>
+                                                        <TextBlock x:Name="Label" Text="{Binding RecordButtonLabel, Converter={x:Static vm:UpperCase.Instance}}"
+                                                                   FontFamily="{StaticResource Mono}" FontSize="10" Foreground="#BFEDE9E4" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                                    </StackPanel>
+                                                </Grid>
+                    </Viewbox>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="compact">
+                            <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                                                    <DataTrigger Binding="{Binding RecordButtonActive}" Value="True">
+                                                        <Setter TargetName="Ring" Property="Stroke" Value="#99EF4444" />
+                                                        <Setter TargetName="Ring" Property="Fill" Value="#33EF4444" />
+                                                        <Setter TargetName="Dot" Property="Visibility" Value="Collapsed" />
+                                                        <Setter TargetName="Square" Property="Visibility" Value="Visible" />
+                                                        <Setter TargetName="Label" Property="Foreground" Value="#F2F87171" />
+                                                    </DataTrigger>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter Property="Opacity" Value="0.4" />
+                                                        <Setter Property="Cursor" Value="Wait" />
+                                                    </Trigger>
+                                                    <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                                        <DataTrigger.EnterActions>
+                                                            <BeginStoryboard x:Name="PulseRec">
+                                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                                    <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" From="0.4" To="1" Duration="0:0:1" />
+                                                                </Storyboard>
+                                                            </BeginStoryboard>
+                                                        </DataTrigger.EnterActions>
+                                                        <DataTrigger.ExitActions>
+                                                            <StopStoryboard BeginStoryboardName="PulseRec" />
+                                                        </DataTrigger.ExitActions>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsSpeechDetected}" Value="True">
+                                                        <DataTrigger.EnterActions>
+                                                            <BeginStoryboard x:Name="PulseVad">
+                                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                                    <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" From="0.4" To="1" Duration="0:0:1" />
+                                                                </Storyboard>
+                                                            </BeginStoryboard>
+                                                        </DataTrigger.EnterActions>
+                                                        <DataTrigger.ExitActions>
+                                                            <StopStoryboard BeginStoryboardName="PulseVad" />
+                                                        </DataTrigger.ExitActions>
+                                                    </DataTrigger>
+                                                    <!-- Hands-free: blue while listening with no sound, green while speech is detected
+                                                         (after the red "active" trigger, so these win). -->
+                                                    <DataTrigger Binding="{Binding IsListeningIdle}" Value="True">
+                                                        <Setter TargetName="Ring" Property="Stroke" Value="#9938BDF8" />
+                                                        <Setter TargetName="Ring" Property="Fill" Value="#3338BDF8" />
+                                                        <Setter TargetName="Square" Property="Background" Value="{StaticResource Blue}" />
+                                                        <Setter TargetName="Label" Property="Foreground" Value="#F238BDF8" />
+                                                        <Setter TargetName="Glow" Property="Fill" Value="#4038BDF8" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsSpeechDetected}" Value="True">
+                                                        <Setter TargetName="Ring" Property="Stroke" Value="#9922C55E" />
+                                                        <Setter TargetName="Ring" Property="Fill" Value="#3322C55E" />
+                                                        <Setter TargetName="Square" Property="Background" Value="#22C55E" />
+                                                        <Setter TargetName="Label" Property="Foreground" Value="#F24ADE80" />
+                                                        <Setter TargetName="Glow" Property="Fill" Value="#4022C55E" />
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Window.InputBindings>
         <KeyBinding Key="Escape" Command="{Binding StopAllCommand}" />
     </Window.InputBindings>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel HorizontalAlignment="Center" Width="540" Margin="20,40,20,60">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="48" />
+            <ColumnDefinition Width="{Binding SideBarWidth, Mode=TwoWay, Converter={x:Static vm:PixelGridLength.Instance}}" MinWidth="{Binding SideBarMinWidth}" MaxWidth="560" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" MinWidth="420" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="{Binding HistoryWidth, Mode=TwoWay, Converter={x:Static vm:PixelGridLength.Instance}}" MinWidth="{Binding HistoryMinWidth}" MaxWidth="900" />
+            <ColumnDefinition Width="48" />
+        </Grid.ColumnDefinitions>
 
-            <!-- Header -->
-            <TextBlock Text="POWERED BY GEMMA 4" Style="{StaticResource MonoLabel}" Foreground="#99FB923C" HorizontalAlignment="Center" Margin="0,0,0,14" />
-            <TextBlock Text="Personal Assistant Voicechat" FontFamily="{StaticResource Display}" FontSize="44" FontWeight="Black" TextWrapping="Wrap" TextAlignment="Center"
-                       Foreground="{StaticResource TitleGradient}" HorizontalAlignment="Center" Margin="0,0,0,12" />
-            <TextBlock Text="Record speech and transcribe it using Gemma 4's native audio understanding. Works with E2B and E4B models."
-                       FontFamily="{StaticResource Serif}" FontSize="16" Foreground="#80EDE9E4" TextWrapping="Wrap" TextAlignment="Center"
-                       LineHeight="25" Margin="0,0,0,40" />
-
-            <!-- Configuration errors -->
-            <Border Visibility="{Binding HasSettingsErrors, Converter={StaticResource Visible}}" Background="#1AEF4444" BorderBrush="#40EF4444"
-                    BorderThickness="1" CornerRadius="10" Padding="18,12" Margin="0,0,0,24">
-                <TextBlock Text="{Binding SettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="#D9EF4444" TextWrapping="Wrap" />
-            </Border>
-
-            <!-- Mode selector -->
-            <Border HorizontalAlignment="Center" Background="#0AFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="10" Padding="4"
-                    IsEnabled="{Binding ModeEnabled}" Margin="0,0,0,10">
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton Content="Transcrire" GroupName="Mode" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsTranscribeMode}" />
-                    <RadioButton Content="Répondre" GroupName="Mode" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsAnswerMode}" />
-                </StackPanel>
-            </Border>
-
-            <!-- Options -->
-            <CheckBox Content="Mains libres (détection de la voix)" IsChecked="{Binding HandsFree}" Style="{StaticResource OptionCheck}"
-                      ToolTip="Le micro reste ouvert : quand tu parles, la voix s'arrête et l'enregistrement commence ; quand tu fais une pause, ta question est envoyée. Avec des haut-parleurs, la voix de l'assistant peut déclencher l'écoute : un casque évite ce problème." />
-            <CheckBox Content="Lire la réponse à voix haute" IsChecked="{Binding SpeakAnswers}" Style="{StaticResource OptionCheck}"
-                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}" />
-            <CheckBox Content="Relais modèle avancé" IsChecked="{Binding Relay}" Style="{StaticResource OptionCheck}"
-                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                      ToolTip="Gemma écrit le début de la réponse (premier mot très rapide). Pendant qu'il est lu, un modèle plus intelligent (CONTINUE_MODEL dans .env) écrit la suite. Une réponse courte reste entièrement à Gemma." />
-            <CheckBox Content="Recherche web" IsChecked="{Binding WebSearch}" Style="{StaticResource OptionCheck}"
-                      Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
-                      ToolTip="Quand la question demande une information récente (actualités, météo, prix…), Gemma propose de chercher sur le web : réponds « oui » ou « non » à voix haute. Une recherche ajoute 1 à 3 s. Nécessite WEB_SEARCH_TOOL dans .env." />
-            <CheckBox Content="Conversation" IsChecked="{Binding ConversationEnabled}" Style="{StaticResource OptionCheck}"
-                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                      ToolTip="L'assistant se souvient des questions et réponses précédentes de cette session, comme ChatGPT, Gemini ou Claude : tu peux poser des questions de suivi (« Et pourquoi ? »). Décoché : chaque question est traitée seule." />
-            <CheckBox Content="Reconnaître les voix" IsChecked="{Binding RecognizeSpeakers}" Style="{StaticResource OptionCheck}"
-                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                      ToolTip="L'assistant reconnaît ta voix (parmi celles enregistrées dans les réglages, « Voix reconnues ») et t'appelle par ton prénom : en début de conversation et quand la personne change. Une voix inconnue reçoit quand même une réponse, sans prénom. Les empreintes vocales restent sur cet ordinateur." />
-            <Button Content="Nouvelle conversation" Command="{Binding NewConversationCommand}" Style="{StaticResource FlatButton}"
-                    HorizontalAlignment="Center" Margin="0,2,0,4" Padding="12,3" FontSize="11"
-                    ToolTip="Oublier la conversation : la prochaine question repart de zéro."
-                    Visibility="{Binding CanStartNewConversation, Converter={StaticResource Visible}}" />
-            <CheckBox Content="Expressions (rires, soupirs…)" IsChecked="{Binding Expressive}" Style="{StaticResource OptionCheck}"
-                      Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}"
-                      ToolTip="Gemma ajoute dans sa réponse des balises que Voice Studio transforme en sons : rire, soupir, surprise, hésitation. Elles sont masquées dans le texte affiché." />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4"
-                        Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ChunkingHelp}">
-                <TextBlock Text="Découpage" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding ChunkingOptions}" DisplayMemberPath="Label"
-                          SelectedValuePath="Id" SelectedValue="{Binding TtsChunkingId}" MinWidth="180" />
+        <!-- Activity bar: chooses what the side bar shows; the active icon hides it again (as in VS Code) -->
+        <Border Grid.Column="0" Background="#99141418" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0">
+            <DockPanel>
+            <Button DockPanel.Dock="Bottom" Style="{StaticResource RecordButtonStyle}" Tag="compact" AutomationProperties.AutomationId="RecordButtonCompact"
+                    Width="46" Height="46" Margin="0,0,0,10" HorizontalAlignment="Center"
+                    Visibility="{Binding SideBarOpen, Converter={x:Static vm:FalseToVisibility.Instance}}" />
+            <StackPanel Margin="0,10,0,0">
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE8BD;" Tag="{Binding ConversationsActive}"
+                        Command="{Binding ShowSideViewCommand}" CommandParameter="conversations"
+                        AutomationProperties.Name="Conversations" ToolTip="Conversations" />
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE713;" Tag="{Binding SettingsActive}"
+                        Command="{Binding ShowSideViewCommand}" CommandParameter="settings"
+                        AutomationProperties.Name="Réglages" ToolTip="Réglages : mode, options, visage, voix" />
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE77B;" Tag="{Binding VoicesActive}"
+                        Command="{Binding ShowSideViewCommand}" CommandParameter="voices"
+                        AutomationProperties.Name="Voix reconnues" ToolTip="Voix reconnues" />
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE968;" Tag="{Binding ServerActive}"
+                        Command="{Binding ShowSideViewCommand}" CommandParameter="server"
+                        AutomationProperties.Name="Serveur" ToolTip="Serveur : configuration active (.env) et aperçu en direct" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4"
-                        Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}">
-                <TextBlock Text="Voix" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding Source={StaticResource GroupedVoices}}"
-                          DisplayMemberPath="Display" SelectedValuePath="Id" SelectedValue="{Binding Voice}"
-                          IsEnabled="{Binding VoicesEnabled}" MinWidth="200" MaxWidth="260"
-                          Visibility="{Binding ShowVoiceRadios, Converter={x:Static vm:FalseToVisibility.Instance}}">
-                    <ComboBox.GroupStyle>
-                        <GroupStyle>
-                            <GroupStyle.HeaderTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Mono}" FontSize="10" FontWeight="SemiBold"
-                                               Foreground="{StaticResource OrangeSoft}" Margin="6,6,0,2" />
-                                </DataTemplate>
-                            </GroupStyle.HeaderTemplate>
-                        </GroupStyle>
-                    </ComboBox.GroupStyle>
-                </ComboBox>
-                <!-- Few voices (VOICE_STUDIO_VOICES): radio buttons -->
-                <ListBox ItemsSource="{Binding Voices}" SelectedValuePath="Id" SelectedValue="{Binding Voice}"
-                         Background="Transparent" BorderThickness="0" IsEnabled="{Binding VoicesEnabled}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         Visibility="{Binding ShowVoiceRadios, Converter={StaticResource Visible}}">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <RadioButton Content="{Binding Display}" GroupName="VoiceRadios" Focusable="False"
-                                                     FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{StaticResource TextMuted}"
-                                                     Margin="0,0,14,0" VerticalContentAlignment="Center"
-                                                     IsChecked="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                </ListBox>
-                <Button Content="↻" Command="{Binding LoadVoicesCommand}" ToolTip="Recharger la liste des voix" Style="{StaticResource FlatButton}"
-                        Background="Transparent" BorderThickness="0" FontSize="13" Padding="8,2" Margin="4,0,0,0" />
-            </StackPanel>
-            <TextBlock Text="{Binding VoicesError}" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#CCF87171" TextWrapping="Wrap"
-                       TextAlignment="Center" MaxWidth="420" HorizontalAlignment="Center" Margin="0,2,0,0">
-                <TextBlock.Visibility>
-                    <MultiBinding Converter="{x:Static vm:AllTrueToVisibility.Instance}">
-                        <Binding Path="ShowSpeakOptions" />
-                        <Binding Path="HasVoicesError" />
-                    </MultiBinding>
-                </TextBlock.Visibility>
-            </TextBlock>
+            </DockPanel>
+        </Border>
 
-            <!-- Settings -->
-            <Button Content="{Binding SettingsToggleLabel}" Command="{Binding ToggleSettingsCommand}" Style="{StaticResource FlatButton}"
-                    HorizontalAlignment="Center" Margin="0,20,0,12" />
-            <Border Visibility="{Binding ShowSettings, Converter={StaticResource Visible}}" Background="#991E1E24" BorderBrush="{StaticResource Hairline}"
-                    BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,0,20" MaxWidth="480">
-                <StackPanel>
-                    <TextBlock Text="CONFIGURATION ACTIVE (.ENV)" Style="{StaticResource MonoLabel}" Foreground="#73EDE9E4" Margin="0,0,0,8" />
-                    <TextBlock Text="{Binding ConfigSummary, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Text}"
-                               TextWrapping="Wrap" LineHeight="20" />
-                    <TextBlock Text="Modifie .env à côté de l'application puis redémarre-la." FontSize="12" Foreground="#59EDE9E4" Margin="0,10,0,0" TextWrapping="Wrap" />
-                    <CheckBox Content="{Binding LiveLabel, Mode=OneWay}" IsChecked="{Binding LiveEnabled}" Style="{StaticResource OptionCheck}"
-                              HorizontalAlignment="Left" Margin="0,16,0,0" />
-
-                    <!-- Voix reconnues -->
-                    <Border BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,14,0,0">
-                        <StackPanel>
-                            <TextBlock Text="VOIX RECONNUES" Style="{StaticResource MonoLabel}" Foreground="#73EDE9E4" Margin="0,0,0,8" />
-                            <TextBlock Text="{Binding SpeakerStatus}" FontSize="12" Foreground="#D9EF4444" TextWrapping="Wrap" Margin="0,0,0,8"
-                                       Visibility="{Binding HasSpeakerStatus, Converter={StaticResource Visible}}" />
-                            <TextBlock Text="Aucune voix enregistrée." FontSize="12" Foreground="#59EDE9E4" Margin="0,0,0,8"
-                                       Visibility="{Binding SpeakerProfiles.Count, Converter={x:Static vm:ZeroToVisibility.Instance}}" />
-                            <ItemsControl ItemsSource="{Binding SpeakerProfiles}">
+        <!-- Side bar: the view chosen in the activity bar -->
+        <Border Grid.Column="1" Background="#661E1E24" Visibility="{Binding SideBarOpen, Converter={StaticResource Visible}}">
+            <DockPanel Margin="14,22,10,14">
+                <TextBlock DockPanel.Dock="Top" Text="Personal Assistant Voicechat" FontFamily="{StaticResource Display}" FontSize="17" FontWeight="Black"
+                           Foreground="{StaticResource TitleGradient}" TextWrapping="Wrap" Margin="4,0,0,4" />
+                <TextBlock DockPanel.Dock="Top" Text="POWERED BY GEMMA 4" Style="{StaticResource MonoLabel}" FontSize="9" Foreground="#99FB923C" Margin="4,0,0,18" />
+                <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,14,0,0">
+                    <Button Style="{StaticResource RecordButtonStyle}" AutomationProperties.AutomationId="RecordButton" Width="112" Height="112"
+                            HorizontalAlignment="Center" />
+                </Border>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding SideViewTitle}" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#73EDE9E4" Margin="4,0,0,10" />
+                <Grid>
+                    <!-- Conversations -->
+                    <DockPanel Visibility="{Binding ConversationsActive, Converter={StaticResource Visible}}">
+                        <Button DockPanel.Dock="Top" Content="＋ Nouvelle conversation" Command="{Binding NewConversationCommand}" Style="{StaticResource FlatButton}"
+                                Padding="12,7" Margin="0,0,0,14"
+                                ToolTip="Commencer une nouvelle conversation : la prochaine question repart de zéro ; les autres restent dans la liste." />
+                        <TextBlock DockPanel.Dock="Top" Text="Aucune conversation enregistrée : pose une question pour commencer." FontSize="12"
+                                   Foreground="#59EDE9E4" TextWrapping="Wrap" Margin="4,0,0,0"
+                                   Visibility="{Binding Conversations.Count, Converter={x:Static vm:ZeroToVisibility.Instance}}" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Conversations}">
                                 <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:SpeakerProfileViewModel}">
-                                        <DockPanel Margin="0,0,0,6">
-                                            <Button DockPanel.Dock="Right" Content="Supprimer" Command="{Binding DeleteCommand}" Style="{StaticResource FlatButton}"
-                                                    Padding="10,3" FontSize="11" Margin="6,0,0,0" />
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="11"
-                                                    Command="{Binding RenameCommand}">
-                                                <Button.Content>
-                                                    <TextBlock>
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Text" Value="Renommer" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
-                                                                        <Setter Property="Text" Value="OK" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                </Button.Content>
-                                            </Button>
-                                            <Grid VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" FontSize="14" Foreground="{StaticResource Text}"
-                                                           Visibility="{Binding IsEditing, Converter={x:Static vm:FalseToVisibility.Instance}}" />
-                                                <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40"
-                                                         Visibility="{Binding IsEditing, Converter={StaticResource Visible}}">
-                                                    <TextBox.InputBindings>
-                                                        <KeyBinding Key="Return" Command="{Binding RenameCommand}" />
-                                                        <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
-                                                    </TextBox.InputBindings>
-                                                </TextBox>
-                                            </Grid>
-                                        </DockPanel>
+                                    <DataTemplate DataType="{x:Type vm:ConversationItemViewModel}">
+                                        <Button Command="{Binding OpenCommand}" Cursor="Hand" Margin="0,0,0,4" AutomationProperties.Name="{Binding Title}"
+                                                IsEnabled="{Binding DataContext.ModeEnabled, RelativeSource={RelativeSource AncestorType=Window}}">
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Supprimer" Command="{Binding DeleteCommand}" />
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                                        <DockPanel>
+                                                            <Button x:Name="Del" DockPanel.Dock="Right" Content="✕" Command="{Binding DeleteCommand}" AutomationProperties.Name="{Binding Title, StringFormat=Supprimer {0}}" Style="{StaticResource FlatButton}"
+                                                                    Padding="6,1" FontSize="10" VerticalAlignment="Top" Margin="6,0,0,0" Opacity="0"
+                                                                    ToolTip="Supprimer cette conversation et ses enregistrements" />
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{StaticResource Text}" TextTrimming="CharacterEllipsis"
+                                                                           TextWrapping="Wrap" MaxHeight="36" ToolTip="{Binding Title}" />
+                                                                <TextBlock Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#73EDE9E4" Margin="0,3,0,0">
+                                                                    <Run Text="{Binding LastUsedText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CountText, Mode=OneWay}" />
+                                                                </TextBlock>
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="#0FFFFFFF" />
+                                                            <Setter TargetName="Del" Property="Opacity" Value="1" />
+                                                        </Trigger>
+                                                        <Trigger SourceName="Del" Property="IsKeyboardFocused" Value="True">
+                                                            <Setter TargetName="Del" Property="Opacity" Value="1" />
+                                                        </Trigger>
+                                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="#1FFB923C" />
+                                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#4DFB923C" />
+                                                        </DataTrigger>
+                                                        <Trigger Property="IsEnabled" Value="False">
+                                                            <Setter TargetName="Bd" Property="Opacity" Value="0.6" />
+                                                            <Setter Property="Cursor" Value="No" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <Button Content="Ajouter une voix" Command="{Binding StartEnrollmentCommand}" Style="{StaticResource FlatButton}"
-                                    HorizontalAlignment="Left" Padding="12,4" FontSize="12" Margin="0,6,0,0"
-                                    Visibility="{Binding IsEnrolling, Converter={x:Static vm:FalseToVisibility.Instance}}" />
+                        </ScrollViewer>
+                    </DockPanel>
 
-                            <!-- Enrolment: first name, then three sentences -->
-                            <Border Visibility="{Binding IsEnrolling, Converter={StaticResource Visible}}" Background="#0AFFFFFF" BorderBrush="{StaticResource Hairline}"
-                                    BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,8,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="Prénom" FontSize="12" Foreground="#80EDE9E4" Margin="0,0,0,4" />
-                                    <TextBox Text="{Binding EnrollName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" Margin="0,0,0,12"
-                                             IsEnabled="{Binding EnrollBusy, Converter={x:Static vm:InvertBool.Instance}}" />
-                                    <TextBlock Style="{StaticResource MonoLabel}" Foreground="{StaticResource BlueSoft}" FontSize="10" Margin="0,0,0,4">
-                                        <Run Text="LIS CETTE PHRASE À VOIX HAUTE · " /><Run Text="{Binding EnrollCounter, Mode=OneWay}" />
-                                    </TextBlock>
-                                    <TextBlock Text="{Binding EnrollSentence}" FontFamily="{StaticResource Serif}" FontSize="17" TextWrapping="Wrap"
-                                               Foreground="{StaticResource Text}" Margin="0,0,0,12" />
-                                    <TextBlock Text="{Binding EnrollMessage}" FontSize="12" Foreground="#D9FB923C" TextWrapping="Wrap" Margin="0,0,0,10"
-                                               Visibility="{Binding HasEnrollMessage, Converter={StaticResource Visible}}" />
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Content="{Binding EnrollRecordLabel}" Command="{Binding RecordButtonCommand}" IsEnabled="{Binding EnrollCanRecord}"
-                                                Style="{StaticResource FlatButton}" Padding="14,5" FontSize="12" Margin="0,0,8,0" />
-                                        <Button Content="Annuler" Command="{Binding CancelEnrollmentCommand}" Style="{StaticResource FlatButton}" Padding="14,5" FontSize="12" />
-                                    </StackPanel>
-                                    <TextBlock Text="Environ 3 secondes par phrase, dans le même environnement que d'habitude (même micro, même distance)."
-                                               FontSize="11" Foreground="#59EDE9E4" TextWrapping="Wrap" Margin="0,10,0,0" />
+                    <!-- Réglages: mode and options -->
+                    <ScrollViewer Visibility="{Binding SettingsActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="4,0,6,12">
+                            <!-- Mode selector -->
+                            <Border HorizontalAlignment="Left" Background="#0AFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="10" Padding="4"
+                                    IsEnabled="{Binding ModeEnabled}" Margin="0,0,0,10">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Content="Transcrire" GroupName="Mode" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsTranscribeMode}" />
+                                    <RadioButton Content="Répondre" GroupName="Mode" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsAnswerMode}" />
                                 </StackPanel>
                             </Border>
+
+                            <!-- Options -->
+                            <CheckBox Content="Mains libres (détection de la voix)" IsChecked="{Binding HandsFree}" Style="{StaticResource SideCheck}"
+                                      ToolTip="Le micro reste ouvert : quand tu parles, la voix s'arrête et l'enregistrement commence ; quand tu fais une pause, ta question est envoyée. Avec des haut-parleurs, la voix de l'assistant peut déclencher l'écoute : un casque évite ce problème." />
+                            <CheckBox Content="Visage animé" IsChecked="{Binding FaceEnabled}" Style="{StaticResource SideCheck}"
+                                      ToolTip="Une tête en 3D, dont les lèvres suivent la voix de l'assistant, prend la place de la forme d'onde. Décoché : la forme d'onde habituelle. Elle est dessinée par le processeur de cet ordinateur, sans carte graphique ni réseau." />
+                            <StackPanel Margin="26,0,0,8" Visibility="{Binding FaceEnabled, Converter={StaticResource Visible}}">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock Text="Modèle" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock Text="{Binding FaceModelLabel}" FontSize="12" Foreground="{StaticResource Text}" VerticalAlignment="Center"
+                                               MaxWidth="200" TextTrimming="CharacterEllipsis" ToolTip="{Binding FaceModelLabel}" />
+                                </StackPanel>
+                                <WrapPanel>
+                                    <Button Content="Femme" Command="{Binding UseBuiltInFaceModelCommand}" CommandParameter="female" Style="{StaticResource FlatButton}"
+                                            Padding="10,3" FontSize="11" Margin="0,0,6,6" ToolTip="La tête intégrée de femme." />
+                                    <Button Content="Homme" Command="{Binding UseBuiltInFaceModelCommand}" CommandParameter="male" Style="{StaticResource FlatButton}"
+                                            Padding="10,3" FontSize="11" Margin="0,0,6,6" ToolTip="La tête intégrée d'homme." />
+                                    <Button Content="Choisir un fichier VRM…" Command="{Binding ChooseFaceModelCommand}" Style="{StaticResource FlatButton}"
+                                            Padding="10,3" FontSize="11" Margin="0,0,6,6"
+                                            ToolTip="Un avatar VRM (0.x ou 1.0) avec les expressions de bouche aa, ih, ou, ee, oh. Le fichier reste sur cet ordinateur." />
+                                </WrapPanel>
+                            </StackPanel>
+                            <CheckBox Content="Lire la réponse à voix haute" IsChecked="{Binding SpeakAnswers}" Style="{StaticResource SideCheck}"
+                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}" />
+                            <CheckBox Content="Relais modèle avancé" IsChecked="{Binding Relay}" Style="{StaticResource SideCheck}"
+                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                      ToolTip="Gemma écrit le début de la réponse (premier mot très rapide). Pendant qu'il est lu, un modèle plus intelligent (CONTINUE_MODEL dans .env) écrit la suite. Une réponse courte reste entièrement à Gemma." />
+                            <CheckBox Content="Recherche web" IsChecked="{Binding WebSearch}" Style="{StaticResource SideCheck}"
+                                      Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
+                                      ToolTip="Quand la question demande une information récente (actualités, météo, prix…), Gemma propose de chercher sur le web : réponds « oui » ou « non » à voix haute. Une recherche ajoute 1 à 3 s. Nécessite WEB_SEARCH_TOOL dans .env." />
+                            <CheckBox Content="Conversation" IsChecked="{Binding ConversationEnabled}" Style="{StaticResource SideCheck}"
+                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                      ToolTip="L'assistant se souvient des questions et réponses précédentes de la conversation choisie à gauche, comme ChatGPT, Gemini ou Claude : tu peux poser des questions de suivi (« Et pourquoi ? »), même après un redémarrage. Décoché : chaque question est traitée seule, mais elle est quand même ajoutée à la conversation." />
+                            <CheckBox Content="Reconnaître les voix" IsChecked="{Binding RecognizeSpeakers}" Style="{StaticResource SideCheck}"
+                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                      ToolTip="L'assistant reconnaît ta voix (parmi celles enregistrées dans les réglages, « Voix reconnues ») et t'appelle par ton prénom : en début de conversation et quand la personne change. Une voix inconnue reçoit quand même une réponse, sans prénom. Les empreintes vocales restent sur cet ordinateur." />
+                            <CheckBox Content="Expressions (rires, soupirs…)" IsChecked="{Binding Expressive}" Style="{StaticResource SideCheck}"
+                                      Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}"
+                                      ToolTip="Gemma ajoute dans sa réponse des balises que Voice Studio transforme en sons : rire, soupir, surprise, hésitation. Elles sont masquées dans le texte affiché." />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
+                                        Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ChunkingHelp}">
+                                <TextBlock Text="Découpage" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding ChunkingOptions}" DisplayMemberPath="Label"
+                                          SelectedValuePath="Id" SelectedValue="{Binding TtsChunkingId}" MinWidth="160" />
+                            </StackPanel>
+                            <DockPanel HorizontalAlignment="Stretch" Margin="0,6,0,2" LastChildFill="True"
+                                        Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}">
+                                <TextBlock Text="Voix" Style="{StaticResource MonoLabel}" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,6,8,0" />
+                                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="↻" Command="{Binding LoadVoicesCommand}" ToolTip="Recharger la liste des voix" Style="{StaticResource FlatButton}"
+                                        Background="Transparent" BorderThickness="0" FontSize="13" Padding="8,2" Margin="4,0,0,0" />
+                                <Grid>
+                                    <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding Source={StaticResource GroupedVoices}}"
+                                              DisplayMemberPath="Display" SelectedValuePath="Id" SelectedValue="{Binding Voice}"
+                                              IsEnabled="{Binding VoicesEnabled}" MinWidth="170" MaxWidth="220"
+                                              Visibility="{Binding ShowVoiceRadios, Converter={x:Static vm:FalseToVisibility.Instance}}">
+                                        <ComboBox.GroupStyle>
+                                            <GroupStyle>
+                                                <GroupStyle.HeaderTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Mono}" FontSize="10" FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource OrangeSoft}" Margin="6,6,0,2" />
+                                                    </DataTemplate>
+                                                </GroupStyle.HeaderTemplate>
+                                            </GroupStyle>
+                                        </ComboBox.GroupStyle>
+                                    </ComboBox>
+                                    <!-- Few voices (VOICE_STUDIO_VOICES): radio buttons -->
+                                    <ListBox ItemsSource="{Binding Voices}" SelectedValuePath="Id" SelectedValue="{Binding Voice}"
+                                             Background="Transparent" BorderThickness="0" IsEnabled="{Binding VoicesEnabled}"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                             Visibility="{Binding ShowVoiceRadios, Converter={StaticResource Visible}}">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <RadioButton Content="{Binding Display}" GroupName="VoiceRadios" Focusable="False"
+                                                                         FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{StaticResource TextMuted}"
+                                                                         Margin="0,0,14,0" VerticalContentAlignment="Center"
+                                                                         IsChecked="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                    </ListBox>
+                                </Grid>
+                            </DockPanel>
+                            <TextBlock Text="{Binding VoicesError}" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#CCF87171" TextWrapping="Wrap"
+                                       TextAlignment="Left" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                <TextBlock.Visibility>
+                                    <MultiBinding Converter="{x:Static vm:AllTrueToVisibility.Instance}">
+                                        <Binding Path="ShowSpeakOptions" />
+                                        <Binding Path="HasVoicesError" />
+                                    </MultiBinding>
+                                </TextBlock.Visibility>
+                            </TextBlock>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Voix reconnues -->
+                    <ScrollViewer Visibility="{Binding VoicesActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="4,0,6,12">
+                                <TextBlock Text="{Binding SpeakerStatus}" FontSize="12" Foreground="#D9EF4444" TextWrapping="Wrap" Margin="0,0,0,8"
+                                           Visibility="{Binding HasSpeakerStatus, Converter={StaticResource Visible}}" />
+                                <TextBlock Text="Aucune voix enregistrée." FontSize="12" Foreground="#59EDE9E4" Margin="0,0,0,8"
+                                           Visibility="{Binding SpeakerProfiles.Count, Converter={x:Static vm:ZeroToVisibility.Instance}}" />
+                                <ItemsControl ItemsSource="{Binding SpeakerProfiles}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:SpeakerProfileViewModel}">
+                                            <DockPanel Margin="0,0,0,6">
+                                                <Button DockPanel.Dock="Right" Content="Supprimer" Command="{Binding DeleteCommand}" Style="{StaticResource FlatButton}"
+                                                        Padding="10,3" FontSize="11" Margin="6,0,0,0" />
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="11"
+                                                        Command="{Binding RenameCommand}">
+                                                    <Button.Content>
+                                                        <TextBlock>
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Text" Value="Renommer" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                                            <Setter Property="Text" Value="OK" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Button.Content>
+                                                </Button>
+                                                <Grid VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontSize="14" Foreground="{StaticResource Text}"
+                                                               Visibility="{Binding IsEditing, Converter={x:Static vm:FalseToVisibility.Instance}}" />
+                                                    <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40"
+                                                             Visibility="{Binding IsEditing, Converter={StaticResource Visible}}">
+                                                        <TextBox.InputBindings>
+                                                            <KeyBinding Key="Return" Command="{Binding RenameCommand}" />
+                                                            <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
+                                                        </TextBox.InputBindings>
+                                                    </TextBox>
+                                                </Grid>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="Ajouter une voix" Command="{Binding StartEnrollmentCommand}" Style="{StaticResource FlatButton}"
+                                        HorizontalAlignment="Left" Padding="12,4" FontSize="12" Margin="0,6,0,0"
+                                        Visibility="{Binding IsEnrolling, Converter={x:Static vm:FalseToVisibility.Instance}}" />
+
+                                <!-- Enrolment: first name, then three sentences -->
+                                <Border Visibility="{Binding IsEnrolling, Converter={StaticResource Visible}}" Background="#0AFFFFFF" BorderBrush="{StaticResource Hairline}"
+                                        BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,8,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Prénom" FontSize="12" Foreground="#80EDE9E4" Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding EnrollName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" Margin="0,0,0,12"
+                                                 IsEnabled="{Binding EnrollBusy, Converter={x:Static vm:InvertBool.Instance}}" />
+                                        <TextBlock Style="{StaticResource MonoLabel}" Foreground="{StaticResource BlueSoft}" FontSize="10" Margin="0,0,0,4">
+                                            <Run Text="LIS CETTE PHRASE À VOIX HAUTE · " /><Run Text="{Binding EnrollCounter, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding EnrollSentence}" FontFamily="{StaticResource Serif}" FontSize="17" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource Text}" Margin="0,0,0,12" />
+                                        <TextBlock Text="{Binding EnrollMessage}" FontSize="12" Foreground="#D9FB923C" TextWrapping="Wrap" Margin="0,0,0,10"
+                                                   Visibility="{Binding HasEnrollMessage, Converter={StaticResource Visible}}" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="{Binding EnrollRecordLabel}" Command="{Binding RecordButtonCommand}" IsEnabled="{Binding EnrollCanRecord}"
+                                                    Style="{StaticResource FlatButton}" Padding="14,5" FontSize="12" Margin="0,0,8,0" />
+                                            <Button Content="Annuler" Command="{Binding CancelEnrollmentCommand}" Style="{StaticResource FlatButton}" Padding="14,5" FontSize="12" />
+                                        </StackPanel>
+                                        <TextBlock Text="Environ 3 secondes par phrase, dans le même environnement que d'habitude (même micro, même distance)."
+                                                   FontSize="11" Foreground="#59EDE9E4" TextWrapping="Wrap" Margin="0,10,0,0" />
+                                    </StackPanel>
+                                </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Serveur: active configuration (.env) and live preview -->
+                    <ScrollViewer Visibility="{Binding ServerActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="4,0,6,12">
+                            <TextBlock Text="CONFIGURATION ACTIVE (.ENV)" Style="{StaticResource MonoLabel}" Foreground="#73EDE9E4" Margin="0,0,0,8" />
+                            <TextBlock Text="{Binding ConfigSummary, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Text}"
+                                       TextWrapping="Wrap" LineHeight="20" />
+                            <TextBlock Text="Modifie .env à côté de l'application puis redémarre-la." FontSize="12" Foreground="#59EDE9E4" Margin="0,10,0,0" TextWrapping="Wrap" />
+                            <CheckBox Content="{Binding LiveLabel, Mode=OneWay}" IsChecked="{Binding LiveEnabled}" Style="{StaticResource OptionCheck}"
+                                      HorizontalAlignment="Left" Margin="0,16,0,0" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </DockPanel>
+        </Border>
+
+        <GridSplitter Grid.Column="2" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
+                      Background="#14FFFFFF" ToolTip="Faire glisser pour élargir le panneau"
+                      Visibility="{Binding SideBarOpen, Converter={StaticResource Visible}}" />
+
+        <!-- Centre: the talking head, large and centred, with Arrêter and the status line under it -->
+        <Grid Grid.Column="3">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel VerticalAlignment="Center" MaxWidth="580" Margin="28">
+                    <!-- Configuration errors -->
+                    <Border Visibility="{Binding HasSettingsErrors, Converter={StaticResource Visible}}" Background="#1AEF4444" BorderBrush="#40EF4444"
+                            BorderThickness="1" CornerRadius="10" Padding="18,12" Margin="0,0,0,24">
+                        <TextBlock Text="{Binding SettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="#D9EF4444" TextWrapping="Wrap" />
+                    </Border>
+                    <Border Background="#CC14141A" BorderThickness="1" CornerRadius="20" Padding="32,28">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="{StaticResource Hairline}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                        <Setter Property="BorderBrush" Value="#4DEF4444" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <!-- Visage animé on: the face, with a small waveform under it while recording or hearing speech -->
+                            <controls:Head3DView Height="340" MaxWidth="480" Playback="{Binding Playback}" Model="{Binding FaceModel}"
+                                                 IsRecording="{Binding IsRecording}" IsSpeechDetected="{Binding IsSpeechDetected}" IsProcessing="{Binding IsProcessing}"
+                                                 Visibility="{Binding FaceEnabled, Converter={StaticResource Visible}}" />
+                            <!-- The space is kept while the face is on, so the card does not jump when the waveform appears -->
+                            <Grid Height="38" Visibility="{Binding FaceEnabled, Converter={StaticResource Visible}}">
+                                <controls:WaveformView Height="28" MaxWidth="480" Margin="0,10,0,0" IsActive="{Binding WaveformActive}" Microphone="{Binding Microphone}"
+                                                       Visibility="{Binding ShowSmallWaveform, Converter={StaticResource Visible}}" />
+                            </Grid>
+                            <!-- Visage animé off: the level waveform as before -->
+                            <controls:WaveformView Height="200" MaxWidth="480" IsActive="{Binding WaveformActive}" Microphone="{Binding Microphone}"
+                                                   Visibility="{Binding FaceEnabled, Converter={x:Static vm:FalseToVisibility.Instance}}" />
+                            <TextBlock Text="{Binding DurationText}" Visibility="{Binding IsRecording, Converter={StaticResource Visible}}"
+                                       FontFamily="{StaticResource Mono}" FontSize="22" FontWeight="Medium" Foreground="#E6EF4444"
+                                       HorizontalAlignment="Center" Margin="0,12,0,0" />
                         </StackPanel>
                     </Border>
-                </StackPanel>
-            </Border>
+                    <Border Height="20" />
+                    <!-- Stop everything, centred below the face -->
+                    <Button Style="{StaticResource StopButton}" Command="{Binding StopAllCommand}" IsEnabled="{Binding SomethingToStop}"
+                            HorizontalAlignment="Center" Margin="0,0,0,16"
+                            ToolTip="Arrêter la voix, la réponse en cours, l'enregistrement et l'écoute mains libres (Échap)" />
 
-            <!-- Visualizer, with the record / listen button on its right -->
-            <Grid Margin="0,8,0,20">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="#CC14141A" BorderThickness="1" CornerRadius="20" Padding="32,28" VerticalAlignment="Center">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Setter Property="BorderBrush" Value="{StaticResource Hairline}" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsRecording}" Value="True">
-                                <Setter Property="BorderBrush" Value="#4DEF4444" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <StackPanel>
-                    <controls:WaveformView Height="120" MaxWidth="480" IsActive="{Binding WaveformActive}" Microphone="{Binding Microphone}" />
-                    <TextBlock Text="{Binding DurationText}" Visibility="{Binding IsRecording, Converter={StaticResource Visible}}"
-                               FontFamily="{StaticResource Mono}" FontSize="22" FontWeight="Medium" Foreground="#E6EF4444"
-                               HorizontalAlignment="Center" Margin="0,12,0,0" />
+                    <!-- Status line -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,14">
+                        <Ellipse Width="14" Height="14" StrokeThickness="2" Stroke="{StaticResource Orange}" StrokeDashArray="3 2" Margin="0,0,8,0"
+                                 RenderTransformOrigin="0.5,0.5" Visibility="{Binding IsProcessing, Converter={StaticResource Visible}}">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform />
+                            </Ellipse.RenderTransform>
+                            <Ellipse.Triggers>
+                                <EventTrigger RoutedEvent="Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard RepeatBehavior="Forever">
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:0.8" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </Ellipse.Triggers>
+                        </Ellipse>
+                        <TextBlock Text="{Binding StatusText, Converter={x:Static vm:UpperCase.Instance}}" FontFamily="{StaticResource Mono}" FontSize="11">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource TextFaint}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSpeechDetected}" Value="True">
+                                            <Setter Property="Foreground" Value="#E6EF4444" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                    <!-- Error -->
+                    <Border Visibility="{Binding HasError, Converter={StaticResource Visible}}" Background="#1AEF4444" BorderBrush="#40EF4444"
+                            BorderThickness="1" CornerRadius="10" Padding="18,12" Margin="0,8,0,0" MaxWidth="480">
+                        <TextBlock Text="{Binding Error}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="#D9EF4444" TextWrapping="Wrap" />
+                    </Border>
                 </StackPanel>
-            </Border>
+            </ScrollViewer>
+        </Grid>
 
-            <!-- Record / listen -->
-            <Button Grid.Column="1" Command="{Binding RecordButtonCommand}" IsEnabled="{Binding RecordButtonEnabled}" ToolTip="{Binding RecordButtonTooltip}"
-                    VerticalAlignment="Center" Margin="24,0,0,0" Cursor="Hand">
-                <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                        <Grid Width="88" Height="88">
-                            <Ellipse x:Name="Glow" Fill="#40EF4444" Margin="-10" Opacity="0">
-                                <Ellipse.Effect>
-                                    <BlurEffect Radius="18" />
-                                </Ellipse.Effect>
-                            </Ellipse>
-                            <Ellipse x:Name="Ring" StrokeThickness="3" Stroke="#4DFB923C">
-                                <Ellipse.Fill>
-                                    <RadialGradientBrush>
-                                        <GradientStop x:Name="Inner" Color="#26FB923C" Offset="0" />
-                                        <GradientStop Color="#08FB923C" Offset="0.7" />
-                                    </RadialGradientBrush>
-                                </Ellipse.Fill>
-                            </Ellipse>
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <Grid Height="28" HorizontalAlignment="Center">
-                                    <Ellipse x:Name="Dot" Width="28" Height="28">
-                                        <Ellipse.Fill>
-                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                <GradientStop Color="{StaticResource OrangeColor}" Offset="0" />
-                                                <GradientStop Color="{StaticResource MagentaColor}" Offset="1" />
-                                            </LinearGradientBrush>
-                                        </Ellipse.Fill>
-                                    </Ellipse>
-                                    <Border x:Name="Square" Width="24" Height="24" CornerRadius="6" Background="{StaticResource Red}" Visibility="Collapsed" />
-                                </Grid>
-                                <TextBlock x:Name="Label" Text="{Binding RecordButtonLabel, Converter={x:Static vm:UpperCase.Instance}}"
-                                           FontFamily="{StaticResource Mono}" FontSize="10" Foreground="#BFEDE9E4" HorizontalAlignment="Center" Margin="0,4,0,0" />
+        <GridSplitter Grid.Column="4" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
+                      Background="#14FFFFFF" ToolTip="Faire glisser pour élargir l'historique"
+                      Visibility="{Binding HistoryOpen, Converter={StaticResource Visible}}" />
+
+        <!-- Right: the selected conversation's history (can be hidden) -->
+        <Border Grid.Column="5" Background="#661E1E24" Visibility="{Binding HistoryOpen, Converter={StaticResource Visible}}">
+            <DockPanel>
+                <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="20,18,14,14">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ToggleHistoryCommand}" Style="{StaticResource FlatButton}"
+                                Padding="8,3" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Top"
+                                AutomationProperties.Name="Masquer l'historique" ToolTip="Masquer l'historique" />
+                        <!-- Conversation header -->
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{Binding ReplayAllLabel}" Command="{Binding ReplayAllCommand}" Style="{StaticResource FlatButton}"
+                                    Padding="12,5" FontSize="11" IsEnabled="{Binding CanReplay}"
+                                    Visibility="{Binding HasReplayableAudio, Converter={StaticResource Visible}}"
+                                    ToolTip="Réécouter toute la conversation, de la plus ancienne question à la plus récente" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CurrentConversationTitle}" FontFamily="{StaticResource Serif}" FontSize="18" Foreground="{StaticResource Text}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Style="{StaticResource MonoLabel}" Foreground="#4DEDE9E4" Margin="0,4,0,0"
+                                           Visibility="{Binding ExchangeCount, Converter={x:Static vm:PositiveToVisibility.Instance}}">
+                                    <Run Text="TRANSCRIPTIONS (" /><Run Text="{Binding ExchangeCount, Mode=OneWay}" /><Run Text=")" />
+                                </TextBlock>
                             </StackPanel>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <DataTrigger Binding="{Binding RecordButtonActive}" Value="True">
-                                <Setter TargetName="Ring" Property="Stroke" Value="#99EF4444" />
-                                <Setter TargetName="Ring" Property="Fill" Value="#33EF4444" />
-                                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed" />
-                                <Setter TargetName="Square" Property="Visibility" Value="Visible" />
-                                <Setter TargetName="Label" Property="Foreground" Value="#F2F87171" />
-                            </DataTrigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4" />
-                                <Setter Property="Cursor" Value="Wait" />
-                            </Trigger>
-                            <DataTrigger Binding="{Binding IsRecording}" Value="True">
-                                <DataTrigger.EnterActions>
-                                    <BeginStoryboard x:Name="PulseRec">
-                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                                            <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" From="0.4" To="1" Duration="0:0:1" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </DataTrigger.EnterActions>
-                                <DataTrigger.ExitActions>
-                                    <StopStoryboard BeginStoryboardName="PulseRec" />
-                                </DataTrigger.ExitActions>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsSpeechDetected}" Value="True">
-                                <DataTrigger.EnterActions>
-                                    <BeginStoryboard x:Name="PulseVad">
-                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                                            <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" From="0.4" To="1" Duration="0:0:1" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </DataTrigger.EnterActions>
-                                <DataTrigger.ExitActions>
-                                    <StopStoryboard BeginStoryboardName="PulseVad" />
-                                </DataTrigger.ExitActions>
-                            </DataTrigger>
-                            <!-- Hands-free: blue while listening with no sound, green while speech is detected
-                                 (after the red "active" trigger, so these win). -->
-                            <DataTrigger Binding="{Binding IsListeningIdle}" Value="True">
-                                <Setter TargetName="Ring" Property="Stroke" Value="#9938BDF8" />
-                                <Setter TargetName="Ring" Property="Fill" Value="#3338BDF8" />
-                                <Setter TargetName="Square" Property="Background" Value="{StaticResource Blue}" />
-                                <Setter TargetName="Label" Property="Foreground" Value="#F238BDF8" />
-                                <Setter TargetName="Glow" Property="Fill" Value="#4038BDF8" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsSpeechDetected}" Value="True">
-                                <Setter TargetName="Ring" Property="Stroke" Value="#9922C55E" />
-                                <Setter TargetName="Ring" Property="Fill" Value="#3322C55E" />
-                                <Setter TargetName="Square" Property="Background" Value="#22C55E" />
-                                <Setter TargetName="Label" Property="Foreground" Value="#F24ADE80" />
-                                <Setter TargetName="Glow" Property="Fill" Value="#4022C55E" />
-                            </DataTrigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Button.Template>
-            </Button>
-            </Grid>
-
-            <!-- Stop everything, centred below the waveform and the button -->
-            <Button Style="{StaticResource StopButton}" Command="{Binding StopAllCommand}" IsEnabled="{Binding SomethingToStop}"
-                    HorizontalAlignment="Center" Margin="0,0,0,16"
-                    ToolTip="Arrêter la voix, la réponse en cours, l'enregistrement et l'écoute mains libres (Échap)" />
-
-            <!-- Status line -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,40">
-                <Ellipse Width="14" Height="14" StrokeThickness="2" Stroke="{StaticResource Orange}" StrokeDashArray="3 2" Margin="0,0,8,0"
-                         RenderTransformOrigin="0.5,0.5" Visibility="{Binding IsProcessing, Converter={StaticResource Visible}}">
-                    <Ellipse.RenderTransform>
-                        <RotateTransform />
-                    </Ellipse.RenderTransform>
-                    <Ellipse.Triggers>
-                        <EventTrigger RoutedEvent="Loaded">
-                            <BeginStoryboard>
-                                <Storyboard RepeatBehavior="Forever">
-                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:0.8" />
-                                </Storyboard>
-                            </BeginStoryboard>
-                        </EventTrigger>
-                    </Ellipse.Triggers>
-                </Ellipse>
-                <TextBlock Text="{Binding StatusText, Converter={x:Static vm:UpperCase.Instance}}" FontFamily="{StaticResource Mono}" FontSize="11">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{StaticResource TextFaint}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsSpeechDetected}" Value="True">
-                                    <Setter Property="Foreground" Value="#E6EF4444" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-            </StackPanel>
-
-            <!-- Live preview -->
-            <Border Style="{StaticResource Card}" BorderBrush="#4D38BDF8" Margin="0,0,0,24"
-                    Visibility="{Binding ShowLivePreview, Converter={StaticResource Visible}}">
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <Ellipse Width="8" Height="8" Fill="{StaticResource Blue}" Margin="0,0,8,0">
-                            <Ellipse.Triggers>
-                                <EventTrigger RoutedEvent="Loaded">
-                                    <BeginStoryboard Storyboard="{StaticResource Pulse}" />
-                                </EventTrigger>
-                            </Ellipse.Triggers>
-                        </Ellipse>
-                        <TextBlock Text="LIVE PREVIEW" Style="{StaticResource CardHeader}" Foreground="{StaticResource BlueSoft}" />
-                    </StackPanel>
-                    <TextBlock Text="{Binding LiveText}" Style="{StaticResource Body}" FontStyle="Italic" Foreground="#BFEDE9E4" />
-                </StackPanel>
-            </Border>
-
-            <!-- Error -->
-            <Border Visibility="{Binding HasError, Converter={StaticResource Visible}}" Background="#1AEF4444" BorderBrush="#40EF4444"
-                    BorderThickness="1" CornerRadius="10" Padding="18,12" Margin="0,0,0,24" MaxWidth="480">
-                <TextBlock Text="{Binding Error}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="#D9EF4444" TextWrapping="Wrap" />
-            </Border>
-
-            <!-- Streaming -->
-            <Border Style="{StaticResource Card}" BorderBrush="#4DFB923C" Margin="0,0,0,24"
-                    Visibility="{Binding ShowStreaming, Converter={StaticResource Visible}}">
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <Ellipse Width="8" Height="8" Fill="{StaticResource Orange}" Margin="0,0,8,0">
-                            <Ellipse.Triggers>
-                                <EventTrigger RoutedEvent="Loaded">
-                                    <BeginStoryboard Storyboard="{StaticResource Pulse}" />
-                                </EventTrigger>
-                            </Ellipse.Triggers>
-                        </Ellipse>
-                        <TextBlock Text="STREAMING…" Style="{StaticResource CardHeader}" />
-                    </StackPanel>
-                    <ContentControl Content="{Binding StreamingQuestion}" ContentTemplate="{StaticResource QuestionTemplate}"
-                                    Visibility="{Binding HasStreamingQuestion, Converter={StaticResource Visible}}" />
-                    <ContentControl Content="{Binding StreamingSearches}" ContentTemplate="{StaticResource SearchLinesTemplate}"
-                                    Visibility="{Binding StreamingSearches.HasAny, Converter={StaticResource Visible}}" />
-                    <TextBlock Text="{Binding StreamingText}" Style="{StaticResource Body}" />
-                </StackPanel>
-            </Border>
-
-            <!-- History -->
-            <TextBlock Style="{StaticResource MonoLabel}" Foreground="#4DEDE9E4" Margin="0,0,0,16"
-                       Visibility="{Binding ExchangeCount, Converter={x:Static vm:PositiveToVisibility.Instance}}">
-                <Run Text="TRANSCRIPTIONS (" /><Run Text="{Binding ExchangeCount, Mode=OneWay}" /><Run Text=")" />
-            </TextBlock>
-            <ItemsControl ItemsSource="{Binding Exchanges}">
-                <ItemsControl.Resources>
-                    <!-- "Nouvelle conversation" line (Conversation option) -->
-                    <DataTemplate DataType="{x:Type vm:ConversationSeparator}">
-                        <Grid Margin="0,4,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="NOUVELLE CONVERSATION" Style="{StaticResource MonoLabel}" FontSize="10"
-                                       Foreground="#80EDE9E4" Margin="12,0" />
-                            <Border Grid.Column="2" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" VerticalAlignment="Center" />
-                        </Grid>
-                    </DataTemplate>
-                    <DataTemplate DataType="{x:Type vm:ExchangeViewModel}">
-                        <Border Style="{StaticResource Card}">
+                        </DockPanel>
+                    </DockPanel>
+                </Border>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="20,16,20,40">
+                        <!-- Live preview -->
+                        <Border Style="{StaticResource Card}" BorderBrush="#4D38BDF8" Margin="0,0,0,24"
+                                Visibility="{Binding ShowLivePreview, Converter={StaticResource Visible}}">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyCommand}" Style="{StaticResource CopyButton}" />
-                                    <TextBlock Text="{Binding Header, Converter={x:Static vm:UpperCase.Instance}}" Style="{StaticResource CardHeader}" VerticalAlignment="Center" />
-                                </DockPanel>
-                                <ContentControl Content="{Binding QuestionBlock}" ContentTemplate="{StaticResource SpeakerQuestionTemplate}"
-                                                Visibility="{Binding HasQuestion, Converter={StaticResource Visible}}" />
-                                <ContentControl Content="{Binding Searches}" ContentTemplate="{StaticResource SearchLinesTemplate}"
-                                                Visibility="{Binding Searches.HasAny, Converter={StaticResource Visible}}" />
-                                <TextBlock Text="{Binding Body}" Style="{StaticResource Body}" />
-                                <Border BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,0,0,0">
-                                    <ContentControl Content="{Binding Stats}" ContentTemplate="{StaticResource StatsTemplate}" Margin="0,-4,0,0" />
-                                </Border>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Ellipse Width="8" Height="8" Fill="{StaticResource Blue}" Margin="0,0,8,0">
+                                        <Ellipse.Triggers>
+                                            <EventTrigger RoutedEvent="Loaded">
+                                                <BeginStoryboard Storyboard="{StaticResource Pulse}" />
+                                            </EventTrigger>
+                                        </Ellipse.Triggers>
+                                    </Ellipse>
+                                    <TextBlock Text="LIVE PREVIEW" Style="{StaticResource CardHeader}" Foreground="{StaticResource BlueSoft}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding LiveText}" Style="{StaticResource Body}" FontStyle="Italic" Foreground="#BFEDE9E4" />
                             </StackPanel>
                         </Border>
-                    </DataTemplate>
-                </ItemsControl.Resources>
-            </ItemsControl>
-        </StackPanel>
-    </ScrollViewer>
+                        <!-- Streaming -->
+                        <Border Style="{StaticResource Card}" BorderBrush="#4DFB923C" Margin="0,0,0,24"
+                                Visibility="{Binding ShowStreaming, Converter={StaticResource Visible}}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Ellipse Width="8" Height="8" Fill="{StaticResource Orange}" Margin="0,0,8,0">
+                                        <Ellipse.Triggers>
+                                            <EventTrigger RoutedEvent="Loaded">
+                                                <BeginStoryboard Storyboard="{StaticResource Pulse}" />
+                                            </EventTrigger>
+                                        </Ellipse.Triggers>
+                                    </Ellipse>
+                                    <TextBlock Text="STREAMING…" Style="{StaticResource CardHeader}" />
+                                </StackPanel>
+                                <ContentControl Content="{Binding StreamingQuestion}" ContentTemplate="{StaticResource QuestionTemplate}"
+                                                Visibility="{Binding HasStreamingQuestion, Converter={StaticResource Visible}}" />
+                                <ContentControl Content="{Binding StreamingSearches}" ContentTemplate="{StaticResource SearchLinesTemplate}"
+                                                Visibility="{Binding StreamingSearches.HasAny, Converter={StaticResource Visible}}" />
+                                <TextBlock Text="{Binding StreamingText}" Style="{StaticResource Body}" />
+                            </StackPanel>
+                        </Border>
+                        <ItemsControl x:Name="History" ItemsSource="{Binding Exchanges}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ExchangeViewModel}">
+                                    <Border>
+                                        <Border.Style>
+                                            <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="#99FB923C" />
+                                                        <Setter Property="Background" Value="#1AFB923C" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,8">
+                                                <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyCommand}" Style="{StaticResource CopyButton}" />
+                                                <Button DockPanel.Dock="Right" Content="{Binding PlayLabel}" Command="{Binding PlayCommand}" Style="{StaticResource CopyButton}" AutomationProperties.Name="{Binding Header, StringFormat=Réécouter {0}}"
+                                                        Margin="0,0,6,0" ToolTip="{Binding PlayTooltip}"
+                                                        Visibility="{Binding HasAudio, Converter={StaticResource Visible}}">
+                                                    <Button.IsEnabled>
+                                                        <MultiBinding Converter="{x:Static vm:AnyTrue.Instance}">
+                                                            <Binding Path="IsPlaying" />
+                                                            <Binding Path="DataContext.CanReplay" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                        </MultiBinding>
+                                                    </Button.IsEnabled>
+                                                </Button>
+                                                <TextBlock Text="{Binding Header, Converter={x:Static vm:UpperCase.Instance}}" Style="{StaticResource CardHeader}" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                            <ContentControl Content="{Binding QuestionBlock}" ContentTemplate="{StaticResource SpeakerQuestionTemplate}"
+                                                            Visibility="{Binding HasQuestion, Converter={StaticResource Visible}}" />
+                                            <ContentControl Content="{Binding Searches}" ContentTemplate="{StaticResource SearchLinesTemplate}"
+                                                            Visibility="{Binding Searches.HasAny, Converter={StaticResource Visible}}" />
+                                            <TextBlock Text="{Binding Body}" Style="{StaticResource Body}" />
+                                            <Border BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,0,0,0">
+                                                <ContentControl Content="{Binding Stats}" ContentTemplate="{StaticResource StatsTemplate}" Margin="0,-4,0,0" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Right activity bar: chooses what the right pane shows; the active icon hides it again -->
+        <Border Grid.Column="6" Background="#99141418" BorderBrush="{StaticResource Hairline}" BorderThickness="1,0,0,0">
+            <StackPanel Margin="0,10,0,0">
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE81C;" Tag="{Binding HistoryOpen}" HorizontalContentAlignment="Right"
+                        Command="{Binding ToggleHistoryCommand}" AutomationProperties.AutomationId="HistoryToggle"
+                        AutomationProperties.Name="Historique" ToolTip="Historique de la conversation" />
+            </StackPanel>
+        </Border>
+    </Grid>
 </Window>

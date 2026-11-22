@@ -1,4 +1,4 @@
-﻿; Inno Setup 6 script for the Personal Assistant Voicechat desktop app (client only: LiteLLM,
+; Inno Setup 6 script for the Personal Assistant Voicechat desktop app (client only: LiteLLM,
 ; Voice Studio, SearXNG and LM Studio run elsewhere and are not installed here).
 ; Built by installer\build-installer.ps1, which publishes the app and passes:
 ;   /DAppVersion=<x.y.z>  /DSourceDir=<published app folder>  /DOutputDir=<folder>
@@ -63,6 +63,8 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 [Files]
 Source: "{#SourceDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\.env.example"; DestDir: "{app}"; Flags: ignoreversion
+; The built-in 3D head of the talking face.
+Source: "{#SourceDir}\assets\face\*"; DestDir: "{app}\assets\face"; Flags: ignoreversion recursesubdirs
 ; The developer's settings, keys included: installed as .env, replacing any previous one.
 Source: "{#SourceDir}\env.template"; DestDir: "{app}"; DestName: ".env"; Flags: ignoreversion
 

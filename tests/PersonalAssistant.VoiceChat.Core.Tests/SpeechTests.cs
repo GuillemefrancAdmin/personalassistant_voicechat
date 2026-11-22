@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Tts;
 
@@ -144,6 +145,9 @@ public class SpeechQueueTests
 
     private static SpeechMessage Msg(string id) => new(id, TimeProvider.System.GetTimestamp());
 
+    // Requests are made from a Task.Run: their order in Calls is not guaranteed under load.
+    private static FakeSynth.Call ByText(FakeSynth synth, string text) => synth.Calls.First(c => c.Text == text);
+
     [Fact]
     public async Task At_most_two_in_flight_and_waiting_sentences_are_merged()
     {
@@ -277,6 +281,85 @@ public class SpeechQueueTests
         Assert.Equal(100, st.AudioMs, 1); // 2400 samples at 24 kHz
         Assert.True(st.FirstAudioMs >= 50);
         Assert.Equal([true, false], speaking);
+    }
+
+    private static int Prepared(int length) => AudioDsp.PrepareChunk(Tone(length), AnswerRecorder.SampleRate).Length;
+
+    private static int WavSamples(byte[] wav)
+    {
+        var (mono, rate) = WavDecoder.Decode(wav, maxSeconds: 3600);
+        Assert.Equal(AnswerRecorder.SampleRate, rate);
+        return mono.Length;
+    }
+
+    [Fact]
+    public async Task Recorder_keeps_chunks_and_pauses_in_order()
+    {
+        var synth = new FakeSynth();
+        var q = new SpeechQueue(synth, new FakeScheduler(), () => null);
+        var recorder = new AnswerRecorder();
+        q.ChunkScheduled += recorder.Add;
+        var m = Msg("a");
+        q.Enqueue("Premier,", m);
+        q.Enqueue("Second.", m);
+        await WaitUntil(() => synth.Calls.Count == 2);
+        ByText(synth, "Premier,").Result.SetResult(Tone(2400));
+        ByText(synth, "Second.").Result.SetResult(Tone(4800));
+        await WaitUntil(() => !q.IsSpeaking);
+        var wav = recorder.Finish("a");
+        Assert.NotNull(wav);
+        // First chunk, its clause pause, second chunk (the pause after the last one is dropped).
+        var expected = Prepared(2400) + (int)Math.Round(SpeechQueue.ClausePauseS * AnswerRecorder.SampleRate) + Prepared(4800);
+        Assert.Equal(expected, WavSamples(wav));
+        Assert.Null(recorder.Finish("a")); // forgotten once produced
+    }
+
+    [Fact]
+    public async Task Recorder_keeps_only_what_was_scheduled_before_a_stop()
+    {
+        var synth = new FakeSynth();
+        var q = new SpeechQueue(synth, new FakeScheduler(), () => null);
+        var recorder = new AnswerRecorder();
+        q.ChunkScheduled += recorder.Add;
+        var m = Msg("a");
+        q.Enqueue("Un.", m);
+        q.Enqueue("Deux.", m);
+        await WaitUntil(() => synth.Calls.Count == 2);
+        ByText(synth, "Un.").Result.SetResult(Tone(2400));
+        await WaitUntil(() => recorder.Has("a"));
+        q.StopVoice("a");
+        ByText(synth, "Deux.").Result.TrySetResult(Tone(4800)); // too late: dropped
+        await WaitUntil(() => !q.IsSpeaking);
+        Assert.Equal(Prepared(2400), WavSamples(recorder.Finish("a")!));
+    }
+
+    [Fact]
+    public async Task Recorder_does_not_mix_messages()
+    {
+        var synth = new FakeSynth { AutoComplete = true, Audio = t => Tone(t.StartsWith('A') ? 2400 : 7200) };
+        var q = new SpeechQueue(synth, new FakeScheduler(), () => null);
+        var recorder = new AnswerRecorder();
+        q.ChunkScheduled += recorder.Add;
+        q.Enqueue("A un.", Msg("a"));
+        q.Enqueue("B un.", Msg("b"));
+        await WaitUntil(() => recorder.Has("a") && recorder.Has("b"));
+        await WaitUntil(() => !q.IsSpeaking);
+        Assert.Equal(Prepared(2400), WavSamples(recorder.Finish("a")!));
+        Assert.Equal(Prepared(7200), WavSamples(recorder.Finish("b")!));
+        Assert.Null(recorder.Finish("c"));
+    }
+
+    [Fact]
+    public async Task Chunks_without_a_message_are_not_recorded()
+    {
+        var synth = new FakeSynth { AutoComplete = true };
+        var q = new SpeechQueue(synth, new FakeScheduler(), () => null);
+        var count = 0;
+        q.ChunkScheduled += (_, _, _) => count++;
+        q.Enqueue("Sans message.", null);
+        await WaitUntil(() => !q.IsSpeaking);
+        await Task.Delay(20);
+        Assert.Equal(0, count);
     }
 
     [Fact]

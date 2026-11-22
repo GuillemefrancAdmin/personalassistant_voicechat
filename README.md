@@ -32,15 +32,52 @@ In Répondre mode the app works in two steps: Gemma first transcribes the questi
 
 **Web search** (relay mode, `WEB_SEARCH_TOOL` set, option **Recherche web**), with your spoken confirmation: right after the question is transcribed, Gemma decides whether the answer needs current information (`SEARCH_DECIDE_PROMPT`, about 0.1–0.3 s) and writes a dated search query. If it does, Gemma's opening (`OPENER_SEARCH_PROMPT`) says it doesn't have this information at hand and asks whether to search the web, and the answer stops there (the card shows « 🔎 Recherche proposée : … »). Your next recording is the reply: « oui » (or « d'accord », « vas-y »…) says `SEARCH_ACCEPTED_TEXT` at once, runs the search through LiteLLM (SearXNG) and `CONTINUE_MODEL` answers the original question from the results; « non » says `SEARCH_DECLINED_TEXT` and stops; anything else is handled as a new question. Common short replies are recognised directly, others by Gemma (`SEARCH_REPLY_PROMPT`). The search tool is set up in LiteLLM's `config.yaml` (`search_tools:`, backed by [deploy/searxng/](deploy/searxng/)).
 
-**Conversation** (option in Répondre mode, off by default and remembered): the assistant keeps the thread of the conversation, like ChatGPT, Gemini or Claude, so follow-ups such as « Et pourquoi ? » work. The latest turns that fit in `CONVERSATION_MAX_CHARS` go before the new question in Gemma's answer, the relay opener and continuation, and the answer after a confirmed search; Gemma's search decision also sees the last two turns, so « Et demain ? » after a weather question is searched correctly. History entries show their turn number (« Échange #7 · tour 3 »). **Nouvelle conversation** starts over; closing the app ends the conversation (it is kept in memory only). Stopped answers are not remembered.
+**Conversation** (option in Répondre mode, off by default and remembered): the assistant keeps the thread of the conversation, like ChatGPT, Gemini or Claude, so follow-ups such as « Et pourquoi ? » work. The latest turns that fit in `CONVERSATION_MAX_CHARS` go before the new question in Gemma's answer, the relay opener and continuation, and the answer after a confirmed search; Gemma's search decision also sees the last two turns, so « Et demain ? » after a weather question is searched correctly. History entries show their turn number (« Échange #7 · tour 3 »). The turns belong to the conversation selected in the list (see **Conversations**), so a conversation reopened after a restart goes on with its context. With the option off, questions are still added to the current conversation but are answered on their own and add no turn. Stopped answers are not remembered.
 
 **Speaker recognition** (option **Reconnaître les voix** in Répondre mode, on by default and remembered; needs at least one enrolled voice): the assistant recognises who is speaking and calls them by their first name. Each person enrols once in the settings panel, under **Voix reconnues** (**Ajouter une voix**): a first name and three short sentences read aloud (at least 2 s of speech each). A small speaker-embedding model (WeSpeaker ResNet34, about 25 MB, run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the CPU) turns each recording into a voice print; while Gemma transcribes the question, the app compares the recording with the enrolled voices (about 30 ms, in parallel; the answer never waits more than 50 ms for it). The best match is the speaker if its cosine similarity reaches `SPEAKER_THRESHOLD`; otherwise, or for a recording with less than `SPEAKER_MIN_AUDIO_MS` of speech (a « oui » that confirms a search), the question is answered as usual, without a name: recognition personalises, it never refuses anyone. The assistant says the name when it greets (the first answer of the session or of a conversation, and when the known speaker changes); otherwise it only knows it, for « Comment je m'appelle ? ». Voice prints are kept in one local file (`speakers.json` next to the preferences, or `SPEAKER_PROFILES_PATH`) with no audio, and are never sent anywhere. Download the model once with `.\deploy\speaker-model\download.ps1`. sherpa-onnx needs the Microsoft Visual C++ runtime.
 
+## Conversations
+
+The window is laid out like VS Code. On the far left, an **activity bar** of four icons chooses what the side bar next to it shows; clicking the icon already shown hides the side bar, and clicking it again brings it back:
+
+- **Conversations**: **＋ Nouvelle conversation** and the saved conversations, the most recently used first: each shows its first question (cut at 60 characters), when it was last used and its number of exchanges; the current one is highlighted.
+- **Réglages**: the mode (Transcrire / Répondre) and every option described below.
+- **Voix reconnues**: the voice profiles used to recognise who is speaking.
+- **Serveur**: the active configuration from `.env` and the live-preview toggle.
+
+The round **Enregistrer** / **Écouter** button sits at the bottom of the side bar, whichever view is shown (a small copy sits at the bottom of the activity bar while the side bar is hidden).
+
+In the centre, the talking head, large and centred (480 × 340 px), with **Arrêter** and the status line under it. On the right, the **history** of the selected conversation: its title and **Tout lire** at the top, then the live preview and the answer being written while they happen, and the questions with their answers, newest first. It has its own icon bar on the far right edge of the window, mirroring the one on the left: the **Historique** icon (a clock) shows the history pane, and clicking it again (or ✕ in the pane) hides it and gives the head the room. Drag the dividers to resize the side bar and the history. The side bar's view, which panes are open and their widths are remembered.
+
+- Every transcription and answer goes to the current conversation. The app starts with a new empty conversation, which appears in the list after its first exchange. **＋ Nouvelle conversation** starts another one; an answer still being made goes to the conversation it was asked in.
+- **Click a conversation** to reopen it and continue it: new questions are added to it, and with the **Conversation** option on, its earlier turns are sent as context. The list is locked while a recording or an answer is in progress.
+- **✕** (on hover or keyboard focus) or right-click → **Supprimer** deletes a conversation after a confirmation, with its text and audio. It is refused while that conversation has a recording, an answer or a replay in progress.
+- **▶** on an exchange replays it: your recorded question, a 0.5 s pause, then the assistant's spoken answer, through the same output as the voice. **▶ Tout lire** replays the whole conversation, oldest first, with 1 s between exchanges, highlighting and scrolling to the one being heard. The same button (■), **Arrêter** or **Escape** stops it; starting a recording or speaking over it in hands-free mode stops it too. Play buttons are disabled while an answer is being made or read aloud. Only what was saved is played: questions asked as text have no recording, and answers not read aloud have no voice.
+
+**Where it is stored.** Each conversation is a folder in `%LOCALAPPDATA%\PersonalAssistantVoiceChat\conversations\<id>\`: `conversation.json` (questions, answers, search lines, turns, speaker names, stats) and the audio, `q<n>.wav` (your recording as sent to Gemma, 16 kHz mono) and `a<n>.wav` (the answer's voice as synthesised, 24 kHz mono, saved when the voice ends; a stopped answer keeps what was synthesised). Audio takes about 80 KB per second, roughly 290 MB per hour of dialog, and **nothing is deleted automatically**. Files are written in the background, a JSON file through a temporary file so a crash never leaves half of it; a save failure is shown and the app goes on. An unreadable conversation is left out of the list and logged. A second copy of the app opens the folder read-only.
+
+**Privacy.** Your voice recordings now stay on disk, under your Windows profile only, until you delete their conversation. They are never sent anywhere except to Gemma when you ask the question. Delete the `conversations` folder to remove every saved conversation at once.
+
+## Talking face
+
+In the middle of the record card the assistant has a 3D head (**Visage animé** in Réglages, on by default and remembered; off, the card shows the level waveform as before). The app renders it itself, on the processor: no graphics card, no network, no model inference, and no delay added to the voice (an answer's first sound is heard at the same time with the face on or off).
+
+- **Lips follow the voice.** The audio is analysed as it is rendered for the speakers (every 10 ms: loudness, how its energy splits between low, middle and high frequencies, and how fast it oscillates) and the mouth takes a shape for what is heard at that moment: closed, A, E, I, O, U or F/V, shown with the model's mouth expressions. It works with every Voice Studio voice and any language, and the mouth closes within 0.1 s when the voice stops, is stopped with **Arrêter** / **Escape**, or is interrupted by you speaking. The shapes are chosen from the sound: they are not phoneme-exact.
+- **Expressions.** Idle: the head sways slightly as it breathes, and blinks every few seconds. Listening (a recording, or speech detected in hands-free mode): it faces you with a slight tilt, a blue rim light, and a small microphone waveform under it. Thinking (an answer being generated): it turns and lifts its head a little, an amber rim light. Speaking: the lips move and the head nods a little with the voice. Whatever it does, its eyes stay on you.
+- **Replays.** While your own recorded question is replayed the head listens and its lips stay still; during the assistant's answer the lips follow it. The record card stays at the top of the pane, so the head stays in view while the replayed exchange is scrolled into view below it.
+- **Turn the head.** Drag the head with the mouse to turn it: left and right all the way round, up and down to tilt it (up to 35°). With the head selected, the arrow keys do the same. A double-click (or Home) turns it back to face you. Lips, blinks and looks keep working while it is turned, and the eyes keep looking at you (up to 35° sideways and 25° up or down).
+- **Windows animations off** (Settings → Accessibility → Visual effects): no sway, drift or blink; the lips and the state looks still show.
+- **Two built-in heads**, a woman's (the default) and a man's: **Femme** and **Homme** in Réglages switch between them without restarting, and the choice is remembered. Both are made from MakeHuman's free assets (CC0: no conditions, bundled with the app) — see `assets/face/CREDITS.md`. Réglages shows « Tête intégrée (femme) » or « (homme) ».
+- **Your own avatar.** **Choisir un fichier VRM…** loads a VRM avatar (the format of VTuber avatars, VRM 0.x or 1.0) in place of the built-in head, without restarting; Réglages then shows its title and author (or its file name) and **Femme** / **Homme** go back to a built-in head. The choice is remembered. An avatar needs the five mouth expressions `aa`, `ih`, `ou`, `ee`, `oh` (VRM 0.x: `A`, `I`, `U`, `E`, `O`); without `blink` it simply does not blink. Files over 200 MB or 500,000 vertices are refused. When a file cannot be used (missing, not VRM, too large, mouth expressions missing) the built-in head is shown with « Ce fichier VRM ne peut pas être utilisé : … » and the reason. The file is only read from where you chose it: nothing in it is run and nothing is sent anywhere. Avatars are lit with the app's own lighting, not the cartoon shading of VTuber apps, and their hair does not move.
+- **Cost.** The head is drawn 30 times per second on a background thread (about 5 ms per frame on the built-in head at 480 × 340 px, with 2×2 supersampling), about 0.8 of one processor core while visible; nothing is drawn while the window is minimised or the option is off. The render loop logs its frame rate every 30 s of speech (`[face3d] while speaking: …` in the log). Agents can turn the face on or off with `set_options` (`face`).
+- **Rebuilding the built-in heads** (only to change it; the app never needs Blender): install Blender and the MPFB 2 extension, download MakeHuman's `makehuman_system_assets_cc0.zip` and `faceunits01.zip`, then run `blender -b --python tools/head-asset/build_head.py -- --system-assets <zip> --faceunits <zip> --variant female --out assets/face/head-female.glb` (and `--variant male --out assets/face/head-male.glb`). `dotnet run --project tools/head-asset/HeadStills -- assets/face/head-female.glb <folder>` renders stills of each mouth shape with the app's renderer for review.
+
 ## Controls
 
-- **Enregistrer** (the round button): push to record, push again to send.
+- **Enregistrer** (the round button at the bottom of the side bar, or the small one at the bottom of the activity bar while the side bar is hidden): push to record, push again to send.
 - **Arrêter** (or **Escape**), lit whenever something can be stopped: the voice goes quiet and the rest of the answer is not read, the answer being generated is dropped, a recording in progress is discarded (not sent), and hands-free listening stops. The mode selector is locked while something is running.
 - **Mains libres (détection de la voix)**: the round button becomes **Écouter**. While listening, the microphone stays open; when you start speaking the voice stops and recording starts (including the 0.4 s before speech was detected), and after a 0.9 s pause what you said is sent and answered. The button is blue while waiting and green while speech is detected. Detection follows the background noise level and is stricter while the assistant talks. **With speakers, the assistant can hear itself and interrupt its own answer: use headphones.** The thresholds are the constants at the top of [VoiceActivityDetector.cs](src/PersonalAssistant.VoiceChat.Core/Audio/VoiceActivityDetector.cs). The **Voix → voix** latency counts from the real end of your speech, so it includes the 0.9 s pause.
+- **Visage animé**: the 3D talking head in the record card (see above), with its model line, **Choisir un fichier VRM…**, **Femme** and **Homme**; off, the level waveform.
 - **Voix**: the Voice Studio voice (radio buttons with 3 or fewer, a list otherwise; ↻ reloads the list).
 - **Découpage**: how the answer is cut for Voice Studio, which shapes the intonation over the whole text it receives:
 
@@ -51,7 +88,7 @@ In Répondre mode the app works in two steps: Gemma first transcribes the questi
 | **Tout d'un coup** | The whole answer once it is complete | No cut, the most natural; the first sound comes last |
 
 - **Expressions (rires, soupirs…)**: asks Gemma for spoken-style French with Voice Studio sound tags (`[laughter]`, `[sigh]`…), which OmniVoice performs instead of reading. The tags are hidden on screen.
-- **▸ Server Settings**: the active configuration (keys never shown), the live-preview toggle, the web search setting and **Voix reconnues**.
+- **Serveur** (activity bar): the active configuration (keys never shown), the web search setting and the live-preview toggle. **Voix reconnues** has its own icon.
 
 Every choice above is remembered in `%APPDATA%\PersonalAssistantVoiceChat\preferences.json`.
 
@@ -176,12 +213,13 @@ claude mcp add --transport http personalassistant http://127.0.0.1:8765/mcp --he
 | Tool | What it does |
 | --- | --- |
 | `get_state` | Mode, options, voice and voices offered, hands-free state (off / listening / speech), whether an answer is being generated or spoken, the pending search, conversation turns, last error |
-| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free) and start or stop listening. Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
+| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free, animated face) and start or stop listening. Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
 | `ask_text` | Ask a question as text (Répondre mode): answered like a spoken one (relay, web search and « oui » / « non », conversation, reading aloud, history), without transcription. `wait=true` returns the answer and its stats |
 | `ask_audio` | Send a WAV (PCM 16-bit or float 32-bit, mono or stereo, 16 kHz or more, at most 60 s) by path or base64. `as=recording`: processed like push-to-record. `as=microphone`: played in real time into the voice detection in place of the microphone (listening must be on), to test speech start, barge-in and dropped bursts; the real microphone is ignored meanwhile |
 | `stop` | Same as Arrêter / Escape |
-| `new_conversation` | Same as « Nouvelle conversation » |
-| `get_history` | History entries with question, answer, searches, turn, speaker and stats; questions from the control point are marked « via contrôle IA » |
+| `new_conversation` | Same as « Nouvelle conversation »: later questions go to a new saved conversation; the earlier one stays saved |
+| `get_history` | The current conversation's id and title, and its entries newest first with question, answer, searches, turn, speaker, stats and whether question and answer audio were saved; questions from the control point are marked « via contrôle IA » |
+| `list_conversations` | The saved conversations, most recently used first: id, title, last-used time, number of exchanges, and which one is current. Agents cannot open, delete or replay conversations |
 | `get_events` | Live events after a sequence number (question, answer text, searches, speaker, completed, voice started and stopped, listening state, speech started, confirmed, ended and dropped, errors), with an optional wait of up to 30 s |
 
 **Security.** The server listens on 127.0.0.1 only: nothing on the LAN or tailnet can reach it. Every request needs the token (HTTP 401 otherwise). Any process on this PC that knows the token can make the app speak, listen and send questions to the models, so keep the token private. Keys from `.env` are never returned. Every call is written to `app.log`.
@@ -210,9 +248,12 @@ Up to the port, this was a Python web app: `server.py` (FastAPI) served a React 
 ```text
 ├── src/
 │   ├── PersonalAssistant.VoiceChat.Core/   # Settings, LiteLLM and Voice Studio clients, answer pipeline,
-│   │                                       # web search, conversation, speakers, audio DSP and VAD (no UI)
+│   │                                       # web search, conversation, saved conversations and replay,
+│   │                                       # speakers, audio DSP, VAD, lip-sync analysis and the CPU 3D renderer (no UI)
 │   └── PersonalAssistant.VoiceChat.App/    # WPF: window, view models, WASAPI capture and playback
 ├── tests/PersonalAssistant.VoiceChat.Core.Tests/   # xUnit tests for Core
+├── assets/face/                   # The built-in 3D heads (head-female.glb, head-male.glb, CC0) and credits
+├── tools/head-asset/              # Rebuilds the head with Blender + MPFB; HeadStills renders review stills
 ├── installer/                     # Inno Setup installer
 ├── deploy/                        # Services: gemma-audio, voicestudio, litellm, searxng, lm-studio, speaker model
 ├── docs/docker-containers.md      # GPU placement, VRAM budget, checks, troubleshooting
@@ -222,8 +263,10 @@ Up to the port, this was a Python web app: `server.py` (FastAPI) served a React 
 
 ## Known limitations
 
-- Without the **Conversation** option each question is answered on its own; with it, there is one conversation per session, kept in memory only, and old turns beyond `CONVERSATION_MAX_CHARS` are dropped, not summarized.
+- Without the **Conversation** option each question is answered on its own; with it, old turns beyond `CONVERSATION_MAX_CHARS` are dropped, not summarized.
+- Conversations cannot be renamed or searched, and saved audio is never cleaned up automatically.
 - Hands-free mode with speakers can pick up the assistant's own voice; use headphones.
+- The lips are timed for a 50 ms output buffer. Bluetooth headphones add 150-300 ms of their own, which the app cannot see, so the lips lead the sound; wired, USB and built-in outputs are in step.
 - The spoken language and accent depend on the Voice Studio voice you pick.
 - Windows only (WPF, WASAPI).
 - llama.cpp flags its Gemma 4 audio support as experimental, so quality can vary.

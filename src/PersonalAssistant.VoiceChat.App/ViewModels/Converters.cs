@@ -56,3 +56,21 @@ public sealed class PositiveToVisibility : IValueConverter
         value is int n && n > 0 ? Visibility.Visible : Visibility.Collapsed;
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
+
+/// <summary>A width in pixels to and from a grid column width (the conversation list's divider).</summary>
+public sealed class PixelGridLength : IValueConverter
+{
+    public static readonly PixelGridLength Instance = new();
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        new GridLength(value is double d ? d : 260);
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is GridLength { IsAbsolute: true } g ? g.Value : Binding.DoNothing;
+}
+
+/// <summary>True when any bound boolean is true.</summary>
+public sealed class AnyTrue : IMultiValueConverter
+{
+    public static readonly AnyTrue Instance = new();
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) => values.Any(v => v is true);
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => [];
+}

@@ -83,6 +83,11 @@ public sealed partial class SpeechQueue
     /// <summary>Raised with the message id and its updated TTS stats.</summary>
     public event Action<string, TtsStats>? StatsChanged;
 
+    /// <summary>Raised right after a chunk of a message is scheduled, with the message id, the chunk as
+    /// Voice Studio returned it (<see cref="VoiceStudioClient.PcmSampleRate"/>, before resampling) and the
+    /// pause scheduled after it. Used to keep each answer's voice.</summary>
+    public event Action<string, float[], double>? ChunkScheduled;
+
     /// <summary>Raised when the voice starts or stops (playing, synthesizing or waiting).</summary>
     public event Action<bool>? SpeakingChanged;
 
@@ -246,6 +251,7 @@ public sealed partial class SpeechQueue
             result = _scheduler.Schedule(prepared, pause, msg?.Id);
         }
         if (msg is null) return;
+        ChunkScheduled?.Invoke(msg.Id, samples, pause);
         var firstSoundMs = _time.GetElapsedTime(msg.StopTimestamp).TotalMilliseconds + result.StartInS * 1000;
         var durationMs = prepared.Length * 1000.0 / _scheduler.SampleRate;
         UpdateStats(msg.Id, s => s with

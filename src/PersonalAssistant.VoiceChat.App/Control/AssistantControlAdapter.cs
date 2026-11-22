@@ -55,6 +55,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (voice is not null) _vm.Voice = voice.Id;
         if (o.Live is { } live) _vm.LiveEnabled = live;
         if (o.HandsFree is { } hf) _vm.HandsFree = hf;
+        if (o.Face is { } face) _vm.FaceEnabled = face;
         if (o.Listening is { } listening) _vm.Listening = listening;
         return State();
     });
@@ -110,19 +111,26 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
-    public Task<IReadOnlyList<HistoryItem>> GetHistoryAsync(int limit, CancellationToken ct) => OnUi(() =>
+    public Task<HistoryPage> GetHistoryAsync(int limit, CancellationToken ct) => OnUi(() => new HistoryPage
     {
-        IReadOnlyList<HistoryItem> items = [.. _vm.Exchanges.Take(limit).Select(item => item switch
+        ConversationId = _vm.CurrentConversationId,
+        Title = _vm.CurrentConversationTitle,
+        Entries = [.. _vm.Exchanges.Take(limit).Select(e => new HistoryItem
         {
-            ExchangeViewModel e => new HistoryItem
-            {
-                Kind = e.IsQa ? "exchange" : "transcript", Number = e.Number, Question = e.Question, Answer = e.Answer,
-                Text = e.Text, Searches = e.Searches.Searches, Turn = e.Turn, Speaker = e.SpeakerName,
-                FromControl = e.FromControl, Stats = e.Stats.Stats.Server,
-            },
-            _ => new HistoryItem { Kind = "separator" },
+            Kind = e.IsQa ? "exchange" : "transcript", Number = e.Number, Question = e.Question, Answer = e.Answer,
+            Text = e.Text, Searches = e.Searches.Searches, Turn = e.Turn, Speaker = e.SpeakerName,
+            FromControl = e.FromControl, Stats = e.Stats.Stats.Server,
+            HasQuestionAudio = e.QuestionAudio is not null, HasAnswerAudio = e.AnswerAudio is not null,
+        })],
+    });
+
+    public Task<IReadOnlyList<ConversationInfo>> ListConversationsAsync(CancellationToken ct) => OnUi(() =>
+    {
+        IReadOnlyList<ConversationInfo> list = [.. _vm.ConversationSummaries.Select(c => new ConversationInfo
+        {
+            Id = c.Id, Title = c.Title, LastUsed = c.LastUsed, Exchanges = c.ExchangeCount, Current = c.Id == _vm.CurrentConversationId,
         })];
-        return items;
+        return list;
     });
 
     private ControlQuestion NewQuestion() => new($"c{Interlocked.Increment(ref _nextId)}");
@@ -149,12 +157,14 @@ public sealed class AssistantControlAdapter : IAssistantController
         Voices = [.. _vm.Voices.Select(v => new ControlVoice(v.Id, Name(v)))],
         Live = _vm.LiveEnabled,
         HandsFree = _vm.HandsFree,
+        Face = _vm.FaceEnabled,
         Listening = _vm.VadState switch { VadState.Speech => "speech", VadState.Listening => "listening", _ => "off" },
         Recording = _vm.IsRecording,
         Generating = _vm.IsProcessing,
         Speaking = _vm.IsSpeaking,
         PendingSearch = _vm.PendingSearchQuery,
         ConversationTurns = _vm.ConversationTurns,
+        ConversationId = _vm.CurrentConversationId,
         Error = string.IsNullOrEmpty(_vm.Error) ? null : _vm.Error,
     };
 }

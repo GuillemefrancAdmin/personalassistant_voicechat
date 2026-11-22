@@ -1,0 +1,138 @@
+# voice-capture Specification
+
+## Purpose
+Captures the user's speech from the microphone, in push-to-record or hands-free mode, and turns it into a recording the transcription and answer features can send to the audio model.
+
+## Requirements
+
+### Requirement: Push-to-record
+When hands-free mode is off, the round button SHALL read "Enregistrer". Pressing it SHALL start recording from the default microphone, and pressing it again SHALL stop the recording and submit it. While recording, the app SHALL show the elapsed time as mm:ss. While a submitted recording is still being processed, the button SHALL be disabled.
+
+#### Scenario: Record and submit
+- **WHEN** the user presses "Enregistrer", speaks, then presses the button again
+- **THEN** recording stops and the recording is submitted in the current mode (Transcrire or Répondre)
+
+#### Scenario: Elapsed time shown
+- **WHEN** a recording has been running for 65 seconds
+- **THEN** the timer reads "01:05"
+
+#### Scenario: Busy while processing
+- **WHEN** a submitted recording is still being processed and hands-free mode is off
+- **THEN** the record button is disabled
+
+### Requirement: Microphone unavailable
+If the microphone cannot be opened, the app SHALL show the error "Microphone access denied. Please allow microphone permissions." and SHALL stay idle.
+
+#### Scenario: No microphone
+- **WHEN** the user presses "Enregistrer" and no capture device can be opened
+- **THEN** the error message is shown and no recording starts
+
+### Requirement: Recording format sent to the model
+Every recording sent to Gemma SHALL be converted to 16 kHz, mono, 16-bit PCM WAV. The resampling SHALL be band-limited, so the audio is free of aliasing.
+
+#### Scenario: Microphone at 48 kHz stereo
+- **WHEN** the capture device delivers 48 kHz stereo audio
+- **THEN** the audio sent to the model is a 16 kHz mono 16-bit WAV of the same duration
+
+### Requirement: Hands-free mode selection
+A "Mains libres (détection de la voix)" option SHALL choose hands-free mode. Turning it on SHALL NOT open the microphone. It only relabels the round button "Écouter". Pressing "Écouter" SHALL start listening, and pressing it again (now labelled "Arrêter") SHALL stop listening. Turning the option on during a push-to-record recording SHALL stop and submit that recording.
+
+#### Scenario: App starts with hands-free remembered
+- **WHEN** the app starts with hands-free mode on from a previous run
+- **THEN** the microphone stays closed until the user presses "Écouter"
+
+#### Scenario: Toggle listening
+- **WHEN** the user presses "Écouter" and later presses the button again
+- **THEN** listening starts and then stops, and the hands-free option stays on
+
+### Requirement: Voice activity detection
+While listening, the app SHALL keep the microphone open. Speech starts when the level stays at least 12 dB above the noise floor (and above -50 dBFS) for 200 ms. Dips below the threshold shorter than 100 ms (the gaps between syllables) SHALL NOT restart that count; a quieter stretch of 100 ms or more SHALL. While the assistant is speaking, the margin above the noise floor SHALL be 10 dB higher (22 dB); the -50 dBFS minimum SHALL stay the same, so a normal voice can interrupt in a quiet room.
+
+#### Scenario: Speech detected
+- **WHEN** the user speaks loudly enough for 200 ms while listening
+- **THEN** the app enters the speech state and shows "Je t'écoute…"
+
+#### Scenario: Barge-in over the assistant's voice
+- **WHEN** the assistant is speaking and the user talks well above the raised threshold, with short dips between syllables
+- **THEN** speech is detected after 200 ms of loud signal, counted across the dips
+
+#### Scenario: Assistant voice does not trigger itself
+- **WHEN** the assistant is speaking and the microphone picks up its voice at 15 dB above the noise floor
+- **THEN** no speech start is detected, because the threshold is 22 dB above the floor while the assistant speaks
+
+### Requirement: Noise floor tracking
+While listening, the app SHALL track the background noise level on every frame, whatever the state: the floor moves quickly toward quieter frames (about 0.3 s), rises at most 4 dB/s when the sound stays louder, does not rise during speech, and ignores levels below -90 dBFS. The first 500 ms of listening SHALL only learn the noise.
+
+#### Scenario: Loud room does not pass for speech
+- **WHEN** listening starts in a room whose steady noise is at -42 dBFS and nobody speaks
+- **THEN** no speech start is detected, because the floor climbs to the noise level
+
+### Requirement: Speech start interrupts the assistant
+When speech is detected, the app SHALL stop the voice currently playing and drop the rest of the answer being read. While the assistant is speaking, it SHALL do so only once the speech is confirmed, that is once it has 500 ms of voiced time including the 400 ms before detection (the length below which a recording is dropped), so a knock or a breath does not cut the answer; a burst that is dropped SHALL leave the answer playing.
+
+#### Scenario: Barge-in
+- **WHEN** the assistant is reading an answer and the user starts speaking
+- **THEN** the voice stops about 0.1 s after speech is detected
+
+#### Scenario: Knock during an answer
+- **WHEN** the assistant is reading an answer and a short loud sound (a knock, a breath) is detected as speech, then dropped as too short
+- **THEN** the answer keeps playing
+
+### Requirement: Audio before speech start
+The recording SHALL begin with the 400 ms of audio from just before speech was detected, so the first syllable is not cut.
+
+#### Scenario: Barge-in recording
+- **WHEN** the user starts speaking while the assistant is reading an answer
+- **THEN** the new recording includes the 400 ms preceding detection
+
+### Requirement: End of speech submits the question
+Speech ends after a 900 ms pause (see Pause detection), or after 30 s of speech. Sounds above the threshold shorter than 100 ms (breaths, clicks) SHALL NOT break the pause. Recordings with less than 500 ms of actual speech SHALL be dropped. Longer ones SHALL be submitted, and the app SHALL go on listening. Latency SHALL count from the real end of speech, before the 900 ms pause.
+
+#### Scenario: Question submitted after a pause
+- **WHEN** the user speaks for 2 s and then stays silent for 900 ms
+- **THEN** the recording is submitted and the app goes back to listening
+
+#### Scenario: Breath clicks during the pause
+- **WHEN** the user stops speaking and the headset mic picks up a 40 ms click every 300 ms
+- **THEN** the recording is still submitted about 900 ms after the end of speech
+
+#### Scenario: Cough dropped
+- **WHEN** a 300 ms noise burst triggers speech detection and is followed by silence
+- **THEN** nothing is submitted
+
+### Requirement: Pause detection
+During speech, a frame SHALL count as pause when its level is below the higher of two thresholds: 6 dB above the noise floor (and at least -50 dBFS), or 20 dB below the loudest level of the speech in progress.
+
+#### Scenario: Pause detected despite a misjudged floor
+- **WHEN** the user speaks at -25 dBFS and then pauses with background noise at -47 dBFS, above the floor-based threshold
+- **THEN** the pause still counts, because it is more than 20 dB below the speech, and the question is submitted
+
+### Requirement: Round button placement and colours
+The round button SHALL sit at the bottom of the side bar, under every view; while the side bar is hidden, a smaller copy SHALL sit at the bottom of the activity bar. In hands-free mode, while listening, the round button SHALL be blue and still while waiting for speech, and green and pulsing while speech is detected; the "Je t'écoute…" status SHALL be green and the waiting status blue. Red SHALL be used only for a push-to-record recording.
+
+#### Scenario: Waiting is not red
+- **WHEN** hands-free listening is on and nobody is speaking
+- **THEN** the round button is blue, not red
+
+#### Scenario: Voice detected
+- **WHEN** the user starts speaking while listening
+- **THEN** the round button turns green until the end of speech
+
+#### Scenario: Next to the face
+- **WHEN** "Visage animé" is on and the side bar is shown
+- **THEN** the round button is at the bottom of the side bar, and the record card holds the face alone
+
+#### Scenario: Side bar hidden
+- **WHEN** the user hides the side bar
+- **THEN** a small round button at the bottom of the activity bar records or listens like the big one
+
+### Requirement: Level waveform
+The app SHALL show a 32-bar level visualization that follows the microphone while recording or listening. With "Visage animé" off, it SHALL fill the record card's centre and show an idle gentle wave otherwise. With the face on, it SHALL be shown small under the face only while recording or while speech is detected, and hidden otherwise.
+
+#### Scenario: Waveform follows the mic
+- **WHEN** the user is recording and speaks
+- **THEN** the bars move with the input level
+
+#### Scenario: Under the face
+- **WHEN** "Visage animé" is on and the user records a question
+- **THEN** a small waveform under the face follows the microphone, and it disappears when the recording ends

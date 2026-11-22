@@ -6,10 +6,13 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.App.Audio;
+using PersonalAssistant.VoiceChat.App.Controls;
 using PersonalAssistant.VoiceChat.App.Control;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Face3D;
+using PersonalAssistant.VoiceChat.Core.History;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Presentation;
 using PersonalAssistant.VoiceChat.Core.Search;
@@ -57,7 +60,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // Hands-free state (the detector runs on the capture thread).
     private VoiceActivityDetector? _vad;
-    private volatile bool _speakingForVad;
+    /// <summary>The assistant's voice or a replay is playing: voice detection uses the raised threshold.</summary>
+    private bool _speakingForVad => _voiceForVad || _replayForVad;
 
     // Voices from Voice Studio (null until loaded), filtered by VOICE_STUDIO_VOICES.
     private VoiceList? _voiceList;
@@ -73,6 +77,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _resumeListeningAfterEnroll;
     private bool _speakersLoaded;
 
+    // Saved conversations, the voice kept for each answer, and replay.
+    private readonly ConversationStore _store;
+    private readonly ConversationLibrary _library;
+    private readonly AnswerRecorder _recorder = new();
+    private readonly ReplayPlayer _replay;
+    // Answers whose voice is still playing: message id -> the entry it belongs to.
+    private readonly Dictionary<string, (string ConversationId, int Number)> _pendingAnswerAudio = [];
+    private volatile bool _voiceForVad;
+    private volatile bool _replayForVad;
+
     // Current answer.
     private CancellationTokenSource? _answerCts;
     private string? _currentMessageId;
@@ -83,8 +97,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <param name="appDirectory">Where a relative <c>SPEAKER_MODEL</c> starts (the folder holding <c>.env</c>);
     /// the application folder when null.</param>
+    /// <param name="conversationsRoot">Where conversations are saved; <see cref="ConversationStore.DefaultRoot"/> when null.</param>
     public MainViewModel(AppSettings settings, HttpClient llmHttp, HttpClient voiceHttp, string preferencesPath,
-        string? appDirectory = null)
+        string? appDirectory = null, string? conversationsRoot = null)
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
         Settings = settings;
@@ -102,10 +117,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _speech = new SpeechQueue(_voiceStudio, _playback, SynthesisVoice);
         _speech.SpeakingChanged += s =>
         {
-            _speakingForVad = s;
+            _voiceForVad = s;
             Report(s ? "voice_started" : "voice_stopped");
-            Post(() => IsSpeaking = s);
+            Post(() =>
+            {
+                IsSpeaking = s;
+                if (!s) FinishAnswerAudio();
+            });
         };
+        _speech.ChunkScheduled += _recorder.Add;
+        _replay = new ReplayPlayer(_playback, log: AppLog.Write);
+        _replay.Changed += () =>
+        {
+            _replayForVad = _replay.IsReplaying;
+            Post(OnReplayChanged);
+        };
+        _replay.Error += e => Post(() => Error = e);
+        _store = new ConversationStore(conversationsRoot ?? ConversationStore.DefaultRoot, AppLog.Write);
+        _store.SaveFailed += e => Post(() => Error = e);
+        _library = new ConversationLibrary(_store);
+        _library.Changed += RefreshConversations;
+        AppLog.Write($"conversations: {_library.Items.Count} in {_store.Root}{(_store.ReadOnly ? " (read-only)" : "")}");
         _speech.Error += e => Post(() => Error = e);
         _speech.StatsChanged += (id, tts) => Post(() => StatsFor(id).Update(m => m with { Tts = tts }));
         _playback.Failed += e => Post(() => Error = e);
@@ -122,6 +154,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RecognizeSpeakers = prefs.RecognizeSpeakers;
         HandsFree = prefs.HandsFree;
         LiveEnabled = prefs.LiveEnabled;
+        FaceEnabled = prefs.Face;
+        _playback.SetFace(FaceEnabled);
+        _faceModelPath = string.IsNullOrWhiteSpace(prefs.FaceModelPath) ? null : prefs.FaceModelPath;
+        _builtInHead = prefs.FaceBuiltIn == MaleHead ? MaleHead : FemaleHead;
+        if (FaceEnabled) _ = LoadFaceModelAsync(_faceModelPath);
+        ListPaneWidth = Math.Max(prefs.ListPaneWidth, MinListPaneWidth);
+        SideView = SideViews.Contains(prefs.SideView) ? prefs.SideView : ConversationsView;
+        SideBarOpen = prefs.SideBarOpen;
+        HistoryPaneWidth = Math.Max(prefs.HistoryPaneWidth, MinHistoryPaneWidth);
+        HistoryOpen = prefs.HistoryOpen;
+        RefreshConversations();
         SettingsErrors = string.Join(Environment.NewLine, settings.Validate());
 
         _durationTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -137,11 +180,218 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public AppSettings Settings { get; }
     public MicrophoneCapture Microphone => _mic;
-    /// <summary>History list, newest first: <see cref="ExchangeViewModel"/> entries and
-    /// <see cref="ConversationSeparator"/> lines.</summary>
-    public ObservableCollection<object> Exchanges { get; } = [];
-    public int ExchangeCount => Exchanges.OfType<ExchangeViewModel>().Count();
-    private readonly Conversation _conversation = new();
+    /// <summary>Entries of the current conversation, newest first.</summary>
+    public ObservableCollection<ExchangeViewModel> Exchanges { get; } = [];
+    public int ExchangeCount => Exchanges.Count;
+    /// <summary>The saved conversations (left pane), the most recently used first.</summary>
+    public ObservableCollection<ConversationItemViewModel> Conversations { get; } = [];
+    private Conversation _conversation => _library.Turns;
+    public const double MinListPaneWidth = 220;
+
+    /// <summary>Width of the side bar (the divider's position), remembered.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SideBarWidth))]
+    public partial double ListPaneWidth { get; set; } = 300;
+
+    /// <summary>The side bar column's width: the remembered width, or 0 while the side bar is hidden.</summary>
+    public double SideBarWidth
+    {
+        get => SideBarOpen ? ListPaneWidth : 0;
+        set { if (SideBarOpen && value >= MinListPaneWidth) ListPaneWidth = value; }
+    }
+
+    public double SideBarMinWidth => SideBarOpen ? MinListPaneWidth : 0;
+
+    // ---- History pane (right): the selected conversation's entries, can be hidden ----
+
+    public const double MinHistoryPaneWidth = 300;
+
+    /// <summary>Width of the history pane (its divider's position), remembered.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HistoryWidth))]
+    public partial double HistoryPaneWidth { get; set; } = 420;
+
+    /// <summary>The history pane is shown (remembered).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HistoryWidth), nameof(HistoryMinWidth))]
+    public partial bool HistoryOpen { get; set; } = true;
+
+    /// <summary>The history column's width: the remembered width, or 0 while the pane is hidden.</summary>
+    public double HistoryWidth
+    {
+        get => HistoryOpen ? HistoryPaneWidth : 0;
+        set { if (HistoryOpen && value >= MinHistoryPaneWidth) HistoryPaneWidth = value; }
+    }
+
+    public double HistoryMinWidth => HistoryOpen ? MinHistoryPaneWidth : 0;
+
+    [RelayCommand]
+    private void ToggleHistory() => HistoryOpen = !HistoryOpen;
+
+    partial void OnHistoryPaneWidthChanged(double value) => QueueSave();
+    partial void OnHistoryOpenChanged(bool value) => QueueSave();
+
+    // ---- Side bar: the activity bar on the far left chooses what it shows, as in VS Code ----
+
+    public const string ConversationsView = "conversations";
+    public const string SettingsView = "settings";
+    public const string VoicesView = "voices";
+    public const string ServerView = "server";
+    private static readonly string[] SideViews = [ConversationsView, SettingsView, VoicesView, ServerView];
+
+    /// <summary>What the side bar shows: conversations, Réglages, Voix reconnues or Serveur (remembered).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive), nameof(SideViewTitle))]
+    public partial string SideView { get; set; } = ConversationsView;
+
+    /// <summary>The side bar is shown (clicking the active icon hides it; remembered).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
+        nameof(SideBarWidth), nameof(SideBarMinWidth))]
+    public partial bool SideBarOpen { get; set; } = true;
+
+    public bool ConversationsActive => SideBarOpen && SideView == ConversationsView;
+    public bool SettingsActive => SideBarOpen && SideView == SettingsView;
+    public bool VoicesActive => SideBarOpen && SideView == VoicesView;
+    public bool ServerActive => SideBarOpen && SideView == ServerView;
+
+    public string SideViewTitle => SideView switch
+    {
+        SettingsView => "RÉGLAGES",
+        VoicesView => "VOIX RECONNUES",
+        ServerView => "SERVEUR",
+        _ => "CONVERSATIONS",
+    };
+
+    /// <summary>An activity bar icon: shows that view, or hides the side bar when it is the one already shown.</summary>
+    [RelayCommand]
+    private void ShowSideView(string? view)
+    {
+        view = SideViews.Contains(view) ? view! : ConversationsView;
+        if (SideBarOpen && SideView == view) SideBarOpen = false;
+        else
+        {
+            SideView = view;
+            SideBarOpen = true;
+        }
+    }
+
+    partial void OnSideViewChanged(string value) => QueueSave();
+    partial void OnSideBarOpenChanged(bool value) => QueueSave();
+
+    /// <summary>"Visage animé": the talking face in the record card; off, the level waveform.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowSmallWaveform))]
+    public partial bool FaceEnabled { get; set; } = true;
+
+    /// <summary>With the face on, a small microphone waveform under it while recording or while speech is detected.</summary>
+    public bool ShowSmallWaveform => FaceEnabled && (IsRecording || VadState == VadState.Speech);
+
+    /// <summary>The audio output, whose mouth frames and clock the face reads.</summary>
+    public PlaybackEngine Playback => _playback;
+
+    public const string FemaleHead = "female";
+    public const string MaleHead = "male";
+
+    /// <summary>The chosen VRM avatar file, or null for the built-in head (remembered).</summary>
+    private string? _faceModelPath;
+    /// <summary>Which built-in head: <see cref="FemaleHead"/> or <see cref="MaleHead"/> (remembered).</summary>
+    private string _builtInHead = FemaleHead;
+    /// <summary>The model on screen is the built-in head of <see cref="_builtInHead"/>.</summary>
+    private bool _showingBuiltIn;
+
+    public static string BuiltInFaceLabelFor(string head) => head == MaleHead ? "Tête intégrée (homme)" : "Tête intégrée (femme)";
+    private int _faceLoadId;
+
+    /// <summary>The 3D model the face shows; the previous one stays until a new one has loaded.</summary>
+    [ObservableProperty]
+    public partial FaceModel? FaceModel { get; set; }
+
+    /// <summary>Which model is used, for Réglages: « Tête intégrée (femme) » or « (homme) », or the avatar's « title — author » (its file name
+    /// when it has no title).</summary>
+    [ObservableProperty]
+    public partial string FaceModelLabel { get; set; } = BuiltInFaceLabelFor(FemaleHead);
+
+    /// <summary>An avatar file is in use.</summary>
+    public bool UsingAvatar => _faceModelPath is not null;
+
+    private void SetFaceModelPath(string? path)
+    {
+        _faceModelPath = path;
+        OnPropertyChanged(nameof(UsingAvatar));
+    }
+
+    public static string BuiltInFacePath(string head) =>
+        Path.Combine(AppContext.BaseDirectory, "assets", "face", head == MaleHead ? "head-male.glb" : "head-female.glb");
+
+    /// <summary>"Choisir un fichier VRM…": picks an avatar file and loads it in place of the current model.</summary>
+    [RelayCommand]
+    private async Task ChooseFaceModel()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Choisir un avatar VRM",
+            Filter = "Avatar VRM (*.vrm)|*.vrm|Tous les fichiers (*.*)|*.*",
+            CheckFileExists = true,
+        };
+        if (dialog.ShowDialog() != true) return;
+        await LoadFaceModelAsync(dialog.FileName);
+    }
+
+    /// <summary>"Femme" / "Homme": the built-in head of that kind, in place of an avatar or the other head.</summary>
+    [RelayCommand]
+    private async Task UseBuiltInFaceModel(string? head)
+    {
+        _builtInHead = head == MaleHead ? MaleHead : FemaleHead;
+        await LoadFaceModelAsync(null);
+    }
+
+    /// <summary>Loads a face model off the UI thread. A file that cannot be used shows its reason, is forgotten, and
+    /// the built-in head is used instead.</summary>
+    private async Task LoadFaceModelAsync(string? path)
+    {
+        var id = ++_faceLoadId;
+        var head = _builtInHead;
+        try
+        {
+            var model = await Task.Run(() => ModelLoader.Load(path ?? BuiltInFacePath(head), WpfTextureDecoder.Instance));
+            if (id != _faceLoadId) return;
+            SetFaceModelPath(path);
+            FaceModel = model;
+            _showingBuiltIn = path is null;
+            FaceModelLabel = path is null ? BuiltInFaceLabelFor(head) : ModelLoader.DisplayName(model) ?? Path.GetFileNameWithoutExtension(path);
+            Trace.WriteLine($"[face3d] model: {FaceModelLabel} ({model.Kind}, {model.VertexCount} vertices)");
+            QueueSave();
+        }
+        catch (ModelLoadException e)
+        {
+            if (id != _faceLoadId) return;
+            if (path is null)
+            {
+                Error = $"La tête intégrée ne peut pas être chargée : {e.Message}";
+                Trace.WriteLine($"[face3d] built-in head: {e.Message} ({BuiltInFacePath(head)})");
+                return;
+            }
+            Error = e.UserMessage;
+            Trace.WriteLine($"[face3d] {e.UserMessage} ({path})");
+            SetFaceModelPath(null);
+            QueueSave();
+            if (FaceModel is null || !_showingBuiltIn) await LoadFaceModelAsync(null);
+        }
+    }
+
+    public string CurrentConversationTitle => _library.Current.Title;
+    public string CurrentConversationId => _library.Current.Id;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(ReplayAllLabel))]
+    public partial bool IsReplaying { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ReplayAllLabel))]
+    public partial bool IsReplayingAll { get; set; }
+
+    /// <summary>Play buttons can be used: no answer being made or read aloud, no recording.</summary>
+    public bool CanReplay => !IsProcessing && !IsSpeaking && !IsRecording;
+    public bool HasReplayableAudio => Exchanges.Any(e => e.HasAudio);
+    public string ReplayAllLabel => IsReplayingAll ? "■ Arrêter" : "▶ Tout lire";
+
+    /// <summary>The entry being replayed changed (the window scrolls it into view).</summary>
+    public event Action<ExchangeViewModel>? PlayingEntryChanged;
     public ObservableCollection<VoiceOption> Voices { get; } = [];
     public IReadOnlyList<ChunkingOption> ChunkingOptions { get; } = [.. TtsChunking.All.Select(c => new ChunkingOption(c.Id, c.Label, c.Help))];
 
@@ -150,13 +400,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAnswerMode), nameof(IsTranscribeMode), nameof(StatusText), nameof(ShowSpeakOptions), nameof(ShowWebSearchOption))]
     public partial PipelineMode Mode { get; set; } = PipelineMode.Transcribe;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(StatusText), nameof(ModeEnabled), nameof(RecordButtonLabel), nameof(RecordButtonActive), nameof(RecordButtonTooltip), nameof(WaveformActive))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(StatusText), nameof(ModeEnabled), nameof(RecordButtonLabel), nameof(RecordButtonActive), nameof(RecordButtonTooltip), nameof(WaveformActive), nameof(CanReplay), nameof(ShowSmallWaveform))]
     public partial bool IsRecording { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(StatusText), nameof(ModeEnabled), nameof(RecordButtonEnabled), nameof(ShowStreaming))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(StatusText), nameof(ModeEnabled), nameof(RecordButtonEnabled), nameof(ShowStreaming), nameof(CanReplay))]
     public partial bool IsProcessing { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(CanReplay))]
     public partial bool IsSpeaking { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowLivePreview))]
@@ -174,8 +424,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string SettingsErrors { get; set; } = "";
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(SettingsToggleLabel))]
-    public partial bool ShowSettings { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DurationText))]
     public partial int Duration { get; set; }
@@ -196,11 +444,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool WebSearch { get; set; } = true;
 
-    /// <summary>"Conversation": Répondre answers keep the earlier turns of the session.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanStartNewConversation))]
+    /// <summary>"Conversation": Répondre answers are made with the earlier turns of the current conversation.</summary>
+    [ObservableProperty]
     public partial bool ConversationEnabled { get; set; }
-
-    public bool CanStartNewConversation => ConversationEnabled && _conversation.Count > 0;
 
     /// <summary>"Reconnaître les voix": a recognised speaker is called by name (Répondre mode).</summary>
     [ObservableProperty]
@@ -254,7 +500,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(RecordButtonLabel), nameof(RecordButtonActive), nameof(RecordButtonTooltip))]
     public partial bool Listening { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(WaveformActive), nameof(IsSpeechDetected), nameof(IsListeningIdle))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(WaveformActive), nameof(IsSpeechDetected), nameof(IsListeningIdle), nameof(ShowSmallWaveform))]
     public partial VadState VadState { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ChunkingHelp))]
@@ -286,7 +532,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool ShowVoiceRadios => Voices.Count is > 0 and <= MaxRadioVoices && Voices.All(v => v.Group.Length > 0);
     public const int MaxRadioVoices = 3;
     public bool ModeEnabled => !IsRecording && !IsProcessing;
-    public bool SomethingToStop => IsSpeaking || IsProcessing || IsRecording || Listening;
+    public bool SomethingToStop => IsSpeaking || IsProcessing || IsRecording || Listening || IsReplaying;
     public bool HasError => !string.IsNullOrEmpty(Error);
     public bool HasSettingsErrors => !string.IsNullOrEmpty(SettingsErrors);
     public bool HasVoicesError => !string.IsNullOrEmpty(VoicesError);
@@ -305,7 +551,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ? Listening ? "Arrêter l'écoute" : "Écouter : commencer l'écoute mains libres"
         : IsRecording ? "Arrêter et envoyer" : "Enregistrer";
     public string DurationText => $"{Duration / 60:00}:{Duration % 60:00}";
-    public string SettingsToggleLabel => ShowSettings ? "▾ Hide Settings" : "▸ Server Settings";
     public string ChunkingHelp => TtsChunking.All.FirstOrDefault(c => c.Id == TtsChunkingId).Help ?? "";
     public string LiveLabel => $"Live transcription (every {LiveIntervalMs / 1000}s while recording)";
 
@@ -366,23 +611,167 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnRelayChanged(bool value) => QueueSave();
     partial void OnWebSearchChanged(bool value) => QueueSave();
 
-    partial void OnConversationEnabledChanged(bool value)
+    /// <summary>The saved conversations, the most recently used first (local control point).</summary>
+    internal IReadOnlyList<ConversationSummary> ConversationSummaries => _library.Items;
+
+    // Turning the option off keeps the conversation: answers made meanwhile neither use nor add turns.
+    partial void OnConversationEnabledChanged(bool value) => QueueSave();
+
+    partial void OnFaceEnabledChanged(bool value)
     {
-        if (!value) EndConversation(); // turning it off ends the conversation
+        _playback.SetFace(value);
+        if (value && FaceModel is null && _initialized) _ = LoadFaceModelAsync(_faceModelPath);
         QueueSave();
     }
 
-    /// <summary>"Nouvelle conversation": the next question starts without context. The voice
-    /// and any answer in progress go on; that answer is not added to the new conversation.</summary>
-    [RelayCommand]
-    private void NewConversation() => EndConversation();
+    partial void OnListPaneWidthChanged(double value) => QueueSave();
 
-    private void EndConversation()
+    /// <summary>"Nouvelle conversation": a new empty conversation becomes current; the earlier one stays
+    /// saved. The voice and any answer in progress go on; that answer goes to the conversation it was asked in.</summary>
+    [RelayCommand]
+    private void NewConversation()
     {
-        if (_conversation.Count > 0) Exchanges.Insert(0, new ConversationSeparator());
-        _conversation.Clear();
+        _replay.Stop();
+        _library.StartNew();
         _previousSpeakerId = null; // the next known speaker is greeted again
-        OnPropertyChanged(nameof(CanStartNewConversation));
+        ShowCurrentConversation();
+    }
+
+    /// <summary>Clicking a conversation in the list: it becomes current, with its entries and turns.
+    /// Refused while a recording or an answer is in progress, as the mode selector is.</summary>
+    internal void OpenConversation(ConversationItemViewModel item)
+    {
+        if (!ModeEnabled || item.Id == _library.Current.Id) return;
+        _replay.Stop();
+        if (!_library.Open(item.Id))
+        {
+            Error = "Cette conversation n'a pas pu être ouverte.";
+            return;
+        }
+        _previousSpeakerId = null;
+        ShowCurrentConversation();
+        AppLog.Write($"conversation opened: {item.Id} ({_library.Current.Entries.Count} entries, {_conversation.Count} turns)");
+    }
+
+    /// <summary>"Supprimer" on a conversation: asks, then removes it and its audio from disk. Refused while
+    /// it has a recording, an answer or a replay in progress.</summary>
+    internal async Task DeleteConversationAsync(ConversationItemViewModel item)
+    {
+        var isCurrent = item.Id == _library.Current.Id;
+        if (_library.HasAnswerInProgress(item.Id) || (isCurrent && (IsRecording || IsReplaying)))
+        {
+            Error = "Cette conversation est en cours d'utilisation : attends la fin de la réponse, de l'enregistrement ou de la lecture.";
+            return;
+        }
+        var answer = System.Windows.MessageBox.Show(
+            $"Supprimer la conversation « {item.Title} » ? Ses échanges et leurs enregistrements audio seront effacés du disque.",
+            "Supprimer la conversation", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question,
+            System.Windows.MessageBoxResult.No);
+        if (answer != System.Windows.MessageBoxResult.Yes) return;
+        if (isCurrent) _previousSpeakerId = null;
+        var deleting = _library.DeleteAsync(item.Id);
+        if (isCurrent) ShowCurrentConversation();
+        AppLog.Write($"conversation deleted: {item.Id}");
+        if (!await deleting) Error = "La conversation a été retirée de la liste, mais ses fichiers n'ont pas pu être effacés.";
+    }
+
+    /// <summary>Rebuilds the left pane from the library.</summary>
+    private void RefreshConversations()
+    {
+        Conversations.Clear();
+        foreach (var c in _library.Items)
+            Conversations.Add(new ConversationItemViewModel(c, c.Id == _library.Current.Id, this));
+        OnPropertyChanged(nameof(CurrentConversationTitle));
+        OnPropertyChanged(nameof(CurrentConversationId));
+    }
+
+    /// <summary>Shows the current conversation's entries, newest first.</summary>
+    private void ShowCurrentConversation()
+    {
+        var c = _library.Current;
+        Exchanges.Clear();
+        foreach (var e in c.Entries.Reverse())
+        {
+            var stats = new MessageStatsViewModel(VoiceName) { Stats = e.Stats };
+            Exchanges.Add(ExchangeViewModel.FromSaved(c.Id, e, stats, ToggleReplay));
+        }
+        OnPropertyChanged(nameof(ExchangeCount));
+        OnPropertyChanged(nameof(HasReplayableAudio));
+        RefreshConversations();
+    }
+
+    // ---- Replay ---------------------------------------------------------------------------
+
+    private ReplayItem ItemFor(ExchangeViewModel e) => new(e.Number,
+        e.QuestionAudio is { } q && e.ConversationId is { } id ? _library.AudioPath(id, q) : null,
+        e.AnswerAudio is { } a && e.ConversationId is { } id2 ? _library.AudioPath(id2, a) : null);
+
+    /// <summary>An entry's play button: plays it (ending another replay), or stops it while it plays.</summary>
+    private void ToggleReplay(ExchangeViewModel entry)
+    {
+        if (entry.IsPlaying)
+        {
+            _replay.Stop();
+            return;
+        }
+        if (!CanReplay || !entry.HasAudio) return;
+        Error = null;
+        _replay.Play([ItemFor(entry)]);
+    }
+
+    /// <summary>"Tout lire": every entry with audio, oldest first; pressed again, stops.</summary>
+    [RelayCommand]
+    private void ReplayAll()
+    {
+        if (IsReplayingAll)
+        {
+            _replay.Stop();
+            return;
+        }
+        if (!CanReplay) return;
+        var items = Exchanges.Where(e => e.HasAudio).Reverse().Select(ItemFor).ToList();
+        if (items.Count == 0) return;
+        Error = null;
+        _replay.Play(items, all: true);
+    }
+
+    private void OnReplayChanged()
+    {
+        IsReplaying = _replay.IsReplaying;
+        IsReplayingAll = IsReplaying && _replay.IsReplayingAll;
+        var playing = IsReplaying ? _replay.PlayingNumber : null;
+        foreach (var e in Exchanges)
+        {
+            var now = e.Number == playing;
+            if (now && !e.IsPlaying) PlayingEntryChanged?.Invoke(e);
+            e.IsPlaying = now;
+        }
+    }
+
+    // ---- Answer audio -----------------------------------------------------------------------
+
+    /// <summary>The voice has stopped (ended, stopped or replaced): each answer still waiting for its
+    /// voice gets what was synthesised, and its final stats.</summary>
+    private void FinishAnswerAudio()
+    {
+        if (_speech.IsSpeaking) return;
+        foreach (var (messageId, (conversationId, number)) in _pendingAnswerAudio.ToList())
+        {
+            _pendingAnswerAudio.Remove(messageId);
+            var wav = _recorder.Finish(messageId);
+            var stats = _statsById.GetValueOrDefault(messageId)?.Stats;
+            var name = $"a{number}.wav";
+            _library.UpdateEntry(conversationId, number, e => e with
+            {
+                AnswerAudio = wav is null ? e.AnswerAudio : name,
+                Stats = stats ?? e.Stats,
+            }, wav is null ? null : (name, wav));
+            if (wav is not null && Exchanges.FirstOrDefault(x => x.ConversationId == conversationId && x.Number == number) is { } shown)
+            {
+                shown.AnswerAudio = name;
+                OnPropertyChanged(nameof(HasReplayableAudio));
+            }
+        }
     }
 
     partial void OnRecognizeSpeakersChanged(bool value) => QueueSave();
@@ -637,8 +1026,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // ---- Commands -----------------------------------------------------------------------
 
-    [RelayCommand]
-    private void ToggleSettings() => ShowSettings = !ShowSettings;
 
     [RelayCommand]
     private void ToggleLive() => LiveEnabled = !LiveEnabled;
@@ -663,6 +1050,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void StopAll()
     {
+        _replay.Stop();
         StopVoice();
         if (IsRecording)
         {
@@ -700,6 +1088,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         Error = null;
         LiveText = "";
+        _replay.Stop(); // a new recording ends a replay
         _speech.Stop();
         lock (_framesLock) _frames = [];
         try
@@ -838,7 +1227,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _bargeInPending = false;
             AppLog.Write("vad: speech confirmed, interrupting the assistant");
             Report("speech_confirmed");
-            Post(() => { if (_vad == vad) StopVoice(); });
+            Post(() =>
+            {
+                if (_vad != vad) return;
+                _replay.Stop();
+                StopVoice();
+            });
         }
         switch (result.Event)
         {
@@ -871,7 +1265,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "stopped" });
                         return;
                     }
-                    if (interrupt) StopVoice();
+                    if (interrupt)
+                    {
+                        _replay.Stop();
+                        StopVoice();
+                    }
                     VadState = VadState.Listening;
                     _ = ProcessAudioAsync(frames, rate, stop, control);
                 });
@@ -1003,6 +1401,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// streams, reads aloud and records the result. <paramref name="control"/> learns how it ended.</summary>
     private async Task ProcessAsync(List<float[]>? frames, int sampleRate, string? textQuestion, long stopTimestamp, ControlQuestion? control)
     {
+        _replay.Stop(); // replay never plays over an answer
         IsProcessing = true;
         SetStreamingText("");
         StreamingQuestion = "";
@@ -1027,11 +1426,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var full = "";
         string? answerFrom = null;
         SpeakerResult? speaker = null;
-        // Conversation mode: the turns so far go with the request; the generation tells whether
-        // the conversation was started over while this answer was being made.
-        IReadOnlyList<ConversationTurn>? history =
-            mode == PipelineMode.Answer && ConversationEnabled ? [.. _conversation.Turns] : null;
-        var generation = _conversation.Generation;
+        // The conversation this question is asked in: its turns go with the request (Conversation option),
+        // and the answer is added to it even if another conversation is current by then.
+        var ask = _library.BeginQuestion(mode == PipelineMode.Answer && ConversationEnabled);
+        var history = ask.History;
+        byte[]? questionWav = null;
         AnswerStats? serverStats = null;
         string Finish(string status, string? error = null)
         {
@@ -1056,7 +1455,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 RecognizeSpeakers = mode == PipelineMode.Answer && RecognizeSpeakers && textQuestion is null,
                 PreviousSpeakerId = _previousSpeakerId,
             };
-            if (textQuestion is null) AppLog.SaveRecording(request.Wav);
+            if (textQuestion is null)
+            {
+                AppLog.SaveRecording(request.Wav);
+                questionWav = request.Wav;
+            }
             else AppLog.Write($"control question: \"{textQuestion}\"");
             AppLog.Write($"send {mode}: audio={request.AudioMs} ms, convert={request.ConvertMs} ms, wav={request.Wav.Length} bytes, expressive={request.Expressive}, relay={request.Relay}, webSearch={request.WebSearch}, pending={(pending is null ? "-" : pending.Query)}, recognize={request.RecognizeSpeakers}");
             var tStart = _time.GetTimestamp();
@@ -1113,28 +1516,41 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (full.Length > 0)
             {
                 var shown = mode == PipelineMode.Answer ? SoundTags.StripForDisplay(full) : full;
-                // Conversation mode: remember the turn, unless the conversation was started over
-                // (or the option turned off) while this answer was being made, or the answer was
-                // made from the audio because the question could not be transcribed.
-                int? turn = null;
-                if (history is not null && ConversationEnabled && generation == _conversation.Generation
-                    && question.Length > 0 && answerFrom == "text")
-                {
-                    _conversation.Add(new ConversationTurn(question, shown));
-                    turn = _conversation.Count;
-                    OnPropertyChanged(nameof(CanStartNewConversation));
-                }
-                // Who spoke last (greeting only when it changes); not updated if the conversation was
-                // started over while this answer was being made.
-                if (mode == PipelineMode.Answer && generation == _conversation.Generation)
+                // Conversation mode: the turn is kept unless the option was turned off meanwhile, or the
+                // answer was made from the audio because the question could not be transcribed.
+                ConversationTurn? turn = mode == PipelineMode.Answer && question.Length > 0 && answerFrom == "text"
+                    ? new ConversationTurn(question, shown) : null;
+                // Who spoke last (greeting only when it changes); not updated if another conversation
+                // became current while this answer was being made.
+                if (mode == PipelineMode.Answer && ask.Generation == _conversation.Generation)
                     _previousSpeakerId = SpeakerTracking.Next(_previousSpeakerId, speaker);
-                var number = ExchangeCount + 1;
-                Exchanges.Insert(0, mode == PipelineMode.Answer
-                    ? new ExchangeViewModel(number, null, question, shown, stats, searches, turn,
-                        speaker is { Known: true } ? speaker.Name : null, control is not null)
-                    : new ExchangeViewModel(number, full, null, null, stats, fromControl: control is not null));
-                OnPropertyChanged(nameof(ExchangeCount));
+                var entry = mode == PipelineMode.Answer
+                    ? new SavedEntry
+                    {
+                        Kind = SavedEntry.ExchangeKind, Question = question, Answer = shown, SearchProposed = searches.Proposed,
+                        Searches = searches.Searches, Speaker = speaker is { Known: true } ? speaker.Name : null,
+                        FromControl = control is not null, Stats = stats.Stats,
+                    }
+                    : new SavedEntry { Kind = SavedEntry.TranscriptKind, Text = full, FromControl = control is not null, Stats = stats.Stats };
+                var saved = _library.AddEntry(ask, entry, turn, ConversationEnabled, questionWav);
+                if (saved is not null)
+                {
+                    if (_library.IsCurrent(ask.ConversationId))
+                    {
+                        Exchanges.Insert(0, new ExchangeViewModel(saved.Number, saved.Text, saved.Question, saved.Answer, stats, searches,
+                            saved.Turn, saved.Speaker, saved.FromControl, ask.ConversationId, saved.QuestionAudio, null, ToggleReplay));
+                        OnPropertyChanged(nameof(ExchangeCount));
+                        OnPropertyChanged(nameof(HasReplayableAudio));
+                    }
+                    // The answer's voice is saved with it once it has finished playing.
+                    if (speak && (_recorder.Has(msg.Id) || _speech.IsSpeaking))
+                        _pendingAnswerAudio[msg.Id] = (ask.ConversationId, saved.Number);
+                    else _recorder.Discard(msg.Id);
+                    FinishAnswerAudio();
+                }
+                else _recorder.Discard(msg.Id);
             }
+            else _recorder.Discard(msg.Id);
             SetStreamingText("");
             StreamingQuestion = "";
             StreamingSearches = SearchLines.Empty;
@@ -1146,6 +1562,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             // Replaced by a newer question, or stopped.
             AppLog.Write("answer cancelled");
+            _recorder.Discard(msg.Id);
             var status = Finish(_currentMessageId is { } current && current != msg.Id ? "replaced" : "stopped");
             Report("failed", new { id = msg.Id, control_id = control?.Id, status });
         }
@@ -1170,6 +1587,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            _library.EndQuestion(ask);
             if (_currentMessageId == msg.Id) IsProcessing = false;
         }
     }
@@ -1216,6 +1634,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 RecognizeSpeakers = RecognizeSpeakers,
                 HandsFree = HandsFree,
                 LiveEnabled = LiveEnabled,
+                Face = FaceEnabled,
+                FaceModelPath = _faceModelPath,
+                FaceBuiltIn = _builtInHead,
+                ListPaneWidth = Math.Round(ListPaneWidth),
+                SideView = SideView,
+                SideBarOpen = SideBarOpen,
+                HistoryPaneWidth = Math.Round(HistoryPaneWidth),
+                HistoryOpen = HistoryOpen,
             }.Save(_preferencesPath);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -1231,7 +1657,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_saveTimer.IsEnabled) SavePreferences();
         _answerCts?.Cancel();
         _liveCts?.Cancel();
+        _replay.Dispose();
         _speech.Stop();
+        _store.Dispose();
         _mic.Dispose();
         _playback.Dispose();
         _speakers.Dispose();
