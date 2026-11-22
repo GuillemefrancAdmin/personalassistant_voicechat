@@ -26,9 +26,20 @@ public sealed class AssistantControlAdapter : IAssistantController
 
     public Task<ControlState> GetStateAsync(CancellationToken ct) => OnUi(State);
 
-    public Task<ControlState> SetOptionsAsync(ControlOptions o, CancellationToken ct) => OnUi(() =>
+    public async Task<ControlState> SetOptionsAsync(ControlOptions o, CancellationToken ct)
     {
-        // Check everything first: on a refusal nothing changes.
+        // Check everything first: on a refusal nothing changes. A face model file is loaded before anything is applied.
+        var voice = await OnUi(() => Check(o)).ConfigureAwait(false);
+        if (o.FaceModel is { } faceModel)
+        {
+            var problem = await _dispatcher.InvokeAsync(() => _vm.TrySetFaceModelAsync(faceModel)).Task.Unwrap().ConfigureAwait(false);
+            if (problem is not null) throw new ControlException(problem);
+        }
+        return await OnUi(() => Apply(o, voice)).ConfigureAwait(false);
+    }
+
+    private VoiceOption? Check(ControlOptions o)
+    {
         if (o.Mode is { } mode && mode != _vm.Mode && !_vm.ModeEnabled)
             throw new ControlException("mode cannot change while a recording or an answer is in progress (as in the window).");
         if (o.Chunking is { } chunking && TtsChunking.All.All(c => c.Id != chunking))
@@ -43,7 +54,11 @@ public sealed class AssistantControlAdapter : IAssistantController
         var handsFree = o.HandsFree ?? _vm.HandsFree;
         if (o.Listening == true && !handsFree)
             throw new ControlException("listening needs hands_free on.");
+        return voice;
+    }
 
+    private ControlState Apply(ControlOptions o, VoiceOption? voice)
+    {
         if (o.Mode is { } m) _vm.Mode = m;
         if (o.Speak is { } speak) _vm.SpeakAnswers = speak;
         if (o.Relay is { } relay) _vm.Relay = relay;
@@ -57,8 +72,15 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.HandsFree is { } hf) _vm.HandsFree = hf;
         if (o.Face is { } face) _vm.FaceEnabled = face;
         if (o.Listening is { } listening) _vm.Listening = listening;
+        if (o.SideView is { } view)
+        {
+            _vm.SideView = view;
+            _vm.SideBarOpen = true;
+        }
+        if (o.SideBar is { } sideBar) _vm.SideBarOpen = sideBar;
+        if (o.HistoryPane is { } history) _vm.HistoryOpen = history;
         return State();
-    });
+    }
 
     public Task<QuestionTicket> AskTextAsync(string question, CancellationToken ct) => OnUi(() =>
     {
@@ -133,6 +155,122 @@ public sealed class AssistantControlAdapter : IAssistantController
         return list;
     });
 
+    public Task<ControlState> OpenConversationAsync(string id, CancellationToken ct) => OnUi(() =>
+    {
+        RequireConversation(id);
+        if (!_vm.ModeEnabled)
+            throw new ControlException("A conversation cannot be opened while a recording or an answer is in progress (as in the window).");
+        if (!_vm.OpenConversationById(id))
+            throw new ControlException(_vm.Error ?? $"conversation \"{id}\" could not be opened.");
+        return State();
+    });
+
+    public async Task<ControlState> DeleteConversationAsync(string id, CancellationToken ct)
+    {
+        var deleting = await OnUi(() =>
+        {
+            RequireConversation(id);
+            if (_vm.ConversationInUse(id))
+                throw new ControlException("This conversation is in use: wait for its answer, recording or replay to end.");
+            return _vm.DeleteConversationByIdAsync(id);
+        }).ConfigureAwait(false);
+        if (!await deleting.ConfigureAwait(false))
+            throw new ControlException("The conversation was removed from the list, but its files could not be erased.");
+        return await OnUi(State).ConfigureAwait(false);
+    }
+
+    private void RequireConversation(string id)
+    {
+        if (_vm.ConversationSummaries.All(c => c.Id != id))
+            throw new ControlException($"conversation \"{id}\" is not saved: use an id from list_conversations.");
+    }
+
+    public Task<ControlState> ReplayAsync(ReplayRequest request, CancellationToken ct) => OnUi(() =>
+    {
+        if (request.Stop) _vm.StopReplay();
+        else if ((request.All ? _vm.PlayAll() : _vm.PlayEntry(request.Entry ?? 0)) is { } problem)
+            throw new ControlException(problem);
+        return State();
+    });
+
+    public async Task<ControlState> RefreshVoicesAsync(CancellationToken ct)
+    {
+        await _dispatcher.InvokeAsync(() => _vm.LoadVoicesCommand.ExecuteAsync(null)).Task.Unwrap().ConfigureAwait(false);
+        return await OnUi(() =>
+        {
+            var state = State();
+            return _vm.VoicesError is { Length: > 0 } error ? state with { Error = error } : state;
+        }).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<SpeakerInfo>> ListSpeakersAsync(CancellationToken ct) => OnUi(Speakers);
+
+    public Task<IReadOnlyList<SpeakerInfo>> RenameSpeakerAsync(string id, string name, CancellationToken ct) => OnUi(() =>
+    {
+        RequireSpeaker(id);
+        if (_vm.RenameSpeakerById(id, name) is { } problem) throw new ControlException(problem);
+        return Speakers();
+    });
+
+    public Task<IReadOnlyList<SpeakerInfo>> DeleteSpeakerAsync(string id, CancellationToken ct) => OnUi(() =>
+    {
+        RequireSpeaker(id);
+        if (_vm.DeleteSpeakerById(id) is { } problem) throw new ControlException(problem);
+        return Speakers();
+    });
+
+    public async Task<SpeakerInfo> EnrollSpeakerAsync(string name, IReadOnlyList<byte[]> wavs, CancellationToken ct)
+    {
+        var recordings = new List<(float[] Mono, int Rate)>();
+        for (var i = 0; i < wavs.Count; i++)
+        {
+            try
+            {
+                var wav = wavs[i];
+                recordings.Add(await Task.Run(() => WavDecoder.Decode(wav), ct).ConfigureAwait(false));
+            }
+            catch (WavFormatException e)
+            {
+                throw new ControlException($"Recording {i + 1}: {e.Message}");
+            }
+        }
+        var (id, problem) = await _dispatcher.InvokeAsync(() => _vm.EnrollFromRecordingsAsync(name, recordings)).Task.Unwrap().ConfigureAwait(false);
+        if (problem is not null || id is null) throw new ControlException(problem ?? "The voice could not be added.");
+        return await OnUi(() => Speakers().First(s => s.Id == id)).ConfigureAwait(false);
+    }
+
+    private IReadOnlyList<SpeakerInfo> Speakers()
+    {
+        if (!_vm.SpeakersAvailable) throw new ControlException(_vm.SpeakerStatus is { Length: > 0 } s ? s : "Speaker recognition is not available (or not loaded yet).");
+        return [.. _vm.SpeakerList.Select(p => new SpeakerInfo(p.Id, p.Name))];
+    }
+
+    private void RequireSpeaker(string id)
+    {
+        if (Speakers().All(s => s.Id != id))
+            throw new ControlException($"voice \"{id}\" is not a recognised voice: use an id from list_speakers.");
+    }
+
+    public Task<ControlState> StartRecordingAsync(CancellationToken ct) => OnUi(() =>
+    {
+        if (_vm.StartRecordingFromControl() is { } problem) throw new ControlException(problem);
+        return State();
+    });
+
+    public Task<QuestionTicket> StopRecordingAsync(bool send, CancellationToken ct) => OnUi(() =>
+    {
+        var control = NewQuestion();
+        if (_vm.StopRecordingFromControl(send, control) is { } problem) throw new ControlException(problem);
+        return new QuestionTicket(control.Id, control.Done.Task);
+    });
+
+    public Task<ControlState> TurnHeadAsync(double? yaw, double? pitch, bool reset, CancellationToken ct) => OnUi(() =>
+    {
+        _vm.TurnHead(yaw, pitch, reset);
+        return State();
+    });
+
+
     private ControlQuestion NewQuestion() => new($"c{Interlocked.Increment(ref _nextId)}");
 
     /// <summary>A voice's name without the "(Auto)" / engine suffix shown in the list.</summary>
@@ -166,5 +304,15 @@ public sealed class AssistantControlAdapter : IAssistantController
         ConversationTurns = _vm.ConversationTurns,
         ConversationId = _vm.CurrentConversationId,
         Error = string.IsNullOrEmpty(_vm.Error) ? null : _vm.Error,
+        FaceModel = _vm.FaceModelId,
+        SideView = _vm.SideView,
+        SideBar = _vm.SideBarOpen,
+        HistoryPane = _vm.HistoryOpen,
+        HeadYaw = Math.Round(MainViewModel.WrapDegrees(_vm.HeadYaw), 1),
+        HeadPitch = Math.Round(_vm.HeadPitch, 1),
+        Replaying = !_vm.IsReplaying ? "off" : _vm.IsReplayingAll ? "all" : "entry",
+        ReplayingEntry = _vm.ReplayingEntry,
+        Enrolling = _vm.IsEnrolling,
+        Speakers = _vm.SpeakerList.Count,
     };
 }

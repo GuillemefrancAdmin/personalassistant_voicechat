@@ -29,7 +29,45 @@ public interface IAssistantController
 
     /// <summary>The saved conversations, the most recently used first.</summary>
     Task<IReadOnlyList<ConversationInfo>> ListConversationsAsync(CancellationToken ct);
+
+    /// <summary>Same as clicking a conversation in the list.</summary>
+    Task<ControlState> OpenConversationAsync(string id, CancellationToken ct);
+
+    /// <summary>Same as « Supprimer » on a conversation, without the window's confirmation dialog.</summary>
+    Task<ControlState> DeleteConversationAsync(string id, CancellationToken ct);
+
+    /// <summary>Replays one entry of the current conversation (its number), all of them (« Tout lire »), or stops the replay.</summary>
+    Task<ControlState> ReplayAsync(ReplayRequest request, CancellationToken ct);
+
+    /// <summary>Reloads the voice list from Voice Studio.</summary>
+    Task<ControlState> RefreshVoicesAsync(CancellationToken ct);
+
+    /// <summary>The recognised voices (Voix reconnues).</summary>
+    Task<IReadOnlyList<SpeakerInfo>> ListSpeakersAsync(CancellationToken ct);
+
+    Task<IReadOnlyList<SpeakerInfo>> RenameSpeakerAsync(string id, string name, CancellationToken ct);
+
+    /// <summary>Same as « Supprimer » on a voice, without the window's confirmation dialog.</summary>
+    Task<IReadOnlyList<SpeakerInfo>> DeleteSpeakerAsync(string id, CancellationToken ct);
+
+    /// <summary>Adds a recognised voice from a first name and the three WAV recordings the window would record.</summary>
+    Task<SpeakerInfo> EnrollSpeakerAsync(string name, IReadOnlyList<byte[]> wavs, CancellationToken ct);
+
+    /// <summary>Starts a push-to-record recording with the real microphone, like Enregistrer.</summary>
+    Task<ControlState> StartRecordingAsync(CancellationToken ct);
+
+    /// <summary>Stops the recording: sends it (as a second press of Enregistrer) or discards it (as Escape).</summary>
+    Task<QuestionTicket> StopRecordingAsync(bool send, CancellationToken ct);
+
+    /// <summary>Turns the 3D head (degrees; null keeps that angle), or brings it back to face the viewer.</summary>
+    Task<ControlState> TurnHeadAsync(double? yaw, double? pitch, bool reset, CancellationToken ct);
 }
+
+/// <summary>What <c>replay</c> plays: one entry, all of them, or nothing (stop).</summary>
+public sealed record ReplayRequest(int? Entry, bool All, bool Stop);
+
+/// <summary>A recognised voice.</summary>
+public sealed record SpeakerInfo(string Id, string Name);
 
 /// <summary>A refusal to show to the agent (the same refusals as in the window).</summary>
 public sealed class ControlException(string message) : Exception(message);
@@ -67,6 +105,23 @@ public sealed record ControlState
     /// <summary>Id of the current conversation.</summary>
     public string? ConversationId { get; init; }
     public string? Error { get; init; }
+    /// <summary>"female", "male" (built-in heads) or the path of the avatar file in use.</summary>
+    public string? FaceModel { get; init; }
+    /// <summary>What the side bar shows: "conversations", "settings", "voices" or "server".</summary>
+    public string? SideView { get; init; }
+    public bool SideBar { get; init; }
+    public bool HistoryPane { get; init; }
+    /// <summary>The turn the head is moving toward, in degrees (yaw in -180..180, pitch in -35..35).</summary>
+    public double HeadYaw { get; init; }
+    public double HeadPitch { get; init; }
+    /// <summary>"off", "entry" or "all".</summary>
+    public string Replaying { get; init; } = "off";
+    /// <summary>The entry being replayed, when one is.</summary>
+    public int? ReplayingEntry { get; init; }
+    /// <summary>The window's step-by-step voice enrolment is open.</summary>
+    public bool Enrolling { get; init; }
+    /// <summary>Number of recognised voices.</summary>
+    public int Speakers { get; init; }
 }
 
 /// <summary>Options to change; null leaves one unchanged.</summary>
@@ -88,6 +143,12 @@ public sealed record ControlOptions
     public bool? Face { get; init; }
     /// <summary>Start (true) or stop (false) hands-free listening.</summary>
     public bool? Listening { get; init; }
+    /// <summary>"female", "male", or the path of a .vrm / .glb file.</summary>
+    public string? FaceModel { get; init; }
+    /// <summary>"conversations", "settings", "voices" or "server"; also opens the side bar.</summary>
+    public string? SideView { get; init; }
+    public bool? SideBar { get; init; }
+    public bool? HistoryPane { get; init; }
 }
 
 /// <summary>A submitted question: its id, and the task that ends with its outcome.</summary>

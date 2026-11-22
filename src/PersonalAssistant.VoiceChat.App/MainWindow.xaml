@@ -542,7 +542,7 @@
                         </Border.Style>
                         <StackPanel>
                             <!-- Visage animé on: the face, with a small waveform under it while recording or hearing speech -->
-                            <controls:Head3DView Height="340" MaxWidth="480" Playback="{Binding Playback}" Model="{Binding FaceModel}"
+                            <controls:Head3DView Height="340" MaxWidth="480" Playback="{Binding Playback}" Model="{Binding FaceModel}" TurnYaw="{Binding HeadYaw}" TurnPitch="{Binding HeadPitch}"
                                                  IsRecording="{Binding IsRecording}" IsSpeechDetected="{Binding IsSpeechDetected}" IsProcessing="{Binding IsProcessing}"
                                                  Visibility="{Binding FaceEnabled, Converter={StaticResource Visible}}" />
                             <!-- The space is kept while the face is on, so the card does not jump when the waveform appears -->

@@ -342,6 +342,53 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         await LoadFaceModelAsync(null);
     }
 
+    /// <summary>The model in use, for the control point: "female", "male", or the avatar file's path.</summary>
+    internal string FaceModelId => _faceModelPath ?? _builtInHead;
+
+    /// <summary>The local control point's face_model: "female" / "male" or a file path. Loads it, and only once it has
+    /// loaded puts it in place; a file that cannot be used changes nothing and returns its reason.</summary>
+    internal async Task<string?> TrySetFaceModelAsync(string spec)
+    {
+        var head = _builtInHead;
+        string? path = null;
+        if (string.Equals(spec, FemaleHead, StringComparison.OrdinalIgnoreCase)) head = FemaleHead;
+        else if (string.Equals(spec, MaleHead, StringComparison.OrdinalIgnoreCase)) head = MaleHead;
+        else
+        {
+            try
+            {
+                path = Path.GetFullPath(spec);
+            }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return $"face_model \"{spec}\" is not a valid path.";
+            }
+        }
+        var id = ++_faceLoadId;
+        try
+        {
+            var model = await Task.Run(() => ModelLoader.Load(path ?? BuiltInFacePath(head), WpfTextureDecoder.Instance));
+            if (id != _faceLoadId) return null;
+            _builtInHead = head;
+            ShowFaceModel(model, path, head);
+            return null;
+        }
+        catch (ModelLoadException e)
+        {
+            return path is null ? $"La tête intégrée ne peut pas être chargée : {e.Message}" : e.UserMessage;
+        }
+    }
+
+    private void ShowFaceModel(FaceModel model, string? path, string head)
+    {
+        SetFaceModelPath(path);
+        FaceModel = model;
+        _showingBuiltIn = path is null;
+        FaceModelLabel = path is null ? BuiltInFaceLabelFor(head) : ModelLoader.DisplayName(model) ?? Path.GetFileNameWithoutExtension(path);
+        Trace.WriteLine($"[face3d] model: {FaceModelLabel} ({model.Kind}, {model.VertexCount} vertices)");
+        QueueSave();
+    }
+
     /// <summary>Loads a face model off the UI thread. A file that cannot be used shows its reason, is forgotten, and
     /// the built-in head is used instead.</summary>
     private async Task LoadFaceModelAsync(string? path)
@@ -352,12 +399,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var model = await Task.Run(() => ModelLoader.Load(path ?? BuiltInFacePath(head), WpfTextureDecoder.Instance));
             if (id != _faceLoadId) return;
-            SetFaceModelPath(path);
-            FaceModel = model;
-            _showingBuiltIn = path is null;
-            FaceModelLabel = path is null ? BuiltInFaceLabelFor(head) : ModelLoader.DisplayName(model) ?? Path.GetFileNameWithoutExtension(path);
-            Trace.WriteLine($"[face3d] model: {FaceModelLabel} ({model.Kind}, {model.VertexCount} vertices)");
-            QueueSave();
+            ShowFaceModel(model, path, head);
         }
         catch (ModelLoadException e)
         {
@@ -374,6 +416,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             QueueSave();
             if (FaceModel is null || !_showingBuiltIn) await LoadFaceModelAsync(null);
         }
+    }
+
+    /// <summary>The turn the 3D head eases toward (degrees), set by the mouse and keys in the view or by an agent.
+    /// Not remembered.</summary>
+    [ObservableProperty]
+    public partial double HeadYaw { get; set; }
+
+    [ObservableProperty]
+    public partial double HeadPitch { get; set; }
+
+    /// <summary>The local control point's turn_head: an angle left out stays; the yaw goes the shortest way round.</summary>
+    internal void TurnHead(double? yaw, double? pitch, bool reset)
+    {
+        if (reset)
+        {
+            HeadYaw = Math.Round(HeadYaw / 360) * 360;
+            HeadPitch = 0;
+            return;
+        }
+        if (yaw is { } y) HeadYaw += WrapDegrees(y - HeadYaw);
+        if (pitch is { } p) HeadPitch = Math.Clamp(p, -ModelTurn.MaxPitchDegrees, ModelTurn.MaxPitchDegrees);
+    }
+
+    /// <summary>An angle brought into (-180, 180].</summary>
+    internal static double WrapDegrees(double a)
+    {
+        a -= Math.Round(a / 360) * 360;
+        return a <= -180 ? a + 360 : a;
     }
 
     public string CurrentConversationTitle => _library.Current.Title;
@@ -639,26 +709,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Clicking a conversation in the list: it becomes current, with its entries and turns.
     /// Refused while a recording or an answer is in progress, as the mode selector is.</summary>
-    internal void OpenConversation(ConversationItemViewModel item)
+    internal void OpenConversation(ConversationItemViewModel item) => OpenConversationById(item.Id);
+
+    /// <summary>Opens a saved conversation by its id (the list, or the control point). False when refused or not opened.</summary>
+    internal bool OpenConversationById(string id)
     {
-        if (!ModeEnabled || item.Id == _library.Current.Id) return;
+        if (!ModeEnabled) return false;
+        if (id == _library.Current.Id) return true;
         _replay.Stop();
-        if (!_library.Open(item.Id))
+        if (!_library.Open(id))
         {
             Error = "Cette conversation n'a pas pu être ouverte.";
-            return;
+            return false;
         }
         _previousSpeakerId = null;
         ShowCurrentConversation();
-        AppLog.Write($"conversation opened: {item.Id} ({_library.Current.Entries.Count} entries, {_conversation.Count} turns)");
+        AppLog.Write($"conversation opened: {id} ({_library.Current.Entries.Count} entries, {_conversation.Count} turns)");
+        Report("conversation_opened", new { id });
+        return true;
     }
+
+    /// <summary>The conversation has a recording, an answer or a replay in progress: it cannot be deleted.</summary>
+    internal bool ConversationInUse(string id) =>
+        _library.HasAnswerInProgress(id) || (id == _library.Current.Id && (IsRecording || IsReplaying));
 
     /// <summary>"Supprimer" on a conversation: asks, then removes it and its audio from disk. Refused while
     /// it has a recording, an answer or a replay in progress.</summary>
     internal async Task DeleteConversationAsync(ConversationItemViewModel item)
     {
-        var isCurrent = item.Id == _library.Current.Id;
-        if (_library.HasAnswerInProgress(item.Id) || (isCurrent && (IsRecording || IsReplaying)))
+        if (ConversationInUse(item.Id))
         {
             Error = "Cette conversation est en cours d'utilisation : attends la fin de la réponse, de l'enregistrement ou de la lecture.";
             return;
@@ -668,11 +747,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             "Supprimer la conversation", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question,
             System.Windows.MessageBoxResult.No);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
+        if (!await DeleteConversationByIdAsync(item.Id)) Error = "La conversation a été retirée de la liste, mais ses fichiers n'ont pas pu être effacés.";
+    }
+
+    /// <summary>Removes a conversation and its audio, without asking (the window asks first; an agent confirms). False
+    /// when its files could not be erased.</summary>
+    internal async Task<bool> DeleteConversationByIdAsync(string id)
+    {
+        var isCurrent = id == _library.Current.Id;
         if (isCurrent) _previousSpeakerId = null;
-        var deleting = _library.DeleteAsync(item.Id);
+        var deleting = _library.DeleteAsync(id);
         if (isCurrent) ShowCurrentConversation();
-        AppLog.Write($"conversation deleted: {item.Id}");
-        if (!await deleting) Error = "La conversation a été retirée de la liste, mais ses fichiers n'ont pas pu être effacés.";
+        AppLog.Write($"conversation deleted: {id}");
+        Report("conversation_deleted", new { id });
+        return await deleting;
     }
 
     /// <summary>Rebuilds the left pane from the library.</summary>
@@ -735,9 +823,51 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _replay.Play(items, all: true);
     }
 
+    /// <summary>The control point's replay of one entry: null, or why it is refused.</summary>
+    internal string? PlayEntry(int number)
+    {
+        var entry = Exchanges.FirstOrDefault(e => e.Number == number);
+        if (entry is null) return $"Entry {number} is not in the current conversation.";
+        if (!entry.HasAudio) return $"Entry {number} has no saved audio.";
+        if (!CanReplay) return "A replay needs no answer being made or read aloud and no recording (as in the window).";
+        Error = null;
+        _replay.Play([ItemFor(entry)]);
+        OnReplayChanged(); // the state an agent reads back is already up to date
+        return null;
+    }
+
+    /// <summary>The control point's « Tout lire »: null, or why it is refused.</summary>
+    internal string? PlayAll()
+    {
+        if (!CanReplay) return "A replay needs no answer being made or read aloud and no recording (as in the window).";
+        var items = Exchanges.Where(e => e.HasAudio).Reverse().Select(ItemFor).ToList();
+        if (items.Count == 0) return "No entry of the current conversation has saved audio.";
+        Error = null;
+        _replay.Play(items, all: true);
+        OnReplayChanged();
+        return null;
+    }
+
+    internal void StopReplay()
+    {
+        _replay.Stop();
+        OnReplayChanged();
+    }
+
+    /// <summary>The entry being replayed, or null.</summary>
+    internal int? ReplayingEntry => IsReplaying ? _replay.PlayingNumber : null;
+
+    private bool _replayReported;
+
     private void OnReplayChanged()
     {
         IsReplaying = _replay.IsReplaying;
+        if (IsReplaying != _replayReported)
+        {
+            _replayReported = IsReplaying;
+            if (IsReplaying) Report("replay_started", new { all = _replay.IsReplayingAll, entry = _replay.PlayingNumber });
+            else Report("replay_stopped");
+        }
         IsReplayingAll = IsReplaying && _replay.IsReplayingAll;
         var playing = IsReplaying ? _replay.PlayingNumber : null;
         foreach (var e in Exchanges)
@@ -876,11 +1006,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Why the typed first name can't be used, or null.</summary>
-    private string? EnrollNameProblem()
+    private string? EnrollNameProblem() => EnrollNameProblem(EnrollName);
+
+    private string? EnrollNameProblem(string name)
     {
         try
         {
-            var clean = SpeakerProfileStore.CleanName(EnrollName);
+            var clean = SpeakerProfileStore.CleanName(name);
             return _speakers.Store!.Profiles.Any(p => SpeakerProfileStore.NameKey(p.Name) == SpeakerProfileStore.NameKey(clean))
                 ? $"Le prénom « {clean} » est déjà utilisé."
                 : null;
@@ -942,18 +1074,84 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    internal void RenameSpeaker(SpeakerProfileViewModel profile, string name)
+    internal void RenameSpeaker(SpeakerProfileViewModel profile, string name) => Error = RenameSpeakerById(profile.Id, name);
+
+    /// <summary>The recognised voices (id, first name); empty while recognition is unavailable or not loaded yet.</summary>
+    internal IReadOnlyList<(string Id, string Name)> SpeakerList =>
+        [.. (_speakers.Store?.Profiles ?? []).Select(p => (p.Id, p.Name))];
+
+    internal bool SpeakersAvailable => _speakers.Store is not null;
+
+    /// <summary>Renames a voice: null, or the reason it is refused (the same as in the window).</summary>
+    internal string? RenameSpeakerById(string id, string name)
     {
+        string? problem = null;
         try
         {
-            _speakers.Store!.Rename(profile.Id, name);
-            Error = null;
+            _speakers.Store!.Rename(id, name);
+            Report("speakers_changed");
         }
         catch (SpeakerProfileException e)
         {
-            Error = e.Message;
+            problem = e.Message;
         }
         RefreshSpeakerProfiles();
+        return problem;
+    }
+
+    /// <summary>Deletes a voice without asking (the window asks first; an agent confirms): null, or why it failed.</summary>
+    internal string? DeleteSpeakerById(string id)
+    {
+        string? problem = null;
+        try
+        {
+            _speakers.Store!.Delete(id);
+            if (_previousSpeakerId == id) _previousSpeakerId = null;
+            Report("speakers_changed");
+        }
+        catch (SpeakerProfileException e)
+        {
+            problem = e.Message;
+        }
+        RefreshSpeakerProfiles();
+        return problem;
+    }
+
+    /// <summary>The control point's enroll_speaker: a voice from a first name and three recordings, each checked for
+    /// enough speech as in the window. Returns the new voice's id, or why nothing was added.</summary>
+    internal async Task<(string? Id, string? Problem)> EnrollFromRecordingsAsync(string name, IReadOnlyList<(float[] Mono, int Rate)> recordings)
+    {
+        if (IsEnrolling) return (null, "The window's voice enrolment is open: finish or cancel it first.");
+        if (!_speakers.Available) return (null, _speakers.UnavailableReason ?? "La reconnaissance des voix n'est pas disponible.");
+        if (EnrollNameProblem(name) is { } nameProblem) return (null, nameProblem);
+        var wavs = await Task.Run(() => recordings
+            .Select(r => WavEncoder.Encode16BitMono(Resampler.To16kMono([r.Mono], r.Rate), Resampler.ModelSampleRate)).ToList());
+        for (var i = 0; i < wavs.Count; i++)
+        {
+            var speechMs = SpeakerAudio.Prepare(wavs[i]).SpeechMs;
+            if (speechMs < SpeakerIdentifier.EnrollmentMinSpeechMs)
+                return (null, $"Recording {i + 1} has {speechMs / 1000:0.0} s of speech; at least {SpeakerIdentifier.EnrollmentMinSpeechMs / 1000:0.#} s are needed.");
+        }
+        try
+        {
+            var clean = SpeakerProfileStore.CleanName(name);
+            var result = await Task.Run(() => _speakers.Enroll(clean, wavs));
+            if (result.TooShort.Count > 0 || result.Profile is null)
+                return (null, $"Recording(s) {string.Join(", ", result.TooShort.Select(i => i + 1))} too short.");
+            AppLog.Write($"voice profile added (control): {result.Profile.Name}");
+            RefreshSpeakerProfiles();
+            Report("speakers_changed");
+            return (result.Profile.Id, null);
+        }
+        catch (SpeakerProfileException e)
+        {
+            return (null, e.Message);
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            AppLog.Write($"voice enrolment failed: {e.Message}");
+            return (null, $"Impossible d'enregistrer la voix : {e.Message}");
+        }
     }
 
     internal void DeleteSpeaker(SpeakerProfileViewModel profile)
@@ -962,17 +1160,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             $"Supprimer la voix de « {profile.Name} » ? Son empreinte vocale sera effacée.",
             "Voix reconnues", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
-        try
-        {
-            _speakers.Store!.Delete(profile.Id);
-            if (_previousSpeakerId == profile.Id) _previousSpeakerId = null;
-            Error = null;
-        }
-        catch (SpeakerProfileException e)
-        {
-            Error = e.Message;
-        }
-        RefreshSpeakerProfiles();
+        Error = DeleteSpeakerById(profile.Id);
     }
 
     [RelayCommand]
@@ -1084,6 +1272,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StartRecording();
     }
 
+    // The question a recording started by an agent belongs to, until it is sent or discarded.
+    private ControlQuestion? _recordControl;
+
+    /// <summary>The control point's record start: null, or why it is refused.</summary>
+    internal string? StartRecordingFromControl()
+    {
+        if (HandsFree) return "Hands-free is on: turn hands_free off to record, or use listening.";
+        if (IsRecording) return "A recording is already in progress.";
+        if (IsEnrolling) return "The window's voice enrolment is open: finish or cancel it first.";
+        StartRecording();
+        return IsRecording ? null : Error ?? "The microphone could not start.";
+    }
+
+    /// <summary>The control point's record stop (send) or cancel (discard): null, or why it is refused.</summary>
+    internal string? StopRecordingFromControl(bool send, ControlQuestion control)
+    {
+        if (!IsRecording || HandsFree) return "Nothing is being recorded with push-to-record.";
+        if (IsEnrolling) return "The window's voice enrolment is recording: use its buttons.";
+        if (send) Interlocked.Exchange(ref _recordControl, control)?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "replaced" });
+        else _cancelRecording = true;
+        StopRecording();
+        if (!send) control.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "stopped" });
+        return null;
+    }
+
     private void StartRecording()
     {
         Error = null;
@@ -1126,18 +1339,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _frames = [];
         }
         AppLog.Write($"record stop: frames={frames.Count} {Describe(frames, _mic.SampleRate)} cancelled={_cancelRecording}");
+        var control = Interlocked.Exchange(ref _recordControl, null);
         if (_cancelRecording)
         {
             _cancelRecording = false; // the stop button discards the recording
+            control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "stopped" });
             return;
         }
-        if (frames.Count == 0) return;
+        if (frames.Count == 0)
+        {
+            control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "empty" });
+            return;
+        }
         if (IsEnrolling)
         {
             _ = HandleEnrollmentRecordingAsync(frames, _mic.SampleRate);
             return;
         }
-        _ = ProcessAudioAsync(frames, _mic.SampleRate, _stopTimestamp);
+        _ = ProcessAudioAsync(frames, _mic.SampleRate, _stopTimestamp, control);
     }
 
     private async Task SendLiveChunkAsync()

@@ -15,6 +15,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PersonalAssistant.VoiceChat
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PersonalAssistant.VoiceChat.Control", "src\PersonalAssistant.VoiceChat.Control\PersonalAssistant.VoiceChat.Control.csproj", "{939E3F3C-08ED-4F73-B1FE-9B573B2F098F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PersonalAssistant.VoiceChat.App.Tests", "tests\PersonalAssistant.VoiceChat.App.Tests\PersonalAssistant.VoiceChat.App.Tests.csproj", "{95810A83-AE43-4840-B582-5ED6E6D821DB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -73,6 +75,18 @@ Global
 		{939E3F3C-08ED-4F73-B1FE-9B573B2F098F}.Release|x64.Build.0 = Release|Any CPU
 		{939E3F3C-08ED-4F73-B1FE-9B573B2F098F}.Release|x86.ActiveCfg = Release|Any CPU
 		{939E3F3C-08ED-4F73-B1FE-9B573B2F098F}.Release|x86.Build.0 = Release|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Debug|x64.Build.0 = Debug|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Debug|x86.Build.0 = Debug|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Release|x64.ActiveCfg = Release|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Release|x64.Build.0 = Release|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Release|x86.ActiveCfg = Release|Any CPU
+		{95810A83-AE43-4840-B582-5ED6E6D821DB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -82,5 +96,6 @@ Global
 		{D181A082-803F-406F-8C34-0C74318007BC} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{8789EE56-5969-4413-A8D5-12F536986443} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{939E3F3C-08ED-4F73-B1FE-9B573B2F098F} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{95810A83-AE43-4840-B582-5ED6E6D821DB} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

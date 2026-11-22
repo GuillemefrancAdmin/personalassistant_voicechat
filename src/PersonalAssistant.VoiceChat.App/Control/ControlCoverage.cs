@@ -1,0 +1,62 @@
+namespace PersonalAssistant.VoiceChat.App.Control;
+
+/// <summary>How an AI agent reaches each action of the window through the local control point: every command of the
+/// view models and every remembered preference has a tool, a <c>set_options</c> option, or an exemption with its reason.
+/// The App test suite fails when one is missing, so a new window action comes with its control tool.</summary>
+public static class ControlCoverage
+{
+    public abstract record Route;
+    /// <summary>Reached through this MCP tool.</summary>
+    public sealed record Tool(string Name) : Route;
+    /// <summary>Reached through this <c>set_options</c> option.</summary>
+    public sealed record Option(string Name) : Route;
+    /// <summary>Deliberately not offered to agents, and why.</summary>
+    public sealed record Exempt(string Reason) : Route;
+
+    /// <summary>Commands, keyed « ViewModelType.CommandProperty ».</summary>
+    public static readonly IReadOnlyDictionary<string, Route> Commands = new Dictionary<string, Route>
+    {
+        ["MainViewModel.NewConversationCommand"] = new Tool("new_conversation"),
+        ["MainViewModel.StopAllCommand"] = new Tool("stop"),
+        ["MainViewModel.RecordButtonCommand"] = new Tool("record"),
+        ["MainViewModel.ToggleLiveCommand"] = new Option("live"),
+        ["MainViewModel.ReplayAllCommand"] = new Tool("replay"),
+        ["MainViewModel.LoadVoicesCommand"] = new Tool("refresh_voices"),
+        ["MainViewModel.ChooseFaceModelCommand"] = new Option("face_model"),
+        ["MainViewModel.UseBuiltInFaceModelCommand"] = new Option("face_model"),
+        ["MainViewModel.ShowSideViewCommand"] = new Option("side_view"),
+        ["MainViewModel.ToggleHistoryCommand"] = new Option("history_pane"),
+        // The window's step-by-step enrolment (name, then three sentences with the record button) is one call for an agent.
+        ["MainViewModel.StartEnrollmentCommand"] = new Tool("enroll_speaker"),
+        ["MainViewModel.CancelEnrollmentCommand"] = new Tool("enroll_speaker"),
+        ["ConversationItemViewModel.OpenCommand"] = new Tool("open_conversation"),
+        ["ConversationItemViewModel.DeleteCommand"] = new Tool("delete_conversation"),
+        ["ExchangeViewModel.PlayCommand"] = new Tool("replay"),
+        ["ExchangeViewModel.CopyCommand"] = new Exempt("copies to the clipboard; get_history gives the same text"),
+        ["SpeakerProfileViewModel.RenameCommand"] = new Tool("rename_speaker"),
+        ["SpeakerProfileViewModel.CancelRenameCommand"] = new Exempt("only closes the window's name field; rename_speaker takes the name at once"),
+        ["SpeakerProfileViewModel.DeleteCommand"] = new Tool("delete_speaker"),
+    };
+
+    /// <summary>Remembered preferences, keyed by their <c>UserPreferences</c> property.</summary>
+    public static readonly IReadOnlyDictionary<string, Route> Preferences = new Dictionary<string, Route>
+    {
+        ["Voice"] = new Option("voice"),
+        ["Chunking"] = new Option("chunking"),
+        ["Expressive"] = new Option("expressive"),
+        ["Relay"] = new Option("relay"),
+        ["WebSearch"] = new Option("web_search"),
+        ["Conversation"] = new Option("conversation"),
+        ["RecognizeSpeakers"] = new Option("recognize_speakers"),
+        ["HandsFree"] = new Option("hands_free"),
+        ["LiveEnabled"] = new Option("live"),
+        ["Face"] = new Option("face"),
+        ["FaceModelPath"] = new Option("face_model"),
+        ["FaceBuiltIn"] = new Option("face_model"),
+        ["SideView"] = new Option("side_view"),
+        ["SideBarOpen"] = new Option("side_bar"),
+        ["HistoryOpen"] = new Option("history_pane"),
+        ["ListPaneWidth"] = new Exempt("a divider's position, dragged in the window"),
+        ["HistoryPaneWidth"] = new Exempt("a divider's position, dragged in the window"),
+    };
+}
