@@ -9,11 +9,13 @@ public static class HeadCamera
     public const float FieldOfViewDegrees = 25f;
     public const float Fill = 0.85f;
 
-    /// <param name="center">The point at the centre of the view (the middle of the head and neck).</param>
-    /// <param name="height">The height to fit (head and neck), in model units.</param>
+    /// <param name="center">The point at the centre of the view (the middle of the framed part).</param>
+    /// <param name="height">The height to fit, in model units.</param>
     /// <param name="aspect">View width / height.</param>
-    public static Camera Frame(Vector3 center, float height, float aspect, float fieldOfViewDegrees = FieldOfViewDegrees, float fill = Fill)
+    /// <param name="width">The width to fit as well (0: height only): the view backs off until both fit.</param>
+    public static Camera Frame(Vector3 center, float height, float aspect, float fieldOfViewDegrees = FieldOfViewDegrees, float fill = Fill, float width = 0)
     {
+        height = MathF.Max(height, width / Math.Max(0.01f, aspect));
         var fov = fieldOfViewDegrees * MathF.PI / 180f;
         var distance = height / (2 * fill * MathF.Tan(fov / 2));
         var eye = center + new Vector3(0, 0, distance);

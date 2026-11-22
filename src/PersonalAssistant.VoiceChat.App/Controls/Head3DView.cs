@@ -42,6 +42,10 @@ public sealed class Head3DView : FrameworkElement
             (_, v) => Math.Clamp((double)v, -ModelTurn.MaxPitchDegrees, ModelTurn.MaxPitchDegrees)));
 
     private const double FramePeriod = 1.0 / 30;
+    private const int MaxRenderThreads = 3;
+    /// <summary>Supersampling renders 4× the pixels: only while that stays under this many (a small card), so a large
+    /// card keeps the head within one logical processor.</summary>
+    private const int MaxSupersamplePixels = 700_000;
     private const double StatsWindowS = 30;
 
     // State colours of the rim light (sRGB), like the 2D outline.
@@ -264,7 +268,10 @@ public sealed class Head3DView : FrameworkElement
 
     private void RenderLoop()
     {
+        // Three bands at most: a frame of the bust takes about 4.5 ms that way, well inside the 33 ms frame period,
+        // for a third of the CPU that all cores spend (the bands' overhead grows faster than the time saved).
         var rasterizer = new Rasterizer();
+        rasterizer.Threads = Math.Min(rasterizer.Threads, MaxRenderThreads);
         var lighting = new Lighting();
         var turn = new ModelTurn();
         float yaw = 0, pitch = 0;
@@ -338,7 +345,7 @@ public sealed class Head3DView : FrameworkElement
                     _back.Resize(w, h);
                     target.Resize(w * ss, h * ss);
                     target.Clear();
-                    var camera = HeadCamera.Frame(poser.FrameCenter, poser.FrameHeight, (float)w / h);
+                    var camera = HeadCamera.Frame(poser.FrameCenter, poser.FrameHeight, (float)w / h, width: poser.FrameWidth);
                     var ease = 1f - MathF.Exp(-(float)Math.Min(sinceLast, 0.25) / TurnTau);
                     yaw += (_targetYaw - yaw) * ease;
                     pitch += (_targetPitch - pitch) * ease;
@@ -380,8 +387,9 @@ public sealed class Head3DView : FrameworkElement
             {
                 // Adaptive quality from the last second's average frame time.
                 var avg = frameCount > 0 ? frameAvg / frameCount : 0;
-                if (!supersample && frameCount > 0 && avg < 12) supersample = true;
-                else if (supersample && avg > 25) supersample = false;
+                var fits = 4L * _pixelWidth * _pixelHeight <= MaxSupersamplePixels;
+                if (!supersample && frameCount > 0 && avg < 12 && fits) supersample = true;
+                else if (supersample && (avg > 25 || !fits)) supersample = false;
                 frameAvg = frameCount = 0;
                 windowStart = now;
             }

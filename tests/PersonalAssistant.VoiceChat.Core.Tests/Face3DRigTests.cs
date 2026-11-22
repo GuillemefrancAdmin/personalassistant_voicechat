@@ -216,12 +216,49 @@ public class PoserTests
     }
 
     [Fact]
-    public void The_framing_covers_the_head_and_neck()
+    public void The_framing_is_a_bust_from_the_neck_bone()
     {
         var poser = new Poser(Load(TestModels.BuiltIn()));
+        // Neck bone at 1.4 m, top at 1.75 m: down to 1.4 − 0.9 × 0.35 = 1.085 m (the model goes down to 1.0 m).
+        Assert.InRange(poser.FrameHeight, 0.664f, 0.666f);
+        Assert.InRange(poser.FrameCenter.Y, 1.417f, 1.418f);
+        // Width: the head above the neck's base (±0.08 m); the wider "shoulders" at 1.2 m may leave the frame.
+        Assert.InRange(poser.FrameWidth, 0.159f, 0.161f);
+    }
+
+    [Fact]
+    public void The_bust_framing_stops_at_the_lowest_vertex()
+    {
+        var poser = new Poser(WithNeck(Load(TestModels.BuiltIn()), TestModels.Head)); // a "neck" at 1.5 m: 1.5 − 0.9 × 0.25 = 1.275 m
+        Assert.InRange(poser.FrameHeight, 0.474f, 0.476f);
+        var low = new Poser(WithNeck(Load(TestModels.BuiltIn()), TestModels.Root));   // at 0 m: far below the model, so its lowest point
+        Assert.InRange(poser.FrameCenter.Y, 1.51f, 1.52f);
+        Assert.InRange(low.FrameHeight, 0.749f, 0.751f);
+    }
+
+    [Fact]
+    public void Without_a_neck_bone_the_framing_is_the_head_and_neck_as_before()
+    {
+        var poser = new Poser(WithNeck(Load(TestModels.BuiltIn()), -1));
         // Head bone at 1.5 m, top of the model at 1.75 m: from 1.3625 to 1.75 m.
         Assert.InRange(poser.FrameHeight, 0.38f, 0.39f);
         Assert.InRange(poser.FrameCenter.Y, 1.55f, 1.56f);
+    }
+
+    private static FaceModel WithNeck(FaceModel model, int neck)
+    {
+        typeof(FaceModel).GetProperty(nameof(FaceModel.Neck))!.SetValue(model, neck);
+        return model;
+    }
+
+    [Fact]
+    public void The_camera_backs_off_to_fit_the_width_too()
+    {
+        var tall = HeadCamera.Frame(Vector3.Zero, 1f, 1.5f);
+        var wide = HeadCamera.Frame(Vector3.Zero, 1f, 1.5f, width: 3f);   // 3 / 1.5 = 2 > 1: twice as far
+        Assert.InRange(wide.Position.Z / tall.Position.Z, 1.99f, 2.01f);
+        var narrow = HeadCamera.Frame(Vector3.Zero, 1f, 1.5f, width: 1f);
+        Assert.Equal(tall.Position, narrow.Position);
     }
 }
 
