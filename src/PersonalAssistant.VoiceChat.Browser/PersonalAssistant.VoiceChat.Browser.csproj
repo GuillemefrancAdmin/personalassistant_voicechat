@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- « Lire les pages web »: a headless Edge (or Chrome), as installed on the PC, driven by Playwright. Implements
+       Core's IPageBrowser; no browser is downloaded (the installed one is used through its channel). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Playwright" Version="1.65.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PersonalAssistant.VoiceChat.Core\PersonalAssistant.VoiceChat.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PersonalAssistant.VoiceChat.Core.Tests" />
+  </ItemGroup>
+
+</Project>

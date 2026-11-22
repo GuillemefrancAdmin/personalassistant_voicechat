@@ -92,6 +92,16 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <ItemsControl ItemsSource="{Binding PagesRead}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Style="{StaticResource MonoLabel}" FontSize="11" Foreground="#D938BDF8" TextWrapping="Wrap" Margin="0,0,0,2"
+                                       ToolTip="{Binding Url}">
+                                <Run Text="🌐 Page lue : " /><Run Text="{Binding Title, Mode=OneWay}" /><Run Text=" — " /><Run Text="{Binding Site, Mode=OneWay}" />
+                            </TextBlock>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </DataTemplate>
         <!-- Enregistrer / Écouter: the round button under the talking head in the centre pane -->
@@ -340,6 +350,9 @@
                             <CheckBox Content="Recherche web" IsChecked="{Binding WebSearch}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
                                       ToolTip="Quand la question demande une information récente (actualités, météo, prix…), Gemma propose de chercher sur le web : réponds « oui » ou « non » à voix haute. Une recherche ajoute 1 à 3 s. Nécessite WEB_SEARCH_TOOL dans .env." />
+                            <CheckBox Content="Lire les pages web" IsChecked="{Binding BrowsePages}" Style="{StaticResource SideCheck}" Margin="22,3,0,3"
+                                      IsEnabled="{Binding BrowserAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding BrowseTooltip}"
+                                      Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}" />
                             <CheckBox Content="Citer la mémoire" IsChecked="{Binding CiteMemory}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
                                       ToolTip="Quand LiteLLM donne au modèle des souvenirs à long terme (Mem0), la réponse marque chaque phrase qui s'en sert : [M1], [M2]… La liste « Mémoire » sous la réponse montre ces souvenirs dans tous les cas. Les repères ne sont jamais lus à voix haute." />

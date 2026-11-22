@@ -8,8 +8,12 @@ using PersonalAssistant.VoiceChat.Core.Llm;
 namespace PersonalAssistant.VoiceChat.Core.Search;
 
 /// <summary>Outcome of one search: the text given to the model as the tool result, the
-/// number of results kept, the error for the stats (null on success) and the duration.</summary>
-public sealed record SearchOutcome(string Text, int Kept, string? Error, double ElapsedMs);
+/// number of results kept, the error for the stats (null on success), the duration, and the results'
+/// addresses in order (for « Lire les pages web »).</summary>
+public sealed record SearchOutcome(string Text, int Kept, string? Error, double ElapsedMs, IReadOnlyList<Uri>? Urls = null)
+{
+    public IReadOnlyList<Uri> ResultUrls => Urls ?? [];
+}
 
 /// <summary>Web search through the LiteLLM proxy's search endpoint
 /// (<c>POST {base}/search/{tool}</c>); the provider (SearXNG, Tavily…) is configured in LiteLLM.</summary>
@@ -65,7 +69,10 @@ public sealed class WebSearchClient(HttpClient http, string baseUrl, string apiK
             return Done(SearchResultsFormatter.FailedText("réponse illisible"), 0, "invalid JSON");
         }
         var (text, kept) = SearchResultsFormatter.Format(query, results, maxResults);
-        return Done(text, kept, kept > 0 ? null : "no results");
+        var urls = results
+            .Select(r => Uri.TryCreate(r.Url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? u : null)
+            .OfType<Uri>().ToList();
+        return Done(text, kept, kept > 0 ? null : "no results") with { Urls = urls };
     }
 
     private static List<SearchResult> ParseResults(string body)

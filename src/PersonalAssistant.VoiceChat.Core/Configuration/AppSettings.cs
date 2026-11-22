@@ -69,6 +69,23 @@ public sealed record AppSettings
     public string SearchAcceptedText { get; init; } = "D'accord, je lance la recherche.";
     public string SearchDeclinedText { get; init; } = "D'accord.";
 
+    /// <summary>Headless browser for « Lire les pages web »: "msedge" or "chrome", as installed on the PC.</summary>
+    public string BrowserChannel { get; init; } = "msedge";
+    /// <summary>Result pages (from distinct sites) opened after a confirmed search.</summary>
+    public int BrowseInitialPages { get; init; } = 2;
+    /// <summary>Most pages opened for one answer, followed links included (0 = no browsing).</summary>
+    public int BrowseMaxPages { get; init; } = 4;
+    public int BrowsePageTimeoutMs { get; init; } = 8000;
+    public int BrowseTotalTimeoutMs { get; init; } = 20000;
+    /// <summary>Most characters of one page's text given to the model.</summary>
+    public int BrowseMaxChars { get; init; } = 6000;
+    /// <summary>Give the relay model screenshots of the last pages read (at most 2).</summary>
+    public bool BrowseScreenshots { get; init; } = true;
+    /// <summary>Said once when browsing has run 3 s with nothing said since the acknowledgement.</summary>
+    public string BrowseWaitText { get; init; } = "Je consulte la page…";
+    /// <summary>Said when the user named a site, before it is opened.</summary>
+    public string BrowseOpenText { get; init; } = "Je vais voir sur ce site.";
+
     /// <summary>Local control point for an AI agent (MCP on 127.0.0.1); off by default.</summary>
     public bool ControlMcpEnabled { get; init; }
     public int ControlMcpPort { get; init; } = 8765;
@@ -178,6 +195,16 @@ public sealed record AppSettings
             return fallback;
         }
 
+        var channel = Str("BROWSER_CHANNEL", d.BrowserChannel).Trim().ToLowerInvariant();
+        if (channel is not ("msedge" or "chrome"))
+        {
+            errors.Add($"BROWSER_CHANNEL must be \"msedge\" or \"chrome\" (got \"{channel}\").");
+            channel = d.BrowserChannel;
+        }
+        var screenshots = values.TryGetValue("BROWSE_SCREENSHOTS", out var bs)
+            ? bs.Trim().ToLowerInvariant() is not ("0" or "false" or "no" or "off" or "")
+            : d.BrowseScreenshots;
+
         return new AppSettings
         {
             LiteLlmBaseUrl = Url("LITELLM_BASE_URL", d.LiteLlmBaseUrl),
@@ -219,6 +246,15 @@ public sealed record AppSettings
             SearchReplyPrompt = Str("SEARCH_REPLY_PROMPT", d.SearchReplyPrompt),
             SearchAcceptedText = Str("SEARCH_ACCEPTED_TEXT", d.SearchAcceptedText),
             SearchDeclinedText = Str("SEARCH_DECLINED_TEXT", d.SearchDeclinedText),
+            BrowserChannel = channel,
+            BrowseInitialPages = NonNegative("BROWSE_INITIAL_PAGES", d.BrowseInitialPages),
+            BrowseMaxPages = NonNegative("BROWSE_MAX_PAGES", d.BrowseMaxPages),
+            BrowsePageTimeoutMs = NonNegative("BROWSE_PAGE_TIMEOUT_MS", d.BrowsePageTimeoutMs),
+            BrowseTotalTimeoutMs = NonNegative("BROWSE_TOTAL_TIMEOUT_MS", d.BrowseTotalTimeoutMs),
+            BrowseMaxChars = NonNegative("BROWSE_MAX_CHARS", d.BrowseMaxChars),
+            BrowseScreenshots = screenshots,
+            BrowseWaitText = Str("BROWSE_WAIT_TEXT", d.BrowseWaitText),
+            BrowseOpenText = Str("BROWSE_OPEN_TEXT", d.BrowseOpenText),
             ControlMcpEnabled = controlEnabled,
             ControlMcpPort = controlPort,
             ControlMcpToken = controlToken,

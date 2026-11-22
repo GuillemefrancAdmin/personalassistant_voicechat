@@ -63,6 +63,8 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 [Files]
 Source: "{#SourceDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\.env.example"; DestDir: "{app}"; Flags: ignoreversion
+; « Lire les pages web »: Playwright's driver (node), run from disk next to the exe; it drives the installed Edge.
+Source: "{#SourceDir}\.playwright\*"; DestDir: "{app}\.playwright"; Flags: ignoreversion recursesubdirs
 ; The built-in 3D head of the talking face.
 Source: "{#SourceDir}\assets\face\*"; DestDir: "{app}\assets\face"; Flags: ignoreversion recursesubdirs
 ; The developer's settings, keys included: installed as .env, replacing any previous one.

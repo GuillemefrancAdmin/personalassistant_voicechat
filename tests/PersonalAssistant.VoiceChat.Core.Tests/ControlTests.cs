@@ -33,7 +33,7 @@ internal sealed class FakeController : IAssistantController
         if (options.Voice is { } v && State.Voices.All(x => x.Id != v && x.Name != v))
             throw new ControlException($"voice \"{v}\" is not offered.");
         LastOptions = options;
-        State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory };
+        State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, BrowsePages = options.BrowsePages ?? State.BrowsePages };
         return Task.FromResult(State);
     }
 
@@ -607,6 +607,36 @@ public sealed class ControlServerTests : IAsyncLifetime
         var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["cite_memory"] = "peut-être" });
         Assert.True(bad.IsError);
         Assert.Null(_app.LastOptions);
+    }
+
+    [Fact]
+    public async Task Set_options_passes_browse_pages_and_get_state_reports_it()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["browse_pages"] = true });
+        Assert.NotEqual(true, r.IsError);
+        Assert.True(_app.LastOptions!.BrowsePages);
+        Assert.Null(_app.LastOptions.CiteMemory);
+        var state = Json(r);
+        Assert.True(state.GetProperty("browsePages").GetBoolean());
+        Assert.True(state.TryGetProperty("browserAvailable", out _));
+        Assert.Contains("browse_pages", ControlTools.OptionNames);
+    }
+
+    [Fact]
+    public async Task A_waited_answer_lists_the_pages_read()
+    {
+        await using var client = await Connect();
+        var waiting = client.CallToolAsync("ask_text", new Dictionary<string, object?> { ["question"] = "Quels films ?", ["wait"] = true }).AsTask();
+        _app.Answer.SetResult(new QuestionResult
+        {
+            Id = "q1", Status = "completed", Answer = "Dune à 19 h 15.",
+            Pages = [new Core.Browsing.PageVisit("Cinéma Opéra", "https://cine.ex/"), new Core.Browsing.PageVisit("Horaires", "https://cine.ex/horaires")],
+        });
+        var pages = Json(await waiting.WaitAsync(TimeSpan.FromSeconds(10))).GetProperty("pages");
+        Assert.Equal(2, pages.GetArrayLength());
+        Assert.Equal("Horaires", pages[1].GetProperty("title").GetString());
+        Assert.Equal("https://cine.ex/horaires", pages[1].GetProperty("url").GetString());
     }
 
     [Fact]

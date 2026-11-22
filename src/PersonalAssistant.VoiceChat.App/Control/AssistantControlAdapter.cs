@@ -64,6 +64,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.Relay is { } relay) _vm.Relay = relay;
         if (o.WebSearch is { } search) _vm.WebSearch = search;
         if (o.CiteMemory is { } cite) _vm.CiteMemory = cite;
+        if (o.BrowsePages is { } browse) _vm.BrowsePages = browse;
         if (o.Conversation is { } conversation) _vm.ConversationEnabled = conversation;
         if (o.RecognizeSpeakers is { } recognize) _vm.RecognizeSpeakers = recognize;
         if (o.Expressive is { } expressive) _vm.Expressive = expressive;
@@ -288,6 +289,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         Relay = _vm.Relay,
         WebSearch = _vm.WebSearch,
         CiteMemory = _vm.CiteMemory,
+        BrowsePages = _vm.BrowsePages,
+        BrowserAvailable = _vm.BrowserAvailable,
+        BrowserStatus = _vm.BrowserAvailable ? null : _vm.BrowserStatus,
         Conversation = _vm.ConversationEnabled,
         RecognizeSpeakers = _vm.RecognizeSpeakers,
         Expressive = _vm.Expressive,
