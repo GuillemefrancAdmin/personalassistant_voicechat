@@ -39,6 +39,22 @@ public sealed record UserPreferences
     public bool RecognizeSpeakers { get; init; } = true;
     public bool HandsFree { get; init; }
     public bool LiveEnabled { get; init; } = true;
+    /// <summary>"Visage animé": the talking face in the record card (off: the level waveform).</summary>
+    public bool Face { get; init; } = true;
+    /// <summary>The VRM avatar file used for the face; null for the built-in head.</summary>
+    public string? FaceModelPath { get; init; }
+    /// <summary>The built-in head used when there is no avatar: "female" (default) or "male".</summary>
+    public string FaceBuiltIn { get; init; } = "female";
+    /// <summary>Width of the side bar in pixels (the divider's position).</summary>
+    public double ListPaneWidth { get; init; } = 300;
+    /// <summary>What the side bar shows: "conversations", "settings", "voices" or "server".</summary>
+    public string SideView { get; init; } = "conversations";
+    /// <summary>The side bar is shown (the activity bar always is).</summary>
+    public bool SideBarOpen { get; init; } = true;
+    /// <summary>Width of the conversation history pane on the right, in pixels.</summary>
+    public double HistoryPaneWidth { get; init; } = 420;
+    /// <summary>The conversation history pane on the right is shown.</summary>
+    public bool HistoryOpen { get; init; } = true;
 
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),

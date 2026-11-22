@@ -54,11 +54,25 @@ internal sealed class FakeController : IAssistantController
     public Task<ControlState> StopAsync(CancellationToken ct) { Calls.Add("stop"); return Task.FromResult(State); }
     public Task<ControlState> NewConversationAsync(CancellationToken ct) { Calls.Add("new"); return Task.FromResult(State); }
 
-    public Task<IReadOnlyList<HistoryItem>> GetHistoryAsync(int limit, CancellationToken ct)
+    public Task<HistoryPage> GetHistoryAsync(int limit, CancellationToken ct)
     {
         Calls.Add($"history:{limit}");
-        IReadOnlyList<HistoryItem> items = [new HistoryItem { Kind = "exchange", Number = 1, Question = "Q", Answer = "A", FromControl = true }];
-        return Task.FromResult(items);
+        return Task.FromResult(new HistoryPage
+        {
+            ConversationId = "c1", Title = "Q",
+            Entries = [new HistoryItem { Kind = "exchange", Number = 1, Question = "Q", Answer = "A", FromControl = true, HasQuestionAudio = true }],
+        });
+    }
+
+    public Task<IReadOnlyList<ConversationInfo>> ListConversationsAsync(CancellationToken ct)
+    {
+        Calls.Add("conversations");
+        IReadOnlyList<ConversationInfo> list =
+        [
+            new ConversationInfo { Id = "c2", Title = "Récente", Exchanges = 1, Current = true, LastUsed = new DateTimeOffset(2026, 11, 21, 10, 0, 0, TimeSpan.Zero) },
+            new ConversationInfo { Id = "c1", Title = "Ancienne", Exchanges = 3, LastUsed = new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero) },
+        ];
+        return Task.FromResult(list);
     }
 }
 
@@ -188,7 +202,7 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "get_events", "get_history", "get_state", "new_conversation", "set_options", "stop"], names);
+        Assert.Equal(["ask_audio", "ask_text", "get_events", "get_history", "get_state", "list_conversations", "new_conversation", "set_options", "stop"], names);
     }
 
     [Fact]
@@ -234,6 +248,22 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.False(_app.LastOptions.Relay);
         Assert.Null(_app.LastOptions.Speak);
         Assert.Null(_app.LastOptions.Voice);
+        Assert.Null(_app.LastOptions.Face);
+    }
+
+    [Fact]
+    public async Task Set_options_passes_the_face_option()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["face"] = false });
+        Assert.NotEqual(true, r.IsError);
+        Assert.False(_app.LastOptions!.Face);
+        Assert.Null(_app.LastOptions.Relay);
+        var tools = await client.ListToolsAsync();
+        var schema = tools.Single(t => t.Name == "set_options").JsonSchema.GetRawText();
+        Assert.Contains("\"face\"", schema);
+        Assert.Contains("face", ControlTools.OptionNames);
+        Assert.True(Json(await client.CallToolAsync("get_state")).TryGetProperty("face", out _));
     }
 
     [Fact]
@@ -248,6 +278,11 @@ public sealed class ControlServerTests : IAsyncLifetime
         var voice = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voice"] = "Robot" });
         Assert.True(voice.IsError);
         Assert.Contains("Robot", Text(voice));
+        Assert.Null(_app.LastOptions);
+
+        var unknown = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["relay"] = false, ["web-search"] = false });
+        Assert.True(unknown.IsError);
+        Assert.Contains("web-search", Text(unknown));
         Assert.Null(_app.LastOptions);
     }
 
@@ -314,8 +349,25 @@ public sealed class ControlServerTests : IAsyncLifetime
         await client.CallToolAsync("new_conversation");
         var history = Json(await client.CallToolAsync("get_history", new Dictionary<string, object?> { ["limit"] = 5 }));
         Assert.Equal(["stop", "new", "history:5"], _app.Calls);
-        var first = history.ValueKind == JsonValueKind.Array ? history[0] : history.GetProperty("result")[0];
+        Assert.Equal("c1", history.GetProperty("conversationId").GetString());
+        Assert.Equal("Q", history.GetProperty("title").GetString());
+        var first = history.GetProperty("entries")[0];
         Assert.True(first.GetProperty("fromControl").GetBoolean());
+        Assert.True(first.GetProperty("hasQuestionAudio").GetBoolean());
+        Assert.False(first.GetProperty("hasAnswerAudio").GetBoolean());
+    }
+
+    [Fact]
+    public async Task List_conversations_gives_the_most_recent_first_with_the_current_one()
+    {
+        await using var client = await Connect();
+        var result = Json(await client.CallToolAsync("list_conversations"));
+        var list = result.ValueKind == JsonValueKind.Array ? result : result.GetProperty("result");
+        Assert.Equal(["c2", "c1"], list.EnumerateArray().Select(c => c.GetProperty("id").GetString()));
+        Assert.True(list[0].GetProperty("current").GetBoolean());
+        Assert.False(list[1].GetProperty("current").GetBoolean());
+        Assert.Equal(3, list[1].GetProperty("exchanges").GetInt32());
+        Assert.Equal(["conversations"], _app.Calls);
     }
 
     [Fact]

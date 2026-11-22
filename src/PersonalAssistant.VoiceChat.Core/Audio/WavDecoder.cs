@@ -13,7 +13,7 @@ public static class WavDecoder
     public const double MaxSeconds = 60;
 
     /// <summary>The samples, downmixed to mono, and their rate.</summary>
-    public static (float[] Mono, int SampleRate) Decode(ReadOnlySpan<byte> wav)
+    public static (float[] Mono, int SampleRate) Decode(ReadOnlySpan<byte> wav, double maxSeconds = MaxSeconds)
     {
         if (wav.Length < 12 || !wav[..4].SequenceEqual("RIFF"u8) || !wav[8..12].SequenceEqual("WAVE"u8))
             throw new WavFormatException("Not a WAV file (no RIFF/WAVE header).");
@@ -53,8 +53,8 @@ public static class WavDecoder
         var bytesPerSample = bits!.Value / 8;
         var count = data.Length / bytesPerSample;
         var frames = count / channels!.Value;
-        if (frames > MaxSeconds * rate!.Value)
-            throw new WavFormatException($"The recording is {frames / (double)rate:0.0} s long: at most {MaxSeconds:0} s.");
+        if (frames > maxSeconds * rate!.Value)
+            throw new WavFormatException($"The recording is {frames / (double)rate:0.0} s long: at most {maxSeconds:0} s.");
         if (frames == 0) throw new WavFormatException("The WAV file has no samples.");
 
         var interleaved = new float[frames * channels.Value];

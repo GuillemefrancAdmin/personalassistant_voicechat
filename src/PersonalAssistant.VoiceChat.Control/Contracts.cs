@@ -24,8 +24,11 @@ public interface IAssistantController
     /// <summary>Same as "Nouvelle conversation".</summary>
     Task<ControlState> NewConversationAsync(CancellationToken ct);
 
-    /// <summary>History entries and separators, newest first.</summary>
-    Task<IReadOnlyList<HistoryItem>> GetHistoryAsync(int limit, CancellationToken ct);
+    /// <summary>The current conversation: its id, title and entries, newest first.</summary>
+    Task<HistoryPage> GetHistoryAsync(int limit, CancellationToken ct);
+
+    /// <summary>The saved conversations, the most recently used first.</summary>
+    Task<IReadOnlyList<ConversationInfo>> ListConversationsAsync(CancellationToken ct);
 }
 
 /// <summary>A refusal to show to the agent (the same refusals as in the window).</summary>
@@ -51,6 +54,8 @@ public sealed record ControlState
     public IReadOnlyList<ControlVoice> Voices { get; init; } = [];
     public bool Live { get; init; }
     public bool HandsFree { get; init; }
+    /// <summary>The animated face is shown in the record card.</summary>
+    public bool Face { get; init; }
     /// <summary>"off", "listening" (no speech) or "speech".</summary>
     public required string Listening { get; init; }
     public bool Recording { get; init; }
@@ -59,6 +64,8 @@ public sealed record ControlState
     /// <summary>The search Gemma proposed, waiting for « oui » or « non ».</summary>
     public string? PendingSearch { get; init; }
     public int ConversationTurns { get; init; }
+    /// <summary>Id of the current conversation.</summary>
+    public string? ConversationId { get; init; }
     public string? Error { get; init; }
 }
 
@@ -77,6 +84,8 @@ public sealed record ControlOptions
     public string? Voice { get; init; }
     public bool? Live { get; init; }
     public bool? HandsFree { get; init; }
+    /// <summary>Show (true) or hide (false) the animated face.</summary>
+    public bool? Face { get; init; }
     /// <summary>Start (true) or stop (false) hands-free listening.</summary>
     public bool? Listening { get; init; }
 }
@@ -98,9 +107,28 @@ public sealed record QuestionResult
     public AnswerStats? Stats { get; init; }
 }
 
+/// <summary>The current conversation as <c>get_history</c> returns it.</summary>
+public sealed record HistoryPage
+{
+    public required string ConversationId { get; init; }
+    public required string Title { get; init; }
+    /// <summary>Newest first.</summary>
+    public IReadOnlyList<HistoryItem> Entries { get; init; } = [];
+}
+
+/// <summary>A saved conversation as <c>list_conversations</c> returns it.</summary>
+public sealed record ConversationInfo
+{
+    public required string Id { get; init; }
+    public required string Title { get; init; }
+    public DateTimeOffset LastUsed { get; init; }
+    public int Exchanges { get; init; }
+    public bool Current { get; init; }
+}
+
 public sealed record HistoryItem
 {
-    /// <summary>"exchange", "transcript" or "separator".</summary>
+    /// <summary>"exchange" or "transcript".</summary>
     public required string Kind { get; init; }
     public int? Number { get; init; }
     public string? Question { get; init; }
@@ -111,4 +139,8 @@ public sealed record HistoryItem
     public string? Speaker { get; init; }
     public bool FromControl { get; init; }
     public AnswerStats? Stats { get; init; }
+    /// <summary>The question recording was saved (spoken questions).</summary>
+    public bool HasQuestionAudio { get; init; }
+    /// <summary>The answer's voice was saved (answers read aloud, once the voice has ended).</summary>
+    public bool HasAnswerAudio { get; init; }
 }

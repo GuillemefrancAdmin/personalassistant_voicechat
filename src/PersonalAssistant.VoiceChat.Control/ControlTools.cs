@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using PersonalAssistant.VoiceChat.Core.Llm;
 
@@ -13,6 +14,13 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     /// <summary>Largest WAV accepted (60 s of 48 kHz stereo float is about 23 MB).</summary>
     public const int MaxWavBytes = 32 * 1024 * 1024;
     public const int DefaultTimeoutS = 120;
+
+    /// <summary>The arguments <c>set_options</c> accepts, in its parameter order.</summary>
+    public static readonly IReadOnlyList<string> OptionNames =
+    [
+        "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
+        "chunking", "voice", "live", "hands_free", "face", "listening",
+    ];
 
     [McpServerTool(Name = "get_state", ReadOnly = true)]
     [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error.")]
@@ -32,9 +40,16 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("Voice id or name from the state's voices.")] string? voice = null,
         [Description("Live preview while recording (Transcrire).")] bool? live = null,
         [Description("Hands-free mode (voice detection).")] bool? hands_free = null,
+        [Description("Animated face in the record card (off: the level waveform).")] bool? face = null,
         [Description("Start (true) or stop (false) hands-free listening; opens or closes the microphone.")] bool? listening = null,
+        RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
+        // The SDK binds known arguments and drops the rest: refuse an unknown name instead of
+        // ignoring it, so a typo (« web-search ») is not taken for a change.
+        var unknown = request?.Params?.Arguments?.Keys.FirstOrDefault(k => !OptionNames.Contains(k));
+        if (unknown is not null)
+            throw new McpException($"option \"{unknown}\" is not known: use {string.Join(", ", OptionNames)}.");
         PipelineMode? parsedMode = mode?.Trim().ToLowerInvariant() switch
         {
             null => null,
@@ -46,7 +61,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         {
             Mode = parsedMode, Speak = speak, Relay = relay, WebSearch = web_search, Conversation = conversation,
             RecognizeSpeakers = recognize_speakers, Expressive = expressive, Chunking = chunking, Voice = voice,
-            Live = live, HandsFree = hands_free, Listening = listening,
+            Live = live, HandsFree = hands_free, Face = face, Listening = listening,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }
@@ -90,14 +105,19 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public Task<ControlState> Stop(CancellationToken ct) => Run("stop", () => app.StopAsync(ct));
 
     [McpServerTool(Name = "new_conversation")]
-    [Description("Start a new conversation (the next question has no earlier context), like the « Nouvelle conversation » button.")]
+    [Description("Start a new saved conversation, like the « Nouvelle conversation » button: later questions go to it with no earlier context; the earlier conversation stays saved.")]
     public Task<ControlState> NewConversation(CancellationToken ct) => Run("new_conversation", () => app.NewConversationAsync(ct));
 
     [McpServerTool(Name = "get_history", ReadOnly = true)]
-    [Description("History entries, newest first: question (or transcript), answer as shown, search lines, turn number, speaker, whether it came from this control point, stats; and « Nouvelle conversation » separators.")]
-    public Task<IReadOnlyList<HistoryItem>> GetHistory(
+    [Description("The current conversation: its id and title, and its entries newest first: question (or transcript), answer as shown, search lines, turn number, speaker, whether it came from this control point, stats, and whether the question and answer audio were saved.")]
+    public Task<HistoryPage> GetHistory(
         [Description("Most entries to return (default 20).")] int limit = 20, CancellationToken ct = default) =>
         Run("get_history", () => app.GetHistoryAsync(Math.Clamp(limit, 1, 500), ct));
+
+    [McpServerTool(Name = "list_conversations", ReadOnly = true)]
+    [Description("The saved conversations, most recently used first: id, title, last-used time, number of exchanges, and whether it is the current one.")]
+    public Task<IReadOnlyList<ConversationInfo>> ListConversations(CancellationToken ct = default) =>
+        Run("list_conversations", () => app.ListConversationsAsync(ct));
 
     [McpServerTool(Name = "get_events", ReadOnly = true)]
     [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, completed (with stats), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]

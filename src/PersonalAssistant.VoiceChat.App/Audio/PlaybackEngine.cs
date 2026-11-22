@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using PersonalAssistant.VoiceChat.Core.Audio;
+using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Tts;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -41,6 +42,27 @@ public sealed class PlaybackEngine : IAudioScheduler, IDisposable
 
     public int SampleRate => _mixer.SampleRate;
 
+    /// <summary>The mouth frames of what is rendered, filled only while the face is on (<see cref="SetFace"/>).</summary>
+    public MouthTrack MouthTrack { get; } = new();
+
+    private bool _faceOn;
+
+    /// <summary>Starts or stops analysing the rendered audio for the talking face. Off costs nothing.</summary>
+    public void SetFace(bool on)
+    {
+        lock (_lock)
+        {
+            _faceOn = on;
+            _mixer.Tap = on ? MouthTrack : null;
+            if (!on) MouthTrack.Clear();
+        }
+        Trace.WriteLine($"[face] mouth analysis {(on ? "on" : "off")}");
+    }
+
+    /// <summary>The position on the mixer's clock of the sound being heard now: what was rendered minus the
+    /// output buffer (<see cref="LatencyMs"/>).</summary>
+    public long HeardClock => _mixer.Clock - (long)(LatencyMs / 1000.0 * _mixer.SampleRate);
+
     public bool IsPlaying => _mixer.IsPlaying;
 
     public ScheduleResult Schedule(float[] samples, double pauseAfterS, string? messageId)
@@ -80,9 +102,12 @@ public sealed class PlaybackEngine : IAudioScheduler, IDisposable
         {
             // The default device changed rate: start a new timeline at the new rate.
             _mixer.Idle -= OnMixerIdle;
+            _mixer.Tap = null;
             _mixer.Stop();
             _mixer = new ScheduledMixer(mix.SampleRate);
             _mixer.Idle += OnMixerIdle;
+            MouthTrack.Clear(); // a new timeline: the earlier frames belong to the old clock
+            _mixer.Tap = _faceOn ? MouthTrack : null;
         }
         _mixer.OutputLatencyS = LatencyMs / 1000.0;
         ISampleProvider source = _mixer;

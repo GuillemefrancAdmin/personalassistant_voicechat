@@ -1,6 +1,7 @@
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using PersonalAssistant.VoiceChat.Core.History;
 using PersonalAssistant.VoiceChat.Core.Presentation;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
@@ -64,14 +65,42 @@ public sealed partial class SpeakerProfileViewModel(string id, string name, Main
     private void Delete() => owner.DeleteSpeaker(this);
 }
 
-/// <summary>A "Nouvelle conversation" line in the history list.</summary>
-public sealed record ConversationSeparator;
+/// <summary>A conversation in the left pane.</summary>
+public sealed partial class ConversationItemViewModel(ConversationSummary summary, bool isCurrent, MainViewModel owner) : ObservableObject
+{
+    public string Id { get; } = summary.Id;
+    public string Title { get; } = summary.Title;
+    public string LastUsedText { get; } = FormatTime(summary.LastUsed.ToLocalTime());
+    public string CountText { get; } = summary.ExchangeCount == 1 ? "1 échange" : $"{summary.ExchangeCount} échanges";
+    public bool IsCurrent { get; } = isCurrent;
 
-/// <summary>A history entry: a transcript, or a question and its answer.</summary>
+    [RelayCommand]
+    private void Open() => owner.OpenConversation(this);
+
+    [RelayCommand]
+    private Task Delete() => owner.DeleteConversationAsync(this);
+
+    /// <summary>« 14:05 » today, « hier 14:05 », otherwise « 21 nov. 14:05 ».</summary>
+    public static string FormatTime(DateTimeOffset t)
+    {
+        var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-CA");
+        var today = DateTime.Today;
+        return t.Date == today ? t.ToString("HH:mm", fr)
+            : t.Date == today.AddDays(-1) ? "hier " + t.ToString("HH:mm", fr)
+            : t.Year == today.Year ? t.ToString("d MMM HH:mm", fr)
+            : t.ToString("d MMM yyyy", fr);
+    }
+}
+
+/// <summary>A history entry: a transcript, or a question and its answer, in the current conversation.</summary>
 public sealed partial class ExchangeViewModel : ObservableObject
 {
+    private readonly Action<ExchangeViewModel>? _togglePlay;
+
     public ExchangeViewModel(int number, string? text, string? question, string? answer, MessageStatsViewModel stats,
-        SearchLines? searches = null, int? turn = null, string? speakerName = null, bool fromControl = false)
+        SearchLines? searches = null, int? turn = null, string? speakerName = null, bool fromControl = false,
+        string? conversationId = null, string? questionAudio = null, string? answerAudio = null,
+        Action<ExchangeViewModel>? togglePlay = null)
     {
         Number = number;
         FromControl = fromControl;
@@ -82,10 +111,38 @@ public sealed partial class ExchangeViewModel : ObservableObject
         Answer = answer;
         Stats = stats;
         Searches = searches ?? SearchLines.Empty;
+        ConversationId = conversationId;
+        QuestionAudio = questionAudio;
+        AnswerAudio = answerAudio;
+        _togglePlay = togglePlay;
     }
 
-    public SearchLines Searches { get; }
+    /// <summary>A saved entry, as shown again when its conversation is reopened.</summary>
+    public static ExchangeViewModel FromSaved(string conversationId, SavedEntry e, MessageStatsViewModel stats, Action<ExchangeViewModel> togglePlay) =>
+        new(e.Number, e.Text, e.Question, e.Answer, stats, new SearchLines(e.SearchProposed, e.Searches), e.Turn, e.Speaker, e.FromControl,
+            conversationId, e.QuestionAudio, e.AnswerAudio, togglePlay);
 
+    public SearchLines Searches { get; }
+    public string? ConversationId { get; }
+
+    /// <summary>File name of the saved question recording, or null.</summary>
+    public string? QuestionAudio { get; }
+
+    /// <summary>File name of the saved answer voice, or null (set once the voice has ended).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasAudio))]
+    public partial string? AnswerAudio { get; set; }
+
+    public bool HasAudio => QuestionAudio is not null || AnswerAudio is not null;
+
+    /// <summary>This entry is being replayed (highlight, play button shows stop).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PlayLabel), nameof(PlayTooltip))]
+    public partial bool IsPlaying { get; set; }
+
+    public string PlayLabel => IsPlaying ? "■" : "▶";
+    public string PlayTooltip => IsPlaying ? "Arrêter la lecture" : "Réécouter : ta question puis la réponse";
+
+    [RelayCommand]
+    private void Play() => _togglePlay?.Invoke(this);
     public int Number { get; }
     public string? Text { get; }
     public string? Question { get; }
