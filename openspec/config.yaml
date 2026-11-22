@@ -3,3 +3,15 @@ workspace:
   name: My OpenSpec Workspace
 githubCopilot:
   cloudAgent: true
+context: |
+  PersonalAssistant VoiceChat: a .NET 10 WPF desktop voice assistant (French UI) with a Core library, an opt-in local MCP
+  control point (src/PersonalAssistant.VoiceChat.Control) that lets an AI agent drive the app, and xUnit tests.
+  Rule: every action a user can take in the window, and every remembered setting, must also be reachable by an agent
+  through the control point (an MCP tool or a set_options option) in the same change that adds it, or be listed as an
+  exemption with its reason in src/PersonalAssistant.VoiceChat.App/Control/ControlCoverage.cs. The App test
+  ControlCoverageTests fails otherwise.
+rules:
+  specs:
+    - A change that adds or changes a window action or a remembered setting also adds or modifies a local-control requirement with a scenario for the agent's tool or option.
+  tasks:
+    - A change that adds a window action or a remembered setting includes a task for its control tool or set_options option, its ControlCoverage entry, Core.Tests against the fake controller, and a live check through the control MCP.

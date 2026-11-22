@@ -17,7 +17,7 @@ internal sealed class FakeController : IAssistantController
     {
         Mode = "answer", Chunking = "sentences", ChunkingOptions = ["sentences", "first-rest", "whole"],
         Voice = "v1", Voices = [new ControlVoice("v1", "female-standard"), new ControlVoice("v2", "Male-standard")],
-        Listening = "off", Relay = true, Speak = true,
+        Listening = "off", Relay = true, Speak = true, FaceModel = "female", SideView = "conversations", SideBar = true, HistoryPane = true,
     };
     public readonly List<string> Calls = [];
     public ControlOptions? LastOptions;
@@ -73,6 +73,83 @@ internal sealed class FakeController : IAssistantController
             new ConversationInfo { Id = "c1", Title = "Ancienne", Exchanges = 3, LastUsed = new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero) },
         ];
         return Task.FromResult(list);
+    }
+
+    public ReplayRequest? LastReplay;
+    public (double? Yaw, double? Pitch, bool Reset)? LastTurn;
+    public IReadOnlyList<byte[]>? LastEnrollment;
+    public List<SpeakerInfo> SpeakerList = [new("s1", "Marie"), new("s2", "Paul")];
+
+    public Task<ControlState> OpenConversationAsync(string id, CancellationToken ct)
+    {
+        Calls.Add("open:" + id);
+        if (id != "c1" && id != "c2") throw new ControlException($"conversation \"{id}\" is not saved.");
+        if (State.Generating) throw new ControlException("A conversation cannot be opened while an answer is in progress.");
+        State = State with { ConversationId = id };
+        return Task.FromResult(State);
+    }
+
+    public Task<ControlState> DeleteConversationAsync(string id, CancellationToken ct)
+    {
+        Calls.Add("delete:" + id);
+        return Task.FromResult(State);
+    }
+
+    public Task<ControlState> ReplayAsync(ReplayRequest request, CancellationToken ct)
+    {
+        Calls.Add("replay");
+        if (request.Entry == 9) throw new ControlException("Entry 9 has no saved audio.");
+        LastReplay = request;
+        return Task.FromResult(State);
+    }
+
+    public Task<ControlState> RefreshVoicesAsync(CancellationToken ct) { Calls.Add("voices"); return Task.FromResult(State); }
+
+    public Task<IReadOnlyList<SpeakerInfo>> ListSpeakersAsync(CancellationToken ct)
+    {
+        Calls.Add("speakers");
+        return Task.FromResult<IReadOnlyList<SpeakerInfo>>(SpeakerList);
+    }
+
+    public Task<IReadOnlyList<SpeakerInfo>> RenameSpeakerAsync(string id, string name, CancellationToken ct)
+    {
+        Calls.Add($"rename:{id}:{name}");
+        if (SpeakerList.Any(x => x.Name == name)) throw new ControlException($"Le prénom « {name} » est déjà utilisé.");
+        SpeakerList = [.. SpeakerList.Select(x => x.Id == id ? x with { Name = name } : x)];
+        return Task.FromResult<IReadOnlyList<SpeakerInfo>>(SpeakerList);
+    }
+
+    public Task<IReadOnlyList<SpeakerInfo>> DeleteSpeakerAsync(string id, CancellationToken ct)
+    {
+        Calls.Add("delete-speaker:" + id);
+        return Task.FromResult<IReadOnlyList<SpeakerInfo>>(SpeakerList);
+    }
+
+    public Task<SpeakerInfo> EnrollSpeakerAsync(string name, IReadOnlyList<byte[]> wavs, CancellationToken ct)
+    {
+        Calls.Add("enroll:" + name);
+        LastEnrollment = wavs;
+        return Task.FromResult(new SpeakerInfo("s3", name));
+    }
+
+    public Task<ControlState> StartRecordingAsync(CancellationToken ct)
+    {
+        Calls.Add("record-start");
+        if (State.HandsFree) throw new ControlException("Hands-free is on.");
+        return Task.FromResult(State with { Recording = true });
+    }
+
+    public Task<QuestionTicket> StopRecordingAsync(bool send, CancellationToken ct)
+    {
+        Calls.Add(send ? "record-stop" : "record-cancel");
+        return Task.FromResult(new QuestionTicket("r1", send ? Answer.Task : Task.FromResult(new QuestionResult { Id = "r1", Status = "stopped" })));
+    }
+
+    public Task<ControlState> TurnHeadAsync(double? yaw, double? pitch, bool reset, CancellationToken ct)
+    {
+        Calls.Add("turn");
+        LastTurn = (yaw, pitch, reset);
+        return Task.FromResult(State with { HeadYaw = yaw ?? 0, HeadPitch = Math.Clamp(pitch ?? 0, -35, 35) });
     }
 }
 
@@ -202,7 +279,9 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "get_events", "get_history", "get_state", "list_conversations", "new_conversation", "set_options", "stop"], names);
+        Assert.Equal(["ask_audio", "ask_text", "delete_conversation", "delete_speaker", "enroll_speaker", "get_events", "get_history", "get_state",
+            "list_conversations", "list_speakers", "new_conversation", "open_conversation", "record", "refresh_voices", "rename_speaker", "replay",
+            "set_options", "stop", "turn_head"], names);
     }
 
     [Fact]
@@ -369,6 +448,157 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.Equal(3, list[1].GetProperty("exchanges").GetInt32());
         Assert.Equal(["conversations"], _app.Calls);
     }
+
+    [Fact]
+    public async Task Open_conversation_passes_the_id_and_relays_refusals()
+    {
+        await using var client = await Connect();
+        var ok = await client.CallToolAsync("open_conversation", new Dictionary<string, object?> { ["id"] = " c1 " });
+        Assert.NotEqual(true, ok.IsError);
+        Assert.Equal("c1", Json(ok).GetProperty("conversationId").GetString());
+
+        var unknown = await client.CallToolAsync("open_conversation", new Dictionary<string, object?> { ["id"] = "zz" });
+        Assert.True(unknown.IsError);
+        Assert.Contains("zz", Text(unknown));
+
+        _app.State = _app.State with { Generating = true };
+        var busy = await client.CallToolAsync("open_conversation", new Dictionary<string, object?> { ["id"] = "c2" });
+        Assert.True(busy.IsError);
+        Assert.Contains("in progress", Text(busy));
+    }
+
+    [Fact]
+    public async Task Delete_conversation_needs_confirm()
+    {
+        await using var client = await Connect();
+        var refused = await client.CallToolAsync("delete_conversation", new Dictionary<string, object?> { ["id"] = "c1" });
+        Assert.True(refused.IsError);
+        Assert.Contains("confirm=true", Text(refused));
+        Assert.Empty(_app.Calls);
+
+        Assert.NotEqual(true, (await client.CallToolAsync("delete_conversation", new Dictionary<string, object?> { ["id"] = "c1", ["confirm"] = true })).IsError);
+        Assert.Equal(["delete:c1"], _app.Calls);
+    }
+
+    [Fact]
+    public async Task Replay_takes_exactly_one_of_entry_all_or_stop()
+    {
+        await using var client = await Connect();
+        await client.CallToolAsync("replay", new Dictionary<string, object?> { ["entry"] = 2 });
+        Assert.Equal(new ReplayRequest(2, false, false), _app.LastReplay);
+        await client.CallToolAsync("replay", new Dictionary<string, object?> { ["all"] = true });
+        Assert.Equal(new ReplayRequest(null, true, false), _app.LastReplay);
+        await client.CallToolAsync("replay", new Dictionary<string, object?> { ["stop"] = true });
+        Assert.Equal(new ReplayRequest(null, false, true), _app.LastReplay);
+
+        Assert.True((await client.CallToolAsync("replay", new Dictionary<string, object?>())).IsError);
+        Assert.True((await client.CallToolAsync("replay", new Dictionary<string, object?> { ["entry"] = 1, ["all"] = true })).IsError);
+        var noAudio = await client.CallToolAsync("replay", new Dictionary<string, object?> { ["entry"] = 9 });
+        Assert.True(noAudio.IsError);
+        Assert.Contains("no saved audio", Text(noAudio));
+    }
+
+    [Fact]
+    public async Task Speakers_are_listed_renamed_and_deleted_with_confirm()
+    {
+        await using var client = await Connect();
+        var list = Json(await client.CallToolAsync("list_speakers"));
+        list = list.ValueKind == JsonValueKind.Array ? list : list.GetProperty("result");
+        Assert.Equal(["Marie", "Paul"], list.EnumerateArray().Select(x => x.GetProperty("name").GetString()));
+
+        Assert.NotEqual(true, (await client.CallToolAsync("rename_speaker", new Dictionary<string, object?> { ["id"] = "s1", ["name"] = "Marie-Ève" })).IsError);
+        Assert.Equal("Marie-Ève", _app.SpeakerList[0].Name);
+        var taken = await client.CallToolAsync("rename_speaker", new Dictionary<string, object?> { ["id"] = "s1", ["name"] = "Paul" });
+        Assert.True(taken.IsError);
+        Assert.Contains("déjà utilisé", Text(taken));
+
+        Assert.True((await client.CallToolAsync("delete_speaker", new Dictionary<string, object?> { ["id"] = "s2" })).IsError);
+        Assert.DoesNotContain("delete-speaker:s2", _app.Calls);
+        await client.CallToolAsync("delete_speaker", new Dictionary<string, object?> { ["id"] = "s2", ["confirm"] = true });
+        Assert.Contains("delete-speaker:s2", _app.Calls);
+    }
+
+    [Fact]
+    public async Task Enroll_speaker_needs_three_recordings_of_one_kind()
+    {
+        await using var client = await Connect();
+        string[] three = [Convert.ToBase64String([1]), Convert.ToBase64String([2]), Convert.ToBase64String([3])];
+        var r = await client.CallToolAsync("enroll_speaker", new Dictionary<string, object?> { ["name"] = "Léa", ["wavs_base64"] = three });
+        Assert.NotEqual(true, r.IsError);
+        Assert.Equal("Léa", Json(r).GetProperty("name").GetString());
+        Assert.Equal([[1], [2], [3]], _app.LastEnrollment!.Select(w => w.ToArray()));
+
+        Assert.True((await client.CallToolAsync("enroll_speaker", new Dictionary<string, object?> { ["name"] = "Léa", ["wavs_base64"] = three[..2] })).IsError);
+        Assert.True((await client.CallToolAsync("enroll_speaker", new Dictionary<string, object?> { ["name"] = "Léa" })).IsError);
+        Assert.True((await client.CallToolAsync("enroll_speaker", new Dictionary<string, object?> { ["name"] = " ", ["wavs_base64"] = three })).IsError);
+        Assert.True((await client.CallToolAsync("enroll_speaker", new Dictionary<string, object?>
+            { ["name"] = "Léa", ["wavs_base64"] = three, ["paths"] = new[] { "a", "b", "c" } })).IsError);
+        Assert.Equal(["enroll:Léa"], _app.Calls);
+    }
+
+    [Fact]
+    public async Task Record_starts_stops_and_cancels()
+    {
+        await using var client = await Connect();
+        Assert.True(Json(await client.CallToolAsync("record", new Dictionary<string, object?> { ["action"] = "start" })).GetProperty("recording").GetBoolean());
+        var cancelled = Json(await client.CallToolAsync("record", new Dictionary<string, object?> { ["action"] = "cancel" }));
+        Assert.Equal("cancelled", cancelled.GetProperty("status").GetString());
+        var sent = Json(await client.CallToolAsync("record", new Dictionary<string, object?> { ["action"] = "stop" }));
+        Assert.Equal("submitted", sent.GetProperty("status").GetString());
+        Assert.Equal(["record-start", "record-cancel", "record-stop"], _app.Calls);
+
+        Assert.True((await client.CallToolAsync("record", new Dictionary<string, object?> { ["action"] = "pause" })).IsError);
+        _app.State = _app.State with { HandsFree = true };
+        var handsFree = await client.CallToolAsync("record", new Dictionary<string, object?> { ["action"] = "start" });
+        Assert.True(handsFree.IsError);
+        Assert.Contains("Hands-free", Text(handsFree));
+    }
+
+    [Fact]
+    public async Task Turn_head_checks_its_arguments()
+    {
+        await using var client = await Connect();
+        var r = Json(await client.CallToolAsync("turn_head", new Dictionary<string, object?> { ["yaw"] = 45, ["pitch"] = 60 }));
+        Assert.Equal(45, r.GetProperty("headYaw").GetDouble());
+        Assert.Equal(35, r.GetProperty("headPitch").GetDouble());
+        Assert.Equal((45.0, 60.0, false), _app.LastTurn);
+        await client.CallToolAsync("turn_head", new Dictionary<string, object?> { ["reset"] = true });
+        Assert.Equal((null, null, true), _app.LastTurn);
+
+        Assert.True((await client.CallToolAsync("turn_head", new Dictionary<string, object?>())).IsError);
+        Assert.True((await client.CallToolAsync("turn_head", new Dictionary<string, object?> { ["reset"] = true, ["yaw"] = 10 })).IsError);
+    }
+
+    [Fact]
+    public async Task Set_options_passes_face_model_and_layout_and_checks_the_view()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?>
+            { ["face_model"] = " male ", ["side_view"] = "Settings", ["side_bar"] = true, ["history_pane"] = false });
+        Assert.NotEqual(true, r.IsError);
+        Assert.Equal("male", _app.LastOptions!.FaceModel);
+        Assert.Equal("settings", _app.LastOptions.SideView);
+        Assert.True(_app.LastOptions.SideBar);
+        Assert.False(_app.LastOptions.HistoryPane);
+
+        var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["side_view"] = "explorer" });
+        Assert.True(bad.IsError);
+        Assert.Contains("explorer", Text(bad));
+        Assert.True((await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["face_model"] = "" })).IsError);
+
+        var state = Json(await client.CallToolAsync("get_state"));
+        foreach (var field in new[] { "faceModel", "sideView", "sideBar", "historyPane", "headYaw", "headPitch", "replaying", "enrolling", "speakers" })
+            Assert.True(state.TryGetProperty(field, out _), field);
+    }
+
+    [Fact]
+    public async Task Refresh_voices_reaches_the_app()
+    {
+        await using var client = await Connect();
+        Assert.NotEqual(true, (await client.CallToolAsync("refresh_voices")).IsError);
+        Assert.Equal(["voices"], _app.Calls);
+    }
+
 
     [Fact]
     public async Task Get_events_waits_for_new_events()

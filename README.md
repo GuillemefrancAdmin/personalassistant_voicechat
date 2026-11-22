@@ -212,15 +212,27 @@ claude mcp add --transport http personalassistant http://127.0.0.1:8765/mcp --he
 
 | Tool | What it does |
 | --- | --- |
-| `get_state` | Mode, options, voice and voices offered, hands-free state (off / listening / speech), whether an answer is being generated or spoken, the pending search, conversation turns, last error |
-| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free, animated face) and start or stop listening. Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
+| `get_state` | Mode, options, voice and voices offered, hands-free state (off / listening / speech), whether an answer is being generated or spoken, the pending search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices |
+| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free, animated face) and start or stop listening. Also `face_model` (`female`, `male`, or the path of a `.vrm` / `.glb` file, refused with the window's reason when it cannot be used), `side_view` (`conversations`, `settings`, `voices`, `server`; opens the side bar), `side_bar` and `history_pane`. Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
 | `ask_text` | Ask a question as text (Répondre mode): answered like a spoken one (relay, web search and « oui » / « non », conversation, reading aloud, history), without transcription. `wait=true` returns the answer and its stats |
 | `ask_audio` | Send a WAV (PCM 16-bit or float 32-bit, mono or stereo, 16 kHz or more, at most 60 s) by path or base64. `as=recording`: processed like push-to-record. `as=microphone`: played in real time into the voice detection in place of the microphone (listening must be on), to test speech start, barge-in and dropped bursts; the real microphone is ignored meanwhile |
 | `stop` | Same as Arrêter / Escape |
 | `new_conversation` | Same as « Nouvelle conversation »: later questions go to a new saved conversation; the earlier one stays saved |
 | `get_history` | The current conversation's id and title, and its entries newest first with question, answer, searches, turn, speaker, stats and whether question and answer audio were saved; questions from the control point are marked « via contrôle IA » |
-| `list_conversations` | The saved conversations, most recently used first: id, title, last-used time, number of exchanges, and which one is current. Agents cannot open, delete or replay conversations |
-| `get_events` | Live events after a sequence number (question, answer text, searches, speaker, completed, voice started and stopped, listening state, speech started, confirmed, ended and dropped, errors), with an optional wait of up to 30 s |
+| `list_conversations` | The saved conversations, most recently used first: id, title, last-used time, number of exchanges, and which one is current |
+| `open_conversation` | Open a saved conversation by id, like clicking it in the list; refused while a recording or an answer is in progress |
+| `delete_conversation` | Delete a saved conversation and its audio; needs `confirm=true` (the window asks first); refused while it is in use |
+| `replay` | Replay one entry's saved audio (`entry`), all of them oldest first (`all=true`, like « Tout lire »), or stop (`stop=true`) |
+| `refresh_voices` | Reload the voice list from Voice Studio |
+| `list_speakers` | The recognised voices: id and first name |
+| `rename_speaker` | Rename a recognised voice; refused as in the window when the name is empty, invalid or taken |
+| `delete_speaker` | Delete a recognised voice; needs `confirm=true` |
+| `enroll_speaker` | Add a recognised voice from a first name and three WAV recordings (paths or base64), each with at least 2 s of speech |
+| `record` | Push-to-record with the real microphone: `action=start`, `stop` (sends it; `wait=true` returns the answer or transcript) or `cancel` (discards it) |
+| `turn_head` | Turn the 3D head (`yaw`, `pitch` in degrees, pitch at most ±35) or face the viewer again (`reset=true`); a turn made with the mouse shows in `get_state` too |
+| `get_events` | Live events after a sequence number (question, answer text, searches, speaker, completed, voice started and stopped, listening state, speech started, confirmed, ended and dropped, replay started and stopped, conversation opened and deleted, recognised voices changed, errors), with an optional wait of up to 30 s |
+
+**Every window action has its control command.** Each button and each remembered setting is reachable through a tool or a `set_options` option, except the few listed with their reason in `src/PersonalAssistant.VoiceChat.App/Control/ControlCoverage.cs` (copy to the clipboard, divider widths). `ControlCoverageTests` fails when a new action or setting has neither, so new features come with their command; see [AGENTS.md](AGENTS.md).
 
 **Security.** The server listens on 127.0.0.1 only: nothing on the LAN or tailnet can reach it. Every request needs the token (HTTP 401 otherwise). Any process on this PC that knows the token can make the app speak, listen and send questions to the models, so keep the token private. Keys from `.env` are never returned. Every call is written to `app.log`.
 

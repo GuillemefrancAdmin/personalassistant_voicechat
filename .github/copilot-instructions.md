@@ -1,5 +1,9 @@
 # GitHub Copilot instructions
 
+## Every feature has its control command
+
+Every window action and every remembered setting must also be reachable by an AI agent through the local control point (an MCP tool or a `set_options` option), in the same change, or be listed as an exemption with its reason in `src/PersonalAssistant.VoiceChat.App/Control/ControlCoverage.cs`. `ControlCoverageTests` enforces it. See `AGENTS.md`.
+
 
 
 

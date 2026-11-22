@@ -32,6 +32,14 @@ public sealed class Head3DView : FrameworkElement
         nameof(IsProcessing), typeof(bool), typeof(Head3DView), new PropertyMetadata(false, (d, e) => ((Head3DView)d)._processing = (bool)e.NewValue));
     public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(
         nameof(Model), typeof(FaceModel), typeof(Head3DView), new PropertyMetadata(null, (d, e) => ((Head3DView)d)._model = (FaceModel?)e.NewValue));
+    /// <summary>The turn the head eases toward (degrees): set by the mouse and keys, or bound to the view model (an agent's turn_head).</summary>
+    public static readonly DependencyProperty TurnYawProperty = DependencyProperty.Register(
+        nameof(TurnYaw), typeof(double), typeof(Head3DView),
+        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, e) => ((Head3DView)d)._targetYaw = (float)(double)e.NewValue));
+    public static readonly DependencyProperty TurnPitchProperty = DependencyProperty.Register(
+        nameof(TurnPitch), typeof(double), typeof(Head3DView),
+        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, e) => ((Head3DView)d)._targetPitch = (float)(double)e.NewValue,
+            (_, v) => Math.Clamp((double)v, -ModelTurn.MaxPitchDegrees, ModelTurn.MaxPitchDegrees)));
 
     private const double FramePeriod = 1.0 / 30;
     private const double StatsWindowS = 30;
@@ -51,7 +59,7 @@ public sealed class Head3DView : FrameworkElement
     private const float DegreesPerPixel = 0.5f, KeyStep = 15f, TurnTau = 0.06f;
     private volatile float _targetYaw, _targetPitch;
     private Point? _dragFrom;
-    private float _dragYaw, _dragPitch;
+    private double _dragYaw, _dragPitch;
 
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _frameLock = new();
@@ -99,6 +107,15 @@ public sealed class Head3DView : FrameworkElement
     public bool IsSpeechDetected { get => (bool)GetValue(IsSpeechDetectedProperty); set => SetValue(IsSpeechDetectedProperty, value); }
     public bool IsProcessing { get => (bool)GetValue(IsProcessingProperty); set => SetValue(IsProcessingProperty, value); }
     public FaceModel? Model { get => (FaceModel?)GetValue(ModelProperty); set => SetValue(ModelProperty, value); }
+    public double TurnYaw { get => (double)GetValue(TurnYawProperty); set => SetValue(TurnYawProperty, value); }
+    public double TurnPitch { get => (double)GetValue(TurnPitchProperty); set => SetValue(TurnPitchProperty, value); }
+
+    /// <summary>A turn chosen in the view: kept by the bindings, so the view model (and get_state) sees it.</summary>
+    private void SetTurn(double yaw, double pitch)
+    {
+        SetCurrentValue(TurnYawProperty, yaw);
+        SetCurrentValue(TurnPitchProperty, Math.Clamp(pitch, -ModelTurn.MaxPitchDegrees, ModelTurn.MaxPitchDegrees));
+    }
 
     protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new HeadPeer(this);
 
@@ -125,7 +142,7 @@ public sealed class Head3DView : FrameworkElement
             return;
         }
         _dragFrom = e.GetPosition(this);
-        (_dragYaw, _dragPitch) = (_targetYaw, _targetPitch);
+        (_dragYaw, _dragPitch) = (TurnYaw, TurnPitch);
         CaptureMouse();
         Cursor = Cursors.SizeAll;
     }
@@ -135,8 +152,7 @@ public sealed class Head3DView : FrameworkElement
         base.OnMouseMove(e);
         if (_dragFrom is not { } from || e.LeftButton != MouseButtonState.Pressed) return;
         var p = e.GetPosition(this);
-        _targetYaw = _dragYaw + (float)(p.X - from.X) * DegreesPerPixel;
-        _targetPitch = Math.Clamp(_dragPitch + (float)(p.Y - from.Y) * DegreesPerPixel, -ModelTurn.MaxPitchDegrees, ModelTurn.MaxPitchDegrees);
+        SetTurn(_dragYaw + (p.X - from.X) * DegreesPerPixel, _dragPitch + (p.Y - from.Y) * DegreesPerPixel);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
@@ -164,10 +180,10 @@ public sealed class Head3DView : FrameworkElement
         base.OnKeyDown(e);
         switch (e.Key)
         {
-            case Key.Left: _targetYaw -= KeyStep; break;
-            case Key.Right: _targetYaw += KeyStep; break;
-            case Key.Up: _targetPitch = Math.Max(_targetPitch - KeyStep, -ModelTurn.MaxPitchDegrees); break;
-            case Key.Down: _targetPitch = Math.Min(_targetPitch + KeyStep, ModelTurn.MaxPitchDegrees); break;
+            case Key.Left: SetTurn(TurnYaw - KeyStep, TurnPitch); break;
+            case Key.Right: SetTurn(TurnYaw + KeyStep, TurnPitch); break;
+            case Key.Up: SetTurn(TurnYaw, TurnPitch - KeyStep); break;
+            case Key.Down: SetTurn(TurnYaw, TurnPitch + KeyStep); break;
             case Key.Home: ResetTurn(); break;
             default: return;
         }
@@ -177,8 +193,7 @@ public sealed class Head3DView : FrameworkElement
     /// <summary>Back to facing the user, by the shortest way (not unwinding several full turns).</summary>
     private void ResetTurn()
     {
-        _targetYaw = MathF.Round(_targetYaw / 360f) * 360f;
-        _targetPitch = 0;
+        SetTurn(Math.Round(TurnYaw / 360) * 360, 0);
     }
 
     private static Vector3 Linear(byte r, byte g, byte b) =>

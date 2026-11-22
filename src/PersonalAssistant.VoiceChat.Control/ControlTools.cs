@@ -19,11 +19,17 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public static readonly IReadOnlyList<string> OptionNames =
     [
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
-        "chunking", "voice", "live", "hands_free", "face", "listening",
+        "chunking", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
     ];
 
+    /// <summary>The side bar views <c>side_view</c> accepts.</summary>
+    public static readonly IReadOnlyList<string> SideViews = ["conversations", "settings", "voices", "server"];
+
+    /// <summary>Recordings <c>enroll_speaker</c> needs, as the window's three sentences.</summary>
+    public const int EnrollRecordings = 3;
+
     [McpServerTool(Name = "get_state", ReadOnly = true)]
-    [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error.")]
+    [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices.")]
     public Task<ControlState> GetState(CancellationToken ct) => Run("get_state", () => app.GetStateAsync(ct));
 
     [McpServerTool(Name = "set_options")]
@@ -42,6 +48,10 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("Hands-free mode (voice detection).")] bool? hands_free = null,
         [Description("Animated face in the record card (off: the level waveform).")] bool? face = null,
         [Description("Start (true) or stop (false) hands-free listening; opens or closes the microphone.")] bool? listening = null,
+        [Description("Face model: \"female\" or \"male\" (built-in heads), or the full path of a .vrm or .glb avatar file on this PC. A file that cannot be used is refused with its reason.")] string? face_model = null,
+        [Description("What the side bar shows: \"conversations\", \"settings\", \"voices\" or \"server\". Also opens the side bar.")] string? side_view = null,
+        [Description("Show (true) or hide (false) the side bar.")] bool? side_bar = null,
+        [Description("Show (true) or hide (false) the conversation history pane on the right.")] bool? history_pane = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
@@ -57,11 +67,17 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             "answer" or "répondre" or "repondre" => PipelineMode.Answer,
             _ => throw new McpException($"mode \"{mode}\" is not valid: use \"transcribe\" or \"answer\"."),
         };
+        var view = side_view?.Trim().ToLowerInvariant();
+        if (view is not null && !SideViews.Contains(view))
+            throw new McpException($"side_view \"{side_view}\" is not valid: use {string.Join(", ", SideViews)}.");
+        if (face_model is not null && string.IsNullOrWhiteSpace(face_model))
+            throw new McpException("face_model is empty: use \"female\", \"male\" or a file path.");
         var options = new ControlOptions
         {
             Mode = parsedMode, Speak = speak, Relay = relay, WebSearch = web_search, Conversation = conversation,
             RecognizeSpeakers = recognize_speakers, Expressive = expressive, Chunking = chunking, Voice = voice,
             Live = live, HandsFree = hands_free, Face = face, Listening = listening,
+            FaceModel = face_model?.Trim(), SideView = view, SideBar = side_bar, HistoryPane = history_pane,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }
@@ -120,13 +136,134 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run("list_conversations", () => app.ListConversationsAsync(ct));
 
     [McpServerTool(Name = "get_events", ReadOnly = true)]
-    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, completed (with stats), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
+    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, completed (with stats), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped, replay_started, replay_stopped, conversation_opened, conversation_deleted, speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
     public async Task<EventPage> GetEvents(
         [Description("Return events after this number (0 = the oldest kept).")] long after_seq = 0,
         [Description("Wait this long for a new event when there is none (ms, at most 30000).")] int wait_ms = 0,
         [Description("Most events to return (at most 500).")] int max = 200,
         CancellationToken ct = default) =>
         await events.ReadAsync(after_seq, wait_ms, max, ct).ConfigureAwait(false);
+
+    [McpServerTool(Name = "open_conversation")]
+    [Description("Open a saved conversation (an id from list_conversations), like clicking it in the list: it becomes the current one, with its entries and turns. Refused while a recording or an answer is in progress.")]
+    public Task<ControlState> OpenConversation(
+        [Description("The conversation's id.")] string id, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
+        return Run($"open_conversation {id}", () => app.OpenConversationAsync(id.Trim(), ct));
+    }
+
+    [McpServerTool(Name = "delete_conversation", Destructive = true)]
+    [Description("Delete a saved conversation with its entries and audio, from the list and from disk. Needs confirm=true (the window asks first). Refused while it has a recording, an answer or a replay in progress.")]
+    public Task<ControlState> DeleteConversation(
+        [Description("The conversation's id.")] string id,
+        [Description("Must be true: deleting cannot be undone.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
+        if (!confirm) throw new McpException("Deleting a conversation cannot be undone: call again with confirm=true.");
+        return Run($"delete_conversation {id}", () => app.DeleteConversationAsync(id.Trim(), ct));
+    }
+
+    [McpServerTool(Name = "replay")]
+    [Description("Replay saved audio of the current conversation: one entry (its number from get_history: the question recording, then the answer's voice), all entries oldest first (all=true, like « Tout lire »), or stop the replay (stop=true). Refused while an answer is made or read aloud or a recording is in progress.")]
+    public Task<ControlState> Replay(
+        [Description("Number of the entry to replay.")] int? entry = null,
+        [Description("Replay every entry with audio.")] bool all = false,
+        [Description("Stop the replay.")] bool stop = false,
+        CancellationToken ct = default)
+    {
+        if ((entry is not null ? 1 : 0) + (all ? 1 : 0) + (stop ? 1 : 0) != 1)
+            throw new McpException("Give exactly one of entry, all=true or stop=true.");
+        return Run($"replay {(stop ? "stop" : all ? "all" : $"entry {entry}")}", () => app.ReplayAsync(new ReplayRequest(entry, all, stop), ct));
+    }
+
+    [McpServerTool(Name = "refresh_voices")]
+    [Description("Reload the voice list from Voice Studio, as at startup. Returns the state with the voices offered; when they are unavailable, error says why.")]
+    public Task<ControlState> RefreshVoices(CancellationToken ct) => Run("refresh_voices", () => app.RefreshVoicesAsync(ct));
+
+    [McpServerTool(Name = "list_speakers", ReadOnly = true)]
+    [Description("The recognised voices (Voix reconnues): id and first name.")]
+    public Task<IReadOnlyList<SpeakerInfo>> ListSpeakers(CancellationToken ct) => Run("list_speakers", () => app.ListSpeakersAsync(ct));
+
+    [McpServerTool(Name = "rename_speaker")]
+    [Description("Rename a recognised voice. Refused as in the window when the name is empty, invalid or already used. Returns the voices.")]
+    public Task<IReadOnlyList<SpeakerInfo>> RenameSpeaker(
+        [Description("The voice's id from list_speakers.")] string id,
+        [Description("The new first name.")] string name,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
+        return Run($"rename_speaker {id}", () => app.RenameSpeakerAsync(id.Trim(), name ?? "", ct));
+    }
+
+    [McpServerTool(Name = "delete_speaker", Destructive = true)]
+    [Description("Delete a recognised voice and its voiceprint. Needs confirm=true (the window asks first). Returns the voices.")]
+    public Task<IReadOnlyList<SpeakerInfo>> DeleteSpeaker(
+        [Description("The voice's id from list_speakers.")] string id,
+        [Description("Must be true: deleting cannot be undone.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
+        if (!confirm) throw new McpException("Deleting a voice cannot be undone: call again with confirm=true.");
+        return Run($"delete_speaker {id}", () => app.DeleteSpeakerAsync(id.Trim(), ct));
+    }
+
+    [McpServerTool(Name = "enroll_speaker")]
+    [Description("Add a recognised voice from a first name and three WAV recordings of that person speaking (each with at least 2 s of speech), as the window's three sentences. Give them as paths or as base64 (three of one or the other). Refused when a recording is too short, the name is taken, or speaker recognition is unavailable; nothing is added then.")]
+    public async Task<SpeakerInfo> EnrollSpeaker(
+        [Description("The person's first name.")] string name,
+        [Description("Paths of the three WAV files on this PC.")] string[]? paths = null,
+        [Description("The three WAV files, base64-encoded (instead of paths).")] string[]? wavs_base64 = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new McpException("name is empty.");
+        var given = (paths is { Length: > 0 } ? 1 : 0) + (wavs_base64 is { Length: > 0 } ? 1 : 0);
+        if (given != 1) throw new McpException("Give exactly one of paths or wavs_base64.");
+        var items = paths is { Length: > 0 } ? paths : wavs_base64!;
+        if (items.Length != EnrollRecordings) throw new McpException($"Give {EnrollRecordings} recordings, not {items.Length}.");
+        var wavs = new List<byte[]>();
+        foreach (var item in items)
+            wavs.Add(await ReadWav(items == paths ? item : null, items == paths ? null : item, ct).ConfigureAwait(false));
+        return await Run($"enroll_speaker \"{Shorten(name)}\"", () => app.EnrollSpeakerAsync(name.Trim(), wavs, ct)).ConfigureAwait(false);
+    }
+
+    [McpServerTool(Name = "record")]
+    [Description("Push-to-record with the real microphone, like Enregistrer: action=\"start\" starts recording; \"stop\" sends it (transcribed or answered in the current mode, as a second press); \"cancel\" discards it (as Escape). Start is refused while hands-free is on or a recording is in progress. With wait=true, stop returns once the answer (or transcript) is done.")]
+    public async Task<object> Record(
+        [Description("\"start\", \"stop\" or \"cancel\".")] string action,
+        [Description("With stop: wait for the answer to finish.")] bool wait = false,
+        [Description("Longest wait in seconds (default 120).")] int timeout_s = DefaultTimeoutS,
+        CancellationToken ct = default)
+    {
+        switch (action?.Trim().ToLowerInvariant())
+        {
+            case "start":
+                return await Run("record start", () => app.StartRecordingAsync(ct)).ConfigureAwait(false);
+            case "stop":
+                var ticket = await Run("record stop", () => app.StopRecordingAsync(true, ct)).ConfigureAwait(false);
+                return await Outcome(ticket, wait, timeout_s, ct).ConfigureAwait(false);
+            case "cancel":
+                var cancelled = await Run("record cancel", () => app.StopRecordingAsync(false, ct)).ConfigureAwait(false);
+                return new { id = cancelled.Id, status = "cancelled" };
+            default:
+                throw new McpException($"action \"{action}\" is not valid: use \"start\", \"stop\" or \"cancel\".");
+        }
+    }
+
+    [McpServerTool(Name = "turn_head")]
+    [Description("Turn the 3D head, as dragging it with the mouse: yaw in degrees (positive: the face turns to the viewer's right; any value, all the way round), pitch in degrees (positive: looks down; limited to ±35). An angle left out stays as it is. reset=true brings it back to face the viewer. The head eases to the new turn; the eyes keep looking at the viewer.")]
+    public Task<ControlState> TurnHead(
+        [Description("Yaw in degrees.")] double? yaw = null,
+        [Description("Pitch in degrees (±35).")] double? pitch = null,
+        [Description("Face the viewer again.")] bool reset = false,
+        CancellationToken ct = default)
+    {
+        if (reset && (yaw is not null || pitch is not null)) throw new McpException("Give reset=true alone, or yaw and/or pitch.");
+        if (!reset && yaw is null && pitch is null) throw new McpException("Give yaw and/or pitch, or reset=true.");
+        if ((yaw is { } y && !double.IsFinite(y)) || (pitch is { } p && !double.IsFinite(p))) throw new McpException("yaw and pitch must be numbers.");
+        return Run(reset ? "turn_head reset" : $"turn_head {yaw} {pitch}", () => app.TurnHeadAsync(yaw, pitch, reset, ct));
+    }
 
     private async Task<T> Run<T>(string call, Func<Task<T>> action)
     {
