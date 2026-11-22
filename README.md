@@ -77,7 +77,7 @@ In the middle of the record card the assistant has a 3D head (**Visage animé** 
 
 ## Controls
 
-- **Enregistrer** (the round button at the bottom of the side bar, or the small one at the bottom of the activity bar while the side bar is hidden): push to record, push again to send.
+- **Enregistrer** (the round button under the talking head, in the centre): push to record, push again to send.
 - **Arrêter** (or **Escape**), lit whenever something can be stopped: the voice goes quiet and the rest of the answer is not read, the answer being generated is dropped, a recording in progress is discarded (not sent), and hands-free listening stops. The mode selector is locked while something is running.
 - **Mains libres (détection de la voix)**: the round button becomes **Écouter**. While listening, the microphone stays open; when you start speaking the voice stops and recording starts (including the 0.4 s before speech was detected), and after a 0.9 s pause what you said is sent and answered. The button is blue while waiting and green while speech is detected. Detection follows the background noise level and is stricter while the assistant talks. **With speakers, the assistant can hear itself and interrupt its own answer: use headphones.** The thresholds are the constants at the top of [VoiceActivityDetector.cs](src/PersonalAssistant.VoiceChat.Core/Audio/VoiceActivityDetector.cs). The **Voix → voix** latency counts from the real end of your speech, so it includes the 0.9 s pause.
 - **Visage animé**: the 3D talking head in the record card (see above), with its model line, **Choisir un fichier VRM…**, **Femme** and **Homme**; off, the level waveform.

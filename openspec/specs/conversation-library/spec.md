@@ -6,11 +6,11 @@ Organises everything the user says to the assistant into saved conversations: a 
 ## Requirements
 
 ### Requirement: Two-pane window
-The window SHALL have, left to right, an activity bar (Conversations, Réglages, Voix reconnues, Serveur), a side bar showing the active icon's view, a centre pane with the talking head large and centred, Arrêter and the status line, and a history pane with the selected conversation's entries, and a right activity bar whose Historique icon shows that pane. Clicking an active icon SHALL hide its pane. Both panes SHALL be resizable.
+The window SHALL have, left to right, an activity bar (Conversations, Réglages, Voix reconnues, Serveur), a side bar showing the active icon's view, a centre pane with the talking head large and centred and, under it, the round Enregistrer / Écouter button, Arrêter and the status line, and a history pane with the selected conversation's entries, and a right activity bar whose Historique icon shows that pane. Clicking an active icon SHALL hide its pane. Both panes SHALL be resizable.
 
 #### Scenario: Window layout
 - **WHEN** the app starts for the first time
-- **THEN** the activity bar is on the far left, the side bar shows the conversation list, the talking head is in the centre, and the selected conversation's entries are in the history pane on the right
+- **THEN** the activity bar is on the far left, the side bar shows the conversation list, the talking head is in the centre with the round button under it, and the selected conversation's entries are in the history pane on the right
 
 #### Scenario: Options folded away
 - **WHEN** the user clicks the active icon of the activity bar
@@ -27,6 +27,10 @@ The window SHALL have, left to right, an activity bar (Conversations, Réglages,
 #### Scenario: History hidden
 - **WHEN** the user clicks the active Historique icon in the right activity bar
 - **THEN** the history pane is hidden, the head stays centred in the wider centre pane, clicking the icon again brings the pane back, and the choice and the pane's width are remembered at the next start
+
+#### Scenario: Round button under the head
+- **WHEN** the side bar is open or hidden
+- **THEN** the round Enregistrer / Écouter button is shown once, centred under the talking head, and the side bar and the activity bar hold no copy of it
 
 ### Requirement: Conversation list
 The left pane SHALL list the saved conversations, the most recently used first. Each item SHALL show the conversation's title, the date and time it was last used, and its number of exchanges. The title SHALL be the first question (or transcript) of the conversation, cut at 60 characters with "…", or « Nouvelle conversation » while it is empty. The current conversation SHALL be highlighted.

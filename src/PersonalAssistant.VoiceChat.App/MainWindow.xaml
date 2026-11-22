@@ -94,8 +94,7 @@
                 </ItemsControl>
             </StackPanel>
         </DataTemplate>
-        <!-- Enregistrer / Écouter: the big button at the bottom of the side bar, and a small copy in the activity bar
-             while the side bar is hidden (Tag="compact": no label) -->
+        <!-- Enregistrer / Écouter: the round button under the talking head in the centre pane -->
         <Style x:Key="RecordButtonStyle" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Command" Value="{Binding RecordButtonCommand}" />
@@ -138,9 +137,6 @@
                                                 </Grid>
                     </Viewbox>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="Tag" Value="compact">
-                            <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
                                                     <DataTrigger Binding="{Binding RecordButtonActive}" Value="True">
                                                         <Setter TargetName="Ring" Property="Stroke" Value="#99EF4444" />
                                                         <Setter TargetName="Ring" Property="Fill" Value="#33EF4444" />
@@ -217,9 +213,6 @@
         <!-- Activity bar: chooses what the side bar shows; the active icon hides it again (as in VS Code) -->
         <Border Grid.Column="0" Background="#99141418" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0">
             <DockPanel>
-            <Button DockPanel.Dock="Bottom" Style="{StaticResource RecordButtonStyle}" Tag="compact" AutomationProperties.AutomationId="RecordButtonCompact"
-                    Width="46" Height="46" Margin="0,0,0,10" HorizontalAlignment="Center"
-                    Visibility="{Binding SideBarOpen, Converter={x:Static vm:FalseToVisibility.Instance}}" />
             <StackPanel Margin="0,10,0,0">
                 <Button Style="{StaticResource ActivityButton}" Content="&#xE8BD;" Tag="{Binding ConversationsActive}"
                         Command="{Binding ShowSideViewCommand}" CommandParameter="conversations"
@@ -243,10 +236,6 @@
                 <TextBlock DockPanel.Dock="Top" Text="Personal Assistant Voicechat" FontFamily="{StaticResource Display}" FontSize="17" FontWeight="Black"
                            Foreground="{StaticResource TitleGradient}" TextWrapping="Wrap" Margin="4,0,0,4" />
                 <TextBlock DockPanel.Dock="Top" Text="POWERED BY GEMMA 4" Style="{StaticResource MonoLabel}" FontSize="9" Foreground="#99FB923C" Margin="4,0,0,18" />
-                <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,14,0,0">
-                    <Button Style="{StaticResource RecordButtonStyle}" AutomationProperties.AutomationId="RecordButton" Width="112" Height="112"
-                            HorizontalAlignment="Center" />
-                </Border>
                 <TextBlock DockPanel.Dock="Top" Text="{Binding SideViewTitle}" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#73EDE9E4" Margin="4,0,0,10" />
                 <Grid>
                     <!-- Conversations -->
@@ -523,7 +512,7 @@
                       Background="#14FFFFFF" ToolTip="Faire glisser pour élargir le panneau"
                       Visibility="{Binding SideBarOpen, Converter={StaticResource Visible}}" />
 
-        <!-- Centre: the talking head, large and centred, with Arrêter and the status line under it -->
+        <!-- Centre: the talking head, large and centred, with the round Enregistrer / Écouter button, Arrêter and the status line under it -->
         <Grid Grid.Column="3">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel VerticalAlignment="Center" MaxWidth="580" Margin="28">
@@ -561,8 +550,10 @@
                                        HorizontalAlignment="Center" Margin="0,12,0,0" />
                         </StackPanel>
                     </Border>
-                    <Border Height="20" />
-                    <!-- Stop everything, centred below the face -->
+                    <!-- Enregistrer / Écouter, centred under the face -->
+                    <Button Style="{StaticResource RecordButtonStyle}" AutomationProperties.AutomationId="RecordButton" Width="104" Height="104"
+                            HorizontalAlignment="Center" Margin="0,20,0,14" />
+                    <!-- Stop everything, under the round button -->
                     <Button Style="{StaticResource StopButton}" Command="{Binding StopAllCommand}" IsEnabled="{Binding SomethingToStop}"
                             HorizontalAlignment="Center" Margin="0,0,0,16"
                             ToolTip="Arrêter la voix, la réponse en cours, l'enregistrement et l'écoute mains libres (Échap)" />
