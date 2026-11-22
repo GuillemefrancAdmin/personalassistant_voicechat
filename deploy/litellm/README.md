@@ -18,6 +18,7 @@ under each answer (« Mémoire »):
 | --- | --- | --- |
 | response | `x-mem0-count` | Number of memories given to the model (absent when none) |
 | response | `x-mem0-memories` | Base64 of UTF-8 JSON `[{"tag": "M1", "memory": "…"}, …]`, in the order given to the model (each memory at most 500 characters) |
+| request | `X-Mem0-Query` | The user's question, base64 of UTF-8: memories are searched with it and it is stored as the user's turn, instead of the last user message (the app's relay continuation ends with an instruction to continue). Missing or undecodable: the last user message, as before |
 | request | `X-Mem0-Cite: 1` | Give the memories tagged `[M1]`, `[M2]`… and ask the model to end each sentence that relies on one with its tag. Without it, memories are given untagged as before. Tags are stripped before new facts are extracted. |
 
 Both work for streamed and non-streamed chat completions (LiteLLM's `async_post_call_response_headers_hook`). Only

@@ -15,6 +15,9 @@ public static class MemoryHeaders
 {
     /// <summary>Request header asking for tagged memories and citations.</summary>
     public const string Cite = "X-Mem0-Cite";
+    /// <summary>Request header naming the user's question (base64 of UTF-8): the proxy searches and stores memories
+    /// with it instead of the last user message (the relay continuation's last one is an instruction to continue).</summary>
+    public const string Query = "X-Mem0-Query";
     public const string Count = "x-mem0-count";
     public const string Memories = "x-mem0-memories";
 
@@ -42,6 +45,17 @@ public static class MemoryHeaders
         {
             return [];
         }
+    }
+
+    /// <summary>The <see cref="Query"/> value for a question.</summary>
+    public static string EncodeQuery(string question) => Convert.ToBase64String(Encoding.UTF8.GetBytes(question.Trim()));
+
+    /// <summary>Headers of an answer stream for <paramref name="question"/>: the question, and citations when asked.</summary>
+    public static IReadOnlyDictionary<string, string> ForAnswer(string question, bool cite)
+    {
+        var h = new Dictionary<string, string> { [Query] = EncodeQuery(question) };
+        if (cite) h[Cite] = "1";
+        return h;
     }
 
     /// <summary>The memories of a response's headers, or none.</summary>

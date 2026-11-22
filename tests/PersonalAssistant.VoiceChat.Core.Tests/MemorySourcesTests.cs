@@ -128,13 +128,52 @@ public class MemorySourcesTests
         Assert.True(events.FindIndex(e => e is MemoriesUsed) < events.FindIndex(e => e is TextDelta));
     }
 
+    private static string? DecodedQuery(FakeRequest r) =>
+        r.Header(MemoryHeaders.Query) is { } v ? Encoding.UTF8.GetString(Convert.FromBase64String(v)) : null;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Every_answer_stream_names_the_question_whatever_the_citation_option(bool cite)
+    {
+        var (h, _) = await Run(Typed(relay: true, cite: cite));
+        var streams = h.Requests.Where(r => r.IsStream).ToList();
+        Assert.Equal(2, streams.Count); // opener and continuation
+        Assert.All(streams, r => Assert.Equal("Où est-ce que j'habite ?", DecodedQuery(r)));
+    }
+
+    [Fact]
+    public async Task The_search_continuation_names_the_original_question_without_the_hint()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>
+            { ["LITELLM_MODEL"] = "gemma", ["CONTINUE_MODEL"] = "big", ["WEB_SEARCH_TOOL"] = "web-search" });
+        var h = new FakeHandler((r, _) =>
+        {
+            if (r.Uri.AbsolutePath.EndsWith("/search/web-search"))
+                return Task.FromResult(Json(System.Net.HttpStatusCode.OK, "{\"results\":[{\"title\":\"Météo\",\"url\":\"https://a.ex/\",\"snippet\":\"Neige.\"}]}"));
+            if (!r.IsStream) return Task.FromResult(Completion("OUI"));
+            return Task.FromResult(Stream(new ScriptedStream(Sse(["Il neige."]))));
+        });
+        var http = new HttpClient(h);
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 20, 15, 0, 0, TimeSpan.Zero));
+        var pipeline = new AnswerPipeline(new LiteLlmClient(http, s.LiteLlmBaseUrl, ""), s, time,
+            new Search.WebSearchClient(http, s.LiteLlmBaseUrl, "", s.WebSearchTool, 5));
+        var pending = new Search.PendingSearch("Quel temps à Jonquière ?", "météo Jonquière", time.GetUtcNow().AddMinutes(1), null, null);
+        await foreach (var _ in pipeline.RunAsync(new AnswerRequest([], PipelineMode.Answer, Relay: true, WebSearch: true,
+            Pending: pending, QuestionText: "oui"))) { }
+        var continuation = h.Requests.Single(r => r.IsStream && r.Model == "big");
+        Assert.Equal("Quel temps à Jonquière ?", DecodedQuery(continuation));
+    }
+
     [Fact]
     public async Task Transcription_and_audio_requests_never_ask_for_citations()
     {
         var (h, _) = await Run(new AnswerRequest([1, 2, 3], PipelineMode.Answer, Relay: true, CiteMemory: true));
         Assert.All(h.Requests.Where(r => r.HasAudio), r => Assert.Null(r.Header(MemoryHeaders.Cite)));
+        Assert.All(h.Requests.Where(r => r.HasAudio), r => Assert.Null(r.Header(MemoryHeaders.Query)));
         var (t, events) = await Run(new AnswerRequest([1, 2, 3], PipelineMode.Transcribe, CiteMemory: true));
         Assert.All(t.Requests, r => Assert.Null(r.Header(MemoryHeaders.Cite)));
+        Assert.All(t.Requests, r => Assert.Null(r.Header(MemoryHeaders.Query)));
         Assert.Empty(events.OfType<MemoriesUsed>());
     }
 }
