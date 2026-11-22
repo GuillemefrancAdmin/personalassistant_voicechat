@@ -33,6 +33,9 @@ public sealed record SavedEntry
     public string? QuestionAudio { get; init; }
     /// <summary>File name of the answer's voice (24 kHz mono), or null.</summary>
     public string? AnswerAudio { get; init; }
+    /// <summary>The long-term memories the proxy gave the model for this answer (tag and text); which ones the
+    /// answer cites is read from its tags.</summary>
+    public IReadOnlyList<UsedMemory> Memories { get; init; } = [];
 
     [JsonIgnore]
     public bool IsExchange => Kind == ExchangeKind;

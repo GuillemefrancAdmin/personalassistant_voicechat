@@ -20,6 +20,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     [
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
+        "cite_memory",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -29,7 +30,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public const int EnrollRecordings = 3;
 
     [McpServerTool(Name = "get_state", ReadOnly = true)]
-    [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices.")]
+    [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, and cite_memory.")]
     public Task<ControlState> GetState(CancellationToken ct) => Run("get_state", () => app.GetStateAsync(ct));
 
     [McpServerTool(Name = "set_options")]
@@ -52,6 +53,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("What the side bar shows: \"conversations\", \"settings\", \"voices\" or \"server\". Also opens the side bar.")] string? side_view = null,
         [Description("Show (true) or hide (false) the side bar.")] bool? side_bar = null,
         [Description("Show (true) or hide (false) the conversation history pane on the right.")] bool? history_pane = null,
+        [Description("« Citer la mémoire »: ask the LiteLLM proxy to tag the long-term memories (Mem0) it gives the model, and the model to end each sentence relying on one with its tag ([M1]). Off: memories are still listed, untagged.")] bool? cite_memory = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
@@ -78,6 +80,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             RecognizeSpeakers = recognize_speakers, Expressive = expressive, Chunking = chunking, Voice = voice,
             Live = live, HandsFree = hands_free, Face = face, Listening = listening,
             FaceModel = face_model?.Trim(), SideView = view, SideBar = side_bar, HistoryPane = history_pane,
+            CiteMemory = cite_memory,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }
@@ -136,7 +139,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run("list_conversations", () => app.ListConversationsAsync(ct));
 
     [McpServerTool(Name = "get_events", ReadOnly = true)]
-    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, completed (with stats), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped, replay_started, replay_stopped, conversation_opened, conversation_deleted, speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
+    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped, replay_started, replay_stopped, conversation_opened, conversation_deleted, speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
     public async Task<EventPage> GetEvents(
         [Description("Return events after this number (0 = the oldest kept).")] long after_seq = 0,
         [Description("Wait this long for a new event when there is none (ms, at most 30000).")] int wait_ms = 0,

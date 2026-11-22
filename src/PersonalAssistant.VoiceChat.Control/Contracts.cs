@@ -86,6 +86,8 @@ public sealed record ControlState
     public bool Conversation { get; init; }
     public bool RecognizeSpeakers { get; init; }
     public bool Expressive { get; init; }
+    /// <summary>« Citer la mémoire »: answers tag the long-term memories they rely on.</summary>
+    public bool CiteMemory { get; init; }
     public required string Chunking { get; init; }
     public IReadOnlyList<string> ChunkingOptions { get; init; } = [];
     public string? Voice { get; init; }
@@ -134,6 +136,7 @@ public sealed record ControlOptions
     public bool? Conversation { get; init; }
     public bool? RecognizeSpeakers { get; init; }
     public bool? Expressive { get; init; }
+    public bool? CiteMemory { get; init; }
     public string? Chunking { get; init; }
     /// <summary>A voice id or name from <see cref="ControlState.Voices"/>.</summary>
     public string? Voice { get; init; }
@@ -166,6 +169,8 @@ public sealed record QuestionResult
     public string? ProposedSearch { get; init; }
     public string? Error { get; init; }
     public AnswerStats? Stats { get; init; }
+    /// <summary>The long-term memories the proxy gave the model for this answer, with whether the answer cites each.</summary>
+    public IReadOnlyList<CitedMemory> Memories { get; init; } = [];
 }
 
 /// <summary>The current conversation as <c>get_history</c> returns it.</summary>

@@ -33,7 +33,7 @@ internal sealed class FakeController : IAssistantController
         if (options.Voice is { } v && State.Voices.All(x => x.Id != v && x.Name != v))
             throw new ControlException($"voice \"{v}\" is not offered.");
         LastOptions = options;
-        State = State with { Relay = options.Relay ?? State.Relay };
+        State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory };
         return Task.FromResult(State);
     }
 
@@ -589,6 +589,42 @@ public sealed class ControlServerTests : IAsyncLifetime
         var state = Json(await client.CallToolAsync("get_state"));
         foreach (var field in new[] { "faceModel", "sideView", "sideBar", "historyPane", "headYaw", "headPitch", "replaying", "enrolling", "speakers" })
             Assert.True(state.TryGetProperty(field, out _), field);
+    }
+
+    [Fact]
+    public async Task Set_options_passes_cite_memory_and_get_state_reports_it()
+    {
+        await using var client = await Connect();
+        Assert.False(Json(await client.CallToolAsync("get_state")).GetProperty("citeMemory").GetBoolean());
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["cite_memory"] = true });
+        Assert.NotEqual(true, r.IsError);
+        Assert.True(_app.LastOptions!.CiteMemory);
+        Assert.Null(_app.LastOptions.Relay);
+        Assert.True(Json(r).GetProperty("citeMemory").GetBoolean());
+        Assert.Contains("cite_memory", ControlTools.OptionNames);
+
+        _app.LastOptions = null;
+        var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["cite_memory"] = "peut-être" });
+        Assert.True(bad.IsError);
+        Assert.Null(_app.LastOptions);
+    }
+
+    [Fact]
+    public async Task A_waited_answer_lists_its_memories_and_which_are_cited()
+    {
+        await using var client = await Connect();
+        var waiting = client.CallToolAsync("ask_text", new Dictionary<string, object?> { ["question"] = "Où j'habite ?", ["wait"] = true }).AsTask();
+        _app.Answer.SetResult(new QuestionResult
+        {
+            Id = "q1", Status = "completed", Answer = "Au Saguenay [M1].",
+            Memories = [new CitedMemory("M1", "Habite au Saguenay", true), new CitedMemory("M2", "Aime le café", false)],
+        });
+        var memories = Json(await waiting.WaitAsync(TimeSpan.FromSeconds(10))).GetProperty("memories");
+        Assert.Equal(2, memories.GetArrayLength());
+        Assert.Equal("M1", memories[0].GetProperty("tag").GetString());
+        Assert.Equal("Habite au Saguenay", memories[0].GetProperty("text").GetString());
+        Assert.True(memories[0].GetProperty("cited").GetBoolean());
+        Assert.False(memories[1].GetProperty("cited").GetBoolean());
     }
 
     [Fact]

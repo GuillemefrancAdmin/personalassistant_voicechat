@@ -14,14 +14,16 @@ public sealed class FakeHandler(Func<FakeRequest, CancellationToken, Task<HttpRe
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
-        var fake = new FakeRequest(request.RequestUri!, request.Headers.Authorization?.ToString(), body);
+        var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
+        var fake = new FakeRequest(request.RequestUri!, request.Headers.Authorization?.ToString(), body, headers);
         lock (_requests) _requests.Add(fake);
         return await respond(fake, ct);
     }
 }
 
-public sealed record FakeRequest(Uri Uri, string? Authorization, string Body)
+public sealed record FakeRequest(Uri Uri, string? Authorization, string Body, IReadOnlyDictionary<string, string>? Headers = null)
 {
+    public string? Header(string name) => Headers is not null && Headers.TryGetValue(name, out var v) ? v : null;
     public JsonObject Json => JsonNode.Parse(Body)!.AsObject();
     public bool IsStream => Json["stream"]?.GetValue<bool>() == true;
     public string Model => Json["model"]!.GetValue<string>();

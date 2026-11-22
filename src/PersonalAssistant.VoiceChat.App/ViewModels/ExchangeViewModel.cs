@@ -2,6 +2,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.Core.History;
+using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Presentation;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
@@ -27,6 +28,15 @@ public sealed record SearchLines(string Proposed, IReadOnlyList<string> Searches
     public static readonly SearchLines Empty = new("", []);
     public bool HasProposed => Proposed.Length > 0;
     public bool HasAny => HasProposed || Searches.Count > 0;
+}
+
+/// <summary>A memory under an answer: « M1 · text », with « · cité » when the answer cites it.</summary>
+public sealed record MemoryLine(CitedMemory Memory)
+{
+    public string Tag => Memory.Tag;
+    public string Text => Memory.Text;
+    public bool Cited => Memory.Cited;
+    public string CitedLabel => Cited ? "· cité" : "";
 }
 
 /// <summary>A question with its label (« Ta question », or « Question de Marie » when the voice is recognised).</summary>
@@ -100,7 +110,7 @@ public sealed partial class ExchangeViewModel : ObservableObject
     public ExchangeViewModel(int number, string? text, string? question, string? answer, MessageStatsViewModel stats,
         SearchLines? searches = null, int? turn = null, string? speakerName = null, bool fromControl = false,
         string? conversationId = null, string? questionAudio = null, string? answerAudio = null,
-        Action<ExchangeViewModel>? togglePlay = null)
+        Action<ExchangeViewModel>? togglePlay = null, IReadOnlyList<UsedMemory>? memories = null)
     {
         Number = number;
         FromControl = fromControl;
@@ -115,12 +125,17 @@ public sealed partial class ExchangeViewModel : ObservableObject
         QuestionAudio = questionAudio;
         AnswerAudio = answerAudio;
         _togglePlay = togglePlay;
+        Memories = [.. MemoryTags.Mark(memories ?? [], answer).Select(m => new MemoryLine(m))];
     }
 
     /// <summary>A saved entry, as shown again when its conversation is reopened.</summary>
     public static ExchangeViewModel FromSaved(string conversationId, SavedEntry e, MessageStatsViewModel stats, Action<ExchangeViewModel> togglePlay) =>
         new(e.Number, e.Text, e.Question, e.Answer, stats, new SearchLines(e.SearchProposed, e.Searches), e.Turn, e.Speaker, e.FromControl,
-            conversationId, e.QuestionAudio, e.AnswerAudio, togglePlay);
+            conversationId, e.QuestionAudio, e.AnswerAudio, togglePlay, e.Memories);
+
+    /// <summary>The long-term memories the proxy gave the model for this answer (« Mémoire »), cited ones marked.</summary>
+    public IReadOnlyList<MemoryLine> Memories { get; }
+    public bool HasMemories => Memories.Count > 0;
 
     public SearchLines Searches { get; }
     public string? ConversationId { get; }
