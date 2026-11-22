@@ -150,6 +150,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Expressive = prefs.Expressive;
         Relay = prefs.Relay;
         WebSearch = prefs.WebSearch;
+        CiteMemory = prefs.CiteMemory;
         ConversationEnabled = prefs.Conversation;
         RecognizeSpeakers = prefs.RecognizeSpeakers;
         HandsFree = prefs.HandsFree;
@@ -514,6 +515,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool WebSearch { get; set; } = true;
 
+    /// <summary>« Citer la mémoire »: answers ask the LiteLLM proxy to tag the long-term memories (Mem0) it gives the
+    /// model, and the model to cite them ([M1]). The memories are listed under each answer either way.</summary>
+    [ObservableProperty]
+    public partial bool CiteMemory { get; set; } = true;
+
     /// <summary>"Conversation": Répondre answers are made with the earlier turns of the current conversation.</summary>
     [ObservableProperty]
     public partial bool ConversationEnabled { get; set; }
@@ -680,6 +686,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnExpressiveChanged(bool value) => QueueSave();
     partial void OnRelayChanged(bool value) => QueueSave();
     partial void OnWebSearchChanged(bool value) => QueueSave();
+    partial void OnCiteMemoryChanged(bool value) => QueueSave();
 
     /// <summary>The saved conversations, the most recently used first (local control point).</summary>
     internal IReadOnlyList<ConversationSummary> ConversationSummaries => _library.Items;
@@ -1651,14 +1658,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var history = ask.History;
         byte[]? questionWav = null;
         AnswerStats? serverStats = null;
+        IReadOnlyList<UsedMemory> memories = []; // the long-term memories the proxy gave the model
+        string Shown() => mode == PipelineMode.Answer ? SoundTags.StripForDisplay(full) : full;
         string Finish(string status, string? error = null)
         {
             control?.Done.TrySetResult(new QuestionResult
             {
                 Id = control.Id, Status = status, Question = question.Length > 0 ? question : null,
-                Answer = full.Length > 0 ? (mode == PipelineMode.Answer ? SoundTags.StripForDisplay(full) : full) : null,
+                Answer = full.Length > 0 ? Shown() : null,
                 Searches = searches.Searches, ProposedSearch = searches.HasProposed ? searches.Proposed : null,
-                Error = error, Stats = serverStats,
+                Error = error, Stats = serverStats, Memories = MemoryTags.Mark(memories, Shown()),
             });
             return status;
         }
@@ -1673,6 +1682,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 WebSearch = relay && WebSearch, Pending = pending, History = history,
                 RecognizeSpeakers = mode == PipelineMode.Answer && RecognizeSpeakers && textQuestion is null,
                 PreviousSpeakerId = _previousSpeakerId,
+                CiteMemory = mode == PipelineMode.Answer && CiteMemory,
             };
             if (textQuestion is null)
             {
@@ -1709,6 +1719,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         AppLog.Write($"search proposed: {proposed.Pending.Query}");
                         Report("search_proposed", new { id = msg.Id, query = proposed.Pending.Query });
                         break;
+                    case MemoriesUsed used:
+                        memories = MemoryHeaders.Merge(memories, used.Memories);
+                        AppLog.Write($"memories: {used.Memories.Count} ({string.Join(", ", used.Memories.Select(m => m.Tag))})");
+                        Report("memories", new { id = msg.Id, memories = used.Memories.Select(m => new { tag = m.Tag, text = m.Text }) });
+                        break;
                     case TextDelta d:
                         clientFirstTokenMs ??= _time.GetElapsedTime(tStart).TotalMilliseconds;
                         full += d.Text;
@@ -1734,11 +1749,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             if (full.Length > 0)
             {
-                var shown = mode == PipelineMode.Answer ? SoundTags.StripForDisplay(full) : full;
+                var shown = Shown();
                 // Conversation mode: the turn is kept unless the option was turned off meanwhile, or the
                 // answer was made from the audio because the question could not be transcribed.
                 ConversationTurn? turn = mode == PipelineMode.Answer && question.Length > 0 && answerFrom == "text"
-                    ? new ConversationTurn(question, shown) : null;
+                    ? new ConversationTurn(question, MemoryTags.Strip(shown)) : null; // memory tags never go back to the model
                 // Who spoke last (greeting only when it changes); not updated if another conversation
                 // became current while this answer was being made.
                 if (mode == PipelineMode.Answer && ask.Generation == _conversation.Generation)
@@ -1748,7 +1763,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     {
                         Kind = SavedEntry.ExchangeKind, Question = question, Answer = shown, SearchProposed = searches.Proposed,
                         Searches = searches.Searches, Speaker = speaker is { Known: true } ? speaker.Name : null,
-                        FromControl = control is not null, Stats = stats.Stats,
+                        FromControl = control is not null, Stats = stats.Stats, Memories = memories,
                     }
                     : new SavedEntry { Kind = SavedEntry.TranscriptKind, Text = full, FromControl = control is not null, Stats = stats.Stats };
                 var saved = _library.AddEntry(ask, entry, turn, ConversationEnabled, questionWav);
@@ -1757,7 +1772,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     if (_library.IsCurrent(ask.ConversationId))
                     {
                         Exchanges.Insert(0, new ExchangeViewModel(saved.Number, saved.Text, saved.Question, saved.Answer, stats, searches,
-                            saved.Turn, saved.Speaker, saved.FromControl, ask.ConversationId, saved.QuestionAudio, null, ToggleReplay));
+                            saved.Turn, saved.Speaker, saved.FromControl, ask.ConversationId, saved.QuestionAudio, null, ToggleReplay,
+                            saved.Memories));
                         OnPropertyChanged(nameof(ExchangeCount));
                         OnPropertyChanged(nameof(HasReplayableAudio));
                     }
@@ -1775,7 +1791,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StreamingSearches = SearchLines.Empty;
             LiveText = "";
             var status = Finish(full.Length > 0 ? "completed" : "empty");
-            Report("completed", new { id = msg.Id, control_id = control?.Id, status, question, stats = serverStats });
+            Report("completed", new
+            {
+                id = msg.Id, control_id = control?.Id, status, question, stats = serverStats,
+                memories = MemoryTags.Mark(memories, Shown()).Select(m => new { tag = m.Tag, text = m.Text, cited = m.Cited }),
+            });
         }
         catch (OperationCanceledException)
         {
@@ -1849,6 +1869,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Expressive = Expressive,
                 Relay = Relay,
                 WebSearch = WebSearch,
+                CiteMemory = CiteMemory,
                 Conversation = ConversationEnabled,
                 RecognizeSpeakers = RecognizeSpeakers,
                 HandsFree = HandsFree,

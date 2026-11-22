@@ -351,6 +351,9 @@
                             <CheckBox Content="Recherche web" IsChecked="{Binding WebSearch}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
                                       ToolTip="Quand la question demande une information récente (actualités, météo, prix…), Gemma propose de chercher sur le web : réponds « oui » ou « non » à voix haute. Une recherche ajoute 1 à 3 s. Nécessite WEB_SEARCH_TOOL dans .env." />
+                            <CheckBox Content="Citer la mémoire" IsChecked="{Binding CiteMemory}" Style="{StaticResource SideCheck}"
+                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                      ToolTip="Quand LiteLLM donne au modèle des souvenirs à long terme (Mem0), la réponse marque chaque phrase qui s'en sert : [M1], [M2]… La liste « Mémoire » sous la réponse montre ces souvenirs dans tous les cas. Les repères ne sont jamais lus à voix haute." />
                             <CheckBox Content="Conversation" IsChecked="{Binding ConversationEnabled}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
                                       ToolTip="L'assistant se souvient des questions et réponses précédentes de la conversation choisie à gauche, comme ChatGPT, Gemini ou Claude : tu peux poser des questions de suivi (« Et pourquoi ? »), même après un redémarrage. Décoché : chaque question est traitée seule, mais elle est quand même ajoutée à la conversation." />
@@ -706,6 +709,25 @@
                                             <ContentControl Content="{Binding Searches}" ContentTemplate="{StaticResource SearchLinesTemplate}"
                                                             Visibility="{Binding Searches.HasAny, Converter={StaticResource Visible}}" />
                                             <TextBlock Text="{Binding Body}" Style="{StaticResource Body}" />
+                                            <!-- « Mémoire »: the long-term memories the proxy gave the model for this answer -->
+                                            <StackPanel Margin="0,12,0,0" Visibility="{Binding HasMemories, Converter={StaticResource Visible}}"
+                                                        ToolTip="Souvenirs à long terme (Mem0) que LiteLLM a donnés au modèle pour cette réponse. « cité » : la réponse s'appuie dessus ([M1] dans le texte).">
+                                                <TextBlock Text="MÉMOIRE" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#B334D399" Margin="0,0,0,4" />
+                                                <ItemsControl ItemsSource="{Binding Memories}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate DataType="{x:Type vm:MemoryLine}">
+                                                            <TextBlock x:Name="Line" Style="{StaticResource MonoLabel}" FontSize="11" Foreground="#E634D399" TextWrapping="Wrap" Margin="0,0,0,2">
+                                                                <Run Text="{Binding Tag, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Text, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding CitedLabel, Mode=OneWay}" FontWeight="SemiBold" />
+                                                            </TextBlock>
+                                                            <DataTemplate.Triggers>
+                                                                <DataTrigger Binding="{Binding Cited}" Value="False">
+                                                                    <Setter TargetName="Line" Property="Opacity" Value="0.55" />
+                                                                </DataTrigger>
+                                                            </DataTemplate.Triggers>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
                                             <Border BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,0,0,0">
                                                 <ContentControl Content="{Binding Stats}" ContentTemplate="{StaticResource StatsTemplate}" Margin="0,-4,0,0" />
                                             </Border>

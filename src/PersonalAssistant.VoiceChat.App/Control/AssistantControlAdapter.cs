@@ -63,6 +63,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.Speak is { } speak) _vm.SpeakAnswers = speak;
         if (o.Relay is { } relay) _vm.Relay = relay;
         if (o.WebSearch is { } search) _vm.WebSearch = search;
+        if (o.CiteMemory is { } cite) _vm.CiteMemory = cite;
         if (o.Conversation is { } conversation) _vm.ConversationEnabled = conversation;
         if (o.RecognizeSpeakers is { } recognize) _vm.RecognizeSpeakers = recognize;
         if (o.Expressive is { } expressive) _vm.Expressive = expressive;
@@ -286,6 +287,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         Speak = _vm.SpeakAnswers,
         Relay = _vm.Relay,
         WebSearch = _vm.WebSearch,
+        CiteMemory = _vm.CiteMemory,
         Conversation = _vm.ConversationEnabled,
         RecognizeSpeakers = _vm.RecognizeSpeakers,
         Expressive = _vm.Expressive,

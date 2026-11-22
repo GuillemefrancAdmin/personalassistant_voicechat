@@ -19,17 +19,23 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
 {
     private Uri Endpoint => new($"{baseUrl.TrimEnd('/')}/chat/completions");
 
-    private HttpRequestMessage Request(JsonObject payload) => new(HttpMethod.Post, Endpoint)
+    private HttpRequestMessage Request(JsonObject payload, IReadOnlyDictionary<string, string>? headers)
     {
-        Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
-        Headers = { Authorization = new AuthenticationHeaderValue("Bearer", apiKey) },
-    };
+        var request = new HttpRequestMessage(HttpMethod.Post, Endpoint)
+        {
+            Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", apiKey) },
+        };
+        if (headers is not null)
+            foreach (var (name, value) in headers) request.Headers.TryAddWithoutValidation(name, value);
+        return request;
+    }
 
     /// <summary>Non-streaming completion. Throws <see cref="ModelException"/> on failure.</summary>
     public async Task<CompletionResult> CompleteAsync(JsonObject payload, CancellationToken ct)
     {
         var t0 = Stopwatch.GetTimestamp();
-        using var response = await SendAsync(payload, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
+        using var response = await SendAsync(payload, HttpCompletionOption.ResponseContentRead, null, ct).ConfigureAwait(false);
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         try
         {
@@ -48,11 +54,12 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
         }
     }
 
-    /// <summary>Opens a streaming completion. Throws <see cref="ModelException"/> when LiteLLM
+    /// <summary>Opens a streaming completion, with optional extra request headers (such as
+    /// <see cref="MemoryHeaders.Cite"/>). Throws <see cref="ModelException"/> when LiteLLM
     /// is unreachable or answers with a non-200 status.</summary>
-    public async Task<ChatStream> OpenStreamAsync(JsonObject payload, CancellationToken ct)
+    public async Task<ChatStream> OpenStreamAsync(JsonObject payload, CancellationToken ct, IReadOnlyDictionary<string, string>? headers = null)
     {
-        var response = await SendAsync(payload, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        var response = await SendAsync(payload, HttpCompletionOption.ResponseHeadersRead, headers, ct).ConfigureAwait(false);
         try
         {
             var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -65,12 +72,13 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
         }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(JsonObject payload, HttpCompletionOption option, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAsync(
+        JsonObject payload, HttpCompletionOption option, IReadOnlyDictionary<string, string>? headers, CancellationToken ct)
     {
         HttpResponseMessage response;
         try
         {
-            using var request = Request(payload);
+            using var request = Request(payload, headers);
             response = await http.SendAsync(request, option, ct).ConfigureAwait(false);
         }
         catch (HttpRequestException e)
@@ -112,6 +120,9 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
 /// <summary>An open streaming response; disposing it closes the connection.</summary>
 public sealed class ChatStream(HttpResponseMessage response, Stream body) : IAsyncDisposable
 {
+    /// <summary>The long-term memories the proxy gave the model for this answer (none when it reported none).</summary>
+    public IReadOnlyList<UsedMemory> Memories { get; } = MemoryHeaders.From(response);
+
     public async IAsyncEnumerable<SseChunk> ReadAsync([EnumeratorCancellation] CancellationToken ct)
     {
         // Disposing the response on cancellation unblocks a pending read on any transport.

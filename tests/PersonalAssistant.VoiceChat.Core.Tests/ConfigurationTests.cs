@@ -317,7 +317,7 @@ public class UserPreferencesTests
     public void Round_trip()
     {
         var path = TempPath();
-        var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true, RecognizeSpeakers = false, ListPaneWidth = 320, SideView = "server", SideBarOpen = false, HistoryPaneWidth = 512, HistoryOpen = false, Face = false, FaceModelPath = @"D:\Avatars\Aiko.vrm", FaceBuiltIn = "female" };
+        var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true, RecognizeSpeakers = false, ListPaneWidth = 320, SideView = "server", SideBarOpen = false, HistoryPaneWidth = 512, HistoryOpen = false, Face = false, FaceModelPath = @"D:\Avatars\Aiko.vrm", FaceBuiltIn = "female", CiteMemory = false };
         p.Save(path);
         Assert.Equal(p, UserPreferences.Load(path));
     }
@@ -342,6 +342,7 @@ public class UserPreferencesTests
         Assert.True(p.Face);
         Assert.Null(p.FaceModelPath);
         Assert.Equal("male", p.FaceBuiltIn);
+        Assert.True(p.CiteMemory);
     }
 
     [Fact]

@@ -22,10 +22,13 @@ public enum PipelineMode { Transcribe, Answer }
 /// <param name="RecognizeSpeakers">The "Reconnaître les voix" option (answer mode only).</param>
 /// <param name="PreviousSpeakerId">Speaker of the previous completed answer; a known speaker is greeted
 /// by name only when they differ from it (null at the start of a session or conversation).</param>
+/// <param name="CiteMemory">« Citer la mémoire »: answer streams ask the proxy to tag the long-term memories
+/// it gives the model, and the model to cite them (answer mode only).</param>
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
-    bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null);
+    bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null,
+    bool CiteMemory = false);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -40,6 +43,9 @@ public sealed record SearchStarted(string Query) : PipelineEvent;
 /// <summary>Who spoke, when recognition ran: sent right after <see cref="QuestionReady"/> (before it when the
 /// answer is made from the audio, where the question comes later). Keep the id for the next recording.</summary>
 public sealed record SpeakerIdentified(SpeakerResult Result) : PipelineEvent;
+/// <summary>The long-term memories the proxy gave the model for an answer stream, sent when that stream opens
+/// (the opener's and the continuation's carry the same tags: merge them by tag).</summary>
+public sealed record MemoriesUsed(IReadOnlyList<UsedMemory> Memories) : PipelineEvent;
 /// <summary>Timing and token stats, sent once at the end.</summary>
 public sealed record Completed(AnswerStats Stats) : PipelineEvent;
 
@@ -99,6 +105,23 @@ public sealed class AnswerPipeline(
     public static readonly TimeSpan SpeakerGrace = TimeSpan.FromMilliseconds(50);
 
     private static readonly TimeSpan GemmaLineTimeout = TimeSpan.FromSeconds(20);
+
+    private static readonly IReadOnlyDictionary<string, string> CiteHeaders =
+        new Dictionary<string, string> { [MemoryHeaders.Cite] = "1" };
+
+    /// <summary>Memories reported by a continuation stream, handed to the main loop, and the headers it sends.</summary>
+    private sealed class MemorySink(IReadOnlyDictionary<string, string>? headers)
+    {
+        public IReadOnlyDictionary<string, string>? Headers { get; } = headers;
+        public IReadOnlyList<UsedMemory>? Pending { get; set; }
+
+        public MemoriesUsed? Take()
+        {
+            var m = Pending;
+            Pending = null;
+            return m is { Count: > 0 } ? new MemoriesUsed(m) : null;
+        }
+    }
 
     private TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;
 
@@ -209,6 +232,8 @@ public sealed class AnswerPipeline(
             if (query.Length > 0) stats.SearchPending = query;
         }
 
+        // Citations are asked for on answer streams made from the question's text (the proxy gives no memories to audio).
+        var memories = new MemorySink(answerMode && req.CiteMemory && question.Length > 0 ? CiteHeaders : null);
         JsonObject payload;
         if (question.Length > 0)
         {
@@ -235,7 +260,7 @@ public sealed class AnswerPipeline(
         ChatStream? upstream = null;
         try
         {
-            if (fixedText is null) upstream = await client.OpenStreamAsync(payload, ct).ConfigureAwait(false);
+            if (fixedText is null) upstream = await client.OpenStreamAsync(payload, ct, memories.Headers).ConfigureAwait(false);
         }
         catch
         {
@@ -250,6 +275,7 @@ public sealed class AnswerPipeline(
         if (question.Length > 0) yield return new QuestionReady(TextNormalizer.OneLine(question));
         if (speaker is not null) yield return new SpeakerIdentified(speaker);
         if (searchTask is not null) yield return new SearchStarted(TextNormalizer.OneLine(searchQuery));
+        if (answerMode && upstream is { Memories.Count: > 0 }) yield return new MemoriesUsed(upstream.Memories);
         if (fixedText is not null)
         {
             // A trailing space marks the sentence as complete, so it is spoken at once
@@ -310,13 +336,15 @@ public sealed class AnswerPipeline(
             var filter = new ContinuationFilter(leadingSpace: !answer.EndsWith(' '));
             // Only the opener greets; the continuation gets the name as context.
             var deltas = searchTask is null
-                ? ContinuationAsync(answerQuestion, answer, expressive, speakerName, history, stats, ct)
-                : SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, searchQuery, searchTask, history, stats, ct);
+                ? ContinuationAsync(answerQuestion, answer, expressive, speakerName, history, stats, memories, ct)
+                : SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, searchQuery, searchTask, history, stats, memories, ct);
             await foreach (var delta in deltas.ConfigureAwait(false))
             {
+                if (memories.Take() is { } used) yield return used;
                 var output = filter.Push(delta);
                 if (output.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(output));
             }
+            if (memories.Take() is { } usedLate) yield return usedLate; // a continuation that wrote nothing
             var tail = filter.Flush();
             if (tail.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(tail));
             stats.Continued = filter.Continued;
@@ -452,13 +480,13 @@ public sealed class AnswerPipeline(
     /// Failures end the continuation quietly: the answer stays with the opener.</summary>
     private async IAsyncEnumerable<string> ContinuationAsync(
         string question, string opener, bool expressive, string? speakerName, IReadOnlyList<ConversationTurn> history,
-        AnswerStats stats, [EnumeratorCancellation] CancellationToken ct)
+        AnswerStats stats, MemorySink memories, [EnumeratorCancellation] CancellationToken ct)
     {
         var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
         system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
         var payload = ChatPayloads.Continuation(
             settings.ContinueModel, $"{system} {settings.ContinuePrompt}", question, opener, settings.ContinueReasoningEffort, history);
-        await foreach (var delta in StreamContinuationAsync(payload, stats, ct).ConfigureAwait(false))
+        await foreach (var delta in StreamContinuationAsync(payload, stats, memories, ct).ConfigureAwait(false))
             yield return delta;
     }
 
@@ -466,7 +494,7 @@ public sealed class AnswerPipeline(
     /// as an earlier <c>web_search</c> call, with the date and the search hint; no tool offered.</summary>
     private async IAsyncEnumerable<string> SearchContinuationAsync(
         string question, string opener, bool expressive, string? speakerName, string query, Task<SearchOutcome> searchTask,
-        IReadOnlyList<ConversationTurn> history, AnswerStats stats, [EnumeratorCancellation] CancellationToken ct)
+        IReadOnlyList<ConversationTurn> history, AnswerStats stats, MemorySink memories, [EnumeratorCancellation] CancellationToken ct)
     {
         var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
         system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
@@ -481,17 +509,18 @@ public sealed class AnswerPipeline(
         if (outcome.Error is not null) stats.WebSearchError = outcome.Error;
         var payload = ChatPayloads.SearchContinuation(settings.ContinueModel, system, question + DefaultPrompts.WebSearchHint,
             query, outcome.Text, settings.ContinueReasoningEffort, history);
-        await foreach (var delta in StreamContinuationAsync(payload, stats, ct).ConfigureAwait(false))
+        await foreach (var delta in StreamContinuationAsync(payload, stats, memories, ct).ConfigureAwait(false))
             yield return delta;
     }
 
     /// <summary>Streams one continuation request's raw deltas; failures end it quietly.</summary>
     private async IAsyncEnumerable<string> StreamContinuationAsync(
-        JsonObject payload, AnswerStats stats, [EnumeratorCancellation] CancellationToken ct)
+        JsonObject payload, AnswerStats stats, MemorySink memories, [EnumeratorCancellation] CancellationToken ct)
     {
         var t0 = Time.GetTimestamp();
-        var stream = await TryOpenAsync(payload, ct).ConfigureAwait(false);
+        var stream = await TryOpenAsync(payload, memories.Headers, ct).ConfigureAwait(false);
         if (stream is null) yield break;
+        if (stream.Memories.Count > 0) memories.Pending = stream.Memories;
         await using (stream.ConfigureAwait(false))
         {
             var e = stream.ReadAsync(ct).GetAsyncEnumerator(ct);
@@ -515,11 +544,11 @@ public sealed class AnswerPipeline(
         stats.ContinueMs = MsSince(t0);
     }
 
-    private async Task<ChatStream?> TryOpenAsync(JsonObject payload, CancellationToken ct)
+    private async Task<ChatStream?> TryOpenAsync(JsonObject payload, IReadOnlyDictionary<string, string>? headers, CancellationToken ct)
     {
         try
         {
-            return await client.OpenStreamAsync(payload, ct).ConfigureAwait(false);
+            return await client.OpenStreamAsync(payload, ct, headers).ConfigureAwait(false);
         }
         catch (ModelException e)
         {

@@ -30,7 +30,15 @@ public class SavedConversationTests
             ClientFirstTokenMs: 450, ClientTotalMs: 1800, StopToRequestMs: 12,
             Tts: new TtsStats("v1", 2, [300, 280], 2100, 700, 15)),
         QuestionAudio = "q3.wav", AnswerAudio = "a3.wav",
+        Memories = [new UsedMemory("M1", "Habite au Saguenay"), new UsedMemory("M2", "Aime le café noir")],
     };
+
+    [Fact]
+    public void An_entry_saved_before_memories_loads_with_none()
+    {
+        var entry = System.Text.Json.JsonSerializer.Deserialize<SavedEntry>("{\"Kind\":\"exchange\",\"Answer\":\"A\"}")!;
+        Assert.Empty(entry.Memories);
+    }
 
     [Fact]
     public async Task Round_trip_keeps_every_field()

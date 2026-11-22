@@ -46,6 +46,7 @@ public static class ControlCoverage
         ["Expressive"] = new Option("expressive"),
         ["Relay"] = new Option("relay"),
         ["WebSearch"] = new Option("web_search"),
+        ["CiteMemory"] = new Option("cite_memory"),
         ["Conversation"] = new Option("conversation"),
         ["RecognizeSpeakers"] = new Option("recognize_speakers"),
         ["HandsFree"] = new Option("hands_free"),
