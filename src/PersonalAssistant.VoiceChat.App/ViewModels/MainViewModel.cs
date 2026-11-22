@@ -10,6 +10,7 @@ using PersonalAssistant.VoiceChat.App.Controls;
 using PersonalAssistant.VoiceChat.App.Control;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Audio;
+using PersonalAssistant.VoiceChat.Core.Browsing;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Face3D;
 using PersonalAssistant.VoiceChat.Core.History;
@@ -110,7 +111,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             : null;
         // The model and the profile file load in the background warm-up, never on the UI thread.
         _speakers = SpeakerRecognition.Create(settings, appDirectory ?? AppContext.BaseDirectory);
-        _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers);
+        _pageBrowser = new PersonalAssistant.VoiceChat.Browser.PlaywrightPageBrowser(settings.BrowserChannel);
+        _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser);
         _voiceStudio = new VoiceStudioClient(voiceHttp, settings);
         _warmUp = new ModelWarmUp(llm, settings, _voiceStudio, search, _speakers);
         _playback = new PlaybackEngine();
@@ -150,6 +152,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Expressive = prefs.Expressive;
         Relay = prefs.Relay;
         WebSearch = prefs.WebSearch;
+        BrowsePages = prefs.BrowsePages;
         CiteMemory = prefs.CiteMemory;
         ConversationEnabled = prefs.Conversation;
         RecognizeSpeakers = prefs.RecognizeSpeakers;
@@ -175,6 +178,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _saveTimer.Tick += (_, _) => SavePreferences();
         _initialized = true;
+        _ = CheckBrowserAsync();
     }
 
     private readonly bool _initialized;
@@ -515,6 +519,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool WebSearch { get; set; } = true;
 
+    /// <summary>« Lire les pages web »: a confirmed search opens the result pages in a headless browser and the
+    /// answer is made from them (relay and web search only; needs Edge or Chrome).</summary>
+    [ObservableProperty]
+    public partial bool BrowsePages { get; set; } = true;
+
+    /// <summary>The headless browser started (checked once in the background at startup).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(BrowseTooltip))]
+    public partial bool BrowserAvailable { get; set; }
+
+    /// <summary>Why browsing is unavailable, or "" (shown in the option's tooltip).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(BrowseTooltip))]
+    public partial string BrowserStatus { get; set; } = "Vérification du navigateur…";
+
+    public string BrowseTooltip => BrowserAvailable
+        ? "Après une recherche que tu confirmes (ou quand tu nommes un site), l'assistant ouvre les pages dans un Edge invisible, lit leur texte, regarde une capture et peut suivre quelques liens (horaires, prix…). Session privée, rien n'est gardé ; jamais de clic, de formulaire ni de téléchargement. Ajoute 2 à 8 s."
+        : $"Lecture des pages indisponible : {BrowserStatus}";
+
+    private readonly PersonalAssistant.VoiceChat.Browser.PlaywrightPageBrowser _pageBrowser;
+
+    private async Task CheckBrowserAsync()
+    {
+        string? reason;
+        if (!Settings.WebSearchConfigured) reason = "la recherche web n'est pas configurée (WEB_SEARCH_TOOL)";
+        else if (Settings.BrowseMaxPages <= 0) reason = "BROWSE_MAX_PAGES vaut 0";
+        else reason = await Task.Run(() => _pageBrowser.CheckAsync(CancellationToken.None));
+        Post(() =>
+        {
+            BrowserAvailable = reason is null;
+            BrowserStatus = reason ?? "";
+            AppLog.Write(reason is null ? $"browser: {Settings.BrowserChannel} ready" : $"browser unavailable: {reason}");
+        });
+    }
+
     /// <summary>« Citer la mémoire »: answers ask the LiteLLM proxy to tag the long-term memories (Mem0) it gives the
     /// model, and the model to cite them ([M1]). The memories are listed under each answer either way.</summary>
     [ObservableProperty]
@@ -687,6 +724,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnRelayChanged(bool value) => QueueSave();
     partial void OnWebSearchChanged(bool value) => QueueSave();
     partial void OnCiteMemoryChanged(bool value) => QueueSave();
+    partial void OnBrowsePagesChanged(bool value) => QueueSave();
 
     /// <summary>The saved conversations, the most recently used first (local control point).</summary>
     internal IReadOnlyList<ConversationSummary> ConversationSummaries => _library.Items;
@@ -1667,7 +1705,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Id = control.Id, Status = status, Question = question.Length > 0 ? question : null,
                 Answer = full.Length > 0 ? Shown() : null,
                 Searches = searches.Searches, ProposedSearch = searches.HasProposed ? searches.Proposed : null,
-                Error = error, Stats = serverStats, Memories = MemoryTags.Mark(memories, Shown()),
+                Error = error, Stats = serverStats, Memories = MemoryTags.Mark(memories, Shown()), Pages = searches.PagesRead,
             });
             return status;
         }
@@ -1683,6 +1721,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 RecognizeSpeakers = mode == PipelineMode.Answer && RecognizeSpeakers && textQuestion is null,
                 PreviousSpeakerId = _previousSpeakerId,
                 CiteMemory = mode == PipelineMode.Answer && CiteMemory,
+                BrowsePages = relay && WebSearch && BrowsePages && BrowserAvailable,
             };
             if (textQuestion is null)
             {
@@ -1718,6 +1757,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         StreamingSearches = searches;
                         AppLog.Write($"search proposed: {proposed.Pending.Query}");
                         Report("search_proposed", new { id = msg.Id, query = proposed.Pending.Query });
+                        break;
+                    case PageVisited visited:
+                        searches = searches with { Pages = [.. searches.PagesRead, new PageVisit(visited.Title, visited.Url.ToString())] };
+                        StreamingSearches = searches;
+                        AppLog.Write($"page read: {visited.Url} \"{visited.Title}\"");
+                        Report("page_opened", new { id = msg.Id, title = visited.Title, url = visited.Url.ToString() });
+                        break;
+                    case PageSkipped skipped:
+                        AppLog.Write($"page skipped: {skipped.Url} ({skipped.Reason})");
+                        Report("page_failed", new { id = msg.Id, url = skipped.Url.ToString(), reason = skipped.Reason });
                         break;
                     case MemoriesUsed used:
                         memories = MemoryHeaders.Merge(memories, used.Memories);
@@ -1763,7 +1812,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     {
                         Kind = SavedEntry.ExchangeKind, Question = question, Answer = shown, SearchProposed = searches.Proposed,
                         Searches = searches.Searches, Speaker = speaker is { Known: true } ? speaker.Name : null,
-                        FromControl = control is not null, Stats = stats.Stats, Memories = memories,
+                        FromControl = control is not null, Stats = stats.Stats, Memories = memories, Pages = searches.PagesRead,
                     }
                     : new SavedEntry { Kind = SavedEntry.TranscriptKind, Text = full, FromControl = control is not null, Stats = stats.Stats };
                 var saved = _library.AddEntry(ask, entry, turn, ConversationEnabled, questionWav);
@@ -1870,6 +1919,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Relay = Relay,
                 WebSearch = WebSearch,
                 CiteMemory = CiteMemory,
+                BrowsePages = BrowsePages,
                 Conversation = ConversationEnabled,
                 RecognizeSpeakers = RecognizeSpeakers,
                 HandsFree = HandsFree,
@@ -1903,5 +1953,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _mic.Dispose();
         _playback.Dispose();
         _speakers.Dispose();
+        try { _pageBrowser.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3)); }
+        catch (AggregateException) { } // closing Edge must not block the exit
     }
 }

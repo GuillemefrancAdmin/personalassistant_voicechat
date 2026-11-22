@@ -47,6 +47,7 @@ public static class ControlCoverage
         ["Relay"] = new Option("relay"),
         ["WebSearch"] = new Option("web_search"),
         ["CiteMemory"] = new Option("cite_memory"),
+        ["BrowsePages"] = new Option("browse_pages"),
         ["Conversation"] = new Option("conversation"),
         ["RecognizeSpeakers"] = new Option("recognize_speakers"),
         ["HandsFree"] = new Option("hands_free"),

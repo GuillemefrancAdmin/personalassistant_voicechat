@@ -36,6 +36,36 @@ public class EnvFileTests
 
 public class AppSettingsTests
 {
+    [Fact]
+    public void Browsing_settings_have_defaults()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>());
+        Assert.Equal("msedge", s.BrowserChannel);
+        Assert.Equal((2, 4, 8000, 20000, 6000, true), (s.BrowseInitialPages, s.BrowseMaxPages, s.BrowsePageTimeoutMs, s.BrowseTotalTimeoutMs, s.BrowseMaxChars, s.BrowseScreenshots));
+        Assert.Equal("Je consulte la page…", s.BrowseWaitText);
+        Assert.Equal("Je vais voir sur ce site.", s.BrowseOpenText);
+        Assert.Empty(s.Errors);
+    }
+
+    [Fact]
+    public void Browsing_settings_are_read_and_invalid_values_named()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>
+        {
+            ["BROWSER_CHANNEL"] = " Chrome ", ["BROWSE_MAX_PAGES"] = "beaucoup", ["BROWSE_SCREENSHOTS"] = "off", ["BROWSE_INITIAL_PAGES"] = "1",
+        });
+        Assert.Equal("chrome", s.BrowserChannel);
+        Assert.Equal(4, s.BrowseMaxPages);
+        Assert.Equal(1, s.BrowseInitialPages);
+        Assert.False(s.BrowseScreenshots);
+        Assert.Contains(s.Errors, e => e.Contains("BROWSE_MAX_PAGES"));
+        var bad = AppSettings.FromValues(new Dictionary<string, string> { ["BROWSER_CHANNEL"] = "firefox", ["BROWSE_PAGE_TIMEOUT_MS"] = "-5" });
+        Assert.Equal("msedge", bad.BrowserChannel);
+        Assert.Equal(8000, bad.BrowsePageTimeoutMs);
+        Assert.Contains(bad.Errors, e => e.Contains("BROWSER_CHANNEL"));
+        Assert.Contains(bad.Errors, e => e.Contains("BROWSE_PAGE_TIMEOUT_MS"));
+    }
+
     private static readonly Dictionary<string, string> None = new();
 
     [Fact]

@@ -62,6 +62,18 @@ public static partial class SearchReplies
         return first switch { "OUI" => ConfirmReply.Yes, "NON" => ConfirmReply.No, _ => ConfirmReply.Other };
     }
 
+    /// <summary>The site the user named, from a decision line « SITE &lt;address&gt; » (https:// added when
+    /// missing), or null: not a SITE line, or not an http(s) address with a dotted host.</summary>
+    public static Uri? ParseSite(string line)
+    {
+        var first = (line.Split('\n').FirstOrDefault() ?? "").Trim().Trim('"', '«', '»', ' ');
+        if (!first.StartsWith("SITE ", StringComparison.OrdinalIgnoreCase)) return null;
+        var address = first[5..].Trim().Trim('"', '«', '»', '<', '>', ' ');
+        if (!address.Contains("://", StringComparison.Ordinal)) address = "https://" + address;
+        return Uri.TryCreate(address, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host.Contains('.')
+            ? u : null;
+    }
+
     /// <summary>Gemma's search decision: the query, or "" for no search ("NON…" or empty).
     /// Keeps the first line without quotes or guillemets, at most 200 characters.</summary>
     public static string ParseDecision(string line)

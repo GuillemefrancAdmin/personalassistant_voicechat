@@ -43,6 +43,8 @@ public sealed record UserPreferences
     public bool Face { get; init; } = true;
     /// <summary>The VRM avatar file used for the face; null for the built-in head.</summary>
     public string? FaceModelPath { get; init; }
+    /// <summary>« Lire les pages web »: a confirmed search opens and reads the result pages (default on).</summary>
+    public bool BrowsePages { get; init; } = true;
     /// <summary>« Citer la mémoire »: ask the proxy for memory citation tags in answers (default on).</summary>
     public bool CiteMemory { get; init; } = true;
     /// <summary>The built-in head used when there is no avatar: "male" (default) or "female".</summary>

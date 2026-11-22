@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
+using System.Threading.Channels;
+using PersonalAssistant.VoiceChat.Core.Browsing;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.Core.Speakers;
@@ -28,7 +30,7 @@ public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
     bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null,
-    bool CiteMemory = false);
+    bool CiteMemory = false, bool BrowsePages = false);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -46,6 +48,10 @@ public sealed record SpeakerIdentified(SpeakerResult Result) : PipelineEvent;
 /// <summary>The long-term memories the proxy gave the model for an answer stream, sent when that stream opens
 /// (the opener's and the continuation's carry the same tags: merge them by tag).</summary>
 public sealed record MemoriesUsed(IReadOnlyList<UsedMemory> Memories) : PipelineEvent;
+/// <summary>A web page was read for the answer (« Lire les pages web »): shown, never spoken.</summary>
+public sealed record PageVisited(string Title, Uri Url) : PipelineEvent;
+/// <summary>A web page could not be read (timeout, blocked address, download, error).</summary>
+public sealed record PageSkipped(Uri Url, string Reason) : PipelineEvent;
 /// <summary>Timing and token stats, sent once at the end.</summary>
 public sealed record Completed(AnswerStats Stats) : PipelineEvent;
 
@@ -90,14 +96,28 @@ public sealed class AnswerStats
     /// <summary>Speaker recognition outcome; null when it didn't run (option off, no profile, Transcrire mode).
     /// <c>Error</c> is "timeout" when it was not ready in time.</summary>
     public SpeakerResult? Speaker { get; set; }
+
+    /// <summary>« Lire les pages web »: pages read, time spent browsing, link choices asked, and why browsing could
+    /// not run; null when no browsing was attempted.</summary>
+    public int? BrowsePages { get; set; }
+    public double? BrowseMs { get; set; }
+    public int? BrowseChoices { get; set; }
+    public string? BrowseError { get; set; }
+    /// <summary>The site the user named (opened without confirmation).</summary>
+    public string? BrowseSite { get; set; }
 }
 
 /// <summary>Transcribes a recording or answers the spoken question, streaming
 /// events. Port of the former <c>/transcribe</c> endpoint, in-process.</summary>
 public sealed class AnswerPipeline(
     LiteLlmClient client, AppSettings settings, TimeProvider? timeProvider = null, WebSearchClient? searchClient = null,
-    SpeakerIdentifier? speakers = null)
+    SpeakerIdentifier? speakers = null, IPageBrowser? pageBrowser = null, ILinkChooser? linkChooser = null)
 {
+    /// <summary>How long browsing runs before <c>BROWSE_WAIT_TEXT</c> is said.</summary>
+    public static readonly TimeSpan BrowseWaitAfter = TimeSpan.FromSeconds(3);
+
+    private readonly ILinkChooser _chooser = linkChooser ?? new ModelLinkChooser(client, settings);
+
     /// <summary>How long a proposed search waits for the user's reply.</summary>
     public static readonly TimeSpan PendingSearchTtl = TimeSpan.FromMinutes(5);
 
@@ -201,6 +221,8 @@ public sealed class AnswerPipeline(
         var pendingQuery = ""; // Gemma asks the user to confirm this search; no continuation
         var answerQuestion = question; // the question the continuation answers
         var searchSpeakerName = speakerName; // a « oui » is too short to be identified: keep who asked
+        var browse = req.BrowsePages && pageBrowser is not null && settings.BrowseMaxPages > 0;
+        Uri? siteUrl = null; // a site the user named, opened without confirmation
         if (search && req.Pending is { } pending && pending.ExpiresAt >= Time.GetUtcNow())
         {
             var tDecide = Time.GetTimestamp();
@@ -224,11 +246,22 @@ public sealed class AnswerPipeline(
         if (search && fixedText is null)
         {
             var tDecide = Time.GetTimestamp();
-            var (query, error) = await DecideSearchAsync(question, history, ct).ConfigureAwait(false);
+            var (query, site, error) = await DecideSearchAsync(question, history, ct).ConfigureAwait(false);
             stats.SearchDecisionMs = Math.Round((stats.SearchDecisionMs ?? 0) + MsSince(tDecide), 1);
             if (error is not null) stats.WebSearchError = error;
             pendingQuery = query;
-            if (query.Length > 0) stats.SearchPending = query;
+            if (site is not null && browse)
+            {
+                // The user named a site: opened at once, no « oui / non ».
+                siteUrl = site;
+                stats.BrowseSite = site.ToString();
+                fixedText = settings.BrowseOpenText;
+                searchQuery = site.ToString();
+                searchTask = Task.FromResult(new SearchOutcome(
+                    $"L'utilisateur a demandé d'ouvrir le site {site}.", 0, null, 0, [site]));
+            }
+            else if (site is not null) pendingQuery = site.Host; // no browser: propose a search for it instead
+            if (pendingQuery.Length > 0) stats.SearchPending = pendingQuery;
         }
 
         // Answer streams made from the question's text name it to the proxy's Mem0 hook, and ask for citations when on.
@@ -273,7 +306,7 @@ public sealed class AnswerPipeline(
         var cut = false;
         if (question.Length > 0) yield return new QuestionReady(TextNormalizer.OneLine(question));
         if (speaker is not null) yield return new SpeakerIdentified(speaker);
-        if (searchTask is not null) yield return new SearchStarted(TextNormalizer.OneLine(searchQuery));
+        if (searchTask is not null && siteUrl is null) yield return new SearchStarted(TextNormalizer.OneLine(searchQuery));
         if (answerMode && upstream is { Memories.Count: > 0 }) yield return new MemoriesUsed(upstream.Memories);
         if (fixedText is not null)
         {
@@ -332,11 +365,63 @@ public sealed class AnswerPipeline(
         {
             stats.OpenerChars = answer.Length;
             stats.OpenerCut = cut;
+            SearchOutcome? outcome = null;
+            var browsed = BrowseResult.None;
+            if (searchTask is not null)
+            {
+                outcome = await searchTask.ConfigureAwait(false);
+                if (siteUrl is null)
+                {
+                    stats.SearchQueries = [searchQuery];
+                    stats.SearchResults = [outcome.Kept];
+                    stats.SearchMs = Math.Round(outcome.ElapsedMs, 1);
+                    if (outcome.Error is not null) stats.WebSearchError = outcome.Error;
+                }
+                IReadOnlyList<Uri> starts = siteUrl is not null ? [siteUrl] : BrowsePlanner.StartPages(outcome.ResultUrls, settings.BrowseInitialPages);
+                if (browse && starts.Count > 0)
+                {
+                    // Pages are read before the answer; their events, and the wait line after 3 s, go out meanwhile.
+                    var channel = Channel.CreateUnbounded<BrowseEvent>();
+                    var planner = new BrowsePlanner(pageBrowser!, _chooser, BrowseLimits.From(settings), Time);
+                    var browseTask = planner.RunAsync(answerQuestion, starts, channel.Writer, ct);
+                    using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    Task? waitTask = settings.BrowseWaitText.Trim().Length > 0 ? Task.Delay(BrowseWaitAfter, Time, waitCts.Token) : null;
+                    Task<bool>? readTask = null;
+                    while (true)
+                    {
+                        readTask ??= channel.Reader.WaitToReadAsync(ct).AsTask();
+                        var done = waitTask is null ? readTask : await Task.WhenAny(readTask, waitTask).ConfigureAwait(false);
+                        if (done == waitTask)
+                        {
+                            waitTask = null;
+                            if (waitCts.IsCancellationRequested) continue;
+                            // A trailing space marks the sentence as complete, so it is spoken at once.
+                            var add = (answer.EndsWith(' ') ? "" : " ") + settings.BrowseWaitText.Trim() + " ";
+                            answer += add;
+                            yield return new TextDelta(TextNormalizer.OneLine(add));
+                            continue;
+                        }
+                        if (!await readTask.ConfigureAwait(false)) break;
+                        readTask = null;
+                        while (channel.Reader.TryRead(out var e))
+                        {
+                            if (e is PageOpened o) yield return new PageVisited(o.Page.Title.Trim().Length > 0 ? o.Page.Title.Trim() : o.Page.Url.Host, o.Page.Url);
+                            else if (e is PageFailed f) yield return new PageSkipped(f.Url, f.Reason);
+                        }
+                    }
+                    await waitCts.CancelAsync().ConfigureAwait(false);
+                    browsed = await browseTask.ConfigureAwait(false);
+                    stats.BrowsePages = browsed.Pages.Count;
+                    stats.BrowseMs = browsed.ElapsedMs;
+                    stats.BrowseChoices = browsed.Choices;
+                    stats.BrowseError = browsed.Error;
+                }
+            }
             var filter = new ContinuationFilter(leadingSpace: !answer.EndsWith(' '), alreadySaid: answer);
             // Only the opener greets; the continuation gets the name as context.
-            var deltas = searchTask is null
+            var deltas = outcome is null
                 ? ContinuationAsync(answerQuestion, answer, expressive, speakerName, history, stats, memories, ct)
-                : SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, searchQuery, searchTask, history, stats, memories, ct);
+                : SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, searchQuery, outcome, browsed, history, stats, memories, ct);
             await foreach (var delta in deltas.ConfigureAwait(false))
             {
                 if (memories.Take() is { } used) yield return used;
@@ -409,7 +494,7 @@ public sealed class AnswerPipeline(
         return string.Join('\n', lines) + $"\n\nNouvelle question : {question}";
     }
 
-    private async Task<(string Query, string? Error)> DecideSearchAsync(
+    private async Task<(string Query, Uri? Site, string? Error)> DecideSearchAsync(
         string question, IReadOnlyList<ConversationTurn> history, CancellationToken ct)
     {
         var system = settings.SearchDecidePrompt.Replace("{date}", FrenchDates.Date(Today));
@@ -417,11 +502,12 @@ public sealed class AnswerPipeline(
         {
             var line = await GemmaLineAsync(system, SearchDecisionText(question, history), ChatPayloads.SearchDecideMaxTokens, ct)
                 .ConfigureAwait(false);
-            return (SearchReplies.ParseDecision(line), null);
+            if (SearchReplies.ParseSite(line) is { } site) return ("", site, null);
+            return (SearchReplies.ParseDecision(line), null, null);
         }
         catch (ModelException e)
         {
-            return ("", $"decision failed: {e.Message}");
+            return ("", null, $"decision failed: {e.Message}");
         }
     }
 
@@ -492,8 +578,9 @@ public sealed class AnswerPipeline(
     /// <summary>The continuation after a confirmed search: the search's results go to the model
     /// as an earlier <c>web_search</c> call, with the date and the search hint; no tool offered.</summary>
     private async IAsyncEnumerable<string> SearchContinuationAsync(
-        string question, string opener, bool expressive, string? speakerName, string query, Task<SearchOutcome> searchTask,
-        IReadOnlyList<ConversationTurn> history, AnswerStats stats, MemorySink memories, [EnumeratorCancellation] CancellationToken ct)
+        string question, string opener, bool expressive, string? speakerName, string query, SearchOutcome outcome,
+        BrowseResult browsed, IReadOnlyList<ConversationTurn> history, AnswerStats stats, MemorySink memories,
+        [EnumeratorCancellation] CancellationToken ct)
     {
         var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
         system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
@@ -501,13 +588,12 @@ public sealed class AnswerPipeline(
         // layout the relay model keeps announcing instead of using the results.
         system = $"{system} {settings.ContinuePrompt} {settings.WebSearchPrompt} {FrenchDates.Sentence(Today)} " +
                  $"L'introduction déjà dite à voix haute est : « {opener} » Écris seulement la suite.";
-        var outcome = await searchTask.ConfigureAwait(false);
-        stats.SearchQueries = [query];
-        stats.SearchResults = [outcome.Kept];
-        stats.SearchMs = Math.Round(outcome.ElapsedMs, 1);
-        if (outcome.Error is not null) stats.WebSearchError = outcome.Error;
+        var screenshots = settings.BrowseScreenshots
+            ? browsed.Pages.Where(p => p.Screenshot is { Length: > 0 }).TakeLast(BrowseLimits.MaxScreenshots).Select(p => p.Screenshot!).ToList()
+            : null;
         var payload = ChatPayloads.SearchContinuation(settings.ContinueModel, system, question + DefaultPrompts.WebSearchHint,
-            query, outcome.Text, settings.ContinueReasoningEffort, history);
+            query, outcome.Text + PageText.ForAnswer(browsed.Pages, settings.BrowseMaxChars), settings.ContinueReasoningEffort,
+            history, screenshots);
         await foreach (var delta in StreamContinuationAsync(payload, memories.HeadersFor(question), stats, memories, ct).ConfigureAwait(false))
             yield return delta;
     }

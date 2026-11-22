@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PersonalAssistant.VoiceChat.Core\PersonalAssistant.VoiceChat.Core.csproj" />
+    <ProjectReference Include="..\..\src\PersonalAssistant.VoiceChat.Browser\PersonalAssistant.VoiceChat.Browser.csproj" />
   </ItemGroup>
 
 </Project>

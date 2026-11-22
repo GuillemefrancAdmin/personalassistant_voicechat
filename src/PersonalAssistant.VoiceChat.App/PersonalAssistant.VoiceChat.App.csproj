@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PersonalAssistant.VoiceChat.Core\PersonalAssistant.VoiceChat.Core.csproj" />
     <ProjectReference Include="..\PersonalAssistant.VoiceChat.Control\PersonalAssistant.VoiceChat.Control.csproj" />
+    <ProjectReference Include="..\PersonalAssistant.VoiceChat.Browser\PersonalAssistant.VoiceChat.Browser.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -29,5 +30,15 @@
     <None Include="..\..\assets\face\**\*" LinkBase="assets\face" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Include="..\..\.env.example" Link=".env.example" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
+
+  <!-- « Lire les pages web »: Playwright runs its driver (.playwright\node\win32_x64\node.exe) from disk, next to the
+       exe; a single-file publish would otherwise pack it inside the exe, where it cannot be started. -->
+  <Target Name="KeepPlaywrightDriverOutsideSingleFile" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="$([System.String]::new('%(ResolvedFileToPublish.RelativePath)').StartsWith('.playwright'))">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 
 </Project>

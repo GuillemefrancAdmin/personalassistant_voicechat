@@ -23,11 +23,13 @@ public sealed partial class MessageStatsViewModel(Func<string?, string?> voiceNa
 
 /// <summary>Web search lines of an answer: the search Gemma proposed (waiting for « oui » /
 /// « non ») and the searches that ran. Shown, never spoken.</summary>
-public sealed record SearchLines(string Proposed, IReadOnlyList<string> Searches)
+public sealed record SearchLines(string Proposed, IReadOnlyList<string> Searches, IReadOnlyList<Core.Browsing.PageVisit>? Pages = null)
 {
     public static readonly SearchLines Empty = new("", []);
+    /// <summary>Pages read (« 🌐 Page lue : title — site »).</summary>
+    public IReadOnlyList<Core.Browsing.PageVisit> PagesRead => Pages ?? [];
     public bool HasProposed => Proposed.Length > 0;
-    public bool HasAny => HasProposed || Searches.Count > 0;
+    public bool HasAny => HasProposed || Searches.Count > 0 || PagesRead.Count > 0;
 }
 
 /// <summary>A memory under an answer: « M1 · text », with « · cité » when the answer cites it.</summary>
@@ -130,7 +132,7 @@ public sealed partial class ExchangeViewModel : ObservableObject
 
     /// <summary>A saved entry, as shown again when its conversation is reopened.</summary>
     public static ExchangeViewModel FromSaved(string conversationId, SavedEntry e, MessageStatsViewModel stats, Action<ExchangeViewModel> togglePlay) =>
-        new(e.Number, e.Text, e.Question, e.Answer, stats, new SearchLines(e.SearchProposed, e.Searches), e.Turn, e.Speaker, e.FromControl,
+        new(e.Number, e.Text, e.Question, e.Answer, stats, new SearchLines(e.SearchProposed, e.Searches, e.Pages), e.Turn, e.Speaker, e.FromControl,
             conversationId, e.QuestionAudio, e.AnswerAudio, togglePlay, e.Memories);
 
     /// <summary>The long-term memories the proxy gave the model for this answer (« Mémoire »), cited ones marked.</summary>

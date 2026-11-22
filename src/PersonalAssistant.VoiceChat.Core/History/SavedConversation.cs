@@ -36,6 +36,8 @@ public sealed record SavedEntry
     /// <summary>The long-term memories the proxy gave the model for this answer (tag and text); which ones the
     /// answer cites is read from its tags.</summary>
     public IReadOnlyList<UsedMemory> Memories { get; init; } = [];
+    /// <summary>The web pages read for this answer (« Lire les pages web »): title and address, not the content.</summary>
+    public IReadOnlyList<Browsing.PageVisit> Pages { get; init; } = [];
 
     [JsonIgnore]
     public bool IsExchange => Kind == ExchangeKind;

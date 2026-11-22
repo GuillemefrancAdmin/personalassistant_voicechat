@@ -102,6 +102,7 @@ public static class StatsPresenter
                         ("Recherche web", !s.WebSearch ? "désactivée"
                             : s.SearchQueries is { Count: > 0 } q
                                 ? $"{q.Count} ({string.Join(" + ", s.SearchResults ?? [])} résultats)"
+                                : s.BrowseSite is not null ? "site demandé"
                                 : "non utilisée",
                             "Recherches web faites par le modèle avancé (résultats gardés par recherche)"),
                         ("Recherche proposée", s.SearchPending, "Gemma a jugé qu'il fallait chercher et demande ta confirmation"),
@@ -116,6 +117,10 @@ public static class StatsPresenter
                         ("Temps recherche", s.SearchQueries is { Count: > 0 } ? FormatMs(s.SearchMs) : null,
                             "Temps total passé à chercher sur le web"),
                         ("Erreur recherche", s.WebSearchError, "Dernière erreur de recherche ; la réponse continue sans les résultats"),
+                        ("Pages lues", s.BrowsePages is int n ? (s.BrowseChoices is > 0 ? $"{n} ({s.BrowseChoices} choix de lien)" : $"{n}") : null,
+                            "Pages web ouvertes et lues pour la réponse (« Lire les pages web »), et liens que le modèle a choisi de suivre"),
+                        ("Navigation", s.BrowsePages is not null ? FormatMs(s.BrowseMs) : null, "Temps passé à ouvrir et lire les pages"),
+                        ("Erreur navigation", s.BrowseError, "Le navigateur n'a pas pu servir ; la réponse est faite à partir des résultats"),
                     ]));
                 }
             }
