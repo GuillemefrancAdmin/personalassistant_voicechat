@@ -6,11 +6,11 @@ Decides which 3D model the talking face uses: a human-looking head shipped with 
 ## Requirements
 
 ### Requirement: Built-in head
-The app SHALL ship two human-looking 3D heads, a woman's and a man's; the chosen one is used whenever no avatar file is chosen, and the woman's head is the default. Each SHALL show the head, neck, shoulders and upper chest, clothed. Each SHALL have the mouth shapes closed, A, E, I, O, U and F/V and a blink, SHALL be an original character not modelled on any real person, and SHALL be distributed under a licence that allows it to be bundled with the app (CC0 or equivalent).
+The app SHALL ship two human-looking 3D heads, a woman's and a man's; the chosen one is used whenever no avatar file is chosen, and the man's head is the default. Each SHALL show the head, neck, shoulders and upper chest, clothed. Each SHALL have the mouth shapes closed, A, E, I, O, U and F/V and a blink, SHALL be an original character not modelled on any real person, and SHALL be distributed under a licence that allows it to be bundled with the app (CC0 or equivalent).
 
 #### Scenario: First start
 - **WHEN** the app starts for the first time with "Visage animé" on
-- **THEN** the record card shows the woman's built-in 3D head
+- **THEN** the record card shows the man's built-in 3D head
 
 #### Scenario: Man's head chosen
 - **WHEN** the user clicks "Homme" in Réglages

@@ -157,7 +157,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         FaceEnabled = prefs.Face;
         _playback.SetFace(FaceEnabled);
         _faceModelPath = string.IsNullOrWhiteSpace(prefs.FaceModelPath) ? null : prefs.FaceModelPath;
-        _builtInHead = prefs.FaceBuiltIn == MaleHead ? MaleHead : FemaleHead;
+        _builtInHead = prefs.FaceBuiltIn == FemaleHead ? FemaleHead : MaleHead;
         if (FaceEnabled) _ = LoadFaceModelAsync(_faceModelPath);
         ListPaneWidth = Math.Max(prefs.ListPaneWidth, MinListPaneWidth);
         SideView = SideViews.Contains(prefs.SideView) ? prefs.SideView : ConversationsView;
@@ -292,7 +292,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>The chosen VRM avatar file, or null for the built-in head (remembered).</summary>
     private string? _faceModelPath;
     /// <summary>Which built-in head: <see cref="FemaleHead"/> or <see cref="MaleHead"/> (remembered).</summary>
-    private string _builtInHead = FemaleHead;
+    private string _builtInHead = MaleHead;
     /// <summary>The model on screen is the built-in head of <see cref="_builtInHead"/>.</summary>
     private bool _showingBuiltIn;
 
@@ -306,7 +306,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Which model is used, for Réglages: « Tête intégrée (femme) » or « (homme) », or the avatar's « title — author » (its file name
     /// when it has no title).</summary>
     [ObservableProperty]
-    public partial string FaceModelLabel { get; set; } = BuiltInFaceLabelFor(FemaleHead);
+    public partial string FaceModelLabel { get; set; } = BuiltInFaceLabelFor(MaleHead);
 
     /// <summary>An avatar file is in use.</summary>
     public bool UsingAvatar => _faceModelPath is not null;

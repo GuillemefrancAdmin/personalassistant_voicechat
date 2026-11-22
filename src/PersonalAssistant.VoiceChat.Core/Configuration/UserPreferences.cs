@@ -43,8 +43,8 @@ public sealed record UserPreferences
     public bool Face { get; init; } = true;
     /// <summary>The VRM avatar file used for the face; null for the built-in head.</summary>
     public string? FaceModelPath { get; init; }
-    /// <summary>The built-in head used when there is no avatar: "female" (default) or "male".</summary>
-    public string FaceBuiltIn { get; init; } = "female";
+    /// <summary>The built-in head used when there is no avatar: "male" (default) or "female".</summary>
+    public string FaceBuiltIn { get; init; } = "male";
     /// <summary>Width of the side bar in pixels (the divider's position).</summary>
     public double ListPaneWidth { get; init; } = 300;
     /// <summary>What the side bar shows: "conversations", "settings", "voices" or "server".</summary>
