@@ -86,6 +86,45 @@ public class RelayCutterTests
 
 public class ContinuationFilterTests
 {
+    private static string Run(ContinuationFilter f, params string[] deltas) =>
+        string.Concat(deltas.Select(f.Push)) + f.Flush();
+
+    [Fact]
+    public void A_repeated_acknowledgement_is_removed_even_split_across_tokens()
+    {
+        var f = new ContinuationFilter(leadingSpace: false, alreadySaid: "D'accord, je lance la recherche. ");
+        Assert.Equal("Ah, j'ai trouvé les films.", Run(f, "D'acc", "ord, je lance", " la recherche.", " Ah, j'ai trouvé", " les films."));
+        Assert.True(f.Continued);
+    }
+
+    [Fact]
+    public void A_repeat_with_other_case_and_punctuation_is_removed()
+    {
+        var f = new ContinuationFilter(alreadySaid: "Avalon, voyons ça.");
+        Assert.Equal(" Je ne connais pas ce produit.", Run(f, "avalon voyons ça ! ", "Je ne connais pas ce produit."));
+    }
+
+    [Fact]
+    public void A_partial_match_is_kept()
+    {
+        var f = new ContinuationFilter(alreadySaid: "D'accord, je lance la recherche.");
+        Assert.Equal(" D'accord, voici ce que j'ai trouvé.", Run(f, "D'accord, ", "voici ce que j'ai trouvé."));
+        var g = new ContinuationFilter(alreadySaid: "Les avions, bonne question.");
+        Assert.Equal(" Les avionneurs le savent bien.", Run(g, "Les avion", "neurs le savent bien."));
+    }
+
+    [Fact]
+    public void Text_without_a_repeat_is_untouched_and_a_short_end_is_flushed()
+    {
+        var f = new ContinuationFilter(alreadySaid: "Les avions, bonne question.");
+        Assert.Equal(" Ils volent grâce à la portance.", Run(f, "Ils volent ", "grâce à la portance."));
+        var g = new ContinuationFilter(alreadySaid: "Les avions, bonne question.");
+        Assert.Equal(" Les avions", Run(g, "Les avions")); // the stream ended mid-prefix: kept
+        var h = new ContinuationFilter(alreadySaid: "Les avions, bonne question.");
+        Assert.Equal("", Run(h, "Les avions, bonne question.[FIN]"));
+        Assert.False(h.Continued);
+    }
+
     [Fact]
     public void Marker_split_across_deltas_and_markdown_removed()
     {

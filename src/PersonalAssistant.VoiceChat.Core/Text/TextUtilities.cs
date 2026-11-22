@@ -75,24 +75,69 @@ public static partial class RelayCutter
 
 /// <summary>Filters the relay continuation stream: strips markdown <c>*</c>/<c>#</c>
 /// (gpt-oss adds them despite the prompt), removes the <c>[FIN]</c> end marker even
-/// when split across deltas, and starts the continuation with a single space.</summary>
+/// when split across deltas, drops a beginning that repeats what was already said, and
+/// starts the continuation with a single space.</summary>
 /// <param name="leadingSpace">Start the continuation with one space (false when the opener
 /// already ends with one).</param>
-public sealed class ContinuationFilter(bool leadingSpace = true)
+/// <param name="alreadySaid">The text already spoken (the opening, or the search acknowledgement): a
+/// continuation starting with it, compared without case, punctuation or extra spaces, has it removed.</param>
+public sealed class ContinuationFilter(bool leadingSpace = true, string? alreadySaid = null)
 {
     public const string EndMarker = "[FIN]";
     private readonly string _sep = leadingSpace ? " " : "";
+    private readonly string _said = Normalize(alreadySaid ?? "");
     private string _pending = "";
     private bool _first = true;
+    private string _head = "";
+    private bool _decided = string.IsNullOrEmpty(alreadySaid) || Normalize(alreadySaid ?? "").Length == 0;
 
     /// <summary>True once any continuation text has been emitted.</summary>
     public bool Continued { get; private set; }
 
+    /// <summary>Lower-case letters and digits, single spaces: how repeats are compared.</summary>
+    internal static string Normalize(string text)
+    {
+        var sb = new System.Text.StringBuilder(text.Length);
+        var space = false;
+        foreach (var ch in text)
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                if (space && sb.Length > 0) sb.Append(' ');
+                sb.Append(char.ToLowerInvariant(ch));
+                space = false;
+            }
+            else space = true;
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>While the start of the continuation could still be a repeat, keeps it back. Returns the text to
+    /// pass on once it is known (the repeat removed), or null while undecided.</summary>
+    private string? Dedupe(string delta, bool end)
+    {
+        if (_decided) return delta;
+        _head += delta;
+        var head = Normalize(_head);
+        if (head.Length < _said.Length && _said.StartsWith(head, StringComparison.Ordinal) && !end)
+            return null; // still a possible repeat
+        _decided = true;
+        if (!head.StartsWith(_said, StringComparison.Ordinal) || (head.Length > _said.Length && head[_said.Length] != ' '))
+            return _head; // not a repeat
+        // Drop the raw prefix that holds the repeat, and the punctuation and spaces after it.
+        var cut = 0;
+        while (cut < _head.Length && Normalize(_head[..cut]).Length < _said.Length) cut++;
+        while (cut < _head.Length && !char.IsLetterOrDigit(_head[cut]) && _head[cut] is not ('«' or '"' or '(' or '[')) cut++;
+        return _head[cut..];
+    }
+
     /// <summary>Feeds one raw delta; returns the text to emit (possibly empty).</summary>
     public string Push(string rawDelta)
     {
-        var delta = rawDelta.Replace("*", "").Replace("#", "");
-        if (delta.Length == 0) return "";
+        var stripped = rawDelta.Replace("*", "").Replace("#", "");
+        if (stripped.Length == 0) return "";
+        var delta = Dedupe(stripped, end: false);
+        if (string.IsNullOrEmpty(delta)) return "";
         _pending = (_pending + delta).Replace(EndMarker, "");
         var keep = 0;
         for (var k = EndMarker.Length - 1; k > 0; k--)
@@ -115,6 +160,11 @@ public sealed class ContinuationFilter(bool leadingSpace = true)
     /// <summary>Returns what is left once the stream ends (possibly empty).</summary>
     public string Flush()
     {
+        if (!_decided)
+        {
+            var rest = Dedupe("", end: true) ?? "";
+            if (rest.Length > 0) _pending += rest;
+        }
         var tail = _pending.Replace(EndMarker, "").Trim();
         _pending = "";
         if (tail.Length == 0 || EndMarker.StartsWith(tail, StringComparison.Ordinal)) return "";
