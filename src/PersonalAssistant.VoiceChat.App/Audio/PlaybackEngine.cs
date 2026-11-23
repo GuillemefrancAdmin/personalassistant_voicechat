@@ -73,6 +73,13 @@ public sealed class PlaybackEngine : IAudioScheduler, IDisposable
 
     public void Stop() => _mixer.Stop();
 
+    /// <summary>Pauses or resumes what is playing (answer or replay) at the exact sample; see <see cref="ScheduledMixer.Paused"/>.</summary>
+    public bool Paused
+    {
+        get => _mixer.Paused;
+        set => _mixer.Paused = value;
+    }
+
     private void OnMixerIdle() => Idle?.Invoke();
 
     private static int DeviceSampleRate()

@@ -244,6 +244,10 @@ public class VoiceActivityDetectorTests
         var vad = Settled();
         var results = Feed(vad, i => i * FrameMs < 300 ? Loud() : Quiet(i), 300 + 1000);
         Assert.Equal([VadEvent.SpeechStarted, VadEvent.SpeechDropped], results.Select(r => r.Event));
+        // Its frames come with it: a one-word command (« stop ») can be that short.
+        Assert.False(results[1].TooQuiet);
+        Assert.NotNull(results[1].Frames);
+        Assert.InRange(results[1].SilenceMs, 900, 900 + FrameMs);
     }
 
     [Fact]

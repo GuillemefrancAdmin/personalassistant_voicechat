@@ -67,6 +67,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.BrowsePages is { } browse) _vm.BrowsePages = browse;
         if (o.AutoSearch is { } auto) _vm.AutoSearch = auto;
         if (o.ShowWebView is { } showView) _vm.ShowWebView = showView;
+        if (o.VoiceCommands is { } commands) _vm.VoiceCommandsEnabled = commands;
         if (o.Conversation is { } conversation) _vm.ConversationEnabled = conversation;
         if (o.RecognizeSpeakers is { } recognize) _vm.RecognizeSpeakers = recognize;
         if (o.Expressive is { } expressive) _vm.Expressive = expressive;
@@ -280,6 +281,54 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
+    public Task<CommandOutcome> RunCommandAsync(string name, CancellationToken ct) => OnUi(() =>
+    {
+        var command = Core.Commands.VoiceCommands.ByName(name)
+            ?? throw new ControlException($"Unknown command \"{name}\". Commands: {string.Join(", ", Core.Commands.VoiceCommands.All.Select(c => c.Name))}.");
+        var notice = _vm.RunCommand(command, "control");
+        return new CommandOutcome(command.Name, notice.StartsWith("Commande : ", StringComparison.Ordinal), notice, State());
+    });
+
+    public Task<IReadOnlyList<CommandInfo>> ListCommandsAsync(CancellationToken ct) => OnUi(() =>
+        (IReadOnlyList<CommandInfo>)Core.Commands.VoiceCommands.All.Select(c =>
+        {
+            var trained = _vm.TrainedThreshold(c);
+            return new CommandInfo(c.Name, c.Label, c.Phrases, c.TranscriptOnly ?? [], trained ?? Core.Commands.VoiceCommands.DefaultThreshold, trained is not null);
+        }).ToList());
+
+    public async Task<TrainOutcome> TrainCommandAsync(string name, IReadOnlyList<byte[]> wavs, CancellationToken ct)
+    {
+        var command = Core.Commands.VoiceCommands.ByName(name)
+            ?? throw new ControlException($"Unknown command \"{name}\".");
+        var samples = new List<float[]>();
+        for (var i = 0; i < wavs.Count; i++)
+        {
+            try
+            {
+                var wav = wavs[i];
+                samples.Add(await Task.Run(() =>
+                {
+                    var (mono, rate) = WavDecoder.Decode(wav);
+                    return Resampler.Resample(mono, rate, Core.Commands.VoskCommandRecognizer.SampleRate);
+                }, ct).ConfigureAwait(false));
+            }
+            catch (WavFormatException e)
+            {
+                throw new ControlException($"Recording {i + 1}: {e.Message}");
+            }
+        }
+        await OnUi(() =>
+        {
+            if (!_vm.CommandModelAvailable) throw new ControlException($"The command model is unavailable: {_vm.CommandModelStatus}");
+            if (_vm.IsTrainingCommands) throw new ControlException("The window's command training is open: finish it first.");
+            return 0;
+        }).ConfigureAwait(false);
+        var trained = await Task.Run(() => _vm.TrainCommandFromSamples(command, samples), ct).ConfigureAwait(false);
+        return new TrainOutcome(command.Name, trained.Ok,
+            trained.Samples.Select(s => new CommandSampleInfo(s.Heard, s.Recognized, Math.Round(s.Confidence, 2))).ToList(),
+            trained.Threshold, trained.Suggestions);
+    }
+
     public Task<WebViewImage> GetWebViewAsync(CancellationToken ct) => OnUi(() =>
         _vm.WebView.Visible && _vm.WebView.CurrentJpeg is { } jpeg
             ? new WebViewImage(jpeg, _vm.WebView.Title, _vm.WebView.Url)
@@ -312,6 +361,11 @@ public sealed class AssistantControlAdapter : IAssistantController
         AutoSearch = _vm.AutoSearch,
         ShowWebView = _vm.ShowWebView,
         WebView = new WebViewState(_vm.WebView.Visible, _vm.WebView.Title, _vm.WebView.Url, _vm.WebView.Expanded),
+        VoiceCommands = _vm.VoiceCommandsEnabled,
+        CommandModelAvailable = _vm.CommandModelAvailable,
+        CommandModelStatus = _vm.CommandModelAvailable ? null : _vm.CommandModelStatus,
+        Paused = _vm.AnswerPaused,
+        Asleep = _vm.Asleep,
         BrowserAvailable = _vm.BrowserAvailable,
         BrowserStatus = _vm.BrowserAvailable ? null : _vm.BrowserStatus,
         Conversation = _vm.ConversationEnabled,

@@ -424,6 +424,33 @@
                             <CheckBox Content="Reconnaître les voix" IsChecked="{Binding RecognizeSpeakers}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
                                       ToolTip="L'assistant reconnaît ta voix (parmi celles enregistrées dans les réglages, « Voix reconnues ») et t'appelle par ton prénom : en début de conversation et quand la personne change. Une voix inconnue reçoit quand même une réponse, sans prénom. Les empreintes vocales restent sur cet ordinateur." />
+                            <CheckBox Content="Commandes vocales" IsChecked="{Binding VoiceCommandsEnabled}" Style="{StaticResource SideCheck}"
+                                      ToolTipService.ShowOnDisabled="True" ToolTip="{Binding VoiceCommandsTooltip}" />
+                            <StackPanel Margin="22,2,0,4" Visibility="{Binding VoiceCommandsEnabled, Converter={StaticResource Visible}}">
+                                <WrapPanel Visibility="{Binding IsTrainingCommands, Converter={x:Static vm:FalseToVisibility.Instance}}">
+                                    <Button Content="Entraîner les commandes" Command="{Binding StartCommandTrainingCommand}" Style="{StaticResource FlatButton}"
+                                            Padding="10,3" FontSize="11" Margin="0,0,6,4" IsEnabled="{Binding CommandModelAvailable}" ToolTipService.ShowOnDisabled="True"
+                                            ToolTip="Dis chaque commande deux fois : l'assistant ajuste sa reconnaissance à ta voix. Aucun enregistrement n'est gardé." />
+                                    <Button Content="Liste" Command="{Binding RunHelpCommand}" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="11" Margin="0,0,6,4"
+                                            ToolTip="Afficher toutes les commandes (« quelles sont les commandes »)" />
+                                </WrapPanel>
+                                <!-- Training: each command twice -->
+                                <Border Visibility="{Binding IsTrainingCommands, Converter={StaticResource Visible}}" Background="#0AFFFFFF" BorderBrush="{StaticResource Hairline}"
+                                        BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,4,0,4">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding TrainingCounter}" Style="{StaticResource MonoLabel}" Foreground="{StaticResource BlueSoft}" FontSize="10" Margin="0,0,0,4" />
+                                        <TextBlock Text="{Binding TrainingCommandText}" FontFamily="{StaticResource Serif}" FontSize="17" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource Text}" Margin="0,0,0,8" />
+                                        <TextBlock Text="{Binding TrainingMessage}" FontSize="12" Foreground="#D9FB923C" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                        <WrapPanel>
+                                            <Button Content="{Binding TrainingRecordLabel}" Command="{Binding RecordCommandSampleCommand}" Style="{StaticResource FlatButton}"
+                                                    Padding="12,4" FontSize="12" Margin="0,0,6,4" />
+                                            <Button Content="Passer" Command="{Binding SkipCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4" />
+                                            <Button Content="Terminer" Command="{Binding CancelCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                             <CheckBox Content="Expressions (rires, soupirs…)" IsChecked="{Binding Expressive}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}"
                                       ToolTip="Gemma ajoute dans sa réponse des balises que Voice Studio transforme en sons : rire, soupir, surprise, hésitation. Elles sont masquées dans le texte affiché." />
@@ -628,10 +655,46 @@
                     <!-- Enregistrer / Écouter, centred under the face -->
                     <Button Style="{StaticResource RecordButtonStyle}" AutomationProperties.AutomationId="RecordButton" Width="104" Height="104"
                             HorizontalAlignment="Center" Margin="0,20,0,14" />
-                    <!-- Stop everything, under the round button -->
-                    <Button Style="{StaticResource StopButton}" Command="{Binding StopAllCommand}" IsEnabled="{Binding SomethingToStop}"
-                            HorizontalAlignment="Center" Margin="0,0,0,16"
-                            ToolTip="Arrêter la voix, la réponse en cours, l'enregistrement et l'écoute mains libres (Échap)" />
+                    <!-- Stop everything, under the round button; pause / resume the spoken answer next to it -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,16">
+                        <Button Style="{StaticResource StopButton}" Command="{Binding StopAllCommand}" IsEnabled="{Binding SomethingToStop}"
+                                ToolTip="Arrêter la voix, la réponse en cours, l'enregistrement et l'écoute mains libres (Échap)" />
+                        <Button Content="{Binding PauseButtonLabel}" Command="{Binding TogglePauseAnswerCommand}" Style="{StaticResource FlatButton}"
+                                FontFamily="{StaticResource Mono}" FontSize="11" Padding="14,6" Margin="10,0,0,0" VerticalAlignment="Center"
+                                Visibility="{Binding ShowPauseButton, Converter={StaticResource Visible}}" ToolTip="{Binding PauseButtonTooltip}"
+                                AutomationProperties.AutomationId="PauseButton" />
+                    </StackPanel>
+
+                    <!-- Voice commands: sleep banner, the notice of a command, and the command list -->
+                    <Border HorizontalAlignment="Center" Margin="0,0,0,12" Padding="14,6" CornerRadius="14" Background="#262563EB"
+                            Visibility="{Binding Asleep, Converter={StaticResource Visible}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="En veille — dis « reviens »" Style="{StaticResource MonoLabel}" FontSize="11" Foreground="#E6EDE9E4" VerticalAlignment="Center" />
+                            <Button Content="Réveiller" Command="{Binding WakeUpCommand}" Style="{StaticResource FlatButton}" FontSize="11" Padding="10,2" Margin="12,0,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border HorizontalAlignment="Center" Margin="0,0,0,12" Padding="14,6" CornerRadius="14" Background="#2634D399"
+                            Visibility="{Binding HasCommandNotice, Converter={StaticResource Visible}}" AutomationProperties.AutomationId="CommandNotice">
+                        <TextBlock Text="{Binding CommandNotice}" Style="{StaticResource MonoLabel}" FontSize="11" Foreground="#F234D399" />
+                    </Border>
+                    <Border HorizontalAlignment="Center" MaxWidth="520" Margin="0,0,0,14" Padding="14,10" CornerRadius="10" Background="#14FFFFFF"
+                            BorderBrush="{StaticResource Hairline}" BorderThickness="1" Visibility="{Binding CommandHelpOpen, Converter={StaticResource Visible}}">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseCommandHelpCommand}" Style="{StaticResource FlatButton}" Padding="6,1" FontSize="10" />
+                                <TextBlock Text="COMMANDES VOCALES" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#73EDE9E4" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding CommandList}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:CommandLine}">
+                                        <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,1">
+                                            <Run Text="{Binding Label, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource Text}" /><Run Text="  " /><Run Text="{Binding Phrases, Mode=OneWay}" Foreground="#99EDE9E4" />
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+                    </Border>
 
                     <!-- Status line -->
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,14">

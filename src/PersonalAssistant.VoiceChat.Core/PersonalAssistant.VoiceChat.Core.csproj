@@ -10,6 +10,7 @@
     <PackageReference Include="NAudio.Core" Version="3.3.0" />
     <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.2" />
     <PackageReference Include="SharpGLTF.Core" Version="1.0.7" />
+    <PackageReference Include="Vosk" Version="0.3.38" />
   </ItemGroup>
 
   <ItemGroup>

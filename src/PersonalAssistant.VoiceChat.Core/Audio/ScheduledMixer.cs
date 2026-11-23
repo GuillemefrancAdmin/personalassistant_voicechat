@@ -25,6 +25,7 @@ public sealed class ScheduledMixer(int sampleRate) : ISampleProvider, IAudioSche
     private long _clock;
     private long _prevEnd; // where scheduled audio (plus its pause) ends
     private string? _prevMessageId;
+    private bool _paused;
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 1);
     public int SampleRate => sampleRate;
@@ -36,6 +37,14 @@ public sealed class ScheduledMixer(int sampleRate) : ISampleProvider, IAudioSche
     public long Clock { get { lock (_lock) return _clock; } }
 
     public bool IsPlaying { get { lock (_lock) return _entries.Count > 0; } }
+
+    /// <summary>Paused: silence is rendered and the clock stands still, so every scheduled chunk keeps its place and
+    /// playing resumes from the exact sample (mid-word). Chunks can still be scheduled. <see cref="Stop"/> unpauses.</summary>
+    public bool Paused
+    {
+        get { lock (_lock) return _paused; }
+        set { lock (_lock) _paused = value; }
+    }
 
     /// <summary>Optional listener of every rendered block (the talking face); null costs nothing.</summary>
     public IMixerTap? Tap { get; set; }
@@ -69,6 +78,7 @@ public sealed class ScheduledMixer(int sampleRate) : ISampleProvider, IAudioSche
             _entries.Clear();
             _prevEnd = 0;
             _prevMessageId = null;
+            _paused = false;
         }
         if (wasPlaying) Idle?.Invoke();
     }
@@ -82,6 +92,7 @@ public sealed class ScheduledMixer(int sampleRate) : ISampleProvider, IAudioSche
         lock (_lock)
         {
             buffer.Clear();
+            if (_paused) return buffer.Length; // the clock stands still; the face keeps its last frame
             from = _clock;
             var to = from + buffer.Length;
             var hadEntries = _entries.Count > 0;

@@ -5,8 +5,8 @@ public enum VadEvent { None, SpeechStarted, SpeechEnded, SpeechDropped }
 /// <summary>Result of one frame. For <see cref="VadEvent.SpeechEnded"/>, <see cref="Frames"/>
 /// holds the recording (preroll included) and <see cref="SilenceMs"/> the trailing pause. For
 /// <see cref="VadEvent.SpeechDropped"/>, <see cref="TooQuiet"/> tells a recording that never reached
-/// a voice's level (its <see cref="Frames"/> are given, for diagnosis) from a burst too short; <see cref="VoiceMs"/>
-/// is its time at a voice's level.</summary>
+/// a voice's level from a burst too short; both give their <see cref="Frames"/> (diagnosis, and a short burst may
+/// still be a one-word command); <see cref="VoiceMs"/> is its time at a voice's level.</summary>
 public readonly record struct VadResult(VadEvent Event, IReadOnlyList<float[]>? Frames = null, double SilenceMs = 0,
     bool TooQuiet = false, double VoiceMs = 0);
 
@@ -185,7 +185,8 @@ public sealed class VoiceActivityDetector
             var frames = _frames;
             _frames = [];
             var spokenMs = _speechMs - _silenceMs;
-            if (spokenMs < MinSpeechMs) return new VadResult(VadEvent.SpeechDropped, VoiceMs: _voiceMs);
+            // A short burst keeps its frames: a one-word command (« stop ») can be that short.
+            if (spokenMs < MinSpeechMs) return new VadResult(VadEvent.SpeechDropped, frames, _silenceMs, VoiceMs: _voiceMs);
             return _voiceMs >= MinVoiceMs
                 ? new VadResult(VadEvent.SpeechEnded, frames, _silenceMs, VoiceMs: _voiceMs)
                 : new VadResult(VadEvent.SpeechDropped, frames, TooQuiet: true, VoiceMs: _voiceMs); // kept for diagnosis

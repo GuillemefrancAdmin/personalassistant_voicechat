@@ -20,7 +20,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     [
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
-        "cite_memory", "browse_pages", "auto_search", "show_web_view",
+        "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -30,7 +30,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public const int EnrollRecordings = 3;
 
     [McpServerTool(Name = "get_state", ReadOnly = true)]
-    [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, cite_memory, auto_search, show_web_view, web_view (visible, title, url of the panel showing the page being read, and expanded when it fills the window), and browse_pages with whether the browser is available (browser_status says why not).")]
+    [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, cite_memory, auto_search, show_web_view, web_view (visible, title, url of the panel showing the page being read, and expanded when it fills the window), and browse_pages with whether the browser is available (browser_status says why not), voice_commands with whether the command model is available (command_model_status says why not), paused (the spoken answer is paused) and asleep.")]
     public Task<ControlState> GetState(CancellationToken ct) => Run("get_state", () => app.GetStateAsync(ct));
 
     [McpServerTool(Name = "set_options")]
@@ -56,6 +56,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Lire les pages web »: after a confirmed search (or when the user names a site), open the result pages in a headless Edge, read and see them, and follow a few links, then answer from them. Needs web search, relay and an installed Edge or Chrome.")] bool? browse_pages = null,
         [Description("« Recherche automatique »: when a search is needed, run it at once (the assistant says it is looking, then answers from the results) instead of asking « oui / non » first. Off: the search is proposed and waits for the reply. Needs web search and relay.")] bool? auto_search = null,
         [Description("« Afficher la page web »: show the web view panel (bottom of the right pane) with the page the headless browser is reading, live. Needs « Lire les pages web ».")] bool? show_web_view = null,
+        [Description("« Commandes vocales »: short spoken French commands (« pause », « continue », « stop », « voix suivante »…) recognized on the PC and run at once, without Gemma. Off: every recording goes to Gemma.")] bool? voice_commands = null,
         [Description("« Citer la mémoire »: ask the LiteLLM proxy to tag the long-term memories (Mem0) it gives the model, and the model to end each sentence relying on one with its tag ([M1]). Off: memories are still listed, untagged.")] bool? cite_memory = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
@@ -84,6 +85,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             Live = live, HandsFree = hands_free, Face = face, Listening = listening,
             FaceModel = face_model?.Trim(), SideView = view, SideBar = side_bar, HistoryPane = history_pane,
             CiteMemory = cite_memory, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
+            VoiceCommands = voice_commands,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }
@@ -142,7 +144,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run("list_conversations", () => app.ListConversationsAsync(ct));
 
     [McpServerTool(Name = "get_events", ReadOnly = true)]
-    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), replay_started, replay_stopped, conversation_opened, conversation_deleted, speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
+    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), replay_started, replay_stopped, conversation_opened, conversation_deleted, speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
     public async Task<EventPage> GetEvents(
         [Description("Return events after this number (0 = the oldest kept).")] long after_seq = 0,
         [Description("Wait this long for a new event when there is none (ms, at most 30000).")] int wait_ms = 0,
@@ -282,6 +284,45 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("true: fill the window; false: back to its place.")] bool expanded,
         CancellationToken ct = default) =>
         Run($"expand_web_view {expanded}", () => app.SetWebViewExpandedAsync(expanded, ct));
+
+    [McpServerTool(Name = "run_command")]
+    [Description("Run a voice command by name, exactly as if the user had said it: pause, continue, stop (the answer; hands-free stays on), repeat, new_conversation, next_voice, previous_voice, change_avatar, male_head, female_head, sleep, wake, expand_web_view, shrink_web_view, close_web_view, help. Returns the notice (« Commande : … », or why nothing was done, e.g. « Rien en pause ») and the new state.")]
+    public Task<CommandOutcome> RunCommand(
+        [Description("The command's name.")] string name,
+        CancellationToken ct = default)
+    {
+        if (Core.Commands.VoiceCommands.ByName(name ?? "") is null)
+            throw new McpException($"Unknown command \"{name}\". Commands: {string.Join(", ", Core.Commands.VoiceCommands.All.Select(c => c.Name))}.");
+        return Run($"run_command {name}", () => app.RunCommandAsync(name!.Trim(), ct));
+    }
+
+    [McpServerTool(Name = "list_commands", ReadOnly = true)]
+    [Description("The voice commands: name, notice label, the phrases the command model hears (fast), the phrases only heard in Gemma's transcript (slower), and the confidence threshold in use (trained on the user's voice, or the default 0.85).")]
+    public Task<IReadOnlyList<CommandInfo>> ListCommands(CancellationToken ct = default) =>
+        Run("list_commands", () => app.ListCommandsAsync(ct));
+
+    [McpServerTool(Name = "train_command")]
+    [Description("Train one voice command on the user's voice from two WAV recordings of its first phrase, as « Entraîner les commandes »: both recognized keeps a threshold from their confidences; otherwise nothing changes and synonyms are suggested. Give the recordings as paths or base64 (two of one or the other).")]
+    public async Task<TrainOutcome> TrainCommand(
+        [Description("The command's name (see list_commands).")] string name,
+        [Description("Paths of the two WAV files on this PC.")] string[]? paths = null,
+        [Description("The two WAV files, base64-encoded (instead of paths).")] string[]? wavs_base64 = null,
+        CancellationToken ct = default)
+    {
+        if (Core.Commands.VoiceCommands.ByName(name ?? "") is null)
+            throw new McpException($"Unknown command \"{name}\". Commands: {string.Join(", ", Core.Commands.VoiceCommands.All.Select(c => c.Name))}.");
+        var given = (paths is { Length: > 0 } ? 1 : 0) + (wavs_base64 is { Length: > 0 } ? 1 : 0);
+        if (given != 1) throw new McpException("Give exactly one of paths or wavs_base64.");
+        var items = paths is { Length: > 0 } ? paths : wavs_base64!;
+        if (items.Length != TrainRecordings) throw new McpException($"Give {TrainRecordings} recordings, not {items.Length}.");
+        var wavs = new List<byte[]>();
+        foreach (var item in items)
+            wavs.Add(await ReadWav(items == paths ? item : null, items == paths ? null : item, ct).ConfigureAwait(false));
+        return await Run($"train_command {name}", () => app.TrainCommandAsync(name!.Trim(), wavs, ct)).ConfigureAwait(false);
+    }
+
+    /// <summary>Recordings per command in training.</summary>
+    public const int TrainRecordings = 2;
 
     [McpServerTool(Name = "get_web_view", ReadOnly = true)]
     [Description("The page the web view panel shows now: its picture (JPEG, as the panel last drew it), title and address. Says that no page is shown when the panel is hidden or no page was read yet.")]

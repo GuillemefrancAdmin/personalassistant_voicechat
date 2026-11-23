@@ -46,6 +46,10 @@ public sealed record AppSettings
     public string SpeakerContextPrompt { get; init; } = DefaultPrompts.SpeakerContext;
     public const string DefaultSpeakerModel = @"models\speaker\wespeaker_en_voxceleb_resnet34_LM.onnx";
 
+    /// <summary>« Commandes vocales »: the Vosk French model folder (relative paths start at the folder holding .env).</summary>
+    public string CommandModel { get; init; } = DefaultCommandModel;
+    public const string DefaultCommandModel = @"models\commands\vosk-model-small-fr-0.22";
+
     public string VoiceStudioUrl { get; init; } = "http://localaitools:3900";
     public string VoiceStudioApiKey { get; init; } = "";
     public string VoiceStudioModel { get; init; } = "omnivoice";
@@ -239,6 +243,7 @@ public sealed record AppSettings
             RelayMaxWords = ReqInt("RELAY_MAX_WORDS", d.RelayMaxWords),
             ConversationMaxChars = NonNegative("CONVERSATION_MAX_CHARS", d.ConversationMaxChars),
             SpeakerModel = Str("SPEAKER_MODEL", d.SpeakerModel).Trim() is { Length: > 0 } m ? m : d.SpeakerModel,
+            CommandModel = Str("COMMAND_MODEL", d.CommandModel).Trim() is { Length: > 0 } cm ? cm : d.CommandModel,
             SpeakerProfilesPath = Str("SPEAKER_PROFILES_PATH", d.SpeakerProfilesPath).Trim(),
             SpeakerThreshold = Unit("SPEAKER_THRESHOLD", d.SpeakerThreshold),
             SpeakerMinAudioMs = NonNegative("SPEAKER_MIN_AUDIO_MS", d.SpeakerMinAudioMs),

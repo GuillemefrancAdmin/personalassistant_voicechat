@@ -99,4 +99,74 @@ public class ScheduledMixerTests
         var m = new ScheduledMixer(Rate) { OutputLatencyS = 0.05 };
         Assert.Equal(0.1, m.Schedule(Chunk(10), 0.4, null).StartInS, 6);
     }
+
+    [Fact]
+    public void Paused_renders_silence_and_holds_the_clock()
+    {
+        var m = new ScheduledMixer(Rate);
+        var ramp = Enumerable.Range(0, 100).Select(i => i / 100f).ToArray();
+        m.Schedule(ramp, 0, "a"); // 50..150
+        Render(m, 80); // up to sample 80: 30 samples of the chunk heard
+        m.Paused = true;
+        Assert.All(Render(m, 500), v => Assert.Equal(0f, v));
+        Assert.Equal(80, m.Clock);
+        Assert.True(m.IsPlaying); // the answer is still there
+        m.Paused = false;
+        var resumed = Render(m, 10);
+        Assert.Equal(ramp[30], resumed[0]); // continues at the exact sample
+        Assert.Equal(ramp[39], resumed[9]);
+    }
+
+    [Fact]
+    public void Chunks_scheduled_while_paused_keep_their_order()
+    {
+        var m = new ScheduledMixer(Rate);
+        m.Schedule(Chunk(20, 0.5f), 0, "a"); // 50..70
+        m.Paused = true;
+        m.Schedule(Chunk(20, 0.25f), 0, "a"); // right after: 70..90
+        Render(m, 200);
+        m.Paused = false;
+        var output = Render(m, 100);
+        Assert.Equal(0.5f, output[50]);
+        Assert.Equal(0.25f, output[70]);
+        Assert.Equal(0f, output[90]);
+    }
+
+    [Fact]
+    public void Paused_raises_no_idle_and_stop_unpauses()
+    {
+        var m = new ScheduledMixer(Rate);
+        var idle = 0;
+        m.Idle += () => idle++;
+        m.Schedule(Chunk(10), 0, "a");
+        m.Paused = true;
+        Render(m, 200);
+        Assert.Equal(0, idle);
+        m.Stop();
+        Assert.Equal(1, idle);
+        Assert.False(m.Paused);
+        m.Schedule(Chunk(10), 0, "b");
+        Assert.Equal(0.5f, Render(m, 100)[50]); // the next answer plays
+    }
+
+    [Fact]
+    public void Paused_hides_blocks_from_the_face()
+    {
+        var m = new ScheduledMixer(Rate);
+        var tap = new CountingTap();
+        m.Tap = tap;
+        m.Schedule(Chunk(100), 0, "a");
+        m.Paused = true;
+        Render(m, 50);
+        Assert.Equal(0, tap.Blocks);
+        m.Paused = false;
+        Render(m, 50);
+        Assert.Equal(1, tap.Blocks);
+    }
+
+    private sealed class CountingTap : IMixerTap
+    {
+        public int Blocks { get; private set; }
+        public void OnBlock(long startClock, ReadOnlySpan<float> samples, int sampleRate, string? messageId, bool hasEntry) => Blocks++;
+    }
 }
