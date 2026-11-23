@@ -341,3 +341,11 @@ An agent SHALL be able to read and change « Lire les pages web » through the o
 #### Scenario: Follow the pages
 - **WHEN** an agent asks a question with wait whose confirmed search reads two pages
 - **THEN** it receives two `page_opened` events before the completion, and the result lists both pages
+
+### Requirement: Reason a recording was dropped
+The `speech_dropped` event SHALL say why the recording was dropped: `too_short`, or `too_quiet` when it never reached a voice's level.
+
+
+#### Scenario: Faint sound dropped
+- **WHEN** hands-free listening picks up a faint sound that never reaches a voice's level
+- **THEN** a `speech_dropped` event with reason `too_quiet` follows, and nothing is sent to the model

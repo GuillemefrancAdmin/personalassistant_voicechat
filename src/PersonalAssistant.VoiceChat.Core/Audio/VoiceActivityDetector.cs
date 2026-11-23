@@ -3,8 +3,11 @@ namespace PersonalAssistant.VoiceChat.Core.Audio;
 public enum VadEvent { None, SpeechStarted, SpeechEnded, SpeechDropped }
 
 /// <summary>Result of one frame. For <see cref="VadEvent.SpeechEnded"/>, <see cref="Frames"/>
-/// holds the recording (preroll included) and <see cref="SilenceMs"/> the trailing pause.</summary>
-public readonly record struct VadResult(VadEvent Event, IReadOnlyList<float[]>? Frames = null, double SilenceMs = 0);
+/// holds the recording (preroll included) and <see cref="SilenceMs"/> the trailing pause. For
+/// <see cref="VadEvent.SpeechDropped"/>, <see cref="TooQuiet"/> tells a recording that never reached
+/// a voice's level from a burst too short; <see cref="VoiceMs"/> is its time at a voice's level.</summary>
+public readonly record struct VadResult(VadEvent Event, IReadOnlyList<float[]>? Frames = null, double SilenceMs = 0,
+    bool TooQuiet = false, double VoiceMs = 0);
 
 /// <summary>Hands-free voice activity detection (port of the web UI's state machine). The
 /// microphone level is compared with a background noise floor tracked on every frame; speech
@@ -34,6 +37,19 @@ public sealed class VoiceActivityDetector
     public const double FloorRiseDbPerS = 4;
     public const double FloorMinDb = -90; // digital silence (mic warming up) does not pin the floor
     public const double EndBelowSpeechDb = 20; // also "quiet": this far below the speech's own peak
+    // A recording must spend this long at a voice's level (frames at or above the minimum voice level)
+    // to be sent. Faint sounds that only rise above a gated headset's digital silence (a breath, a
+    // click, a distant noise) start detection, and Gemma then makes up a sentence for them (« Le temps
+    // est magnifique aujourd'hui. »). Measured on such a headset: real phrases, « Oui » included, had
+    // 400 ms or more above -36 dB; the invented ones 110 ms at most.
+    public const double MinVoiceMs = 200;
+    public const double DefaultMinVoiceDb = -36;
+
+    /// <summary>Level a frame must reach to count as voice (dBFS), see <see cref="MinVoiceMs"/>.
+    /// Lower it for a microphone without gain control where a voice stays faint.</summary>
+    public double MinVoiceDb { get; }
+
+    public VoiceActivityDetector(double minVoiceDb = DefaultMinVoiceDb) => MinVoiceDb = minVoiceDb;
 
     private double? _floorDb; // background noise level, set from the first frame
     private double _warmupMs;
@@ -43,6 +59,7 @@ public sealed class VoiceActivityDetector
     private double _prerollMs;
     private List<float[]> _frames = [];
     private double _loudMs, _startGapMs, _speechMs, _silenceMs, _resumeMs;
+    private double _voiceMs; // time of the recording in progress at a voice's level
 
     public bool InSpeech { get; private set; }
 
@@ -50,9 +67,9 @@ public sealed class VoiceActivityDetector
     public double SilenceMs => _silenceMs;
 
     /// <summary>True once the speech in progress has enough voiced time that it will not be
-    /// dropped as a short burst (the same <see cref="MinSpeechMs"/> rule as at the end). Used to
-    /// interrupt the assistant only for real speech, not for a knock or a breath.</summary>
-    public bool SpeechConfirmed => InSpeech && _speechMs - _silenceMs >= MinSpeechMs;
+    /// dropped (the same <see cref="MinSpeechMs"/> and <see cref="MinVoiceMs"/> rules as at the end).
+    /// Used to interrupt the assistant only for real speech, not for a knock or a breath.</summary>
+    public bool SpeechConfirmed => InSpeech && _speechMs - _silenceMs >= MinSpeechMs && _voiceMs >= MinVoiceMs;
 
     /// <summary>Current noise floor estimate (dBFS), for the UI meter.</summary>
     public double FloorDb => _floorDb ?? FloorMinDb;
@@ -128,6 +145,9 @@ public sealed class VoiceActivityDetector
                 InSpeech = true;
                 _frames = [.. _preroll];
                 _speechMs = _prerollMs;
+                _voiceMs = 0;
+                foreach (var f in _preroll)
+                    if (LevelDb(f) >= MinVoiceDb) _voiceMs += f.Length * 1000.0 / sampleRate;
                 _silenceMs = 0;
                 _resumeMs = 0;
                 _preroll.Clear();
@@ -142,6 +162,7 @@ public sealed class VoiceActivityDetector
 
         _frames.Add(data);
         _speechMs += frameMs;
+        if (db >= MinVoiceDb) _voiceMs += frameMs;
         _speechPeakDb = Math.Max(_speechPeakDb, _levelDb);
         if (db < endThreshold)
         {
@@ -162,9 +183,10 @@ public sealed class VoiceActivityDetector
             var frames = _frames;
             _frames = [];
             var spokenMs = _speechMs - _silenceMs;
-            return spokenMs >= MinSpeechMs
-                ? new VadResult(VadEvent.SpeechEnded, frames, _silenceMs)
-                : new VadResult(VadEvent.SpeechDropped);
+            if (spokenMs < MinSpeechMs) return new VadResult(VadEvent.SpeechDropped, VoiceMs: _voiceMs);
+            return _voiceMs >= MinVoiceMs
+                ? new VadResult(VadEvent.SpeechEnded, frames, _silenceMs, VoiceMs: _voiceMs)
+                : new VadResult(VadEvent.SpeechDropped, TooQuiet: true, VoiceMs: _voiceMs);
         }
         return default;
     }
@@ -178,6 +200,6 @@ public sealed class VoiceActivityDetector
         _prerollMs = 0;
         _frames = [];
         _speechPeakDb = FloorMinDb;
-        _loudMs = _startGapMs = _speechMs = _silenceMs = _resumeMs = 0;
+        _loudMs = _startGapMs = _speechMs = _silenceMs = _resumeMs = _voiceMs = 0;
     }
 }

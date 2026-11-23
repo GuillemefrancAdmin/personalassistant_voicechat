@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using PersonalAssistant.VoiceChat.Core.Audio;
 
 namespace PersonalAssistant.VoiceChat.Core.Configuration;
 
@@ -85,6 +86,10 @@ public sealed record AppSettings
     public string BrowseWaitText { get; init; } = "Je consulte la page…";
     /// <summary>Said when the user named a site, before it is opened.</summary>
     public string BrowseOpenText { get; init; } = "Je vais voir sur ce site.";
+
+    /// <summary>Level (dBFS) a recording must reach for 200 ms to be sent; fainter ones are dropped
+    /// so Gemma does not make up a sentence for a breath or a distant noise.</summary>
+    public double VadMinVoiceDb { get; init; } = VoiceActivityDetector.DefaultMinVoiceDb;
 
     /// <summary>Local control point for an AI agent (MCP on 127.0.0.1); off by default.</summary>
     public bool ControlMcpEnabled { get; init; }
@@ -195,6 +200,15 @@ public sealed record AppSettings
             return fallback;
         }
 
+        var minVoiceDb = d.VadMinVoiceDb;
+        if (values.TryGetValue("VAD_MIN_VOICE_DB", out var mv))
+        {
+            if (double.TryParse(mv.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var db) && db is >= -90 and <= 0)
+                minVoiceDb = db;
+            else
+                errors.Add($"VAD_MIN_VOICE_DB must be a number from -90 to 0 (got \"{mv.Trim()}\").");
+        }
+
         var channel = Str("BROWSER_CHANNEL", d.BrowserChannel).Trim().ToLowerInvariant();
         if (channel is not ("msedge" or "chrome"))
         {
@@ -252,6 +266,7 @@ public sealed record AppSettings
             BrowsePageTimeoutMs = NonNegative("BROWSE_PAGE_TIMEOUT_MS", d.BrowsePageTimeoutMs),
             BrowseTotalTimeoutMs = NonNegative("BROWSE_TOTAL_TIMEOUT_MS", d.BrowseTotalTimeoutMs),
             BrowseMaxChars = NonNegative("BROWSE_MAX_CHARS", d.BrowseMaxChars),
+            VadMinVoiceDb = minVoiceDb,
             BrowseScreenshots = screenshots,
             BrowseWaitText = Str("BROWSE_WAIT_TEXT", d.BrowseWaitText),
             BrowseOpenText = Str("BROWSE_OPEN_TEXT", d.BrowseOpenText),

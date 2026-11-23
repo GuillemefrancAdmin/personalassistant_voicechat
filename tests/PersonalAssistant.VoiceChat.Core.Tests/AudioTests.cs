@@ -247,6 +247,65 @@ public class VoiceActivityDetectorTests
     }
 
     [Fact]
+    public void Faint_sound_on_a_gated_headset_is_dropped_as_too_quiet()
+    {
+        // Gated headset: digital silence, then 1.5 s of a sound at about -42 dB (a breath, a distant noise).
+        // It starts detection (above -50 dB) but never reaches a voice's level: Gemma would make up a sentence.
+        var vad = new VoiceActivityDetector();
+        Feed(vad, _ => new float[Frame], 1000);
+        var results = Feed(vad, i => i * FrameMs < 1500 ? Noise(NoiseAmp(-42), i) : new float[Frame], 1500 + 1200);
+        Assert.Equal([VadEvent.SpeechStarted, VadEvent.SpeechDropped], results.Select(r => r.Event));
+        Assert.True(results[1].TooQuiet);
+        Assert.Equal(0, results[1].VoiceMs);
+    }
+
+    [Fact]
+    public void A_click_in_a_faint_sound_is_not_enough_voice()
+    {
+        // 1.5 s at -42 dB with a 107 ms click at -30 dB: the loudest invented phrase measured (110 ms above -36 dB).
+        var vad = new VoiceActivityDetector();
+        Feed(vad, _ => new float[Frame], 1000);
+        var results = Feed(vad, i => i * FrameMs >= 1500 ? new float[Frame] : i is >= 20 and < 25 ? Noise(NoiseAmp(-30), i) : Noise(NoiseAmp(-42), i),
+            1500 + 1200);
+        var dropped = Assert.Single(results, r => r.Event == VadEvent.SpeechDropped);
+        Assert.True(dropped.TooQuiet);
+        Assert.InRange(dropped.VoiceMs, 100, 110);
+    }
+
+    [Fact]
+    public void Short_word_at_a_voice_level_is_sent()
+    {
+        // « Oui » on the same headset: about 400 ms above -36 dB, in a 1.5 s recording.
+        var vad = new VoiceActivityDetector();
+        Feed(vad, _ => new float[Frame], 1000);
+        var results = Feed(vad, i => i * FrameMs < 400 ? Noise(NoiseAmp(-28), i) : i * FrameMs < 600 ? Noise(NoiseAmp(-45), i) : new float[Frame], 2000);
+        var ended = Assert.Single(results, r => r.Event == VadEvent.SpeechEnded);
+        Assert.InRange(ended.VoiceMs, 380, 430);
+    }
+
+    [Fact]
+    public void Minimum_voice_level_can_be_lowered_for_a_faint_microphone()
+    {
+        // A microphone without gain control where a voice stays near -42 dB: VAD_MIN_VOICE_DB=-45.
+        var vad = new VoiceActivityDetector(minVoiceDb: -45);
+        Feed(vad, _ => new float[Frame], 1000);
+        var results = Feed(vad, i => i * FrameMs < 1500 ? Noise(NoiseAmp(-42), i) : new float[Frame], 1500 + 1200);
+        Assert.Equal([VadEvent.SpeechStarted, VadEvent.SpeechEnded], results.Select(r => r.Event));
+    }
+
+    [Fact]
+    public void Faint_sound_never_confirms_a_barge_in()
+    {
+        // While the assistant speaks, a long faint sound must not cut the answer.
+        var vad = new VoiceActivityDetector();
+        Feed(vad, _ => new float[Frame], 1000);
+        var confirmed = false;
+        Feed(vad, i => { confirmed |= vad.SpeechConfirmed; return Noise(NoiseAmp(-42), i); }, 1500, speaking: true);
+        Assert.True(vad.InSpeech);
+        Assert.False(confirmed);
+    }
+
+    [Fact]
     public void Speech_is_capped_at_30_seconds()
     {
         var vad = Settled();

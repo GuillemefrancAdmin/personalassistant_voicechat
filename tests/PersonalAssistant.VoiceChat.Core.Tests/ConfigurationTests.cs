@@ -36,6 +36,20 @@ public class EnvFileTests
 
 public class AppSettingsTests
 {
+    [Theory]
+    [InlineData(null, -36.0, 0)]
+    [InlineData("-45", -45.0, 0)]
+    [InlineData("-95", -36.0, 1)]
+    [InlineData("loud", -36.0, 1)]
+    public void Minimum_voice_level_is_read_and_checked(string? value, double expected, int errors)
+    {
+        var values = new Dictionary<string, string>();
+        if (value is not null) values["VAD_MIN_VOICE_DB"] = value;
+        var s = AppSettings.FromValues(values);
+        Assert.Equal(expected, s.VadMinVoiceDb);
+        Assert.Equal(errors, s.Errors.Count(e => e.StartsWith("VAD_MIN_VOICE_DB")));
+    }
+
     [Fact]
     public void Browsing_settings_have_defaults()
     {
