@@ -6,7 +6,7 @@ using PersonalAssistant.VoiceChat.Core.Browsing;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
-/// <summary>The web view panel (bottom-left): the page the headless browser is reading, live. The decisions (which page is
+/// <summary>The web view panel (under the chat messages, right pane): the page the headless browser is reading, live. The decisions (which page is
 /// shown, hide, reset) are the <see cref="WebViewTracker"/>'s; this draws its state. Drawing is coalesced, so a burst of
 /// frames costs one decode of the latest picture.</summary>
 public sealed partial class WebViewViewModel : ObservableObject
@@ -26,6 +26,10 @@ public sealed partial class WebViewViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool Visible { get; set; }
+
+    /// <summary>Enlarged to fill the window (the ⛶ button); back to its corner when the panel hides.</summary>
+    [ObservableProperty]
+    public partial bool Expanded { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Caption))]
     public partial string Title { get; set; } = "";
@@ -89,6 +93,7 @@ public sealed partial class WebViewViewModel : ObservableObject
         Url = s.Url;
         Message = s.Message;
         Visible = s.Visible;
+        if (!s.Visible) Expanded = false;
     }
 
     private static ImageSource? Decode(byte[]? jpeg)

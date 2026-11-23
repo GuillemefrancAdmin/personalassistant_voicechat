@@ -147,6 +147,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _mic.Failed += e => Post(() => OnMicFailed(e));
 
         WebView = new WebViewViewModel(Post, (type, data) => Report(type, data));
+        WebView.PropertyChanged += OnWebViewPropertyChanged;
         var prefs = UserPreferences.Load(preferencesPath);
         Voice = prefs.Voice ?? "";
         TtsChunkingId = prefs.Chunking;
@@ -168,6 +169,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _builtInHead = prefs.FaceBuiltIn == FemaleHead ? FemaleHead : MaleHead;
         if (FaceEnabled) _ = LoadFaceModelAsync(_faceModelPath);
         ListPaneWidth = Math.Max(prefs.ListPaneWidth, MinListPaneWidth);
+        WebViewHeight = Math.Max(prefs.WebViewHeight, MinWebViewHeight);
         SideView = SideViews.Contains(prefs.SideView) ? prefs.SideView : ConversationsView;
         SideBarOpen = prefs.SideBarOpen;
         HistoryPaneWidth = Math.Max(prefs.HistoryPaneWidth, MinHistoryPaneWidth);
@@ -210,6 +212,49 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public double SideBarMinWidth => SideBarOpen ? MinListPaneWidth : 0;
 
+    // ---- Web view: docked under the chat messages (right pane), floating when that pane is hidden, or the whole window ----
+
+    public const double MinWebViewHeight = 140;
+
+    /// <summary>Height of the web view docked under the chat messages (the divider's position), remembered.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(WebViewDockHeight))]
+    public partial double WebViewHeight { get; set; } = 260;
+
+    /// <summary>The docked web view's row: its remembered height while it is shown in the right pane, else 0.</summary>
+    public double WebViewDockHeight
+    {
+        get => WebViewDocked ? WebViewHeight : 0;
+        set { if (WebViewDocked && value >= MinWebViewHeight) WebViewHeight = value; }
+    }
+
+    /// <summary>The web view sits at the bottom of the open history pane, under the chat messages (which get shorter).</summary>
+    public bool WebViewDocked => WebView.Visible && !WebView.Expanded && HistoryOpen;
+    /// <summary>With the history pane hidden, the web view floats in the bottom-right corner.</summary>
+    public bool WebViewFloating => WebView.Visible && !WebView.Expanded && !HistoryOpen;
+    /// <summary>The web view fills the window.</summary>
+    public bool WebViewFull => WebView.Visible && WebView.Expanded;
+
+    private void OnWebViewPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(WebViewViewModel.Visible) or nameof(WebViewViewModel.Expanded))) return;
+        OnPropertyChanged(nameof(WebViewDocked));
+        OnPropertyChanged(nameof(WebViewFloating));
+        OnPropertyChanged(nameof(WebViewFull));
+        OnPropertyChanged(nameof(WebViewDockHeight));
+    }
+
+    /// <summary>The ⛶ button: the web view fills the window, or goes back to its corner.</summary>
+    [RelayCommand]
+    private void ToggleWebViewExpanded() => SetWebViewExpanded(!WebView.Expanded);
+
+    /// <summary>Enlarges or shrinks the web view; false when no page is shown (nothing to enlarge).</summary>
+    internal bool SetWebViewExpanded(bool expanded)
+    {
+        if (expanded && !WebView.Visible) return false;
+        WebView.Expanded = expanded;
+        return true;
+    }
+
     // ---- History pane (right): the selected conversation's entries, can be hidden ----
 
     public const double MinHistoryPaneWidth = 300;
@@ -219,7 +264,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public partial double HistoryPaneWidth { get; set; } = 420;
 
     /// <summary>The history pane is shown (remembered).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HistoryWidth), nameof(HistoryMinWidth))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HistoryWidth), nameof(HistoryMinWidth), nameof(WebViewDocked), nameof(WebViewFloating),
+        nameof(WebViewDockHeight))]
     public partial bool HistoryOpen { get; set; } = true;
 
     /// <summary>The history column's width: the remembered width, or 0 while the pane is hidden.</summary>
@@ -767,6 +813,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     partial void OnListPaneWidthChanged(double value) => QueueSave();
+    partial void OnWebViewHeightChanged(double value) => QueueSave();
 
     /// <summary>"Nouvelle conversation": a new empty conversation becomes current; the earlier one stays
     /// saved. The voice and any answer in progress go on; that answer goes to the conversation it was asked in.</summary>
@@ -1970,6 +2017,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 FaceModelPath = _faceModelPath,
                 FaceBuiltIn = _builtInHead,
                 ListPaneWidth = Math.Round(ListPaneWidth),
+                WebViewHeight = Math.Round(WebViewHeight),
                 SideView = SideView,
                 SideBarOpen = SideBarOpen,
                 HistoryPaneWidth = Math.Round(HistoryPaneWidth),

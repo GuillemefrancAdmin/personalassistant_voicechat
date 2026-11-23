@@ -27,6 +27,7 @@ public static class ControlCoverage
         ["MainViewModel.ShowSideViewCommand"] = new Option("side_view"),
         ["MainViewModel.ToggleHistoryCommand"] = new Option("history_pane"),
         ["MainViewModel.HideWebViewCommand"] = new Tool("hide_web_view"),
+        ["MainViewModel.ToggleWebViewExpandedCommand"] = new Tool("expand_web_view"),
         // The window's step-by-step enrolment (name, then three sentences with the record button) is one call for an agent.
         ["MainViewModel.StartEnrollmentCommand"] = new Tool("enroll_speaker"),
         ["MainViewModel.CancelEnrollmentCommand"] = new Tool("enroll_speaker"),
@@ -63,5 +64,6 @@ public static class ControlCoverage
         ["HistoryOpen"] = new Option("history_pane"),
         ["ListPaneWidth"] = new Exempt("a divider's position, dragged in the window"),
         ["HistoryPaneWidth"] = new Exempt("a divider's position, dragged in the window"),
+        ["WebViewHeight"] = new Exempt("a divider's position (the docked web view's height), dragged in the window"),
     };
 }
