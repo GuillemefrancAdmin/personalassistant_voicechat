@@ -45,6 +45,8 @@ public sealed record UserPreferences
     public string? FaceModelPath { get; init; }
     /// <summary>« Recherche automatique »: a decided search runs at once, without asking « oui / non » (default on).</summary>
     public bool AutoSearch { get; init; } = true;
+    /// <summary>« Commandes vocales »: short spoken commands recognized on the PC and run at once (default on).</summary>
+    public bool VoiceCommands { get; init; } = true;
     /// <summary>« Afficher la page web »: the panel showing the page being read (default on).</summary>
     public bool ShowWebView { get; init; } = true;
     /// <summary>« Lire les pages web »: a confirmed search opens and reads the result pages (default on).</summary>

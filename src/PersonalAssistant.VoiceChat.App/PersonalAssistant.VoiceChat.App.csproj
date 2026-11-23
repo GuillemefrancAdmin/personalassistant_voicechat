@@ -41,4 +41,14 @@
     </ItemGroup>
   </Target>
 
+  <!-- « Commandes vocales »: Vosk's native library and its MinGW runtime come as plain files (not runtime assets), so
+       single-file would pack them inside the exe where they cannot be loaded; keep them next to it. -->
+  <Target Name="KeepVoskNativeOutsideSingleFile" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'libvosk.dll' Or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'libgcc_s_seh-1.dll' Or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'libstdc++-6.dll' Or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'libwinpthread-1.dll'">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
 </Project>

@@ -72,7 +72,32 @@ public interface IAssistantController
     /// <summary>Same as the ⛶ button of the web view: fill the window (true) or go back to its place (false). Refused when no
     /// page is shown.</summary>
     Task<ControlState> SetWebViewExpandedAsync(bool expanded, CancellationToken ct);
+
+    /// <summary>Runs a voice command by name exactly as if it had been said (the window's own action). Refused with the
+    /// list of names when the name is unknown.</summary>
+    Task<CommandOutcome> RunCommandAsync(string name, CancellationToken ct);
+
+    /// <summary>The voice commands: phrases (model and transcript-only) and thresholds.</summary>
+    Task<IReadOnlyList<CommandInfo>> ListCommandsAsync(CancellationToken ct);
+
+    /// <summary>Trains one command from two WAV recordings, as « Entraîner les commandes ».</summary>
+    Task<TrainOutcome> TrainCommandAsync(string name, IReadOnlyList<byte[]> wavs, CancellationToken ct);
 }
+
+/// <summary>A voice command: its name, notice label, the phrases the command model hears, those only heard in Gemma's
+/// transcript, and the confidence threshold in use (trained or the default).</summary>
+public sealed record CommandInfo(string Name, string Label, IReadOnlyList<string> Phrases, IReadOnlyList<string> TranscriptOnly,
+    double Threshold, bool Trained);
+
+/// <summary>What <c>run_command</c> did: the notice (« Commande : … », or why nothing was done) and the new state.</summary>
+public sealed record CommandOutcome(string Name, bool Done, string Notice, ControlState State);
+
+/// <summary>One training sample: what the model heard, whether it was the command, its lowest word confidence.</summary>
+public sealed record CommandSampleInfo(string Heard, bool Recognized, double Confidence);
+
+/// <summary>What training a command gave: recognized on every sample (then the threshold kept), and synonyms to try otherwise.</summary>
+public sealed record TrainOutcome(string Name, bool Recognized, IReadOnlyList<CommandSampleInfo> Samples, double? Threshold,
+    IReadOnlyList<string> Suggestions);
 
 /// <summary>What the web view panel shows: a JPEG of the page, its title and address; empty when nothing is shown.</summary>
 public sealed record WebViewImage(byte[]? Jpeg, string? Title, string? Url);
@@ -113,6 +138,14 @@ public sealed record ControlState
     public bool ShowWebView { get; init; }
     /// <summary>The web view panel now.</summary>
     public WebViewState WebView { get; init; } = new(false, null, null);
+    /// <summary>« Commandes vocales », and whether the command model is available (else <see cref="CommandModelStatus"/> says why).</summary>
+    public bool VoiceCommands { get; init; }
+    public bool CommandModelAvailable { get; init; }
+    public string? CommandModelStatus { get; init; }
+    /// <summary>The spoken answer is paused (⏸, « pause »).</summary>
+    public bool Paused { get; init; }
+    /// <summary>Asleep (« mets-toi en veille »): hands-free ignores everything but « reviens ».</summary>
+    public bool Asleep { get; init; }
     /// <summary>Whether the headless browser (Edge or Chrome) can be used; when not, <see cref="BrowserStatus"/> says why.</summary>
     public bool BrowserAvailable { get; init; }
     public string? BrowserStatus { get; init; }
@@ -168,6 +201,7 @@ public sealed record ControlOptions
     public bool? BrowsePages { get; init; }
     public bool? AutoSearch { get; init; }
     public bool? ShowWebView { get; init; }
+    public bool? VoiceCommands { get; init; }
     public string? Chunking { get; init; }
     /// <summary>A voice id or name from <see cref="ControlState.Voices"/>.</summary>
     public string? Voice { get; init; }

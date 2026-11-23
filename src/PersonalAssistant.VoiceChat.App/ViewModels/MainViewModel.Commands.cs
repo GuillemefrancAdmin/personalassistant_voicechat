@@ -1,0 +1,538 @@
+using System.Diagnostics;
+using System.IO;
+using System.Media;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using PersonalAssistant.VoiceChat.App.Control;
+using PersonalAssistant.VoiceChat.Control;
+using PersonalAssistant.VoiceChat.Core.Audio;
+using PersonalAssistant.VoiceChat.Core.Commands;
+using PersonalAssistant.VoiceChat.Core.Speakers;
+
+namespace PersonalAssistant.VoiceChat.App.ViewModels;
+
+/// <summary>A line of the command list (help notice and Réglages).</summary>
+public sealed record CommandLine(string Label, string Phrases);
+
+/// <summary>« Commandes vocales »: short spoken commands recognized on the PC (Vosk, restricted to the command phrases)
+/// and run at once, without Gemma; pausing and resuming the spoken answer; sleep; training on the user's voice.</summary>
+public sealed partial class MainViewModel
+{
+    private VoskCommandRecognizer _commandRecognizer = null!;
+    private CommandTraining _commandTraining = new();
+    private string _commandTrainingPath = "";
+    private DispatcherTimer? _noticeTimer;
+    // Read on the capture thread: a paused answer is silent, so the voice detection uses its normal threshold.
+    private volatile bool _answerPausedForVad;
+    // The answer went quiet because the user started speaking over it; what they said decides what happens to it.
+    private bool _pausedByBargeIn;
+
+    private void InitVoiceCommands(string appDirectory, bool enabled)
+    {
+        _commandRecognizer = new VoskCommandRecognizer(SpeakerRecognition.ResolvePath(Settings.CommandModel, appDirectory));
+        _commandTrainingPath = CommandTraining.DefaultPath(_preferencesPath);
+        _commandTraining = CommandTraining.Load(_commandTrainingPath);
+        VoiceCommandsEnabled = enabled;
+        _ = Task.Run(() =>
+        {
+            var sw = Stopwatch.StartNew();
+            var reason = _commandRecognizer.Warm();
+            AppLog.Write(reason is null
+                ? $"commands: model ready in {sw.ElapsedMilliseconds} ms ({_commandTraining.Thresholds.Count} trained)"
+                : $"commands: model unavailable ({reason}); transcript fallback only");
+            Post(() =>
+            {
+                CommandModelAvailable = reason is null;
+                CommandModelStatus = reason ?? "";
+            });
+        });
+    }
+
+    /// <summary>« Commandes vocales » (remembered).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VoiceCommandsTooltip))]
+    public partial bool VoiceCommandsEnabled { get; set; } = true;
+
+    partial void OnVoiceCommandsEnabledChanged(bool value) => QueueSave();
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VoiceCommandsTooltip))]
+    public partial bool CommandModelAvailable { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VoiceCommandsTooltip))]
+    public partial string CommandModelStatus { get; set; } = "Chargement du modèle de commandes…";
+
+    public string VoiceCommandsTooltip => CommandModelAvailable
+        ? "Dis une commande courte, seule : « pause », « continue », « stop », « redis », « voix suivante », « change de visage », « mets-toi en veille »… Elle agit tout de suite, sans passer par Gemma. « quelles sont les commandes » les affiche toutes."
+        : $"Commandes reconnues seulement par la transcription de Gemma (plus lent) : {CommandModelStatus}";
+
+    /// <summary>The spoken answer is paused by the user (⏸, « pause »).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PauseButtonLabel), nameof(PauseButtonTooltip), nameof(ShowPauseButton))]
+    public partial bool AnswerPaused { get; set; }
+
+    partial void OnAnswerPausedChanged(bool value) => _answerPausedForVad = value;
+
+    public bool ShowPauseButton => IsSpeaking || AnswerPaused;
+    public string PauseButtonLabel => AnswerPaused ? "▶  REPRENDRE" : "⏸  PAUSE";
+    public string PauseButtonTooltip => AnswerPaused ? "Reprendre la réponse là où elle s'est arrêtée (« continue »)" : "Mettre la réponse en pause (« pause »)";
+
+    /// <summary>Asleep (« mets-toi en veille »): hands-free listening ignores everything but « reviens ». Not remembered.</summary>
+    [ObservableProperty]
+    public partial bool Asleep { get; set; }
+
+    partial void OnAsleepChanged(bool value)
+    {
+        AppLog.Write(value ? "commands: asleep" : "commands: awake");
+        Report(value ? "asleep" : "awake");
+    }
+
+    /// <summary>The short notice of a command that ran (empty: hidden).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCommandNotice))]
+    public partial string CommandNotice { get; set; } = "";
+
+    public bool HasCommandNotice => CommandNotice.Length > 0;
+
+    /// <summary>The command list is shown (« quelles sont les commandes »), until closed.</summary>
+    [ObservableProperty]
+    public partial bool CommandHelpOpen { get; set; }
+
+    public IReadOnlyList<CommandLine> CommandList { get; } = VoiceCommands.All
+        .Select(c => new CommandLine(c.Label, string.Join(", ", c.AllPhrases.Select(p => $"« {p} »")))).ToList();
+
+    /// <summary>The ⏸ / ▶ button next to Arrêter.</summary>
+    [RelayCommand]
+    private void TogglePauseAnswer() => RunCommand(AnswerPaused ? VoiceCommands.Continue : VoiceCommands.Pause, "window");
+
+    /// <summary>« Réveiller » on the sleep banner.</summary>
+    [RelayCommand]
+    private void WakeUp() => RunCommand(VoiceCommands.Wake, "window");
+
+    /// <summary>« Liste » in Réglages: the command list, as « quelles sont les commandes ».</summary>
+    [RelayCommand]
+    private void RunHelp() => RunCommand(VoiceCommands.Help, "window");
+
+    [RelayCommand]
+    private void CloseCommandHelp() => CommandHelpOpen = false;
+
+    // ---- Running a command ---------------------------------------------------------------------------------------
+
+    /// <summary>Runs a command exactly as its window action does, shows the notice (spoken and control commands) and
+    /// reports it. Returns the notice text: « Commande : … », or why nothing was done.</summary>
+    internal string RunCommand(VoiceCommand command, string source, string? heard = null, double? confidence = null)
+    {
+        var (done, text) = Execute(command);
+        var notice = done ? $"Commande : {text}" : text;
+        AppLog.Write($"command: {command.Name} from {source}{(heard is null ? "" : $" (heard \"{heard}\" {confidence:0.00})")} -> {notice}");
+        Report("voice_command", new { name = command.Name, heard, confidence, source, done, notice });
+        if (source != "window") ShowNotice(notice, sticky: command == VoiceCommands.Help && done);
+        if (source is "model" or "transcript") Click();
+        return notice;
+    }
+
+    private (bool Done, string Text) Execute(VoiceCommand c)
+    {
+        if (c == VoiceCommands.Pause)
+        {
+            if (AnswerPaused) return (false, "Déjà en pause");
+            if (!_pausedByBargeIn && !_speech.IsSpeaking && !_replay.IsReplaying) return (false, "Rien à mettre en pause");
+            _playback.Paused = true;
+            _pausedByBargeIn = false;
+            AnswerPaused = true;
+            return (true, c.Label);
+        }
+        if (c == VoiceCommands.Continue)
+        {
+            if (!AnswerPaused && !_pausedByBargeIn) return (false, "Rien en pause");
+            ResumeVoice();
+            return (true, c.Label);
+        }
+        if (c == VoiceCommands.Stop)
+        {
+            StopAnswer();
+            return (true, c.Label);
+        }
+        if (c == VoiceCommands.Repeat)
+        {
+            var last = Exchanges.FirstOrDefault(e => e.HasAudio);
+            if (last is null) return (false, "Aucune réponse à répéter");
+            if (!CanReplay) return (false, "Pas pendant une réponse");
+            Error = null;
+            _replay.Play([ItemFor(last)]);
+            return (true, c.Label);
+        }
+        if (c == VoiceCommands.NewConversation)
+        {
+            NewConversationCommand.Execute(null);
+            return (true, c.Label);
+        }
+        if (c == VoiceCommands.NextVoice || c == VoiceCommands.PreviousVoice)
+        {
+            var list = Voices.Where(v => v.Group.Length > 0).ToList();
+            if (list.Count < 2) return (false, "Une seule voix disponible");
+            var i = list.FindIndex(v => v.Id == Voice);
+            var next = list[((i < 0 ? 0 : i) + (c == VoiceCommands.NextVoice ? 1 : list.Count - 1)) % list.Count];
+            Voice = next.Id;
+            return (true, $"voix « {next.Display} »");
+        }
+        if (c == VoiceCommands.ChangeAvatar || c == VoiceCommands.MaleHead || c == VoiceCommands.FemaleHead)
+        {
+            var head = c == VoiceCommands.MaleHead ? MaleHead
+                : c == VoiceCommands.FemaleHead ? FemaleHead
+                : _faceModelPath is not null ? _builtInHead
+                : _builtInHead == MaleHead ? FemaleHead : MaleHead;
+            _ = UseBuiltInFaceModelCommand.ExecuteAsync(head);
+            return (true, head == MaleHead ? "visage homme" : "visage femme");
+        }
+        if (c == VoiceCommands.Sleep)
+        {
+            if (!Listening) return (false, "La veille demande l'écoute mains libres");
+            Asleep = true;
+            return (true, c.Label);
+        }
+        if (c == VoiceCommands.Wake)
+        {
+            if (!Asleep) return (false, "Déjà à l'écoute");
+            Asleep = false;
+            return (true, c.Label);
+        }
+        if (c == VoiceCommands.ExpandWebView || c == VoiceCommands.ShrinkWebView || c == VoiceCommands.CloseWebView)
+        {
+            if (!WebView.Visible) return (false, "Aucune page affichée");
+            if (c == VoiceCommands.CloseWebView) HideWebView();
+            else SetWebViewExpanded(c == VoiceCommands.ExpandWebView);
+            return (true, c.Label);
+        }
+        if (c == VoiceCommands.Help)
+        {
+            CommandHelpOpen = true;
+            return (true, c.Label);
+        }
+        return (false, "Commande inconnue");
+    }
+
+    private void ShowNotice(string text, bool sticky)
+    {
+        CommandNotice = text;
+        _noticeTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _noticeTimer.Stop();
+        _noticeTimer.Tick -= OnNoticeTick;
+        _noticeTimer.Tick += OnNoticeTick;
+        if (!sticky) _noticeTimer.Start();
+    }
+
+    private void OnNoticeTick(object? sender, EventArgs e)
+    {
+        _noticeTimer?.Stop();
+        CommandNotice = "";
+    }
+
+    private static byte[]? _clickWav;
+
+    /// <summary>A soft 30 ms click on its own output, so it plays even while the answer is paused and never queues
+    /// behind it.</summary>
+    private static void Click()
+    {
+        try
+        {
+            _clickWav ??= MakeClick();
+            new SoundPlayer(new MemoryStream(_clickWav)).Play();
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or TimeoutException)
+        {
+            Trace.WriteLine($"[commands] click: {e.Message}");
+        }
+    }
+
+    private static byte[] MakeClick()
+    {
+        const int rate = 16000;
+        var n = rate * 30 / 1000;
+        var samples = new float[n];
+        for (var i = 0; i < n; i++)
+            samples[i] = (float)(0.25 * Math.Sin(2 * Math.PI * 1400 * i / rate) * Math.Sin(Math.PI * i / n)); // smooth edges
+        return WavEncoder.Encode16BitMono(samples, rate);
+    }
+
+    // ---- Pause, resume and barge-in ------------------------------------------------------------------------------
+
+    /// <summary>The user started speaking over the answer: it goes quiet until what they say is understood.</summary>
+    private void PauseForBargeIn()
+    {
+        if (_playback.Paused) return; // already paused by the user
+        _playback.Paused = true;
+        _pausedByBargeIn = true;
+    }
+
+    private void ResumeVoice()
+    {
+        _playback.Paused = false;
+        _pausedByBargeIn = false;
+        AnswerPaused = false;
+    }
+
+    /// <summary>The voice was stopped: nothing is paused any more (stopping unpauses the mixer).</summary>
+    private void ClearPause()
+    {
+        _pausedByBargeIn = false;
+        AnswerPaused = false;
+    }
+
+    /// <summary>The spoken « stop »: like Arrêter for the answer (voice and generation), but hands-free listening stays
+    /// on, or the user could not speak to the assistant again.</summary>
+    private void StopAnswer()
+    {
+        _replay.Stop();
+        StopVoice();
+        CancelAnswer();
+    }
+
+    // ---- Recognizing a recording -----------------------------------------------------------------------------------
+
+    /// <summary>The command a recording is, if the model hears exactly one, confidently; null otherwise (and when the
+    /// option is off, the model unavailable, or the recording has more than 3 s of speech).</summary>
+    private async Task<(VoiceCommand? Command, string Heard, double Confidence)> RecognizeCommandAsync(
+        List<float[]> frames, int rate, double silenceMs)
+    {
+        if (!VoiceCommandsEnabled || !CommandModelAvailable || frames.Count == 0) return (null, "", 0);
+        var speechMs = frames.Sum(f => f.Length) * 1000.0 / rate - silenceMs;
+        if (speechMs > VoiceCommands.MaxSpeechMs) return (null, "", 0);
+        var thresholds = new Dictionary<string, double>(_commandTraining.Thresholds, StringComparer.OrdinalIgnoreCase);
+        return await Task.Run(() =>
+        {
+            var sw = Stopwatch.StartNew();
+            var words = _commandRecognizer.Recognize(Resampler.To16kMono(frames, rate));
+            var match = VoiceCommands.Match(words, thresholds);
+            var heard = string.Join(' ', words.Select(w => w.Word));
+            var confidence = words.Count == 0 ? 0 : words.Min(w => w.Confidence);
+            AppLog.Write($"command check: \"{heard}\" ({string.Join(" ", words.Select(w => w.Confidence.ToString("0.00")))}) -> {match?.Name ?? "none"} in {sw.ElapsedMilliseconds} ms");
+            return (match, heard, confidence);
+        });
+    }
+
+    /// <summary>A hands-free recording: a command runs at once; otherwise (awake) it is a question, which drops the answer
+    /// it interrupted. Asleep, only « reviens » is heard.</summary>
+    private async Task HandleHandsFreeRecordingAsync(List<float[]> frames, int rate, long stop, ControlQuestion? control,
+        double silenceMs, bool interrupt)
+    {
+        var (command, heard, confidence) = await RecognizeCommandAsync(frames, rate, silenceMs);
+        if (command is not null && (!Asleep || command == VoiceCommands.Wake))
+        {
+            // Pause, continue and stop decide about the interrupted answer; any other command lets it go on.
+            var resume = _pausedByBargeIn && command != VoiceCommands.Pause && command != VoiceCommands.Continue && command != VoiceCommands.Stop;
+            var notice = RunCommand(command, "model", heard, confidence);
+            if (resume && _pausedByBargeIn) ResumeVoice();
+            control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "command", Answer = notice });
+            return;
+        }
+        if (Asleep)
+        {
+            AppLog.Write("commands: asleep, recording ignored");
+            if (_pausedByBargeIn) ResumeVoice();
+            control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "asleep" });
+            return;
+        }
+        if (interrupt || _pausedByBargeIn || AnswerPaused)
+        {
+            _replay.Stop();
+            StopVoice(); // a new question replaces the interrupted (or paused) answer
+        }
+        _ = ProcessAudioAsync(frames, rate, stop, control);
+    }
+
+    /// <summary>A hands-free burst too short to be a question (the 500 ms knock filter): runs only if it is exactly one
+    /// confident command, such as a quick « stop »; a knock or a breath gives the model nothing.</summary>
+    private async Task HandleShortBurstAsync(List<float[]> frames, int rate, double silenceMs)
+    {
+        var (command, heard, confidence) = await RecognizeCommandAsync(frames, rate, silenceMs);
+        if (command is null || (Asleep && command != VoiceCommands.Wake)) return;
+        var notice = RunCommand(command, "model", heard, confidence);
+        if (_injecting && Interlocked.Exchange(ref _injectedQuestion, null) is { } control)
+            control.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "command", Answer = notice });
+    }
+
+    /// <summary>A push-to-record recording: a command runs at once, otherwise it is sent as before.</summary>
+    private async Task HandlePushRecordingAsync(List<float[]> frames, int rate, long stop, ControlQuestion? control)
+    {
+        var (command, heard, confidence) = await RecognizeCommandAsync(frames, rate, 0);
+        if (command is not null)
+        {
+            var notice = RunCommand(command, "model", heard, confidence);
+            control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "command", Answer = notice });
+            return;
+        }
+        _ = ProcessAudioAsync(frames, rate, stop, control);
+    }
+
+    /// <summary>The transcript fallback: Gemma's transcript of a recording is exactly a command (« Arrête. », or any
+    /// phrase when the model is missing).</summary>
+    private bool IsTranscriptCommand(string transcript, out VoiceCommand command)
+    {
+        command = null!;
+        if (!VoiceCommandsEnabled || VoiceCommands.MatchText(transcript) is not { } c) return false;
+        if (Asleep && c != VoiceCommands.Wake) return false;
+        command = c;
+        return true;
+    }
+
+    // ---- Training --------------------------------------------------------------------------------------------------
+
+    public const int TrainingSamples = 2;
+    private readonly List<IReadOnlyList<RecognizedWord>> _trainingHeard = [];
+    private bool _resumeListeningAfterTraining;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TrainingCommandText), nameof(TrainingCounter), nameof(TrainingRecordLabel))]
+    public partial bool IsTrainingCommands { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TrainingCommandText), nameof(TrainingCounter))]
+    public partial int TrainingIndex { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TrainingCounter))]
+    public partial int TrainingSample { get; set; }
+
+    [ObservableProperty]
+    public partial string TrainingMessage { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool TrainingBusy { get; set; }
+
+    private VoiceCommand TrainingCommand => VoiceCommands.All[Math.Clamp(TrainingIndex, 0, VoiceCommands.All.Count - 1)];
+    public string TrainingCommandText => $"Dis « {TrainingCommand.Phrases[0]} »";
+    public string TrainingCounter => $"Commande {TrainingIndex + 1}/{VoiceCommands.All.Count} · essai {Math.Min(TrainingSample + 1, TrainingSamples)}/{TrainingSamples}";
+    public string TrainingRecordLabel => IsRecording && IsTrainingCommands ? "Arrêter" : "Enregistrer";
+
+    /// <summary>« Entraîner les commandes »: each command said twice with the record button. Hands-free pauses meanwhile.</summary>
+    [RelayCommand]
+    private void StartCommandTraining()
+    {
+        if (IsTrainingCommands || IsRecording || IsProcessing || IsEnrolling) return;
+        if (!CommandModelAvailable)
+        {
+            Error = $"Entraînement impossible : {CommandModelStatus}";
+            return;
+        }
+        Error = null;
+        _speech.Stop();
+        ClearPause();
+        _trainingHeard.Clear();
+        TrainingIndex = 0;
+        TrainingSample = 0;
+        TrainingMessage = "Appuie sur Enregistrer, dis la commande, puis appuie de nouveau.";
+        _resumeListeningAfterTraining = Listening;
+        if (Listening) Listening = false;
+        IsTrainingCommands = true;
+    }
+
+    [RelayCommand]
+    private void RecordCommandSample()
+    {
+        if (!IsTrainingCommands || TrainingBusy) return;
+        if (IsRecording) StopRecording();
+        else StartRecording();
+        OnPropertyChanged(nameof(TrainingRecordLabel));
+    }
+
+    /// <summary>Passe: the next command, keeping this one's threshold as it was.</summary>
+    [RelayCommand]
+    private void SkipCommandTraining()
+    {
+        if (!IsTrainingCommands || IsRecording) return;
+        NextTrainingCommand($"« {TrainingCommand.Phrases[0]} » passée.");
+    }
+
+    [RelayCommand]
+    private void CancelCommandTraining()
+    {
+        if (!IsTrainingCommands) return;
+        if (IsRecording)
+        {
+            _cancelRecording = true;
+            StopRecording();
+        }
+        EndCommandTraining();
+    }
+
+    private void NextTrainingCommand(string message)
+    {
+        _trainingHeard.Clear();
+        TrainingSample = 0;
+        if (TrainingIndex + 1 >= VoiceCommands.All.Count)
+        {
+            EndCommandTraining();
+            ShowNotice($"Entraînement terminé : {_commandTraining.Thresholds.Count} commandes ajustées à ta voix", sticky: false);
+            return;
+        }
+        TrainingIndex++;
+        TrainingMessage = message;
+    }
+
+    private void EndCommandTraining()
+    {
+        _trainingHeard.Clear();
+        TrainingBusy = false;
+        IsTrainingCommands = false;
+        TrainingMessage = "";
+        if (_resumeListeningAfterTraining && HandsFree) Listening = true;
+        _resumeListeningAfterTraining = false;
+    }
+
+    /// <summary>One training sample from the window's record button.</summary>
+    private async Task HandleTrainingRecordingAsync(List<float[]> frames, int rate)
+    {
+        TrainingBusy = true;
+        try
+        {
+            var words = await Task.Run(() => _commandRecognizer.Recognize(Resampler.To16kMono(frames, rate)));
+            _trainingHeard.Add(words);
+            var heard = words.Count == 0 ? "rien" : string.Join(' ', words.Select(w => w.Word));
+            if (_trainingHeard.Count < TrainingSamples)
+            {
+                TrainingSample = _trainingHeard.Count;
+                TrainingMessage = $"Entendu : « {heard} ». Encore une fois.";
+                return;
+            }
+            var result = TrainCommand(TrainingCommand, _trainingHeard.ToList());
+            if (result.Ok)
+            {
+                NextTrainingCommand($"« {TrainingCommand.Phrases[0]} » reconnue (seuil {result.Threshold:0.00}).");
+                return;
+            }
+            _trainingHeard.Clear();
+            TrainingSample = 0;
+            TrainingMessage = $"Pas reconnue (entendu : « {heard} »)."
+                + (result.Suggestions.Count > 0 ? $" Essaie plutôt : {string.Join(", ", result.Suggestions.Select(s => $"« {s} »"))}, ou passe." : " Recommence ou passe.");
+        }
+        finally
+        {
+            TrainingBusy = false;
+        }
+    }
+
+    /// <summary>Trains one command from what was heard in its samples, saves the thresholds. Also used by the control point.</summary>
+    internal CommandTraining.Result TrainCommand(VoiceCommand command, IReadOnlyList<IReadOnlyList<RecognizedWord>> heard)
+    {
+        var result = _commandTraining.Train(command, heard);
+        AppLog.Write($"commands: trained {command.Name}: {string.Join(" | ", result.Samples.Select(s => $"\"{s.Heard}\" {s.Confidence:0.00}"))} -> {(result.Ok ? $"threshold {result.Threshold:0.00}" : "not recognized")}");
+        if (result.Ok)
+        {
+            try
+            {
+                _commandTraining.Save(_commandTrainingPath);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Error = $"Entraînement non enregistré : {e.Message}";
+            }
+        }
+        return result;
+    }
+
+    /// <summary>The control point's training: recognizes each sample (16 kHz mono) then trains.</summary>
+    internal CommandTraining.Result TrainCommandFromSamples(VoiceCommand command, IReadOnlyList<float[]> samples16k)
+    {
+        if (!CommandModelAvailable) throw new InvalidOperationException(CommandModelStatus);
+        return TrainCommand(command, samples16k.Select(s => _commandRecognizer.Recognize(s)).ToList());
+    }
+
+    /// <summary>The trained threshold of a command, or null (default).</summary>
+    internal double? TrainedThreshold(VoiceCommand command) =>
+        _commandTraining.Thresholds.TryGetValue(command.Name, out var t) ? t : null;
+}

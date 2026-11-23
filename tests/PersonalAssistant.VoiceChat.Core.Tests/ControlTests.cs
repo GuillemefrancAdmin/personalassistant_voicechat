@@ -34,7 +34,8 @@ internal sealed class FakeController : IAssistantController
             throw new ControlException($"voice \"{v}\" is not offered.");
         LastOptions = options;
         State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, BrowsePages = options.BrowsePages ?? State.BrowsePages,
-            AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView };
+            AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView,
+            VoiceCommands = options.VoiceCommands ?? State.VoiceCommands };
         return Task.FromResult(State);
     }
 
@@ -154,6 +155,35 @@ internal sealed class FakeController : IAssistantController
     }
 
     public WebViewImage? WebViewShown { get; set; }
+
+    public Task<CommandOutcome> RunCommandAsync(string name, CancellationToken ct)
+    {
+        Calls.Add("command:" + name);
+        if (name == "continue" && !State.Paused) return Task.FromResult(new CommandOutcome(name, false, "Rien en pause", State));
+        if (name == "pause") State = State with { Paused = true };
+        if (name == "continue") State = State with { Paused = false };
+        return Task.FromResult(new CommandOutcome(name, true, "Commande : " + name, State));
+    }
+
+    public Task<IReadOnlyList<CommandInfo>> ListCommandsAsync(CancellationToken ct)
+    {
+        Calls.Add("commands");
+        IReadOnlyList<CommandInfo> list =
+        [
+            new("pause", "pause", ["pause", "attends"], [], 0.83, true),
+            new("stop", "arrêt", ["stop", "silence"], ["arrête"], 0.85, false),
+        ];
+        return Task.FromResult(list);
+    }
+
+    public IReadOnlyList<byte[]>? LastTraining;
+
+    public Task<TrainOutcome> TrainCommandAsync(string name, IReadOnlyList<byte[]> wavs, CancellationToken ct)
+    {
+        Calls.Add("train:" + name);
+        LastTraining = wavs;
+        return Task.FromResult(new TrainOutcome(name, true, [new("pause", true, 0.93), new("pause", true, 0.97)], 0.83, []));
+    }
 
     public Task<ControlState> SetWebViewExpandedAsync(bool expanded, CancellationToken ct)
     {
@@ -304,8 +334,8 @@ public sealed class ControlServerTests : IAsyncLifetime
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
         Assert.Equal(["ask_audio", "ask_text", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_state", "get_web_view",
-            "hide_web_view", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "record", "refresh_voices", "rename_speaker", "replay",
-            "set_options", "stop", "turn_head"], names);
+            "hide_web_view", "list_commands", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "record", "refresh_voices",
+            "rename_speaker", "replay", "run_command", "set_options", "stop", "train_command", "turn_head"], names);
     }
 
     [Fact]
@@ -677,6 +707,66 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.NotEqual(true, r.IsError);
         Assert.Contains("hide-web-view", _app.Calls);
         Assert.False(Json(r).GetProperty("webView").GetProperty("visible").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Set_options_passes_voice_commands_and_get_state_reports_paused_and_asleep()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voice_commands"] = true });
+        Assert.NotEqual(true, r.IsError);
+        Assert.True(_app.LastOptions!.VoiceCommands);
+        var state = Json(r);
+        Assert.True(state.GetProperty("voiceCommands").GetBoolean());
+        foreach (var field in new[] { "commandModelAvailable", "paused", "asleep" })
+            Assert.True(state.TryGetProperty(field, out _), field);
+        Assert.Contains("voice_commands", ControlTools.OptionNames);
+    }
+
+    [Fact]
+    public async Task Run_command_runs_by_name_and_rejects_an_unknown_one_with_the_list()
+    {
+        await using var client = await Connect();
+        var paused = Json(await client.CallToolAsync("run_command", new Dictionary<string, object?> { ["name"] = "pause" }));
+        Assert.True(paused.GetProperty("done").GetBoolean());
+        Assert.Equal("Commande : pause", paused.GetProperty("notice").GetString());
+        Assert.True(paused.GetProperty("state").GetProperty("paused").GetBoolean());
+        var resumed = Json(await client.CallToolAsync("run_command", new Dictionary<string, object?> { ["name"] = "continue" }));
+        Assert.False(resumed.GetProperty("state").GetProperty("paused").GetBoolean());
+        var nothing = Json(await client.CallToolAsync("run_command", new Dictionary<string, object?> { ["name"] = "continue" }));
+        Assert.False(nothing.GetProperty("done").GetBoolean());
+        Assert.Equal("Rien en pause", nothing.GetProperty("notice").GetString());
+
+        var bad = await client.CallToolAsync("run_command", new Dictionary<string, object?> { ["name"] = "dance" });
+        Assert.True(bad.IsError);
+        Assert.Contains("next_voice", Text(bad));
+        Assert.DoesNotContain("command:dance", _app.Calls);
+    }
+
+    [Fact]
+    public async Task List_commands_gives_phrases_and_thresholds()
+    {
+        await using var client = await Connect();
+        var list = Json(await client.CallToolAsync("list_commands"));
+        var first = list[0];
+        Assert.Equal("pause", first.GetProperty("name").GetString());
+        Assert.Equal(0.83, first.GetProperty("threshold").GetDouble());
+        Assert.True(first.GetProperty("trained").GetBoolean());
+        Assert.Equal("arrête", list[1].GetProperty("transcriptOnly")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Train_command_takes_two_recordings()
+    {
+        await using var client = await Connect();
+        var wav = Convert.ToBase64String(new byte[] { 1, 2, 3 });
+        var r = Json(await client.CallToolAsync("train_command", new Dictionary<string, object?> { ["name"] = "pause", ["wavs_base64"] = new[] { wav, wav } }));
+        Assert.True(r.GetProperty("recognized").GetBoolean());
+        Assert.Equal(0.83, r.GetProperty("threshold").GetDouble());
+        Assert.Equal(2, _app.LastTraining!.Count);
+
+        Assert.True((await client.CallToolAsync("train_command", new Dictionary<string, object?> { ["name"] = "pause", ["wavs_base64"] = new[] { wav } })).IsError);
+        Assert.True((await client.CallToolAsync("train_command", new Dictionary<string, object?> { ["name"] = "dance", ["wavs_base64"] = new[] { wav, wav } })).IsError);
     }
 
     [Fact]

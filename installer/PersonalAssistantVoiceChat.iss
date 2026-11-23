@@ -65,6 +65,10 @@ Source: "{#SourceDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\.env.example"; DestDir: "{app}"; Flags: ignoreversion
 ; « Lire les pages web »: Playwright's driver (node), run from disk next to the exe; it drives the installed Edge.
 Source: "{#SourceDir}\.playwright\*"; DestDir: "{app}\.playwright"; Flags: ignoreversion recursesubdirs
+; « Commandes vocales »: Vosk's native library and its runtime, kept next to the exe (not packed in the single file).
+Source: "{#SourceDir}\lib*.dll"; DestDir: "{app}"; Flags: ignoreversion
+; « Commandes vocales »: Vosk's French command model (deploy\command-model\download.ps1), when it was fetched.
+Source: "{#SourceDir}\models\commands\*"; DestDir: "{app}\models\commands"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist
 ; The built-in 3D head of the talking face.
 Source: "{#SourceDir}\assets\face\*"; DestDir: "{app}\assets\face"; Flags: ignoreversion recursesubdirs
 ; The developer's settings, keys included: installed as .env, replacing any previous one.

@@ -40,6 +40,22 @@ In Répondre mode the app works in two steps: Gemma first transcribes the questi
 
 **Long-term memory sources** (Mem0 in the LiteLLM proxy): when the proxy's Mem0 hook gives the model long-term memories for an answer, it reports them in response headers, and the history entry shows them in a « Mémoire » block under the answer (tag and text). With **Citer la mémoire** (Répondre mode, on by default and remembered) the app asks the proxy for tagged memories, and the model ends each sentence that relies on one with its tag, such as `[M1]`. Those memories are marked « · cité », the others are dimmed. Tags are shown on screen but never read aloud, never sent back as conversation context, and saved with the conversation. The hook only gives memories to keys opted in with `metadata.mem0` and skips the `gemma-audio` group, so in this app memories reach the relay continuation (`CONTINUE_MODEL`). Only memories close to the question are given (score at least 0.66, and close to the best one), each with the date it was stored, as past notes that are never current information; new memories come only from what you say, not from the assistant's answers. Every answer stream names the question to the hook (`X-Mem0-Query`), so memories are searched and stored from the question, not from the continuation's « continue » instruction. The header contract is in [deploy/litellm/README.md](deploy/litellm/README.md).
 
+**Voice commands** (option **Commandes vocales** in Réglages, on by default and remembered): a short command said on its own acts at once, without going through Gemma. Every recording of 3 s of speech or less is first checked on the PC by [Vosk](https://alphacephei.com/vosk/)'s small French model (`COMMAND_MODEL`, about 41 MB, from `deploy\command-model\download.ps1`), limited to the command phrases, in about 30–100 ms. It runs only when the whole recording is exactly one phrase, with every word at a confidence of 0.85 or more, so a question, a sentence containing a command word, or a noise goes to Gemma as before. Without the model, or when unsure, Gemma's transcript is used instead: a recording transcribed as exactly a command (« Arrête ! ») runs it, only slower.
+
+| Command | Said | Also understood from the transcript |
+| --- | --- | --- |
+| Pause / continue the spoken answer | « pause », « attends » / « continue », « reprends » | |
+| Stop the answer (listening stays on) | « stop », « silence », « assez », « tais-toi » | « arrête », « arrêtez », « ça suffit » |
+| Replay the last answer | « redis », « encore une fois », « rejoue » | « répète » |
+| New conversation | « nouvelle conversation » | |
+| Next / previous voice | « change de voix », « voix suivante » / « ancienne voix » | « voix précédente » |
+| Other head / male / female | « change de visage » / « visage homme » / « visage femme » | |
+| Sleep / wake | « mets-toi en veille » / « reviens » | « réveille-toi » (not while asleep) |
+| Web view: enlarge / shrink / close | « agrandis la page » / « petite page », « remets la page » / « ferme la page » | « réduis la page » |
+| Show this list | « quelles sont les commandes » | |
+
+The small model lacks some natural forms (« arrête », « répète », « réveille »…), so those only work through the transcript; they are kept out of the model's phrase list so they can never be misheard as another command. A command shows a short notice (« Commande : pause ») and a soft click, is never spoken, and adds nothing to the conversation. **Speaking over an answer pauses it** (it used to stop it) until what you said is understood: « pause » keeps it paused, « continue » resumes it from the same word, another command lets it go on, and a question drops it as before. A **⏸ / ▶** button next to Arrêter does the same. **Asleep** (« mets-toi en veille »), hands-free listening goes on but ignores everything except « reviens » (banner « En veille », with a Réveiller button); turning hands-free off ends it. **Entraîner les commandes** (under the option) has you say each command twice: a command recognized both times keeps its own confidence threshold (the lower confidence minus 0.1, from 0.6 to 0.9) in `voice-commands.json` next to the preferences, no audio kept; one that isn't recognized shows what was heard and suggests its synonyms. Checked with two synthetic voices, every model phrase was recognized at 1.00 except one « tais-toi » (0.47), and none of 22 real recordings of questions and noises was taken for a command (`openspec/changes/archive/*-add-voice-commands/recognition-check.md`). Speaker mood is not detected: Gemma 4 E4B answered « calme » or « neutre » for every recording tried.
+
 **Speaker recognition** (option **Reconnaître les voix** in Répondre mode, on by default and remembered; needs at least one enrolled voice): the assistant recognises who is speaking and calls them by their first name. Each person enrols once in the settings panel, under **Voix reconnues** (**Ajouter une voix**): a first name and three short sentences read aloud (at least 2 s of speech each). A small speaker-embedding model (WeSpeaker ResNet34, about 25 MB, run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the CPU) turns each recording into a voice print; while Gemma transcribes the question, the app compares the recording with the enrolled voices (about 30 ms, in parallel; the answer never waits more than 50 ms for it). The best match is the speaker if its cosine similarity reaches `SPEAKER_THRESHOLD`; otherwise, or for a recording with less than `SPEAKER_MIN_AUDIO_MS` of speech (a « oui » that confirms a search), the question is answered as usual, without a name: recognition personalises, it never refuses anyone. The assistant says the name when it greets (the first answer of the session or of a conversation, and when the known speaker changes); otherwise it only knows it, for « Comment je m'appelle ? ». Voice prints are kept in one local file (`speakers.json` next to the preferences, or `SPEAKER_PROFILES_PATH`) with no audio, and are never sent anywhere. Download the model once with `.\deploy\speaker-model\download.ps1`. sherpa-onnx needs the Microsoft Visual C++ runtime.
 
 ## Conversations
@@ -105,7 +121,7 @@ Every choice above is remembered in `%APPDATA%\PersonalAssistantVoiceChat\prefer
 - To run a published build: the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) and the ASP.NET Core Runtime 10 (used by the [local control point](#local-control-point-for-an-ai-agent)); the installer bundles both. To build: the .NET 10 SDK.
 - A LiteLLM proxy with a model that **accepts `input_audio`** content
 - [Voice Studio](https://github.com/debpalash/VoiceStudio) for reading answers aloud
-- Optional: a stronger model for relay mode (LM Studio), SearXNG + LiteLLM `search_tools` for web search, the speaker model for "Reconnaître les voix"
+- Optional: a stronger model for relay mode (LM Studio), SearXNG + LiteLLM `search_tools` for web search, the command model for "Commandes vocales" (`deploy\command-model\download.ps1`), the speaker model for "Reconnaître les voix"
 
 The backend behind LiteLLM must support audio input. **LM Studio does not**: it rejects any content other than `text` and `image_url`. One setup that works is llama.cpp's `llama-server` (CUDA image) serving `gemma-4-E4B-it` GGUF with its audio `mmproj` file, run with `--reasoning off`. You then register it in the LiteLLM `config.yaml`:
 
@@ -130,6 +146,7 @@ git clone https://github.com/GuillemefrancAdmin/personalassistant_voicechat.git
 cd personalassistant_voicechat
 copy .env.example .env                      # then fill in your LiteLLM and Voice Studio URLs and keys
 .\deploy\speaker-model\download.ps1         # optional: speaker recognition
+.\deploy\command-model\download.ps1         # optional: voice commands without Gemma (about 41 MB)
 dotnet build -c Release
 dotnet test
 dotnet run --project src\PersonalAssistant.VoiceChat.App -c Release
@@ -192,6 +209,7 @@ When the app starts (in Répondre mode with reading aloud), it loads every model
 | `BROWSE_WAIT_TEXT` | `Je consulte la page…` | Said once when browsing takes more than 3 s |
 | `BROWSE_OPEN_TEXT` | `Je vais voir sur ce site.` | Said when you name a site, before it is opened |
 | `CONVERSATION_MAX_CHARS` | `8000` | Conversation option: most characters of earlier questions and answers sent with each answer (latest whole turns first, about 2,500 tokens); `0` sends none |
+| `COMMAND_MODEL` | `models\commands\vosk-model-small-fr-0.22` | Vosk French model folder for **Commandes vocales** (relative paths start at the folder holding `.env`); missing, commands work from Gemma's transcript only |
 | `SPEAKER_MODEL` | `models\speaker\wespeaker_en_voxceleb_resnet34_LM.onnx` | Speaker-embedding model (relative paths start at the folder holding `.env`). Voices enrolled with one model can't be used with another |
 | `SPEAKER_PROFILES_PATH` | `speakers.json` next to the preferences | The enrolled voices (first names and voice prints, no audio). Files enrolled with the former web app load as is |
 | `SPEAKER_THRESHOLD` | `0.5` | Lowest cosine similarity (0 to 1) at which a voice is taken for an enrolled one. Too low names the wrong person, too high loses the name |
@@ -230,8 +248,8 @@ claude mcp add --transport http personalassistant http://127.0.0.1:8765/mcp --he
 
 | Tool | What it does |
 | --- | --- |
-| `get_state` | Mode, options, voice and voices offered, hands-free state (off / listening / speech), whether an answer is being generated or spoken, the pending search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, `cite_memory`, `auto_search`, `show_web_view`, `web_view` (whether the panel is shown, with its page's title and address, and whether it is enlarged), `browse_pages` and whether the browser is available (`browser_status` says why not) |
-| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free, animated face) and start or stop listening. Also `face_model` (`female`, `male`, or the path of a `.vrm` / `.glb` file, refused with the window's reason when it cannot be used), `side_view` (`conversations`, `settings`, `voices`, `server`; opens the side bar), `side_bar`, `history_pane`, `cite_memory` (« Citer la mémoire »), `browse_pages` (« Lire les pages web »), `auto_search` (« Recherche automatique ») and `show_web_view` (« Afficher la page web »). Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
+| `get_state` | Mode, options, voice and voices offered, hands-free state (off / listening / speech), whether an answer is being generated or spoken, the pending search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, `cite_memory`, `auto_search`, `show_web_view`, `voice_commands` with `command_model_available` (and why not), `paused`, `asleep`, `web_view` (whether the panel is shown, with its page's title and address, and whether it is enlarged), `browse_pages` and whether the browser is available (`browser_status` says why not) |
+| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free, animated face) and start or stop listening. Also `face_model` (`female`, `male`, or the path of a `.vrm` / `.glb` file, refused with the window's reason when it cannot be used), `side_view` (`conversations`, `settings`, `voices`, `server`; opens the side bar), `side_bar`, `history_pane`, `cite_memory` (« Citer la mémoire »), `browse_pages` (« Lire les pages web »), `auto_search` (« Recherche automatique »), `show_web_view` (« Afficher la page web ») and `voice_commands` (« Commandes vocales »). Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
 | `ask_text` | Ask a question as text (Répondre mode): answered like a spoken one (relay, web search and « oui » / « non », conversation, reading aloud, history), without transcription. `wait=true` returns the answer, its stats, its long-term memories (tag, text, cited) and the web pages read (title, url) |
 | `ask_audio` | Send a WAV (PCM 16-bit or float 32-bit, mono or stereo, 16 kHz or more, at most 60 s) by path or base64. `as=recording`: processed like push-to-record. `as=microphone`: played in real time into the voice detection in place of the microphone (listening must be on), to test speech start, barge-in and dropped bursts; the real microphone is ignored meanwhile |
 | `stop` | Same as Arrêter / Escape |
@@ -249,9 +267,12 @@ claude mcp add --transport http personalassistant http://127.0.0.1:8765/mcp --he
 | `record` | Push-to-record with the real microphone: `action=start`, `stop` (sends it; `wait=true` returns the answer or transcript) or `cancel` (discards it) |
 | `turn_head` | Turn the 3D head (`yaw`, `pitch` in degrees, pitch at most ±35) or face the viewer again (`reset=true`); a turn made with the mouse shows in `get_state` too |
 | `hide_web_view` | Close the web view panel as its × does (hidden for the current answer; it shows again the next time pages are read) |
+| `run_command` | Run a voice command by name exactly as if it had been said (`pause`, `continue`, `stop`, `repeat`, `new_conversation`, `next_voice`, `previous_voice`, `change_avatar`, `male_head`, `female_head`, `sleep`, `wake`, `expand_web_view`, `shrink_web_view`, `close_web_view`, `help`); returns the notice (« Commande : … » or why nothing was done) and the state |
+| `list_commands` | The voice commands with their phrases (model and transcript-only) and the threshold in use (trained or 0.85) |
+| `train_command` | Train one command on the user's voice from two WAV recordings (paths or base64), as « Entraîner les commandes »; returns what was heard and the threshold kept |
 | `expand_web_view` | Enlarge the web view to the whole window (`expanded=true`) or put it back (`false`), as its ⛶ button; refused when no page is shown |
 | `get_web_view` | The picture the web view panel shows now (JPEG) with its title and address, or « No page is shown » |
-| `get_events` | Live events after a sequence number (question, answer text, searches, speaker, memories, pages read and skipped, web view shown and hidden, completed (with each memory marked cited or not), voice started and stopped, listening state, speech started, confirmed, ended and dropped (with the reason: too short or too quiet), replay started and stopped, conversation opened and deleted, recognised voices changed, errors), with an optional wait of up to 30 s |
+| `get_events` | Live events after a sequence number (question, answer text, searches, speaker, memories, pages read and skipped, web view shown and hidden, voice commands run (name, phrase heard, confidence, source), asleep and awake, completed (with each memory marked cited or not), voice started and stopped, listening state, speech started, confirmed, ended and dropped (with the reason: too short or too quiet), replay started and stopped, conversation opened and deleted, recognised voices changed, errors), with an optional wait of up to 30 s |
 
 **Every window action has its control command.** Each button and each remembered setting is reachable through a tool or a `set_options` option, except the few listed with their reason in `src/PersonalAssistant.VoiceChat.App/Control/ControlCoverage.cs` (copy to the clipboard, divider widths). `ControlCoverageTests` fails when a new action or setting has neither, so new features come with their command; see [AGENTS.md](AGENTS.md).
 
@@ -283,7 +304,7 @@ Up to the port, this was a Python web app: `server.py` (FastAPI) served a React 
 │   ├── PersonalAssistant.VoiceChat.Core/   # Settings, LiteLLM and Voice Studio clients, answer pipeline,
 │   │                                       # web search, conversation, saved conversations and replay,
 │   │                                       # speakers, audio DSP, VAD, lip-sync analysis, the CPU 3D renderer and
-│   │                                       # the browse planner (no UI)
+│   │                                       # the browse planner and the voice commands (Vosk) (no UI)
 │   ├── PersonalAssistant.VoiceChat.Browser/ # Headless Edge through Playwright, network guard (« Lire les pages web »)
 │   ├── PersonalAssistant.VoiceChat.Control/ # Local control point (MCP) for an AI agent
 │   └── PersonalAssistant.VoiceChat.App/    # WPF: window, view models, WASAPI capture and playback
@@ -292,7 +313,7 @@ Up to the port, this was a Python web app: `server.py` (FastAPI) served a React 
 ├── tools/head-asset/              # Rebuilds the head with Blender + MPFB; HeadStills renders review stills
 ├── tools/answer-eval/             # Reliability check of answers against the live models (see below)
 ├── installer/                     # Inno Setup installer
-├── deploy/                        # Services: gemma-audio, voicestudio, litellm, searxng, lm-studio, speaker model
+├── deploy/                        # Services: gemma-audio, voicestudio, litellm, searxng, lm-studio, speaker and command models
 ├── docs/docker-containers.md      # GPU placement, VRAM budget, checks, troubleshooting
 ├── openspec/                      # Change proposals and specs
 └── .env.example                   # Configuration template

@@ -28,6 +28,15 @@ public static class ControlCoverage
         ["MainViewModel.ToggleHistoryCommand"] = new Option("history_pane"),
         ["MainViewModel.HideWebViewCommand"] = new Tool("hide_web_view"),
         ["MainViewModel.ToggleWebViewExpandedCommand"] = new Tool("expand_web_view"),
+        ["MainViewModel.TogglePauseAnswerCommand"] = new Tool("run_command"),
+        ["MainViewModel.WakeUpCommand"] = new Tool("run_command"),
+        ["MainViewModel.RunHelpCommand"] = new Tool("run_command"),
+        ["MainViewModel.CloseCommandHelpCommand"] = new Exempt("only closes the command list on screen; list_commands gives it"),
+        // The window's step-by-step training (record, skip, finish) is one call per command for an agent.
+        ["MainViewModel.StartCommandTrainingCommand"] = new Tool("train_command"),
+        ["MainViewModel.RecordCommandSampleCommand"] = new Tool("train_command"),
+        ["MainViewModel.SkipCommandTrainingCommand"] = new Tool("train_command"),
+        ["MainViewModel.CancelCommandTrainingCommand"] = new Tool("train_command"),
         // The window's step-by-step enrolment (name, then three sentences with the record button) is one call for an agent.
         ["MainViewModel.StartEnrollmentCommand"] = new Tool("enroll_speaker"),
         ["MainViewModel.CancelEnrollmentCommand"] = new Tool("enroll_speaker"),
@@ -52,6 +61,7 @@ public static class ControlCoverage
         ["BrowsePages"] = new Option("browse_pages"),
         ["AutoSearch"] = new Option("auto_search"),
         ["ShowWebView"] = new Option("show_web_view"),
+        ["VoiceCommands"] = new Option("voice_commands"),
         ["Conversation"] = new Option("conversation"),
         ["RecognizeSpeakers"] = new Option("recognize_speakers"),
         ["HandsFree"] = new Option("hands_free"),

@@ -11,6 +11,7 @@ using PersonalAssistant.VoiceChat.App.Control;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Browsing;
+using PersonalAssistant.VoiceChat.Core.Commands;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Face3D;
 using PersonalAssistant.VoiceChat.Core.History;
@@ -62,7 +63,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Hands-free state (the detector runs on the capture thread).
     private VoiceActivityDetector? _vad;
     /// <summary>The assistant's voice or a replay is playing: voice detection uses the raised threshold.</summary>
-    private bool _speakingForVad => _voiceForVad || _replayForVad;
+    private bool _speakingForVad => (_voiceForVad && !_answerPausedForVad) || _replayForVad;
 
     // Voices from Voice Studio (null until loaded), filtered by VOICE_STUDIO_VOICES.
     private VoiceList? _voiceList;
@@ -159,6 +160,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ShowWebView = prefs.ShowWebView;
         WebView.Enabled = ShowWebView;
         CiteMemory = prefs.CiteMemory;
+        InitVoiceCommands(appDirectory ?? AppContext.BaseDirectory, prefs.VoiceCommands);
         ConversationEnabled = prefs.Conversation;
         RecognizeSpeakers = prefs.RecognizeSpeakers;
         HandsFree = prefs.HandsFree;
@@ -531,7 +533,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(StatusText), nameof(ModeEnabled), nameof(RecordButtonEnabled), nameof(ShowStreaming), nameof(CanReplay))]
     public partial bool IsProcessing { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(CanReplay))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(CanReplay), nameof(ShowPauseButton))]
     public partial bool IsSpeaking { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowLivePreview))]
@@ -1038,6 +1040,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (value) StartListening();
         else StopListening();
+        if (!value) Asleep = false; // sleep is a state of hands-free listening
     }
 
     // ---- Startup ------------------------------------------------------------------------
@@ -1364,19 +1367,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _cancelRecording = true;
             StopRecording();
         }
-        if (_answerCts is not null)
-        {
-            _answerCts.Cancel();
-            _answerCts = null;
-            _currentMessageId = null;
-            IsProcessing = false;
-            SetStreamingText("");
-            StreamingQuestion = "";
-        }
+        CancelAnswer();
         Listening = false;
     }
 
-    private void StopVoice() => _speech.StopVoice(_currentMessageId);
+    /// <summary>Drops the answer being generated.</summary>
+    private void CancelAnswer()
+    {
+        if (_answerCts is null) return;
+        _answerCts.Cancel();
+        _answerCts = null;
+        _currentMessageId = null;
+        IsProcessing = false;
+        SetStreamingText("");
+        StreamingQuestion = "";
+    }
+
+    private void StopVoice()
+    {
+        _speech.StopVoice(_currentMessageId);
+        ClearPause();
+    }
 
     // ---- Push-to-record -----------------------------------------------------------------
 
@@ -1470,12 +1481,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "empty" });
             return;
         }
+        if (IsTrainingCommands)
+        {
+            _ = HandleTrainingRecordingAsync(frames, _mic.SampleRate);
+            return;
+        }
         if (IsEnrolling)
         {
             _ = HandleEnrollmentRecordingAsync(frames, _mic.SampleRate);
             return;
         }
-        _ = ProcessAudioAsync(frames, _mic.SampleRate, _stopTimestamp, control);
+        _ = HandlePushRecordingAsync(frames, _mic.SampleRate, _stopTimestamp, control);
     }
 
     private async Task SendLiveChunkAsync()
@@ -1521,6 +1537,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private volatile bool _injecting;
     // The question an agent's microphone audio belongs to, until speech ends (or the audio ends).
     private ControlQuestion? _injectedQuestion;
+    private readonly SemaphoreSlim _injectLock = new(1, 1);
 
     /// <summary>Plays an agent's audio into the voice detection in real time, in place of the
     /// microphone (hands-free listening must be on). Its question is the speech that ends meanwhile.</summary>
@@ -1528,16 +1545,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var frames = WavDecoder.ToFrames(mono, sampleRate, _mic.SampleRate, MicrophoneCapture.FrameSize, InjectionTailS);
         AppLog.Write($"control: microphone audio, {mono.Length * 1000.0 / sampleRate:0} ms at {sampleRate} Hz");
-        if (Interlocked.Exchange(ref _injectedQuestion, control) is { } earlier)
-            earlier.Done.TrySetResult(new QuestionResult { Id = earlier.Id, Status = "replaced" });
-        _injecting = true;
+        // One at a time: a command's result comes back at the end of its speech, while its silent tail still plays; a
+        // second clip played meanwhile would feed the detector twice as fast (and end the first one's mic block early).
+        await _injectLock.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (Interlocked.Exchange(ref _injectedQuestion, control) is { } earlier)
+                earlier.Done.TrySetResult(new QuestionResult { Id = earlier.Id, Status = "replaced" });
+            _injecting = true;
             await AudioInjector.PlayAsync(frames, _mic.SampleRate, HandleMicFrame).ConfigureAwait(false);
         }
         finally
         {
             _injecting = false;
+            _injectLock.Release();
         }
         // No speech ended while it played: a burst too short, or nothing loud enough.
         if (Interlocked.CompareExchange(ref _injectedQuestion, null, control) == control)
@@ -1558,18 +1579,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (vad is null) return;
         var result = vad.Process(frame, _mic.SampleRate, _speakingForVad);
         LogSpeechLevel(frame, vad);
-        // Barge-in: while the assistant speaks, its voice stops only once the speech is real
-        // (long enough not to be dropped), so a knock or a breath doesn't cut the answer.
+        // Barge-in: while the assistant speaks, its voice pauses only once the speech is real
+        // (long enough not to be dropped), so a knock or a breath doesn't cut the answer. What was
+        // said decides at the end: a command acts on the paused answer, a question drops it.
         if (_bargeInPending && vad.SpeechConfirmed)
         {
             _bargeInPending = false;
-            AppLog.Write("vad: speech confirmed, interrupting the assistant");
+            AppLog.Write("vad: speech confirmed, pausing the assistant");
             Report("speech_confirmed");
             Post(() =>
             {
                 if (_vad != vad) return;
-                _replay.Stop();
-                StopVoice();
+                PauseForBargeIn();
             });
         }
         switch (result.Event)
@@ -1582,7 +1603,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Post(() =>
                 {
                     if (_vad != vad) return;
-                    if (interruptNow) StopVoice();
+                    if (interruptNow && !AnswerPaused) StopVoice(); // a paused answer waits for what is said
                     VadState = VadState.Speech;
                 });
                 break;
@@ -1594,6 +1615,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 var rate = _mic.SampleRate;
                 var interrupt = _bargeInPending; // a question long enough to be sent is real speech
                 _bargeInPending = false;
+                var silenceMs = result.SilenceMs;
                 var control = _injecting ? Interlocked.Exchange(ref _injectedQuestion, null) : null;
                 Report("speech_ended", new { ms = Math.Round(frames.Sum(f => f.Length) * 1000.0 / rate), pause_ms = Math.Round(result.SilenceMs) });
                 Post(() =>
@@ -1603,13 +1625,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "stopped" });
                         return;
                     }
-                    if (interrupt)
-                    {
-                        _replay.Stop();
-                        StopVoice();
-                    }
                     VadState = VadState.Listening;
-                    _ = ProcessAudioAsync(frames, rate, stop, control);
+                    _ = HandleHandsFreeRecordingAsync(frames, rate, stop, control, silenceMs, interrupt);
                 });
                 break;
             case VadEvent.SpeechDropped:
@@ -1625,7 +1642,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         WavEncoder.Encode16BitMono(Resampler.To16kMono([.. dropped], droppedRate), Resampler.ModelSampleRate), dropped: true));
                 }
                 Report("speech_dropped", new { reason = result.TooQuiet ? "too_quiet" : "too_short" });
-                Post(() => { if (_vad == vad) VadState = VadState.Listening; });
+                var shortBurst = result.TooQuiet ? null : result.Frames?.ToList();
+                var burstRate = _mic.SampleRate;
+                var burstSilence = result.SilenceMs;
+                Post(() =>
+                {
+                    if (_vad != vad) return;
+                    VadState = VadState.Listening;
+                    if (_pausedByBargeIn) ResumeVoice(); // not speech after all: the answer goes on
+                    // Too short for a question, but maybe a one-word command (« stop »).
+                    if (shortBurst is { Count: > 0 }) _ = HandleShortBurstAsync(shortBurst, burstRate, burstSilence);
+                });
                 break;
         }
     }
@@ -1754,6 +1781,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StreamingQuestion = "";
         StreamingSearches = SearchLines.Empty;
         WebView.Reset(); // the previous answer's page goes away
+        if (AnswerPaused || _pausedByBargeIn) StopVoice(); // a new question drops the paused answer
         var mode = Mode;
         // A proposed search is answered by the next recording only.
         var pending = _pendingSearch;
@@ -1818,10 +1846,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             AppLog.Write($"send {mode}: audio={request.AudioMs} ms, convert={request.ConvertMs} ms, wav={request.Wav.Length} bytes, expressive={request.Expressive}, relay={request.Relay}, webSearch={request.WebSearch}, pending={(pending is null ? "-" : pending.Query)}, recognize={request.RecognizeSpeakers}");
             var tStart = _time.GetTimestamp();
             double? clientFirstTokenMs = null;
+            VoiceCommand? spokenCommand = null; // the transcript is exactly a command: no answer
             await foreach (var e in _pipeline.RunAsync(request, cts.Token))
             {
                 switch (e)
                 {
+                    case QuestionReady q when textQuestion is null && mode == PipelineMode.Answer && IsTranscriptCommand(q.Text, out var said):
+                        spokenCommand = said;
+                        question = q.Text;
+                        break;
                     case QuestionReady q:
                         question = q.Text;
                         StreamingQuestion = q.Text;
@@ -1882,6 +1915,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         stats.Update(s => s with { Server = c.Stats, ClientFirstTokenMs = clientFirstTokenMs, ClientTotalMs = total });
                         break;
                 }
+                if (spokenCommand is not null) break;
+            }
+            if (spokenCommand is not null)
+            {
+                await cts.CancelAsync(); // the answer is not made
+                _pendingSearch ??= pending; // a proposed search was not answered by this
+                _recorder.Discard(msg.Id);
+                SetStreamingText("");
+                StreamingQuestion = "";
+                StreamingSearches = SearchLines.Empty;
+                LiveText = "";
+                var notice = RunCommand(spokenCommand, "transcript", question);
+                Finish("command");
+                Report("completed", new { id = msg.Id, control_id = control?.Id, status = "command", question, notice });
+                return;
             }
             if (full.Length > 0 && speak)
                 foreach (var chunk in chunker.Feed(full, true)) _speech.Enqueue(chunk, msg);
@@ -2014,6 +2062,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 WebSearch = WebSearch,
                 CiteMemory = CiteMemory,
                 BrowsePages = BrowsePages,
+                VoiceCommands = VoiceCommandsEnabled,
                 AutoSearch = AutoSearch,
                 ShowWebView = ShowWebView,
                 Conversation = ConversationEnabled,
@@ -2050,6 +2099,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _mic.Dispose();
         _playback.Dispose();
         _speakers.Dispose();
+        _commandRecognizer.Dispose();
         try { _pageBrowser.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3)); }
         catch (AggregateException) { } // closing Edge must not block the exit
     }

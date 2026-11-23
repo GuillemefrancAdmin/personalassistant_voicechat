@@ -68,15 +68,19 @@ While listening, the app SHALL track the background noise level on every frame, 
 - **THEN** no speech start is detected, because the floor climbs to the noise level
 
 ### Requirement: Speech start interrupts the assistant
-When speech is detected, the app SHALL stop the voice currently playing and drop the rest of the answer being read. While the assistant is speaking, it SHALL do so only once the speech is confirmed, that is once it would no longer be dropped (500 ms of voiced time including the 400 ms before detection, and enough time at a voice's level), so a knock, a breath or a faint sound does not cut the answer; a burst that is dropped SHALL leave the answer playing.
+When speech is confirmed while the assistant is speaking (it would no longer be dropped), the app SHALL pause the voice at once. When the recording ends, a command SHALL act on the paused answer. Anything else SHALL stop it and drop the rest of the answer, as a new question replaces it. A burst that is never confirmed SHALL leave the answer playing, and a confirmed recording that is dropped SHALL resume it.
 
 #### Scenario: Barge-in
-- **WHEN** the assistant is reading an answer and the user starts speaking
-- **THEN** the voice stops about 0.1 s after speech is detected
+- **WHEN** the assistant is reading an answer and the user starts asking a question
+- **THEN** the voice goes quiet about 0.1 s after the speech is confirmed, and the answer is dropped when the question is sent
 
 #### Scenario: Knock during an answer
 - **WHEN** the assistant is reading an answer and a short loud sound (a knock, a breath) is detected as speech, then dropped as too short
 - **THEN** the answer keeps playing
+
+#### Scenario: Pause over the voice
+- **WHEN** the assistant is reading an answer and the user says « pause »
+- **THEN** the voice goes quiet as the word starts and stays paused, and « continue » resumes it from the same point
 
 ### Requirement: Audio before speech start
 The recording SHALL begin with the 400 ms of audio from just before speech was detected, so the first syllable is not cut.
