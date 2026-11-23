@@ -235,7 +235,8 @@ public sealed partial class PlaywrightPageBrowser(string channel, NetworkGuard? 
         }
     }
 
-    /// <summary>Chromium's screencast of one page: JPEG frames as the page paints, at most one every
+    /// <summary>Chromium's screencast of one page: JPEG frames at the page's full size (sharp when the view fills the
+    /// window), as the page paints, at most one every
     /// <see cref="MinFrameGap"/>, each acknowledged so the browser keeps sending.</summary>
     private sealed class Screencast
     {
@@ -257,7 +258,7 @@ public sealed partial class PlaywrightPageBrowser(string channel, NetworkGuard? 
                 cdp.Event("Page.screencastFrame").OnEvent += (_, e) => cast.OnFrame(e);
                 await cdp.SendAsync("Page.startScreencast", new Dictionary<string, object>
                 {
-                    ["format"] = "jpeg", ["quality"] = 50, ["maxWidth"] = 640, ["maxHeight"] = 400, ["everyNthFrame"] = 1,
+                    ["format"] = "jpeg", ["quality"] = 60, ["maxWidth"] = ViewportWidth, ["maxHeight"] = ViewportHeight, ["everyNthFrame"] = 1,
                 }).ConfigureAwait(false);
                 return cast;
             }

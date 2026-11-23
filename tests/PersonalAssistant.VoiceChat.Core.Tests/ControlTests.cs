@@ -155,6 +155,14 @@ internal sealed class FakeController : IAssistantController
 
     public WebViewImage? WebViewShown { get; set; }
 
+    public Task<ControlState> SetWebViewExpandedAsync(bool expanded, CancellationToken ct)
+    {
+        Calls.Add($"expand-web-view:{expanded}");
+        if (!State.WebView.Visible) throw new ControlException("No page is shown in the web view.");
+        State = State with { WebView = State.WebView with { Expanded = expanded } };
+        return Task.FromResult(State);
+    }
+
     public Task<WebViewImage> GetWebViewAsync(CancellationToken ct)
     {
         Calls.Add("get-web-view");
@@ -295,7 +303,7 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "delete_conversation", "delete_speaker", "enroll_speaker", "get_events", "get_history", "get_state", "get_web_view",
+        Assert.Equal(["ask_audio", "ask_text", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_state", "get_web_view",
             "hide_web_view", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "record", "refresh_voices", "rename_speaker", "replay",
             "set_options", "stop", "turn_head"], names);
     }
@@ -669,6 +677,22 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.NotEqual(true, r.IsError);
         Assert.Contains("hide-web-view", _app.Calls);
         Assert.False(Json(r).GetProperty("webView").GetProperty("visible").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Expand_web_view_fills_the_window_and_is_refused_with_no_page()
+    {
+        await using var client = await Connect();
+        var none = await client.CallToolAsync("expand_web_view", new Dictionary<string, object?> { ["expanded"] = true });
+        Assert.True(none.IsError);
+        Assert.Contains("No page is shown", Text(none));
+
+        _app.State = _app.State with { WebView = new WebViewState(true, "Cinéma Opéra", "https://cine.ex/") };
+        var big = await client.CallToolAsync("expand_web_view", new Dictionary<string, object?> { ["expanded"] = true });
+        Assert.True(Json(big).GetProperty("webView").GetProperty("expanded").GetBoolean());
+        var back = await client.CallToolAsync("expand_web_view", new Dictionary<string, object?> { ["expanded"] = false });
+        Assert.False(Json(back).GetProperty("webView").GetProperty("expanded").GetBoolean());
+        Assert.Contains("expand-web-view:True", _app.Calls);
     }
 
     [Fact]

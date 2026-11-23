@@ -55,6 +55,8 @@ public sealed record UserPreferences
     public string FaceBuiltIn { get; init; } = "male";
     /// <summary>Width of the side bar in pixels (the divider's position).</summary>
     public double ListPaneWidth { get; init; } = 300;
+    /// <summary>Height of the web view docked under the chat messages (right pane), in pixels (the divider's position).</summary>
+    public double WebViewHeight { get; init; } = 260;
     /// <summary>What the side bar shows: "conversations", "settings", "voices" or "server".</summary>
     public string SideView { get; init; } = "conversations";
     /// <summary>The side bar is shown (the activity bar always is).</summary>

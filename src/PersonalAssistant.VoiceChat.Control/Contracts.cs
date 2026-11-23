@@ -68,13 +68,17 @@ public interface IAssistantController
     /// <summary>The picture the web view panel shows now (JPEG) with its title and address; <see cref="WebViewImage.Jpeg"/> is
     /// null when no page is shown.</summary>
     Task<WebViewImage> GetWebViewAsync(CancellationToken ct);
+
+    /// <summary>Same as the ⛶ button of the web view: fill the window (true) or go back to its place (false). Refused when no
+    /// page is shown.</summary>
+    Task<ControlState> SetWebViewExpandedAsync(bool expanded, CancellationToken ct);
 }
 
 /// <summary>What the web view panel shows: a JPEG of the page, its title and address; empty when nothing is shown.</summary>
 public sealed record WebViewImage(byte[]? Jpeg, string? Title, string? Url);
 
 /// <summary>The web view panel in the state: whether it is shown and the page it shows.</summary>
-public sealed record WebViewState(bool Visible, string? Title, string? Url);
+public sealed record WebViewState(bool Visible, string? Title, string? Url, bool Expanded = false);
 
 /// <summary>What <c>replay</c> plays: one entry, all of them, or nothing (stop).</summary>
 public sealed record ReplayRequest(int? Entry, bool All, bool Stop);

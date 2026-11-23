@@ -203,6 +203,60 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- The web view's content (picture, caption, ⛶ and ×), shown docked, floating or full window -->
+        <DataTemplate x:Key="WebViewPanel" DataType="{x:Type vm:WebViewViewModel}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Bottom" Margin="4,5,2,2">
+                    <Button DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10" Width="22" Height="22" Padding="0"
+                            Style="{StaticResource FlatButton}" Command="{Binding DataContext.HideWebViewCommand, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="WebViewClose" AutomationProperties.Name="Fermer la page web" ToolTip="Fermer (revient à la prochaine page lue)" />
+                    <Button DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" FontSize="10" Width="22" Height="22" Padding="0" Margin="0,0,4,0"
+                            Command="{Binding DataContext.ToggleWebViewExpandedCommand, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="WebViewExpand">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource FlatButton}">
+                                <Setter Property="Content" Value="&#xE740;" />
+                                <Setter Property="ToolTip" Value="Agrandir à toute la fenêtre" />
+                                <Setter Property="AutomationProperties.Name" Value="Agrandir la page web" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Expanded}" Value="True">
+                                        <Setter Property="Content" Value="&#xE73F;" />
+                                        <Setter Property="ToolTip" Value="Remettre à sa place" />
+                                        <Setter Property="AutomationProperties.Name" Value="Réduire la page web" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <TextBlock Text="{Binding Caption}" Style="{StaticResource MonoLabel}" FontSize="10" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="{Binding Url}" />
+                </DockPanel>
+                <Grid Background="#FF0B0B0E" ClipToBounds="True">
+                    <Image Source="{Binding Image}" Stretch="Uniform" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"
+                           Visibility="{Binding HasImage, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="{Binding Message}" Style="{StaticResource MonoLabel}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12"
+                               Visibility="{Binding HasMessage, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="Chargement…" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.5">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource MonoLabel}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasImage}" Value="False" />
+                                            <Condition Binding="{Binding HasMessage}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </DockPanel>
+        </DataTemplate>
+
     </Window.Resources>
 
     <Window.InputBindings>
@@ -647,152 +701,145 @@
                         </DockPanel>
                     </DockPanel>
                 </Border>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Margin="20,16,20,40">
-                        <!-- Live preview -->
-                        <Border Style="{StaticResource Card}" BorderBrush="#4D38BDF8" Margin="0,0,0,24"
-                                Visibility="{Binding ShowLivePreview, Converter={StaticResource Visible}}">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <Ellipse Width="8" Height="8" Fill="{StaticResource Blue}" Margin="0,0,8,0">
-                                        <Ellipse.Triggers>
-                                            <EventTrigger RoutedEvent="Loaded">
-                                                <BeginStoryboard Storyboard="{StaticResource Pulse}" />
-                                            </EventTrigger>
-                                        </Ellipse.Triggers>
-                                    </Ellipse>
-                                    <TextBlock Text="LIVE PREVIEW" Style="{StaticResource CardHeader}" Foreground="{StaticResource BlueSoft}" />
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" MinHeight="120" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="{Binding WebViewDockHeight, Mode=TwoWay, Converter={x:Static vm:PixelGridLength.Instance}}" />
+                    </Grid.RowDefinitions>
+                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="20,16,20,40">
+                            <!-- Live preview -->
+                            <Border Style="{StaticResource Card}" BorderBrush="#4D38BDF8" Margin="0,0,0,24"
+                                    Visibility="{Binding ShowLivePreview, Converter={StaticResource Visible}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <Ellipse Width="8" Height="8" Fill="{StaticResource Blue}" Margin="0,0,8,0">
+                                            <Ellipse.Triggers>
+                                                <EventTrigger RoutedEvent="Loaded">
+                                                    <BeginStoryboard Storyboard="{StaticResource Pulse}" />
+                                                </EventTrigger>
+                                            </Ellipse.Triggers>
+                                        </Ellipse>
+                                        <TextBlock Text="LIVE PREVIEW" Style="{StaticResource CardHeader}" Foreground="{StaticResource BlueSoft}" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding LiveText}" Style="{StaticResource Body}" FontStyle="Italic" Foreground="#BFEDE9E4" />
                                 </StackPanel>
-                                <TextBlock Text="{Binding LiveText}" Style="{StaticResource Body}" FontStyle="Italic" Foreground="#BFEDE9E4" />
-                            </StackPanel>
-                        </Border>
-                        <!-- Streaming -->
-                        <Border Style="{StaticResource Card}" BorderBrush="#4DFB923C" Margin="0,0,0,24"
-                                Visibility="{Binding ShowStreaming, Converter={StaticResource Visible}}">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <Ellipse Width="8" Height="8" Fill="{StaticResource Orange}" Margin="0,0,8,0">
-                                        <Ellipse.Triggers>
-                                            <EventTrigger RoutedEvent="Loaded">
-                                                <BeginStoryboard Storyboard="{StaticResource Pulse}" />
-                                            </EventTrigger>
-                                        </Ellipse.Triggers>
-                                    </Ellipse>
-                                    <TextBlock Text="STREAMING…" Style="{StaticResource CardHeader}" />
+                            </Border>
+                            <!-- Streaming -->
+                            <Border Style="{StaticResource Card}" BorderBrush="#4DFB923C" Margin="0,0,0,24"
+                                    Visibility="{Binding ShowStreaming, Converter={StaticResource Visible}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <Ellipse Width="8" Height="8" Fill="{StaticResource Orange}" Margin="0,0,8,0">
+                                            <Ellipse.Triggers>
+                                                <EventTrigger RoutedEvent="Loaded">
+                                                    <BeginStoryboard Storyboard="{StaticResource Pulse}" />
+                                                </EventTrigger>
+                                            </Ellipse.Triggers>
+                                        </Ellipse>
+                                        <TextBlock Text="STREAMING…" Style="{StaticResource CardHeader}" />
+                                    </StackPanel>
+                                    <ContentControl Content="{Binding StreamingQuestion}" ContentTemplate="{StaticResource QuestionTemplate}"
+                                                    Visibility="{Binding HasStreamingQuestion, Converter={StaticResource Visible}}" />
+                                    <ContentControl Content="{Binding StreamingSearches}" ContentTemplate="{StaticResource SearchLinesTemplate}"
+                                                    Visibility="{Binding StreamingSearches.HasAny, Converter={StaticResource Visible}}" />
+                                    <TextBlock Text="{Binding StreamingText}" Style="{StaticResource Body}" />
                                 </StackPanel>
-                                <ContentControl Content="{Binding StreamingQuestion}" ContentTemplate="{StaticResource QuestionTemplate}"
-                                                Visibility="{Binding HasStreamingQuestion, Converter={StaticResource Visible}}" />
-                                <ContentControl Content="{Binding StreamingSearches}" ContentTemplate="{StaticResource SearchLinesTemplate}"
-                                                Visibility="{Binding StreamingSearches.HasAny, Converter={StaticResource Visible}}" />
-                                <TextBlock Text="{Binding StreamingText}" Style="{StaticResource Body}" />
-                            </StackPanel>
-                        </Border>
-                        <ItemsControl x:Name="History" ItemsSource="{Binding Exchanges}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:ExchangeViewModel}">
-                                    <Border>
-                                        <Border.Style>
-                                            <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsPlaying}" Value="True">
-                                                        <Setter Property="BorderBrush" Value="#99FB923C" />
-                                                        <Setter Property="Background" Value="#1AFB923C" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <StackPanel>
-                                            <DockPanel Margin="0,0,0,8">
-                                                <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyCommand}" Style="{StaticResource CopyButton}" />
-                                                <Button DockPanel.Dock="Right" Content="{Binding PlayLabel}" Command="{Binding PlayCommand}" Style="{StaticResource CopyButton}" AutomationProperties.Name="{Binding Header, StringFormat=Réécouter {0}}"
-                                                        Margin="0,0,6,0" ToolTip="{Binding PlayTooltip}"
-                                                        Visibility="{Binding HasAudio, Converter={StaticResource Visible}}">
-                                                    <Button.IsEnabled>
-                                                        <MultiBinding Converter="{x:Static vm:AnyTrue.Instance}">
-                                                            <Binding Path="IsPlaying" />
-                                                            <Binding Path="DataContext.CanReplay" RelativeSource="{RelativeSource AncestorType=Window}" />
-                                                        </MultiBinding>
-                                                    </Button.IsEnabled>
-                                                </Button>
-                                                <TextBlock Text="{Binding Header, Converter={x:Static vm:UpperCase.Instance}}" Style="{StaticResource CardHeader}" VerticalAlignment="Center" />
-                                            </DockPanel>
-                                            <ContentControl Content="{Binding QuestionBlock}" ContentTemplate="{StaticResource SpeakerQuestionTemplate}"
-                                                            Visibility="{Binding HasQuestion, Converter={StaticResource Visible}}" />
-                                            <ContentControl Content="{Binding Searches}" ContentTemplate="{StaticResource SearchLinesTemplate}"
-                                                            Visibility="{Binding Searches.HasAny, Converter={StaticResource Visible}}" />
-                                            <TextBlock Text="{Binding Body}" Style="{StaticResource Body}" />
-                                            <!-- « Mémoire »: the long-term memories the proxy gave the model for this answer -->
-                                            <StackPanel Margin="0,12,0,0" Visibility="{Binding HasMemories, Converter={StaticResource Visible}}"
-                                                        ToolTip="Souvenirs à long terme (Mem0) que LiteLLM a donnés au modèle pour cette réponse. « cité » : la réponse s'appuie dessus ([M1] dans le texte).">
-                                                <TextBlock Text="MÉMOIRE" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#B334D399" Margin="0,0,0,4" />
-                                                <ItemsControl ItemsSource="{Binding Memories}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate DataType="{x:Type vm:MemoryLine}">
-                                                            <TextBlock x:Name="Line" Style="{StaticResource MonoLabel}" FontSize="11" Foreground="#E634D399" TextWrapping="Wrap" Margin="0,0,0,2">
-                                                                <Run Text="{Binding Tag, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Text, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding CitedLabel, Mode=OneWay}" FontWeight="SemiBold" />
-                                                            </TextBlock>
-                                                            <DataTemplate.Triggers>
-                                                                <DataTrigger Binding="{Binding Cited}" Value="False">
-                                                                    <Setter TargetName="Line" Property="Opacity" Value="0.55" />
-                                                                </DataTrigger>
-                                                            </DataTemplate.Triggers>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
+                            </Border>
+                            <ItemsControl x:Name="History" ItemsSource="{Binding Exchanges}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:ExchangeViewModel}">
+                                        <Border>
+                                            <Border.Style>
+                                                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                            <Setter Property="BorderBrush" Value="#99FB923C" />
+                                                            <Setter Property="Background" Value="#1AFB923C" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyCommand}" Style="{StaticResource CopyButton}" />
+                                                    <Button DockPanel.Dock="Right" Content="{Binding PlayLabel}" Command="{Binding PlayCommand}" Style="{StaticResource CopyButton}" AutomationProperties.Name="{Binding Header, StringFormat=Réécouter {0}}"
+                                                            Margin="0,0,6,0" ToolTip="{Binding PlayTooltip}"
+                                                            Visibility="{Binding HasAudio, Converter={StaticResource Visible}}">
+                                                        <Button.IsEnabled>
+                                                            <MultiBinding Converter="{x:Static vm:AnyTrue.Instance}">
+                                                                <Binding Path="IsPlaying" />
+                                                                <Binding Path="DataContext.CanReplay" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                            </MultiBinding>
+                                                        </Button.IsEnabled>
+                                                    </Button>
+                                                    <TextBlock Text="{Binding Header, Converter={x:Static vm:UpperCase.Instance}}" Style="{StaticResource CardHeader}" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                                <ContentControl Content="{Binding QuestionBlock}" ContentTemplate="{StaticResource SpeakerQuestionTemplate}"
+                                                                Visibility="{Binding HasQuestion, Converter={StaticResource Visible}}" />
+                                                <ContentControl Content="{Binding Searches}" ContentTemplate="{StaticResource SearchLinesTemplate}"
+                                                                Visibility="{Binding Searches.HasAny, Converter={StaticResource Visible}}" />
+                                                <TextBlock Text="{Binding Body}" Style="{StaticResource Body}" />
+                                                <!-- « Mémoire »: the long-term memories the proxy gave the model for this answer -->
+                                                <StackPanel Margin="0,12,0,0" Visibility="{Binding HasMemories, Converter={StaticResource Visible}}"
+                                                            ToolTip="Souvenirs à long terme (Mem0) que LiteLLM a donnés au modèle pour cette réponse. « cité » : la réponse s'appuie dessus ([M1] dans le texte).">
+                                                    <TextBlock Text="MÉMOIRE" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#B334D399" Margin="0,0,0,4" />
+                                                    <ItemsControl ItemsSource="{Binding Memories}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type vm:MemoryLine}">
+                                                                <TextBlock x:Name="Line" Style="{StaticResource MonoLabel}" FontSize="11" Foreground="#E634D399" TextWrapping="Wrap" Margin="0,0,0,2">
+                                                                    <Run Text="{Binding Tag, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Text, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding CitedLabel, Mode=OneWay}" FontWeight="SemiBold" />
+                                                                </TextBlock>
+                                                                <DataTemplate.Triggers>
+                                                                    <DataTrigger Binding="{Binding Cited}" Value="False">
+                                                                        <Setter TargetName="Line" Property="Opacity" Value="0.55" />
+                                                                    </DataTrigger>
+                                                                </DataTemplate.Triggers>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                                <Border BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,0,0,0">
+                                                    <ContentControl Content="{Binding Stats}" ContentTemplate="{StaticResource StatsTemplate}" Margin="0,-4,0,0" />
+                                                </Border>
                                             </StackPanel>
-                                            <Border BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,0,0,0">
-                                                <ContentControl Content="{Binding Stats}" ContentTemplate="{StaticResource StatsTemplate}" Margin="0,-4,0,0" />
-                                            </Border>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </ScrollViewer>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <!-- Web view docked under the chat messages; the divider sets its height (remembered) -->
+                    <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                                  Background="Transparent" Cursor="SizeNS" ToolTip="Glisser pour agrandir ou réduire la page web"
+                                  Visibility="{Binding WebViewDocked, Converter={StaticResource Visible}}" />
+                    <Border Grid.Row="2" Margin="10,0,10,10" Padding="4" CornerRadius="8" Background="#F2141418" BorderBrush="{StaticResource Hairline}" BorderThickness="1"
+                            Visibility="{Binding WebViewDocked, Converter={StaticResource Visible}}"
+                            AutomationProperties.AutomationId="WebView" AutomationProperties.Name="Page web lue">
+                        <ContentControl Content="{Binding WebView}" ContentTemplate="{StaticResource WebViewPanel}" Focusable="False" />
+                    </Border>
+                </Grid>
             </DockPanel>
         </Border>
 
-        <!-- Web view: the page the headless browser is reading, live (bottom-left, over the side bar) -->
-        <Border Grid.ColumnSpan="7" Panel.ZIndex="50" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="60,0,0,16"
-                Width="328" Padding="4" CornerRadius="8" Background="#F2141418" BorderBrush="{StaticResource Hairline}" BorderThickness="1"
-                Visibility="{Binding WebView.Visible, Converter={StaticResource Visible}}"
-                AutomationProperties.AutomationId="WebView" AutomationProperties.Name="Page web lue">
+        <!-- Web view floating in the bottom-right corner while the history pane is hidden -->
+        <Border Grid.ColumnSpan="7" Panel.ZIndex="50" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,60,16"
+                Width="328" Height="240" Padding="4" CornerRadius="8" Background="#F2141418" BorderBrush="{StaticResource Hairline}" BorderThickness="1"
+                Visibility="{Binding WebViewFloating, Converter={StaticResource Visible}}"
+                AutomationProperties.AutomationId="WebViewFloating" AutomationProperties.Name="Page web lue">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.5" />
             </Border.Effect>
-            <DockPanel>
-                <DockPanel DockPanel.Dock="Bottom" Margin="4,5,2,2">
-                    <Button DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10" Width="22" Height="22" Padding="0"
-                            Style="{StaticResource FlatButton}" Command="{Binding HideWebViewCommand}" VerticalAlignment="Center"
-                            AutomationProperties.AutomationId="WebViewClose" AutomationProperties.Name="Fermer la page web" ToolTip="Fermer (revient à la prochaine page lue)" />
-                    <TextBlock Text="{Binding WebView.Caption}" Style="{StaticResource MonoLabel}" FontSize="10" TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="{Binding WebView.Url}" />
-                </DockPanel>
-                <Grid Height="200" Background="#FF0B0B0E" ClipToBounds="True">
-                    <Image Source="{Binding WebView.Image}" Stretch="Uniform" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality"
-                           Visibility="{Binding WebView.HasImage, Converter={StaticResource Visible}}" />
-                    <TextBlock Text="{Binding WebView.Message}" Style="{StaticResource MonoLabel}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12"
-                               Visibility="{Binding WebView.HasMessage, Converter={StaticResource Visible}}" />
-                    <TextBlock Text="Chargement…" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.5">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource MonoLabel}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding WebView.HasImage}" Value="False" />
-                                            <Condition Binding="{Binding WebView.HasMessage}" Value="False" />
-                                        </MultiDataTrigger.Conditions>
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </MultiDataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </Grid>
-            </DockPanel>
+            <ContentControl Content="{Binding WebView}" ContentTemplate="{StaticResource WebViewPanel}" Focusable="False" />
+        </Border>
+
+        <!-- Web view enlarged to the whole window (⛶) -->
+        <Border Grid.ColumnSpan="7" Panel.ZIndex="60" Margin="10" Padding="6" CornerRadius="8" Background="#FA101014"
+                BorderBrush="{StaticResource Hairline}" BorderThickness="1"
+                Visibility="{Binding WebViewFull, Converter={StaticResource Visible}}"
+                AutomationProperties.AutomationId="WebViewFull" AutomationProperties.Name="Page web lue (agrandie)">
+            <ContentControl Content="{Binding WebView}" ContentTemplate="{StaticResource WebViewPanel}" Focusable="False" />
         </Border>
 
         <!-- Right activity bar: chooses what the right pane shows; the active icon hides it again -->

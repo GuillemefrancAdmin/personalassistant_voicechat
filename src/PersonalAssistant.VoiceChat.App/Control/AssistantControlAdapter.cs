@@ -274,6 +274,12 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
+    public Task<ControlState> SetWebViewExpandedAsync(bool expanded, CancellationToken ct) => OnUi(() =>
+    {
+        if (!_vm.SetWebViewExpanded(expanded)) throw new ControlException("No page is shown in the web view.");
+        return State();
+    });
+
     public Task<WebViewImage> GetWebViewAsync(CancellationToken ct) => OnUi(() =>
         _vm.WebView.Visible && _vm.WebView.CurrentJpeg is { } jpeg
             ? new WebViewImage(jpeg, _vm.WebView.Title, _vm.WebView.Url)
@@ -305,7 +311,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         BrowsePages = _vm.BrowsePages,
         AutoSearch = _vm.AutoSearch,
         ShowWebView = _vm.ShowWebView,
-        WebView = new WebViewState(_vm.WebView.Visible, _vm.WebView.Title, _vm.WebView.Url),
+        WebView = new WebViewState(_vm.WebView.Visible, _vm.WebView.Title, _vm.WebView.Url, _vm.WebView.Expanded),
         BrowserAvailable = _vm.BrowserAvailable,
         BrowserStatus = _vm.BrowserAvailable ? null : _vm.BrowserStatus,
         Conversation = _vm.ConversationEnabled,
