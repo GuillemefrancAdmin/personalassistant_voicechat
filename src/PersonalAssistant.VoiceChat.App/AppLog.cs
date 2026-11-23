@@ -13,6 +13,8 @@ public static class AppLog
 
     public static string LogPath => Path.Combine(Directory, "app.log");
     public static string LastRecordingPath => Path.Combine(Directory, "last-recording.wav");
+    /// <summary>The last hands-free recording dropped as too quiet, to tune <c>VAD_MIN_VOICE_DB</c>.</summary>
+    public static string LastDroppedPath => Path.Combine(Directory, "last-dropped.wav");
 
     private static readonly object Lock = new();
 
@@ -34,11 +36,11 @@ public static class AppLog
         catch (UnauthorizedAccessException) { }
     }
 
-    public static void SaveRecording(byte[] wav)
+    public static void SaveRecording(byte[] wav, bool dropped = false)
     {
         try
         {
-            File.WriteAllBytes(LastRecordingPath, wav);
+            File.WriteAllBytes(dropped ? LastDroppedPath : LastRecordingPath, wav);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

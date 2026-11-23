@@ -162,7 +162,7 @@ When the app starts (in Répondre mode with reading aloud), it loads every model
 | `LITELLM_MODEL` | `fast-local` | Model group with audio input, e.g. `gemma-audio` |
 | `TRANSCRIBE_PROMPT` | French transcription prompt | Instruction sent with the audio to transcribe |
 | `TRANSCRIBE_TEMPERATURE` | `0` | Temperature of transcription requests only; answers keep the server default. Empty = not sent. At llama.cpp's default (0.8), Gemma E4B sometimes carried out a spoken request instead of transcribing it |
-| `VAD_MIN_VOICE_DB` | `-36` | Hands-free: a recording is sent only if it spends 200 ms at this level (dBFS) or louder; fainter ones (a breath, a click, a distant noise) are dropped, because Gemma makes up a sentence for them. Lower it (e.g. `-45`) for a microphone without gain control where your voice stays faint; `app.log` shows `vad: too quiet, dropped` for each one |
+| `VAD_MIN_VOICE_DB` | `-42` | Hands-free: a recording is sent only if it spends 250 ms at this level (dBFS) or louder; fainter ones (a breath, a click, a distant noise) are dropped, because Gemma makes up a sentence for them. Lower it (e.g. `-48`) for a microphone without gain control where your voice stays faint; `app.log` shows `vad: too quiet, dropped` for each one, and the last one is saved as `last-dropped.wav` |
 | `ANSWER_FROM_TEXT` | `1` | Répondre mode: answer the transcribed question (`1`) or straight from the audio (`0`) |
 | `ANSWER_TEXT_PROMPT` | French voice-assistant prompt | System prompt used to answer the transcribed question |
 | `ANSWER_PROMPT` | French answer prompt | Instruction sent with the audio when answering straight from it (`ANSWER_FROM_TEXT=0`, or if the transcription fails) |

@@ -1615,8 +1615,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             case VadEvent.SpeechDropped:
                 _bargeInPending = false; // the answer keeps playing
                 AppLog.Write(result.TooQuiet
-                    ? $"vad: too quiet, dropped ({result.VoiceMs:0} ms at {vad.MinVoiceDb:0} dB or more, {VoiceActivityDetector.MinVoiceMs:0} needed)"
+                    ? $"vad: too quiet, dropped ({result.VoiceMs:0} ms at {vad.MinVoiceDb:0} dB or more, {VoiceActivityDetector.MinVoiceMs:0} needed; " +
+                      $"{Describe(result.Frames!, _mic.SampleRate)}; saved as last-dropped.wav)"
                     : "vad: burst too short, dropped");
+                if (result.TooQuiet && result.Frames is { } dropped)
+                {
+                    var droppedRate = _mic.SampleRate;
+                    _ = Task.Run(() => AppLog.SaveRecording(
+                        WavEncoder.Encode16BitMono(Resampler.To16kMono([.. dropped], droppedRate), Resampler.ModelSampleRate), dropped: true));
+                }
                 Report("speech_dropped", new { reason = result.TooQuiet ? "too_quiet" : "too_short" });
                 Post(() => { if (_vad == vad) VadState = VadState.Listening; });
                 break;
