@@ -43,6 +43,10 @@ public sealed record UserPreferences
     public bool Face { get; init; } = true;
     /// <summary>The VRM avatar file used for the face; null for the built-in head.</summary>
     public string? FaceModelPath { get; init; }
+    /// <summary>« Recherche automatique »: a decided search runs at once, without asking « oui / non » (default on).</summary>
+    public bool AutoSearch { get; init; } = true;
+    /// <summary>« Afficher la page web »: the panel showing the page being read (default on).</summary>
+    public bool ShowWebView { get; init; } = true;
     /// <summary>« Lire les pages web »: a confirmed search opens and reads the result pages (default on).</summary>
     public bool BrowsePages { get; init; } = true;
     /// <summary>« Citer la mémoire »: ask the proxy for memory citation tags in answers (default on).</summary>

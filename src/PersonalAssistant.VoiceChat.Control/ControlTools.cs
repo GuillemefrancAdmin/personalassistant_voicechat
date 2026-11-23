@@ -20,7 +20,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     [
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
-        "cite_memory", "browse_pages",
+        "cite_memory", "browse_pages", "auto_search", "show_web_view",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -30,7 +30,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public const int EnrollRecordings = 3;
 
     [McpServerTool(Name = "get_state", ReadOnly = true)]
-    [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, cite_memory, and browse_pages with whether the browser is available (browser_status says why not).")]
+    [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, cite_memory, auto_search, show_web_view, web_view (visible, title, url of the panel showing the page being read), and browse_pages with whether the browser is available (browser_status says why not).")]
     public Task<ControlState> GetState(CancellationToken ct) => Run("get_state", () => app.GetStateAsync(ct));
 
     [McpServerTool(Name = "set_options")]
@@ -54,6 +54,8 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("Show (true) or hide (false) the side bar.")] bool? side_bar = null,
         [Description("Show (true) or hide (false) the conversation history pane on the right.")] bool? history_pane = null,
         [Description("« Lire les pages web »: after a confirmed search (or when the user names a site), open the result pages in a headless Edge, read and see them, and follow a few links, then answer from them. Needs web search, relay and an installed Edge or Chrome.")] bool? browse_pages = null,
+        [Description("« Recherche automatique »: when a search is needed, run it at once (the assistant says it is looking, then answers from the results) instead of asking « oui / non » first. Off: the search is proposed and waits for the reply. Needs web search and relay.")] bool? auto_search = null,
+        [Description("« Afficher la page web »: show the web view panel (bottom-left of the window) with the page the headless browser is reading, live. Needs « Lire les pages web ».")] bool? show_web_view = null,
         [Description("« Citer la mémoire »: ask the LiteLLM proxy to tag the long-term memories (Mem0) it gives the model, and the model to end each sentence relying on one with its tag ([M1]). Off: memories are still listed, untagged.")] bool? cite_memory = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
@@ -81,7 +83,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             RecognizeSpeakers = recognize_speakers, Expressive = expressive, Chunking = chunking, Voice = voice,
             Live = live, HandsFree = hands_free, Face = face, Listening = listening,
             FaceModel = face_model?.Trim(), SideView = view, SideBar = side_bar, HistoryPane = history_pane,
-            CiteMemory = cite_memory, BrowsePages = browse_pages,
+            CiteMemory = cite_memory, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }
@@ -140,7 +142,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run("list_conversations", () => app.ListConversationsAsync(ct));
 
     [McpServerTool(Name = "get_events", ReadOnly = true)]
-    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), replay_started, replay_stopped, conversation_opened, conversation_deleted, speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
+    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), replay_started, replay_stopped, conversation_opened, conversation_deleted, speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
     public async Task<EventPage> GetEvents(
         [Description("Return events after this number (0 = the oldest kept).")] long after_seq = 0,
         [Description("Wait this long for a new event when there is none (ms, at most 30000).")] int wait_ms = 0,
@@ -267,6 +269,28 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         if (!reset && yaw is null && pitch is null) throw new McpException("Give yaw and/or pitch, or reset=true.");
         if ((yaw is { } y && !double.IsFinite(y)) || (pitch is { } p && !double.IsFinite(p))) throw new McpException("yaw and pitch must be numbers.");
         return Run(reset ? "turn_head reset" : $"turn_head {yaw} {pitch}", () => app.TurnHeadAsync(yaw, pitch, reset, ct));
+    }
+
+    [McpServerTool(Name = "hide_web_view")]
+    [Description("Close the web view panel (bottom-left of the window) exactly as its × button: it stays hidden for the current answer and shows again the next time pages are read. Returns the new state.")]
+    public Task<ControlState> HideWebView(CancellationToken ct = default) =>
+        Run("hide_web_view", () => app.HideWebViewAsync(ct));
+
+    [McpServerTool(Name = "get_web_view", ReadOnly = true)]
+    [Description("The page the web view panel shows now: its picture (JPEG, as the panel last drew it), title and address. Says that no page is shown when the panel is hidden or no page was read yet.")]
+    public async Task<CallToolResult> GetWebView(CancellationToken ct = default)
+    {
+        var view = await Run("get_web_view", () => app.GetWebViewAsync(ct)).ConfigureAwait(false);
+        if (view.Jpeg is not { Length: > 0 } jpeg)
+            return new CallToolResult { Content = [new TextContentBlock { Text = "No page is shown." }] };
+        return new CallToolResult
+        {
+            Content =
+            [
+                ImageContentBlock.FromBytes(jpeg, "image/jpeg"),
+                new TextContentBlock { Text = $"{view.Title} — {view.Url}" },
+            ],
+        };
     }
 
     private async Task<T> Run<T>(string call, Func<Task<T>> action)

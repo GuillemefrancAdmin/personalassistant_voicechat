@@ -26,6 +26,7 @@ public static class ControlCoverage
         ["MainViewModel.UseBuiltInFaceModelCommand"] = new Option("face_model"),
         ["MainViewModel.ShowSideViewCommand"] = new Option("side_view"),
         ["MainViewModel.ToggleHistoryCommand"] = new Option("history_pane"),
+        ["MainViewModel.HideWebViewCommand"] = new Tool("hide_web_view"),
         // The window's step-by-step enrolment (name, then three sentences with the record button) is one call for an agent.
         ["MainViewModel.StartEnrollmentCommand"] = new Tool("enroll_speaker"),
         ["MainViewModel.CancelEnrollmentCommand"] = new Tool("enroll_speaker"),
@@ -48,6 +49,8 @@ public static class ControlCoverage
         ["WebSearch"] = new Option("web_search"),
         ["CiteMemory"] = new Option("cite_memory"),
         ["BrowsePages"] = new Option("browse_pages"),
+        ["AutoSearch"] = new Option("auto_search"),
+        ["ShowWebView"] = new Option("show_web_view"),
         ["Conversation"] = new Option("conversation"),
         ["RecognizeSpeakers"] = new Option("recognize_speakers"),
         ["HandsFree"] = new Option("hands_free"),

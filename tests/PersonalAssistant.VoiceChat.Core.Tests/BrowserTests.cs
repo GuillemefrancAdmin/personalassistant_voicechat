@@ -100,4 +100,33 @@ public class PlaywrightBrowserTests
         Assert.Equal("adresse locale refusée", local.Error);
         Assert.False(listener.Pending()); // nothing reached the local port
     }
+
+    [Fact]
+    public async Task Frames_of_the_page_reach_the_view_while_it_is_read()
+    {
+        await using var browser = new PlaywrightPageBrowser("msedge");
+        if (await browser.CheckAsync(default) is { } reason)
+        {
+            Assert.True(Environment.GetEnvironmentVariable("PAVC_REQUIRE_BROWSER") != "1", reason);
+            return;
+        }
+        await using var session = await browser.BeginSessionAsync(default);
+        var frames = new List<PageFrame>();
+        var url = new Uri("https://example.com/");
+        var options = new PageReadOptions(6000, 40, false, TimeSpan.FromSeconds(15), f => { lock (frames) frames.Add(f); });
+        var page = await session.ReadAsync(url, options, default);
+        if (page.Error is { } error && error.Contains("ERR_INTERNET_DISCONNECTED")
+            && Environment.GetEnvironmentVariable("PAVC_REQUIRE_BROWSER") != "1") return; // offline machine
+        Assert.True(page.Ok, page.Error);
+        Assert.Null(page.Screenshot); // not asked for the model...
+        PageFrame[] seen;
+        lock (frames) seen = [.. frames];
+        Assert.NotEmpty(seen); // ...but the view got the settled page at least
+        Assert.All(seen, f =>
+        {
+            Assert.Equal(url, f.Url);
+            Assert.True(f.Jpeg.Length > 500);
+            Assert.Equal([(byte)0xFF, (byte)0xD8], f.Jpeg[..2]); // JPEG
+        });
+    }
 }

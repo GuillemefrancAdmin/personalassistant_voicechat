@@ -10,6 +10,10 @@ namespace PersonalAssistant.VoiceChat.Core.Browsing;
 
 /// <summary>Something that happened while browsing, for the answer card and the control point.</summary>
 public abstract record BrowseEvent;
+/// <summary>A page starts loading (sent only when live frames are asked for: it drives the web view).</summary>
+public sealed record PageStarted(Uri Url) : BrowseEvent;
+/// <summary>A live picture of a page being read (sent only when frames are asked for).</summary>
+public sealed record FrameCaptured(PageFrame Frame) : BrowseEvent;
 /// <summary>A page was read.</summary>
 public sealed record PageOpened(PageRead Page) : BrowseEvent;
 /// <summary>A page could not be read (timeout, blocked address, download, error).</summary>
@@ -102,7 +106,7 @@ public sealed class BrowsePlanner(IPageBrowser browser, ILinkChooser chooser, Br
     /// <summary>Reads the start pages and the links chosen from them. Never throws except on cancellation by
     /// <paramref name="ct"/> (Arrêter, a newer question); the total timeout ends browsing with what was read.</summary>
     public async Task<BrowseResult> RunAsync(string question, IReadOnlyList<Uri> starts, ChannelWriter<BrowseEvent>? events,
-        CancellationToken ct)
+        CancellationToken ct, bool frames = false)
     {
         var t0 = _time.GetTimestamp();
         double Ms() => Math.Round(_time.GetElapsedTime(t0).TotalMilliseconds, 1);
@@ -132,7 +136,7 @@ public sealed class BrowsePlanner(IPageBrowser browser, ILinkChooser chooser, Br
                 try
                 {
                     // Start pages in parallel, reported in their order.
-                    var reads = first.Select(u => session.ReadAsync(u, limits.PageOptions, total.Token)).ToList();
+                    var reads = first.Select(u => session.ReadAsync(u, OptionsFor(u), total.Token)).ToList();
                     var chains = new List<PageRead>();
                     foreach (var read in reads)
                     {
@@ -151,7 +155,7 @@ public sealed class BrowsePlanner(IPageBrowser browser, ILinkChooser chooser, Br
                             var link = current.Links[n - 1].Url;
                             if (!opened.Add(Key(link))) break;
                             budget--;
-                            var next = await session.ReadAsync(link, limits.PageOptions, total.Token).ConfigureAwait(false);
+                            var next = await session.ReadAsync(link, OptionsFor(link), total.Token).ConfigureAwait(false);
                             if (!Report(next)) break;
                             current = next;
                         }
@@ -167,6 +171,14 @@ public sealed class BrowsePlanner(IPageBrowser browser, ILinkChooser chooser, Br
         finally
         {
             events?.TryComplete();
+        }
+
+        // With live frames asked for, the page's start and its pictures go to the same channel as its result.
+        PageReadOptions OptionsFor(Uri url)
+        {
+            if (!frames || events is null) return limits.PageOptions;
+            events.TryWrite(new PageStarted(url));
+            return limits.PageOptions with { OnFrame = f => events.TryWrite(new FrameCaptured(f)) };
         }
 
         bool Report(PageRead page)

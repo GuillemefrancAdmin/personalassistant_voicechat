@@ -30,7 +30,7 @@ public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
     bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null,
-    bool CiteMemory = false, bool BrowsePages = false);
+    bool CiteMemory = false, bool BrowsePages = false, bool AutoSearch = false, bool WebView = false);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -49,9 +49,13 @@ public sealed record SpeakerIdentified(SpeakerResult Result) : PipelineEvent;
 /// (the opener's and the continuation's carry the same tags: merge them by tag).</summary>
 public sealed record MemoriesUsed(IReadOnlyList<UsedMemory> Memories) : PipelineEvent;
 /// <summary>A web page was read for the answer (« Lire les pages web »): shown, never spoken.</summary>
-public sealed record PageVisited(string Title, Uri Url) : PipelineEvent;
+public sealed record PageVisited(string Title, Uri Url, Uri? Requested = null) : PipelineEvent;
 /// <summary>A web page could not be read (timeout, blocked address, download, error).</summary>
 public sealed record PageSkipped(Uri Url, string Reason) : PipelineEvent;
+/// <summary>A page starts loading (only when the web view is on).</summary>
+public sealed record PageLoading(Uri Url) : PipelineEvent;
+/// <summary>A live picture of a page being read (only when the web view is on).</summary>
+public sealed record PageFrameReady(Uri Url, byte[] Jpeg) : PipelineEvent;
 /// <summary>Timing and token stats, sent once at the end.</summary>
 public sealed record Completed(AnswerStats Stats) : PipelineEvent;
 
@@ -85,6 +89,8 @@ public sealed class AnswerStats
     public double? SearchDecisionMs { get; set; }
     /// <summary>Search proposed to the user, waiting for « oui » / « non ».</summary>
     public string? SearchPending { get; set; }
+    /// <summary>The search ran at once because « Recherche automatique » is on (no confirmation asked).</summary>
+    public bool? SearchAuto { get; set; }
     /// <summary>"oui", "non" or "autre": how the reply to a proposed search was understood.</summary>
     public string? ConfirmReply { get; set; }
     public List<string>? SearchQueries { get; set; }
@@ -250,7 +256,16 @@ public sealed class AnswerPipeline(
             stats.SearchDecisionMs = Math.Round((stats.SearchDecisionMs ?? 0) + MsSince(tDecide), 1);
             if (error is not null) stats.WebSearchError = error;
             pendingQuery = query;
-            if (site is not null && browse)
+            if (query.Length > 0 && site is null && req.AutoSearch)
+            {
+                // « Recherche automatique »: the confirmed-search path without the question. Nothing stays pending.
+                searchQuery = query;
+                pendingQuery = "";
+                fixedText = settings.SearchAutoText;
+                searchTask = searchClient!.SearchAsync(searchQuery, ct);
+                stats.SearchAuto = true;
+            }
+            else if (site is not null && browse)
             {
                 // The user named a site: opened at once, no « oui / non ».
                 siteUrl = site;
@@ -383,7 +398,7 @@ public sealed class AnswerPipeline(
                     // Pages are read before the answer; their events, and the wait line after 3 s, go out meanwhile.
                     var channel = Channel.CreateUnbounded<BrowseEvent>();
                     var planner = new BrowsePlanner(pageBrowser!, _chooser, BrowseLimits.From(settings), Time);
-                    var browseTask = planner.RunAsync(answerQuestion, starts, channel.Writer, ct);
+                    var browseTask = planner.RunAsync(answerQuestion, starts, channel.Writer, ct, req.WebView);
                     using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     Task? waitTask = settings.BrowseWaitText.Trim().Length > 0 ? Task.Delay(BrowseWaitAfter, Time, waitCts.Token) : null;
                     Task<bool>? readTask = null;
@@ -405,8 +420,10 @@ public sealed class AnswerPipeline(
                         readTask = null;
                         while (channel.Reader.TryRead(out var e))
                         {
-                            if (e is PageOpened o) yield return new PageVisited(o.Page.Title.Trim().Length > 0 ? o.Page.Title.Trim() : o.Page.Url.Host, o.Page.Url);
+                            if (e is PageOpened o) yield return new PageVisited(o.Page.Title.Trim().Length > 0 ? o.Page.Title.Trim() : o.Page.Url.Host, o.Page.Url, o.Page.RequestedUrl);
                             else if (e is PageFailed f) yield return new PageSkipped(f.Url, f.Reason);
+                            else if (e is PageStarted ps) yield return new PageLoading(ps.Url);
+                            else if (e is FrameCaptured fc) yield return new PageFrameReady(fc.Frame.Url, fc.Frame.Jpeg);
                         }
                     }
                     await waitCts.CancelAsync().ConfigureAwait(false);

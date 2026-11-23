@@ -105,6 +105,7 @@ public static class StatsPresenter
                                 : s.BrowseSite is not null ? "site demandé"
                                 : "non utilisée",
                             "Recherches web faites par le modèle avancé (résultats gardés par recherche)"),
+                        ("Recherche automatique", s.SearchAuto == true ? "oui, lancée sans demander" : null, "« Recherche automatique » : la recherche a été lancée sans ta confirmation"),
                         ("Recherche proposée", s.SearchPending, "Gemma a jugé qu'il fallait chercher et demande ta confirmation"),
                         ("Ta réponse", s.ConfirmReply switch
                         {

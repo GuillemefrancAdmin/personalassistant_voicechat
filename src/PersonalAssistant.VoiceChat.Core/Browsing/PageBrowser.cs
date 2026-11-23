@@ -25,8 +25,13 @@ public sealed record PageRead(
     public static PageRead Failed(Uri url, string error) => new(url, null, "", "", [], null, error);
 }
 
-/// <summary>How one page is read.</summary>
-public sealed record PageReadOptions(int MaxChars, int MaxLinks, bool Screenshot, TimeSpan Timeout);
+/// <summary>A picture (JPEG) of a page being read, as the browser paints it. <see cref="Url"/> is the address asked
+/// for, so frames can be told apart when several pages load at once.</summary>
+public sealed record PageFrame(Uri Url, byte[] Jpeg);
+
+/// <summary>How one page is read. <see cref="OnFrame"/>, when set, receives live pictures of the page while it
+/// loads (called from the browser's threads, at most a few times a second).</summary>
+public sealed record PageReadOptions(int MaxChars, int MaxLinks, bool Screenshot, TimeSpan Timeout, Action<PageFrame>? OnFrame = null);
 
 /// <summary>One answer's private browsing session (no cookies or storage kept); disposing it closes it.</summary>
 public interface IBrowseSession : IAsyncDisposable

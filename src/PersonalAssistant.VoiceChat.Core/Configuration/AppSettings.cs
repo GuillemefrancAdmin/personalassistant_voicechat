@@ -69,6 +69,8 @@ public sealed record AppSettings
     public string SearchReplyPrompt { get; init; } = DefaultPrompts.SearchReply;
     public string SearchAcceptedText { get; init; } = "D'accord, je lance la recherche.";
     public string SearchDeclinedText { get; init; } = "D'accord.";
+    /// <summary>Said instead of the opener when « Recherche automatique » runs a search without asking.</summary>
+    public string SearchAutoText { get; init; } = "Je regarde sur le web.";
 
     /// <summary>Headless browser for « Lire les pages web »: "msedge" or "chrome", as installed on the PC.</summary>
     public string BrowserChannel { get; init; } = "msedge";
@@ -260,6 +262,7 @@ public sealed record AppSettings
             SearchReplyPrompt = Str("SEARCH_REPLY_PROMPT", d.SearchReplyPrompt),
             SearchAcceptedText = Str("SEARCH_ACCEPTED_TEXT", d.SearchAcceptedText),
             SearchDeclinedText = Str("SEARCH_DECLINED_TEXT", d.SearchDeclinedText),
+            SearchAutoText = Str("SEARCH_AUTO_TEXT", d.SearchAutoText),
             BrowserChannel = channel,
             BrowseInitialPages = NonNegative("BROWSE_INITIAL_PAGES", d.BrowseInitialPages),
             BrowseMaxPages = NonNegative("BROWSE_MAX_PAGES", d.BrowseMaxPages),

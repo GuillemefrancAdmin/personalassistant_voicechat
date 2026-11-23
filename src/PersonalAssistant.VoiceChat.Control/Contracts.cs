@@ -61,7 +61,20 @@ public interface IAssistantController
 
     /// <summary>Turns the 3D head (degrees; null keeps that angle), or brings it back to face the viewer.</summary>
     Task<ControlState> TurnHeadAsync(double? yaw, double? pitch, bool reset, CancellationToken ct);
+
+    /// <summary>Same as the × of the web view panel: hides it for the current answer.</summary>
+    Task<ControlState> HideWebViewAsync(CancellationToken ct);
+
+    /// <summary>The picture the web view panel shows now (JPEG) with its title and address; <see cref="WebViewImage.Jpeg"/> is
+    /// null when no page is shown.</summary>
+    Task<WebViewImage> GetWebViewAsync(CancellationToken ct);
 }
+
+/// <summary>What the web view panel shows: a JPEG of the page, its title and address; empty when nothing is shown.</summary>
+public sealed record WebViewImage(byte[]? Jpeg, string? Title, string? Url);
+
+/// <summary>The web view panel in the state: whether it is shown and the page it shows.</summary>
+public sealed record WebViewState(bool Visible, string? Title, string? Url);
 
 /// <summary>What <c>replay</c> plays: one entry, all of them, or nothing (stop).</summary>
 public sealed record ReplayRequest(int? Entry, bool All, bool Stop);
@@ -90,6 +103,12 @@ public sealed record ControlState
     public bool CiteMemory { get; init; }
     /// <summary>« Lire les pages web »: a confirmed search reads the result pages.</summary>
     public bool BrowsePages { get; init; }
+    /// <summary>« Recherche automatique »: a decided search runs at once, without « oui / non ».</summary>
+    public bool AutoSearch { get; init; }
+    /// <summary>« Afficher la page web »: the panel showing the page being read.</summary>
+    public bool ShowWebView { get; init; }
+    /// <summary>The web view panel now.</summary>
+    public WebViewState WebView { get; init; } = new(false, null, null);
     /// <summary>Whether the headless browser (Edge or Chrome) can be used; when not, <see cref="BrowserStatus"/> says why.</summary>
     public bool BrowserAvailable { get; init; }
     public string? BrowserStatus { get; init; }
@@ -143,6 +162,8 @@ public sealed record ControlOptions
     public bool? Expressive { get; init; }
     public bool? CiteMemory { get; init; }
     public bool? BrowsePages { get; init; }
+    public bool? AutoSearch { get; init; }
+    public bool? ShowWebView { get; init; }
     public string? Chunking { get; init; }
     /// <summary>A voice id or name from <see cref="ControlState.Voices"/>.</summary>
     public string? Voice { get; init; }

@@ -173,6 +173,8 @@ public sealed partial class PlaywrightPageBrowser(string channel, NetworkGuard? 
             page.Dialog += (_, d) => _ = d.DismissAsync();
             page.Popup += (_, p) => _ = p.CloseAsync();
             await using var onCancel = ct.Register(() => page.CloseAsync()).ConfigureAwait(false);
+            // Live pictures for the web view, when asked for; null when not asked or when CDP is not available.
+            var screencast = options.OnFrame is { } onFrame ? await Screencast.StartAsync(context, page, url, onFrame).ConfigureAwait(false) : null;
             try
             {
                 var response = await page.GotoAsync(url.ToString(), new PageGotoOptions
@@ -190,10 +192,13 @@ public sealed partial class PlaywrightPageBrowser(string channel, NetworkGuard? 
                 var title = (await page.TitleAsync().ConfigureAwait(false)).Trim();
                 var text = Clean(await page.EvaluateAsync<string>(TextScript).ConfigureAwait(false) ?? "", options.MaxChars);
                 var links = ParseLinks(await page.EvaluateAsync<System.Text.Json.JsonElement>(LinksScript, options.MaxLinks).ConfigureAwait(false));
-                byte[]? shot = options.Screenshot
+                if (screencast is not null) await screencast.StopAsync().ConfigureAwait(false);
+                // The settled page: for the model, and as the last picture of the view (the only one without CDP).
+                byte[]? shot = options.Screenshot || options.OnFrame is not null
                     ? await page.ScreenshotAsync(new PageScreenshotOptions { Type = ScreenshotType.Jpeg, Quality = 60 }).ConfigureAwait(false)
                     : null;
-                return new PageRead(url, final, title, text, links, shot);
+                if (shot is not null) options.OnFrame?.Invoke(new PageFrame(url, shot));
+                return new PageRead(url, final, title, text, links, options.Screenshot ? shot : null);
             }
             catch (TimeoutException)
             {
@@ -217,6 +222,7 @@ public sealed partial class PlaywrightPageBrowser(string channel, NetworkGuard? 
             }
             finally
             {
+                if (screencast is not null) await screencast.StopAsync().ConfigureAwait(false);
                 try { await page.CloseAsync().ConfigureAwait(false); } catch (PlaywrightException) { }
             }
         }
@@ -226,6 +232,72 @@ public sealed partial class PlaywrightPageBrowser(string channel, NetworkGuard? 
             try { await context.CloseAsync().ConfigureAwait(false); } catch (PlaywrightException) { }
             Interlocked.Decrement(ref owner._sessions);
             owner._lastUsed = Environment.TickCount64;
+        }
+    }
+
+    /// <summary>Chromium's screencast of one page: JPEG frames as the page paints, at most one every
+    /// <see cref="MinFrameGap"/>, each acknowledged so the browser keeps sending.</summary>
+    private sealed class Screencast
+    {
+        private static readonly TimeSpan MinFrameGap = TimeSpan.FromMilliseconds(200);
+        private readonly ICDPSession _cdp;
+        private readonly Uri _url;
+        private readonly Action<PageFrame> _onFrame;
+        private long _last = Environment.TickCount64 - 1000;
+        private volatile bool _stopped;
+
+        private Screencast(ICDPSession cdp, Uri url, Action<PageFrame> onFrame) => (_cdp, _url, _onFrame) = (cdp, url, onFrame);
+
+        public static async Task<Screencast?> StartAsync(IBrowserContext context, IPage page, Uri url, Action<PageFrame> onFrame)
+        {
+            try
+            {
+                var cdp = await context.NewCDPSessionAsync(page).ConfigureAwait(false);
+                var cast = new Screencast(cdp, url, onFrame);
+                cdp.Event("Page.screencastFrame").OnEvent += (_, e) => cast.OnFrame(e);
+                await cdp.SendAsync("Page.startScreencast", new Dictionary<string, object>
+                {
+                    ["format"] = "jpeg", ["quality"] = 50, ["maxWidth"] = 640, ["maxHeight"] = 400, ["everyNthFrame"] = 1,
+                }).ConfigureAwait(false);
+                return cast;
+            }
+            catch (PlaywrightException e)
+            {
+                Trace.WriteLine($"[browse] screencast unavailable: {e.Message}");
+                return null; // the settled page is still sent at the end
+            }
+        }
+
+        private void OnFrame(System.Text.Json.JsonElement? e)
+        {
+            if (_stopped || e is not { ValueKind: System.Text.Json.JsonValueKind.Object } frame) return;
+            try
+            {
+                if (frame.TryGetProperty("sessionId", out var id) && id.TryGetInt32(out var session))
+                    _ = _cdp.SendAsync("Page.screencastFrameAck", new Dictionary<string, object> { ["sessionId"] = session })
+                        .ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                var now = Environment.TickCount64;
+                if (now - Interlocked.Read(ref _last) < MinFrameGap.TotalMilliseconds) return;
+                if (!frame.TryGetProperty("data", out var data) || data.GetString() is not { Length: > 0 } b64) return;
+                Interlocked.Exchange(ref _last, now);
+                _onFrame(new PageFrame(_url, Convert.FromBase64String(b64)));
+            }
+            catch (Exception ex) when (ex is FormatException or InvalidOperationException or PlaywrightException)
+            {
+                Trace.WriteLine($"[browse] screencast frame: {ex.Message}");
+            }
+        }
+
+        public async Task StopAsync()
+        {
+            if (_stopped) return;
+            _stopped = true;
+            try
+            {
+                await _cdp.SendAsync("Page.stopScreencast").ConfigureAwait(false);
+                await _cdp.DetachAsync().ConfigureAwait(false);
+            }
+            catch (PlaywrightException) { } // the page is already closed
         }
     }
 
