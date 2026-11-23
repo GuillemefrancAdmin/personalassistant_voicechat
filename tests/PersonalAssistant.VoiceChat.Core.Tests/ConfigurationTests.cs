@@ -37,10 +37,10 @@ public class EnvFileTests
 public class AppSettingsTests
 {
     [Theory]
-    [InlineData(null, -36.0, 0)]
+    [InlineData(null, -42.0, 0)]
     [InlineData("-45", -45.0, 0)]
-    [InlineData("-95", -36.0, 1)]
-    [InlineData("loud", -36.0, 1)]
+    [InlineData("-95", -42.0, 1)]
+    [InlineData("loud", -42.0, 1)]
     public void Minimum_voice_level_is_read_and_checked(string? value, double expected, int errors)
     {
         var values = new Dictionary<string, string>();

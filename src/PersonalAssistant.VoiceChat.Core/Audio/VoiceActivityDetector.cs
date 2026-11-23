@@ -5,7 +5,8 @@ public enum VadEvent { None, SpeechStarted, SpeechEnded, SpeechDropped }
 /// <summary>Result of one frame. For <see cref="VadEvent.SpeechEnded"/>, <see cref="Frames"/>
 /// holds the recording (preroll included) and <see cref="SilenceMs"/> the trailing pause. For
 /// <see cref="VadEvent.SpeechDropped"/>, <see cref="TooQuiet"/> tells a recording that never reached
-/// a voice's level from a burst too short; <see cref="VoiceMs"/> is its time at a voice's level.</summary>
+/// a voice's level (its <see cref="Frames"/> are given, for diagnosis) from a burst too short; <see cref="VoiceMs"/>
+/// is its time at a voice's level.</summary>
 public readonly record struct VadResult(VadEvent Event, IReadOnlyList<float[]>? Frames = null, double SilenceMs = 0,
     bool TooQuiet = false, double VoiceMs = 0);
 
@@ -41,9 +42,10 @@ public sealed class VoiceActivityDetector
     // to be sent. Faint sounds that only rise above a gated headset's digital silence (a breath, a
     // click, a distant noise) start detection, and Gemma then makes up a sentence for them (« Le temps
     // est magnifique aujourd'hui. »). Measured on such a headset: real phrases, « Oui » included, had
-    // 400 ms or more above -36 dB; the invented ones 110 ms at most.
-    public const double MinVoiceMs = 200;
-    public const double DefaultMinVoiceDb = -36;
+    // 448 ms or more at -42 dB or louder; the invented ones 192 ms at most. (A first gate at -36 dB dropped the
+    // same user's voice on a quieter evening: about 10 dB lower, peaks of -32 to -38 dB.)
+    public const double MinVoiceMs = 250;
+    public const double DefaultMinVoiceDb = -42;
 
     /// <summary>Level a frame must reach to count as voice (dBFS), see <see cref="MinVoiceMs"/>.
     /// Lower it for a microphone without gain control where a voice stays faint.</summary>
@@ -186,7 +188,7 @@ public sealed class VoiceActivityDetector
             if (spokenMs < MinSpeechMs) return new VadResult(VadEvent.SpeechDropped, VoiceMs: _voiceMs);
             return _voiceMs >= MinVoiceMs
                 ? new VadResult(VadEvent.SpeechEnded, frames, _silenceMs, VoiceMs: _voiceMs)
-                : new VadResult(VadEvent.SpeechDropped, TooQuiet: true, VoiceMs: _voiceMs);
+                : new VadResult(VadEvent.SpeechDropped, frames, TooQuiet: true, VoiceMs: _voiceMs); // kept for diagnosis
         }
         return default;
     }

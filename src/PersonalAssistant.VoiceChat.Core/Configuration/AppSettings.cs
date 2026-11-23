@@ -89,7 +89,7 @@ public sealed record AppSettings
     /// <summary>Said when the user named a site, before it is opened.</summary>
     public string BrowseOpenText { get; init; } = "Je vais voir sur ce site.";
 
-    /// <summary>Level (dBFS) a recording must reach for 200 ms to be sent; fainter ones are dropped
+    /// <summary>Level (dBFS) a recording must reach for 250 ms to be sent; fainter ones are dropped
     /// so Gemma does not make up a sentence for a breath or a distant noise.</summary>
     public double VadMinVoiceDb { get; init; } = VoiceActivityDetector.DefaultMinVoiceDb;
 
