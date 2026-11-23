@@ -349,10 +349,18 @@
                                       ToolTip="Gemma écrit le début de la réponse (premier mot très rapide). Pendant qu'il est lu, un modèle plus intelligent (CONTINUE_MODEL dans .env) écrit la suite. Une réponse courte reste entièrement à Gemma." />
                             <CheckBox Content="Recherche web" IsChecked="{Binding WebSearch}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
-                                      ToolTip="Quand la question demande une information récente (actualités, météo, prix…), Gemma propose de chercher sur le web : réponds « oui » ou « non » à voix haute. Une recherche ajoute 1 à 3 s. Nécessite WEB_SEARCH_TOOL dans .env." />
+                                      ToolTip="Quand la question demande une information récente (actualités, météo, prix…), l'assistant cherche sur le web (ou te le propose, selon « Recherche automatique »). Une recherche ajoute 1 à 3 s. Nécessite WEB_SEARCH_TOOL dans .env." />
+                            <CheckBox Content="Recherche automatique" IsChecked="{Binding AutoSearch}" Style="{StaticResource SideCheck}" Margin="22,3,0,3"
+                                      IsEnabled="{Binding WebSearch}"
+                                      Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
+                                      ToolTip="Quand une recherche est nécessaire, l'assistant la lance tout de suite (« Je regarde sur le web ») au lieu de demander « oui » ou « non ». Décoché : il te la propose et attend ta réponse. Ta question part au moteur de recherche sans confirmation." />
                             <CheckBox Content="Lire les pages web" IsChecked="{Binding BrowsePages}" Style="{StaticResource SideCheck}" Margin="22,3,0,3"
                                       IsEnabled="{Binding BrowserAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding BrowseTooltip}"
                                       Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}" />
+                            <CheckBox Content="Afficher la page web" IsChecked="{Binding ShowWebView}" Style="{StaticResource SideCheck}" Margin="44,3,0,3"
+                                      IsEnabled="{Binding BrowserAvailable}"
+                                      Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
+                                      ToolTip="Une petite fenêtre en bas à gauche montre la page que l'assistant est en train de lire, en direct. Rien n'est enregistré." />
                             <CheckBox Content="Citer la mémoire" IsChecked="{Binding CiteMemory}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
                                       ToolTip="Quand LiteLLM donne au modèle des souvenirs à long terme (Mem0), la réponse marque chaque phrase qui s'en sert : [M1], [M2]… La liste « Mémoire » sous la réponse montre ces souvenirs dans tous les cas. Les repères ne sont jamais lus à voix haute." />
@@ -742,6 +750,48 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Web view: the page the headless browser is reading, live (bottom-left, over the side bar) -->
+        <Border Grid.ColumnSpan="7" Panel.ZIndex="50" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="60,0,0,16"
+                Width="328" Padding="4" CornerRadius="8" Background="#F2141418" BorderBrush="{StaticResource Hairline}" BorderThickness="1"
+                Visibility="{Binding WebView.Visible, Converter={StaticResource Visible}}"
+                AutomationProperties.AutomationId="WebView" AutomationProperties.Name="Page web lue">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.5" />
+            </Border.Effect>
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Bottom" Margin="4,5,2,2">
+                    <Button DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10" Width="22" Height="22" Padding="0"
+                            Style="{StaticResource FlatButton}" Command="{Binding HideWebViewCommand}" VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="WebViewClose" AutomationProperties.Name="Fermer la page web" ToolTip="Fermer (revient à la prochaine page lue)" />
+                    <TextBlock Text="{Binding WebView.Caption}" Style="{StaticResource MonoLabel}" FontSize="10" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="{Binding WebView.Url}" />
+                </DockPanel>
+                <Grid Height="200" Background="#FF0B0B0E" ClipToBounds="True">
+                    <Image Source="{Binding WebView.Image}" Stretch="Uniform" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality"
+                           Visibility="{Binding WebView.HasImage, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="{Binding WebView.Message}" Style="{StaticResource MonoLabel}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12"
+                               Visibility="{Binding WebView.HasMessage, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="Chargement…" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.5">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource MonoLabel}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding WebView.HasImage}" Value="False" />
+                                            <Condition Binding="{Binding WebView.HasMessage}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
             </DockPanel>
         </Border>
 

@@ -65,6 +65,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.WebSearch is { } search) _vm.WebSearch = search;
         if (o.CiteMemory is { } cite) _vm.CiteMemory = cite;
         if (o.BrowsePages is { } browse) _vm.BrowsePages = browse;
+        if (o.AutoSearch is { } auto) _vm.AutoSearch = auto;
+        if (o.ShowWebView is { } showView) _vm.ShowWebView = showView;
         if (o.Conversation is { } conversation) _vm.ConversationEnabled = conversation;
         if (o.RecognizeSpeakers is { } recognize) _vm.RecognizeSpeakers = recognize;
         if (o.Expressive is { } expressive) _vm.Expressive = expressive;
@@ -266,6 +268,17 @@ public sealed class AssistantControlAdapter : IAssistantController
         return new QuestionTicket(control.Id, control.Done.Task);
     });
 
+    public Task<ControlState> HideWebViewAsync(CancellationToken ct) => OnUi(() =>
+    {
+        _vm.HideWebViewCommand.Execute(null);
+        return State();
+    });
+
+    public Task<WebViewImage> GetWebViewAsync(CancellationToken ct) => OnUi(() =>
+        _vm.WebView.Visible && _vm.WebView.CurrentJpeg is { } jpeg
+            ? new WebViewImage(jpeg, _vm.WebView.Title, _vm.WebView.Url)
+            : new WebViewImage(null, null, null));
+
     public Task<ControlState> TurnHeadAsync(double? yaw, double? pitch, bool reset, CancellationToken ct) => OnUi(() =>
     {
         _vm.TurnHead(yaw, pitch, reset);
@@ -290,6 +303,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         WebSearch = _vm.WebSearch,
         CiteMemory = _vm.CiteMemory,
         BrowsePages = _vm.BrowsePages,
+        AutoSearch = _vm.AutoSearch,
+        ShowWebView = _vm.ShowWebView,
+        WebView = new WebViewState(_vm.WebView.Visible, _vm.WebView.Title, _vm.WebView.Url),
         BrowserAvailable = _vm.BrowserAvailable,
         BrowserStatus = _vm.BrowserAvailable ? null : _vm.BrowserStatus,
         Conversation = _vm.ConversationEnabled,

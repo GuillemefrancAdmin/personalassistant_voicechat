@@ -15,6 +15,8 @@ internal sealed class FakePageBrowser : IPageBrowser
     public TimeSpan Delay { get; init; }
     public string? Unavailable { get; init; }
     public int Sessions { get; private set; }
+    /// <summary>Live pictures each page sends while it loads, when the read asks for them.</summary>
+    public int FramesPerPage { get; init; } = 2;
 
     public static PageRead Page(string url, string title, string text, params (string Text, string Url)[] links) =>
         new(new Uri(url), new Uri(url), title, text, [.. links.Select(l => new PageLink(l.Text, new Uri(l.Url)))], [1, 2, 3]);
@@ -35,6 +37,8 @@ internal sealed class FakePageBrowser : IPageBrowser
         public async Task<PageRead> ReadAsync(Uri url, PageReadOptions options, CancellationToken ct)
         {
             lock (owner.Opened) owner.Opened.Add(url);
+            if (options.OnFrame is { } onFrame)
+                for (var i = 0; i < owner.FramesPerPage; i++) onFrame(new PageFrame(url, [0xFF, 0xD8, (byte)i]));
             if (owner.Delay > TimeSpan.Zero) await Task.Delay(owner.Delay, ct);
             return owner.Pages.TryGetValue(url.ToString(), out var p) ? p : PageRead.Failed(url, "not found");
         }
@@ -57,6 +61,27 @@ internal sealed class ScriptedChooser(Func<PageRead, LinkChoice> choose) : ILink
 
 public class BrowsePlannerTests
 {
+    [Fact]
+    public async Task Frames_and_page_starts_are_sent_only_when_asked_for()
+    {
+        var planner = new BrowsePlanner(Cinema(), new ScriptedChooser(p => p.Url.AbsolutePath == "/" ? new LinkChoice(1) : LinkChoice.Answer), Limits());
+        var starts = new[] { new Uri("https://cine.ex/") };
+
+        var channel = Channel.CreateUnbounded<BrowseEvent>();
+        await planner.RunAsync("Quoi ?", starts, channel.Writer, default, frames: true);
+        var events = new List<BrowseEvent>();
+        await foreach (var e in channel.Reader.ReadAllAsync()) events.Add(e);
+        Assert.Equal(["https://cine.ex/", "https://cine.ex/horaires"], events.OfType<PageStarted>().Select(s => s.Url.ToString()));
+        Assert.Equal(4, events.OfType<FrameCaptured>().Count());
+        // A page's start comes before its frames and its result.
+        Assert.IsType<PageStarted>(events[0]);
+        Assert.True(events.FindIndex(e => e is PageStarted s && s.Url.AbsolutePath == "/horaires") > events.FindIndex(e => e is PageOpened o && o.Page.Url.AbsolutePath == "/"));
+
+        var (_, quiet) = await Run(planner, starts);
+        Assert.Empty(quiet.OfType<PageStarted>());
+        Assert.Empty(quiet.OfType<FrameCaptured>());
+    }
+
     private static BrowseLimits Limits(int maxPages = 4, int totalMs = 20000) =>
         new(2, maxPages, TimeSpan.FromSeconds(8), TimeSpan.FromMilliseconds(totalMs), 6000, true);
 

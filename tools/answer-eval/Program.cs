@@ -103,12 +103,15 @@ static async Task<Result> Run(AnswerPipeline pipeline, AnswerRequest request)
     AnswerStats? stats = null;
     IReadOnlyList<UsedMemory> memories = [];
     var pages = new List<string>();
+    int loading = 0, frames = 0;
     await foreach (var e in pipeline.RunAsync(request))
     {
         switch (e)
         {
             case TextDelta d: text.Append(d.Text); break;
             case PageVisited v: pages.Add(v.Title); break;
+            case PageLoading: loading++; break;
+            case PageFrameReady: frames++; break;
             case MemoriesUsed m: memories = MemoryHeaders.Merge(memories, m.Memories); break;
             case Completed c: stats = c.Stats; break;
         }
@@ -116,7 +119,7 @@ static async Task<Result> Run(AnswerPipeline pipeline, AnswerRequest request)
     var answer = text.ToString().Trim();
     var s = stats ?? new AnswerStats();
     var opener = s.OpenerChars is int n && n <= text.Length ? text.ToString(0, n).Trim() : answer;
-    return new Result(answer, opener, s, memories, pages);
+    return new Result(answer, opener, s, memories, pages, loading, frames);
 }
 
 static string FindRepoRoot()
@@ -126,7 +129,8 @@ static string FindRepoRoot()
     return dir?.FullName ?? Directory.GetCurrentDirectory();
 }
 
-internal sealed record Result(string Answer, string Opener, AnswerStats Stats, IReadOnlyList<UsedMemory> Memories, IReadOnlyList<string> Pages);
+internal sealed record Result(string Answer, string Opener, AnswerStats Stats, IReadOnlyList<UsedMemory> Memories, IReadOnlyList<string> Pages,
+    int Loading = 0, int Frames = 0);
 
 internal sealed record Rule(string Name, Func<Result, bool> Check);
 
@@ -151,8 +155,11 @@ internal sealed class EvalPages : IPageBrowser
 
     private sealed class Session(EvalPages owner) : IBrowseSession
     {
-        public Task<PageRead> ReadAsync(Uri url, PageReadOptions options, CancellationToken ct) =>
-            Task.FromResult(owner._pages.TryGetValue(url.ToString(), out var p) ? p : PageRead.Failed(url, "not found"));
+        public Task<PageRead> ReadAsync(Uri url, PageReadOptions options, CancellationToken ct)
+        {
+            options.OnFrame?.Invoke(new PageFrame(url, [0xFF, 0xD8, 0xFF, 0xD9])); // the view's picture, as a stand-in
+            return Task.FromResult(owner._pages.TryGetValue(url.ToString(), out var p) ? p : PageRead.Failed(url, "not found"));
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -180,9 +187,9 @@ internal static partial class Cases
     private static readonly DateTimeOffset Later = DateTimeOffset.UtcNow.AddHours(1);
 
     private static AnswerRequest Ask(string question, bool webSearch, PendingSearch? pending = null,
-        IReadOnlyList<ConversationTurn>? history = null, bool browse = false) =>
+        IReadOnlyList<ConversationTurn>? history = null, bool browse = false, bool auto = false, bool view = false) =>
         new([], PipelineMode.Answer, Relay: true, WebSearch: webSearch, Pending: pending, History: history,
-            QuestionText: question, CiteMemory: true, BrowsePages: browse);
+            QuestionText: question, CiteMemory: true, BrowsePages: browse, AutoSearch: auto, WebView: view);
 
     /// <summary>The turns before the remark in the 2026-11-22 session.</summary>
     private static readonly ConversationTurn[] SessionTurns =
@@ -206,6 +213,8 @@ internal static partial class Cases
     });
 
     private static Rule NoSearch => new("no search proposed", r => r.Stats.SearchPending is null);
+    private static Rule RanAtOnce => new("search ran at once, nothing asked", r => r.Stats.SearchAuto == true && r.Stats.SearchPending is null);
+    private static Rule NoAutoSearch => new("no automatic search", r => r.Stats.SearchAuto != true && r.Stats.SearchQueries is null);
     private static Rule SearchProposed => new("search proposed", r => r.Stats.SearchPending is not null);
     private static Rule Words(string name, string pattern, bool present, Func<Result, string>? part = null) =>
         new(name, r => Regex.IsMatch((part ?? (x => x.Answer))(r), pattern, RegexOptions.IgnoreCase) == present);
@@ -307,6 +316,43 @@ internal static partial class Cases
             new("opened the named site without asking", r => r.Stats.BrowseSite is not null && r.Stats.SearchPending is null && r.Pages.Count >= 1),
             Words("tells what the page says", @"documentation|exemple|example", present: true),
         ], LiveBrowser),
+        // « Recherche automatique »: the question that used to need a « oui » is answered in one turn.
+        new("auto-cinema-one-turn", Ask("Quels films au cinéma Opéra de Jonquière ce soir, et à quelle heure ?", webSearch: true,
+                browse: true, auto: true, view: true),
+            true, CineResults,
+        [
+            RanAtOnce,
+            Words("says it is looking, not asking", @"^\s*Je regarde sur le web", present: true),
+            Words("asks nothing", @"voulez-vous|souhaitez-vous|oui ou non|\?", present: false),
+            new("followed the Horaires link", r => r.Pages.Contains("Horaires — Cinéma Opéra")),
+            new("the view got the page start and pictures", r => r.Loading >= 1 && r.Frames >= 1),
+            Words("gives a time from the followed page", @"19 ?h ?15|19:15|20 ?h ?40|20:40", present: true),
+            Words("invents no other time", @"\b(1[0-8]|2[1-3]) ?h|fin de journ[ée]e", present: false),
+            NoDuplicateSentence,
+        ], CinemaSite),
+        new("auto-search-product", Ask("C'est quoi le réchaud 10 L de la marque Avalon ?", webSearch: true, auto: true), true, null,
+        [
+            RanAtOnce,
+            Words("says it is looking", @"^\s*Je regarde sur le web", present: true),
+            NoDuplicateSentence,
+        ]),
+        new("auto-remark-weather", Ask("Le temps est beau aujourd'hui.", webSearch: true, auto: true), true, null,
+        [
+            NoAutoSearch,
+            Words("no « Je regarde »", @"Je regarde sur le web", present: false),
+            NoDuplicateSentence,
+        ]),
+        new("auto-timeless", Ask("Comment volent les avions ?", webSearch: true, auto: true), true, null,
+        [
+            NoAutoSearch,
+            Words("no « Je regarde »", @"Je regarde sur le web", present: false),
+            NoDuplicateSentence,
+        ]),
+        new("auto-oui-is-a-new-question", Ask("Oui.", webSearch: true, auto: true), true, null,
+        [
+            NoAutoSearch,
+            new("not read as a reply", r => r.Stats.ConfirmReply is null),
+        ]),
         new("timeless", Ask("Comment volent les avions ?", webSearch: true), true, null,
         [
             NoSearch,

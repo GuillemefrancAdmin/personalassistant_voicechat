@@ -33,7 +33,8 @@ internal sealed class FakeController : IAssistantController
         if (options.Voice is { } v && State.Voices.All(x => x.Id != v && x.Name != v))
             throw new ControlException($"voice \"{v}\" is not offered.");
         LastOptions = options;
-        State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, BrowsePages = options.BrowsePages ?? State.BrowsePages };
+        State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, BrowsePages = options.BrowsePages ?? State.BrowsePages,
+            AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView };
         return Task.FromResult(State);
     }
 
@@ -143,6 +144,21 @@ internal sealed class FakeController : IAssistantController
     {
         Calls.Add(send ? "record-stop" : "record-cancel");
         return Task.FromResult(new QuestionTicket("r1", send ? Answer.Task : Task.FromResult(new QuestionResult { Id = "r1", Status = "stopped" })));
+    }
+
+    public Task<ControlState> HideWebViewAsync(CancellationToken ct)
+    {
+        Calls.Add("hide-web-view");
+        State = State with { WebView = new WebViewState(false, null, null) };
+        return Task.FromResult(State);
+    }
+
+    public WebViewImage? WebViewShown { get; set; }
+
+    public Task<WebViewImage> GetWebViewAsync(CancellationToken ct)
+    {
+        Calls.Add("get-web-view");
+        return Task.FromResult(WebViewShown ?? new WebViewImage(null, null, null));
     }
 
     public Task<ControlState> TurnHeadAsync(double? yaw, double? pitch, bool reset, CancellationToken ct)
@@ -279,8 +295,8 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "delete_conversation", "delete_speaker", "enroll_speaker", "get_events", "get_history", "get_state",
-            "list_conversations", "list_speakers", "new_conversation", "open_conversation", "record", "refresh_voices", "rename_speaker", "replay",
+        Assert.Equal(["ask_audio", "ask_text", "delete_conversation", "delete_speaker", "enroll_speaker", "get_events", "get_history", "get_state", "get_web_view",
+            "hide_web_view", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "record", "refresh_voices", "rename_speaker", "replay",
             "set_options", "stop", "turn_head"], names);
     }
 
@@ -621,6 +637,57 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.True(state.GetProperty("browsePages").GetBoolean());
         Assert.True(state.TryGetProperty("browserAvailable", out _));
         Assert.Contains("browse_pages", ControlTools.OptionNames);
+    }
+
+    [Fact]
+    public async Task Set_options_passes_auto_search_and_show_web_view_and_get_state_reports_them()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["auto_search"] = true, ["show_web_view"] = true });
+        Assert.NotEqual(true, r.IsError);
+        Assert.True(_app.LastOptions!.AutoSearch);
+        Assert.True(_app.LastOptions.ShowWebView);
+        Assert.Null(_app.LastOptions.BrowsePages);
+        var state = Json(r);
+        Assert.True(state.GetProperty("autoSearch").GetBoolean());
+        Assert.True(state.GetProperty("showWebView").GetBoolean());
+        Assert.False(state.GetProperty("webView").GetProperty("visible").GetBoolean());
+        Assert.Contains("auto_search", ControlTools.OptionNames);
+        Assert.Contains("show_web_view", ControlTools.OptionNames);
+
+        _app.LastOptions = null;
+        Assert.True((await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["auto_search"] = "peut-être" })).IsError);
+        Assert.Null(_app.LastOptions);
+    }
+
+    [Fact]
+    public async Task Hide_web_view_closes_the_panel_and_returns_the_state()
+    {
+        await using var client = await Connect();
+        _app.State = _app.State with { WebView = new WebViewState(true, "Cinéma Opéra", "https://cine.ex/") };
+        var r = await client.CallToolAsync("hide_web_view");
+        Assert.NotEqual(true, r.IsError);
+        Assert.Contains("hide-web-view", _app.Calls);
+        Assert.False(Json(r).GetProperty("webView").GetProperty("visible").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Get_web_view_returns_the_picture_title_and_address_or_says_nothing_is_shown()
+    {
+        await using var client = await Connect();
+        var none = await client.CallToolAsync("get_web_view");
+        Assert.NotEqual(true, none.IsError);
+        Assert.Empty(none.Content.OfType<ImageContentBlock>());
+        Assert.Contains("No page is shown", Text(none));
+
+        _app.WebViewShown = new WebViewImage([0xFF, 0xD8, 0xFF, 0xD9], "Cinéma Opéra — Jonquière", "https://cine.ex/");
+        var shown = await client.CallToolAsync("get_web_view");
+        var image = Assert.Single(shown.Content.OfType<ImageContentBlock>());
+        Assert.Equal("image/jpeg", image.MimeType);
+        Assert.Equal([0xFF, 0xD8, 0xFF, 0xD9], image.DecodedData.ToArray());
+        var text = Assert.Single(shown.Content.OfType<TextContentBlock>()).Text;
+        Assert.Contains("Cinéma Opéra — Jonquière", text);
+        Assert.Contains("https://cine.ex/", text);
     }
 
     [Fact]

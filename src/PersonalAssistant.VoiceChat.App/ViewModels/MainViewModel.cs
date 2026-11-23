@@ -146,6 +146,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _mic.FrameAvailable += OnMicFrame;
         _mic.Failed += e => Post(() => OnMicFailed(e));
 
+        WebView = new WebViewViewModel(Post, (type, data) => Report(type, data));
         var prefs = UserPreferences.Load(preferencesPath);
         Voice = prefs.Voice ?? "";
         TtsChunkingId = prefs.Chunking;
@@ -153,6 +154,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Relay = prefs.Relay;
         WebSearch = prefs.WebSearch;
         BrowsePages = prefs.BrowsePages;
+        AutoSearch = prefs.AutoSearch;
+        ShowWebView = prefs.ShowWebView;
+        WebView.Enabled = ShowWebView;
         CiteMemory = prefs.CiteMemory;
         ConversationEnabled = prefs.Conversation;
         RecognizeSpeakers = prefs.RecognizeSpeakers;
@@ -524,6 +528,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool BrowsePages { get; set; } = true;
 
+    /// <summary>« Recherche automatique »: a search Gemma decides on runs at once, without asking « oui / non » (needs
+    /// web search and relay). Off: the search is proposed and waits for the reply.</summary>
+    [ObservableProperty]
+    public partial bool AutoSearch { get; set; } = true;
+
+    /// <summary>« Afficher la page web »: the panel (bottom-left) showing the page being read, live.</summary>
+    [ObservableProperty]
+    public partial bool ShowWebView { get; set; } = true;
+
+    /// <summary>The web view panel: the page the headless browser is reading.</summary>
+    public WebViewViewModel WebView { get; }
+
+    /// <summary>The × of the web view panel: hidden until the next question.</summary>
+    [RelayCommand]
+    private void HideWebView() => WebView.Hide();
+
     /// <summary>The headless browser started (checked once in the background at startup).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(BrowseTooltip))]
     public partial bool BrowserAvailable { get; set; }
@@ -533,7 +553,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public partial string BrowserStatus { get; set; } = "Vérification du navigateur…";
 
     public string BrowseTooltip => BrowserAvailable
-        ? "Après une recherche que tu confirmes (ou quand tu nommes un site), l'assistant ouvre les pages dans un Edge invisible, lit leur texte, regarde une capture et peut suivre quelques liens (horaires, prix…). Session privée, rien n'est gardé ; jamais de clic, de formulaire ni de téléchargement. Ajoute 2 à 8 s."
+        ? "Après une recherche (ou quand tu nommes un site), l'assistant ouvre les pages dans un Edge invisible, lit leur texte, regarde une capture et peut suivre quelques liens (horaires, prix…). Session privée, rien n'est gardé ; jamais de clic, de formulaire ni de téléchargement. Ajoute 2 à 8 s."
         : $"Lecture des pages indisponible : {BrowserStatus}";
 
     private readonly PersonalAssistant.VoiceChat.Browser.PlaywrightPageBrowser _pageBrowser;
@@ -725,6 +745,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnWebSearchChanged(bool value) => QueueSave();
     partial void OnCiteMemoryChanged(bool value) => QueueSave();
     partial void OnBrowsePagesChanged(bool value) => QueueSave();
+    partial void OnAutoSearchChanged(bool value) => QueueSave();
+
+    partial void OnShowWebViewChanged(bool value)
+    {
+        WebView.Enabled = value;
+        QueueSave();
+    }
 
     /// <summary>The saved conversations, the most recently used first (local control point).</summary>
     internal IReadOnlyList<ConversationSummary> ConversationSummaries => _library.Items;
@@ -1672,6 +1699,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SetStreamingText("");
         StreamingQuestion = "";
         StreamingSearches = SearchLines.Empty;
+        WebView.Reset(); // the previous answer's page goes away
         var mode = Mode;
         // A proposed search is answered by the next recording only.
         var pending = _pendingSearch;
@@ -1724,6 +1752,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 PreviousSpeakerId = _previousSpeakerId,
                 CiteMemory = mode == PipelineMode.Answer && CiteMemory,
                 BrowsePages = relay && WebSearch && BrowsePages && BrowserAvailable,
+                AutoSearch = AutoSearch,
+                WebView = ShowWebView,
             };
             if (textQuestion is null)
             {
@@ -1760,13 +1790,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         AppLog.Write($"search proposed: {proposed.Pending.Query}");
                         Report("search_proposed", new { id = msg.Id, query = proposed.Pending.Query });
                         break;
+                    case PageLoading loading:
+                        WebView.Started(loading.Url);
+                        break;
+                    case PageFrameReady frame:
+                        WebView.Frame(frame.Url, frame.Jpeg);
+                        break;
                     case PageVisited visited:
+                        WebView.Opened(visited.Title, visited.Url, visited.Requested);
                         searches = searches with { Pages = [.. searches.PagesRead, new PageVisit(visited.Title, visited.Url.ToString())] };
                         StreamingSearches = searches;
                         AppLog.Write($"page read: {visited.Url} \"{visited.Title}\"");
                         Report("page_opened", new { id = msg.Id, title = visited.Title, url = visited.Url.ToString() });
                         break;
                     case PageSkipped skipped:
+                        WebView.Failed(skipped.Url, skipped.Reason);
                         AppLog.Write($"page skipped: {skipped.Url} ({skipped.Reason})");
                         Report("page_failed", new { id = msg.Id, url = skipped.Url.ToString(), reason = skipped.Reason });
                         break;
@@ -1922,6 +1960,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 WebSearch = WebSearch,
                 CiteMemory = CiteMemory,
                 BrowsePages = BrowsePages,
+                AutoSearch = AutoSearch,
+                ShowWebView = ShowWebView,
                 Conversation = ConversationEnabled,
                 RecognizeSpeakers = RecognizeSpeakers,
                 HandsFree = HandsFree,
