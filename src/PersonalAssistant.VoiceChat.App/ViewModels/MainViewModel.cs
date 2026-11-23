@@ -1540,8 +1540,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 break;
             case VadEvent.SpeechDropped:
                 _bargeInPending = false; // the answer keeps playing
-                AppLog.Write("vad: burst too short, dropped");
-                Report("speech_dropped");
+                AppLog.Write(result.TooQuiet
+                    ? $"vad: too quiet, dropped ({result.VoiceMs:0} ms at {vad.MinVoiceDb:0} dB or more, {VoiceActivityDetector.MinVoiceMs:0} needed)"
+                    : "vad: burst too short, dropped");
+                Report("speech_dropped", new { reason = result.TooQuiet ? "too_quiet" : "too_short" });
                 Post(() => { if (_vad == vad) VadState = VadState.Listening; });
                 break;
         }
@@ -1599,7 +1601,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
-            _vad = new VoiceActivityDetector();
+            _vad = new VoiceActivityDetector(Settings.VadMinVoiceDb);
             _mic.Start();
             AppLog.Write($"listen start: rate={_mic.SampleRate} comms={_mic.CommunicationsMode}");
             VadState = VadState.Listening;

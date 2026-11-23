@@ -68,7 +68,7 @@ While listening, the app SHALL track the background noise level on every frame, 
 - **THEN** no speech start is detected, because the floor climbs to the noise level
 
 ### Requirement: Speech start interrupts the assistant
-When speech is detected, the app SHALL stop the voice currently playing and drop the rest of the answer being read. While the assistant is speaking, it SHALL do so only once the speech is confirmed, that is once it has 500 ms of voiced time including the 400 ms before detection (the length below which a recording is dropped), so a knock or a breath does not cut the answer; a burst that is dropped SHALL leave the answer playing.
+When speech is detected, the app SHALL stop the voice currently playing and drop the rest of the answer being read. While the assistant is speaking, it SHALL do so only once the speech is confirmed, that is once it would no longer be dropped (500 ms of voiced time including the 400 ms before detection, and enough time at a voice's level), so a knock, a breath or a faint sound does not cut the answer; a burst that is dropped SHALL leave the answer playing.
 
 #### Scenario: Barge-in
 - **WHEN** the assistant is reading an answer and the user starts speaking
@@ -86,7 +86,7 @@ The recording SHALL begin with the 400 ms of audio from just before speech was d
 - **THEN** the new recording includes the 400 ms preceding detection
 
 ### Requirement: End of speech submits the question
-Speech ends after a 900 ms pause (see Pause detection), or after 30 s of speech. Sounds above the threshold shorter than 100 ms (breaths, clicks) SHALL NOT break the pause. Recordings with less than 500 ms of actual speech SHALL be dropped. Longer ones SHALL be submitted, and the app SHALL go on listening. Latency SHALL count from the real end of speech, before the 900 ms pause.
+Speech ends after a 900 ms pause (see Pause detection), or after 30 s of speech. Sounds above the threshold shorter than 100 ms (breaths, clicks) SHALL NOT break the pause. Recordings with less than 500 ms of actual speech SHALL be dropped. Other recordings SHALL be submitted, unless too quiet (see Faint recordings dropped), and the app SHALL go on listening. Latency SHALL count from the real end of speech, before the 900 ms pause.
 
 #### Scenario: Question submitted after a pause
 - **WHEN** the user speaks for 2 s and then stays silent for 900 ms
@@ -136,3 +136,22 @@ The app SHALL show a 32-bar level visualization that follows the microphone whil
 #### Scenario: Under the face
 - **WHEN** "Visage animé" is on and the user records a question
 - **THEN** a small waveform under the face follows the microphone, and it disappears when the recording ends
+
+### Requirement: Faint recordings dropped
+A recording SHALL be submitted only if it spends at least 200 ms at a voice's level: frames at or above `VAD_MIN_VOICE_DB` (default -36 dBFS, from -90 to 0), preroll included. Fainter recordings SHALL be dropped as too quiet, because Gemma makes up a sentence for them instead of returning nothing, and they SHALL never confirm a barge-in.
+
+#### Scenario: Faint sound dropped
+- **WHEN** a gated headset picks up 1.5 s of sound at about -42 dBFS, with at most a 107 ms click at -30 dBFS, and nobody speaks
+- **THEN** nothing is submitted and `app.log` says `vad: too quiet, dropped`
+
+#### Scenario: Short word sent
+- **WHEN** the user says « Oui » (about 400 ms above -36 dBFS)
+- **THEN** the recording is submitted
+
+#### Scenario: Faint microphone
+- **WHEN** `VAD_MIN_VOICE_DB=-45` and the user's voice stays near -42 dBFS
+- **THEN** the recording is submitted
+
+#### Scenario: Faint sound during an answer
+- **WHEN** the assistant is reading an answer and a faint sound at about -42 dBFS lasts 1.5 s
+- **THEN** the speech is never confirmed and the answer keeps playing
