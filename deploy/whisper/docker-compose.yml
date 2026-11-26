@@ -1,7 +1,12 @@
 # Whisper large-v3-turbo through faster-whisper (speaches, int8): OpenAI-compatible speech-to-text on port 8093.
 # The app's « Transcription Whisper » option sends recordings here instead of to Gemma.
 #
-#   docker compose up -d        # start, or apply a change (no .env needed; see below)
+#   docker compose up -d        # start, or apply a change
+#
+# Optional .env (git-ignored) with API_KEY=<token>: every request must then carry it
+# (WHISPER_API_KEY in the app's .env). Without it, no key is asked (fine on loopback only).
+# docker-compose.override.example.yml publishes the port on this PC's Tailscale IP for
+# the app installed on other tailnet PCs: set API_KEY first.
 #
 # The model is kept on the host in D:\AIData\Models\whisper (WHISPER_MODELS_DIR), in the
 # Hugging Face cache layout (models--deepdml--faster-whisper-large-v3-turbo-ct2, ~1.6 GB). Download it once with:
@@ -20,6 +25,9 @@ services:
     container_name: whisper
     ports:
       - "127.0.0.1:8093:8000"
+    env_file:
+      - path: .env
+        required: false
     volumes:
       - ${WHISPER_MODELS_DIR:-D:/AIData/Models/whisper}:/home/ubuntu/.cache/huggingface/hub
     environment:
@@ -30,13 +38,13 @@ services:
       - WHISPER__COMPUTE_TYPE=${WHISPER_COMPUTE_TYPE:-int8_float16}
       - WHISPER__INFERENCE_DEVICE=cuda
       - LOG_LEVEL=info
-      # No API_KEY: the port is on loopback only, and speaches turns authentication on even
-      # for an empty value. To require a token, add API_KEY=<token> here and WHISPER_API_KEY in the app's .env.
+      # API_KEY comes from .env only (above): speaches turns authentication on even for an empty value.
       # Docker Desktop (WSL 2) ignores count/device_ids: this pins Whisper to one GPU.
       # GPU 0 = the llama.cpp models (Gemma E4B, nomic-embed), which leave ~7 GB free.
       - CUDA_VISIBLE_DEVICES=${WHISPER_GPU:-0}
     healthcheck:
-      test: ["CMD", "curl", "-sf", "http://localhost:8000/health"]
+      # /health also needs the key once API_KEY is set ($$ = the container's variable, not Compose's).
+      test: ["CMD-SHELL", "curl -sf -H \"Authorization: Bearer $${API_KEY:-}\" http://localhost:8000/health"]
       interval: 30s
       timeout: 10s
       retries: 3
