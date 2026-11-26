@@ -586,7 +586,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool AutoSearch { get; set; } = true;
 
-    /// <summary>« Transcription Whisper »: Whisper large-v3 writes the transcript (Transcrire) and the question (Répondre)
+    /// <summary>« Transcription Whisper »: Whisper (WHISPER_MODEL, large-v3-turbo by default) writes the transcript (Transcrire) and the question (Répondre)
     /// instead of Gemma. Remembered even without a Whisper server; Gemma transcribes then.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(TranscriberId), nameof(StatusText))]
     public partial bool UseWhisper { get; set; } = true;
@@ -598,7 +598,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string TranscriberId => UseWhisper && WhisperAvailable ? Transcribers.Whisper : Transcribers.Gemma;
 
     public string WhisperTooltip => WhisperAvailable
-        ? "Whisper large-v3 (faster-whisper) transcrit l'enregistrement au lieu de Gemma : en Transcrire, et pour la question en Répondre (Gemma écrit toujours la réponse). Décoché : Gemma transcrit, comme avant."
+        ? "Whisper large-v3-turbo (faster-whisper) transcrit l'enregistrement au lieu de Gemma : en Transcrire, et pour la question en Répondre (Gemma écrit toujours la réponse). Décoché : Gemma transcrit, comme avant."
         : "Whisper indisponible : WHISPER_URL n'est pas défini dans .env (voir deploy/whisper). Gemma transcrit.";
 
     /// <summary>« Afficher la page web »: the panel (bottom-left) showing the page being read, live.</summary>

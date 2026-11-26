@@ -396,7 +396,7 @@
                                             ToolTip="Un avatar VRM (0.x ou 1.0) avec les expressions de bouche aa, ih, ou, ee, oh. Le fichier reste sur cet ordinateur." />
                                 </WrapPanel>
                             </StackPanel>
-                            <CheckBox Content="Transcription Whisper large-v3" IsChecked="{Binding UseWhisper}" Style="{StaticResource SideCheck}"
+                            <CheckBox Content="Transcription Whisper" IsChecked="{Binding UseWhisper}" Style="{StaticResource SideCheck}"
                                       IsEnabled="{Binding WhisperAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding WhisperTooltip}" />
                             <CheckBox Content="Lire la réponse à voix haute" IsChecked="{Binding SpeakAnswers}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}" />

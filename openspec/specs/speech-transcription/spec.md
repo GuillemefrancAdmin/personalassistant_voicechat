@@ -52,11 +52,11 @@ The settings panel SHALL let the user turn live transcription on or off. The tog
 - **THEN** no preview requests are made during that recording
 
 ### Requirement: Choice of transcriber
-The « Transcription Whisper large-v3 » option (remembered, on by default) SHALL send each recording to the Whisper server at `WHISPER_URL` (`/audio/transcriptions`, with `WHISPER_MODEL`, `WHISPER_LANGUAGE` and temperature 0) instead of Gemma: the transcript in Transcrire, live preview included, and the question in Répondre. Gemma SHALL still write answers. When the option is off, or `WHISPER_URL` is empty, Gemma SHALL transcribe as before. A transcript that is only one of Whisper's stock sentences for silence SHALL be treated as empty. The stats SHALL name the engine that transcribed.
+The « Transcription Whisper » option (remembered, on by default) SHALL send each recording to the Whisper server at `WHISPER_URL` (`/audio/transcriptions`, with `WHISPER_MODEL`, default `deepdml/faster-whisper-large-v3-turbo-ct2`, `WHISPER_LANGUAGE` and temperature 0) instead of Gemma: the transcript in Transcrire, live preview included, and the question in Répondre. Gemma SHALL still write answers. When the option is off, or `WHISPER_URL` is empty, Gemma SHALL transcribe as before. A transcript that is only one of Whisper's stock sentences for silence SHALL be treated as empty. The stats SHALL name the engine that transcribed.
 
 #### Scenario: Dictation with Whisper
 - **WHEN** the option is on, `WHISPER_URL` is set and the user records in Transcrire
-- **THEN** the transcript comes from Whisper, Gemma receives no request, and the stats show « Moteur : Whisper large-v3 »
+- **THEN** the transcript comes from Whisper, Gemma receives no request, and the stats show « Moteur : Whisper »
 
 #### Scenario: Question with Whisper
 - **WHEN** the option is on and the user asks a question in Répondre
@@ -67,7 +67,7 @@ The « Transcription Whisper large-v3 » option (remembered, on by default) SHAL
 - **THEN** Gemma transcribes the recording, as before
 
 #### Scenario: Invented sentence on silence
-- **WHEN** Whisper returns only « Sous-titres réalisés par la communauté d'Amara.org »
+- **WHEN** Whisper returns only « Sous-titres réalisés par la communauté d'Amara.org » or « Sous-titrage FR ? »
 - **THEN** the transcript is empty
 
 #### Scenario: Whisper down

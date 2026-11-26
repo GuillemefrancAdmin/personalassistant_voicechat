@@ -9,7 +9,7 @@ using static PersonalAssistant.VoiceChat.Core.Tests.Fakes.Responses;
 
 namespace PersonalAssistant.VoiceChat.Core.Tests;
 
-/// <summary>« Transcription Whisper »: Whisper large-v3 (faster-whisper) writes the transcript and the question
+/// <summary>« Transcription Whisper »: Whisper (faster-whisper) writes the transcript and the question
 /// instead of Gemma; Gemma still answers, and the Gemma path is unchanged with the option off.</summary>
 public class WhisperTests
 {
@@ -134,6 +134,7 @@ public class WhisperTests
     [Theory]
     [InlineData("Sous-titres réalisés par la communauté d'Amara.org", "")]
     [InlineData(" Merci d'avoir regardé ! ", "")]
+    [InlineData("Sous-titrage FR ?", "")]
     [InlineData("...", "")]
     [InlineData("Merci d'avoir regardé le film hier ?", "Merci d'avoir regardé le film hier ?")]
     [InlineData(" Bonjour. ", "Bonjour.")]
@@ -161,6 +162,6 @@ public class WhisperTests
     public void Stats_name_the_transcriber()
     {
         var groups = StatsPresenter.Build(new MessageStats { Server = new AnswerStats { Mode = PipelineMode.Transcribe, Transcriber = Transcribers.Whisper, GenerateMs = 300, AudioMs = 3000 } });
-        Assert.Contains(groups.SelectMany(g => g.Chips), c => c.Label == "Moteur" && c.Value == "Whisper large-v3");
+        Assert.Contains(groups.SelectMany(g => g.Chips), c => c.Label == "Moteur" && c.Value == "Whisper");
     }
 }

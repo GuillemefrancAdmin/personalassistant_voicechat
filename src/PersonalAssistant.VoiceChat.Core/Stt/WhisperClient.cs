@@ -16,7 +16,7 @@ public interface ISpeechToText
     Task<CompletionResult> TranscribeAsync(byte[] wav, CancellationToken ct);
 }
 
-/// <summary>Whisper large-v3 through an OpenAI-compatible <c>/audio/transcriptions</c> endpoint
+/// <summary>Whisper (large-v3-turbo by default) through an OpenAI-compatible <c>/audio/transcriptions</c> endpoint
 /// (faster-whisper behind speaches, see deploy/whisper).</summary>
 public sealed class WhisperClient(HttpClient http, AppSettings settings) : ISpeechToText
 {
@@ -80,6 +80,7 @@ public static class WhisperText
     [
         "sous-titres réalisés par la communauté d'amara.org",
         "sous-titrage st' 501",
+        "sous-titrage fr",
         "sous-titrage société radio-canada",
         "sous-titres par la communauté d'amara.org",
         "merci d'avoir regardé cette vidéo",

@@ -1,28 +1,33 @@
-# Whisper large-v3 through faster-whisper (speaches): OpenAI-compatible speech-to-text on port 8093.
-# The app's « Transcription : Whisper » option sends recordings here instead of to Gemma.
+# Whisper large-v3-turbo through faster-whisper (speaches, int8): OpenAI-compatible speech-to-text on port 8093.
+# The app's « Transcription Whisper » option sends recordings here instead of to Gemma.
 #
 #   docker compose up -d        # start, or apply a change (no .env needed; see below)
 #
-# The model (~3 GB) is kept on the host in D:\AIData\Models\whisper (WHISPER_MODELS_DIR), in the
-# Hugging Face cache layout (models--Systran--faster-whisper-large-v3). Download it once with:
-#   hf download Systran/faster-whisper-large-v3 --cache-dir D:\AIData\Models\whisper
-# or, with the container running:  curl -X POST http://127.0.0.1:8093/v1/models/Systran/faster-whisper-large-v3
+# The model is kept on the host in D:\AIData\Models\whisper (WHISPER_MODELS_DIR), in the
+# Hugging Face cache layout (models--deepdml--faster-whisper-large-v3-turbo-ct2, ~1.6 GB). Download it once with:
+#   hf download deepdml/faster-whisper-large-v3-turbo-ct2 --cache-dir D:\AIData\Models\whisper
+# then replace the snapshot's links with the files they point to (Docker cannot follow Windows links).
+#
+# Measured on 20 spoken French questions (RTX 5060 Ti): large-v3-turbo int8 0.59 s per question,
+# large-v3 float16 1.88 s, medium 1.32 s, small 0.64 s (too many errors). Gemma E4B: ~0.2 s.
+# Switching model: set WHISPER_MODEL in the app's .env, then restart this container
+# (unloading through the API can hang the server).
 name: whisper
 
 services:
   whisper:
     image: ghcr.io/speaches-ai/speaches:latest-cuda
-    container_name: whisper-large-v3
+    container_name: whisper
     ports:
       - "127.0.0.1:8093:8000"
     volumes:
       - ${WHISPER_MODELS_DIR:-D:/AIData/Models/whisper}:/home/ubuntu/.cache/huggingface/hub
     environment:
-      - PRELOAD_MODELS=["${WHISPER_MODEL:-Systran/faster-whisper-large-v3}"]
+      - PRELOAD_MODELS=["${WHISPER_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"]
       # Keep the model loaded: a reload costs several seconds on the next question.
       - WHISPER__TTL=-1
-      # float16 ≈ 3.5 GB on GPU 0 next to Gemma E4B; int8_float16 ≈ 2 GB if VRAM is short.
-      - WHISPER__COMPUTE_TYPE=${WHISPER_COMPUTE_TYPE:-float16}
+      # int8_float16: faster than float16 here (0.59 s against 0.91 s per question) and ~1 GB of VRAM.
+      - WHISPER__COMPUTE_TYPE=${WHISPER_COMPUTE_TYPE:-int8_float16}
       - WHISPER__INFERENCE_DEVICE=cuda
       - LOG_LEVEL=info
       # No API_KEY: the port is on loopback only, and speaches turns authentication on even
