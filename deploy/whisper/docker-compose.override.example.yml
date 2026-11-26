@@ -1,0 +1,8 @@
+# Copy to docker-compose.override.yml (git-ignored) to add local-only settings.
+# Example: also publish Whisper on this PC's Tailscale IP, so the app installed on other
+# devices of the tailnet can reach it (not the LAN). The installer already points their
+# WHISPER_URL at this PC's Tailscale address.
+services:
+  whisper:
+    ports:
+      - "100.x.y.z:8093:8000"   # replace with `tailscale ip -4`
