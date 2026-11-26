@@ -43,6 +43,7 @@ Why each setting is what it is (GPU pinning under Docker Desktop, the VRAM budge
    CONTINUE_MODEL=reasoning-local
    CONTINUE_REASONING_EFFORT=none
    WHISPER_URL=http://localhost:8093/v1
+   WHISPER_API_KEY=<API_KEY from whisper/.env>
    VOICE_STUDIO_URL=http://localhost:3900
    VOICE_STUDIO_API_KEY=<OMNIVOICE_API_KEY from voicestudio/.env>
    ```
@@ -68,6 +69,8 @@ The compose files keep the project and container names of the original stacks (`
 | `litellm/.env` | `LITELLM_DB_VOLUME` | `default_litellm_postgres_data` |
 
 SearXNG has no data to keep: its `.env` only needs a new random `SEARXNG_SECRET`.
+
+Whisper is called by the app directly (not through LiteLLM). Its `.env` holds `API_KEY`, a random token every request must carry (the app's `WHISPER_API_KEY`). For the app installed on other PCs of the tailnet, copy `whisper/docker-compose.override.example.yml` to `docker-compose.override.yml` with this PC's `tailscale ip -4`: the installer already points their `WHISPER_URL` at that address, and ships the key in their `.env`.
 
 `D:\Github\memory\mem0\litellm\config.yaml` is the full config of the local stack: this app's `gemma-audio` and `reasoning-local`, plus `fast-local`, `complex-local`, `router-judge` and `smart-router` for other clients. Edit models here, then run `docker compose restart litellm`.
 
