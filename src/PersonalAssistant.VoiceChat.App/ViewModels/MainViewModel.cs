@@ -13,6 +13,7 @@ using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Browsing;
 using PersonalAssistant.VoiceChat.Core.Commands;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Face3D;
 using PersonalAssistant.VoiceChat.Core.History;
 using PersonalAssistant.VoiceChat.Core.Llm;
@@ -41,7 +42,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private readonly Dispatcher _dispatcher;
     private readonly AnswerPipeline _pipeline;
-    private readonly ModelWarmUp _warmUp;
+    private readonly DiagnosticsRunner _diagnostics;
     private readonly VoiceStudioClient _voiceStudio;
     private readonly SpeechQueue _speech;
     private readonly PlaybackEngine _playback;
@@ -119,7 +120,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         WhisperAvailable = whisper is not null;
         _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser, whisper: whisper);
         _voiceStudio = new VoiceStudioClient(voiceHttp, settings);
-        _warmUp = new ModelWarmUp(llm, settings, _voiceStudio, search, _speakers, whisper);
+        _diagnostics = new DiagnosticsRunner(llm, settings, _voiceStudio, search, _speakers, whisper, appDirectory,
+            // The Vosk recognizer exists once the voice commands are set up; the check then looks at its folder.
+            commands: () => _commandRecognizer,
+            // Set when the control server is up (App.xaml.cs); a port that refused to bind leaves it null.
+            controlPortListening: () => ControlPortUp);
         _playback = new PlaybackEngine();
         _speech = new SpeechQueue(_voiceStudio, _playback, SynthesisVoice);
         _speech.SpeakingChanged += s =>
@@ -296,29 +301,37 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public const string SettingsView = "settings";
     public const string VoicesView = "voices";
     public const string ServerView = "server";
-    private static readonly string[] SideViews = [ConversationsView, SettingsView, VoicesView, ServerView];
+    public const string DiagnosticsView = "diagnostics";
+    /// <summary>« Journal »: the app log inside the window.</summary>
+    public const string LogView = "journal";
+    private static readonly string[] SideViews = [ConversationsView, SettingsView, VoicesView, ServerView, DiagnosticsView, LogView];
 
-    /// <summary>What the side bar shows: conversations, Réglages, Voix reconnues or Serveur (remembered).</summary>
+    /// <summary>What the side bar shows: conversations, Réglages, Voix reconnues, Serveur or Vérifications (remembered).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive), nameof(SideViewTitle))]
+    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
+        nameof(DiagnosticsActive), nameof(LogActive), nameof(SideViewTitle))]
     public partial string SideView { get; set; } = ConversationsView;
 
     /// <summary>The side bar is shown (clicking the active icon hides it; remembered).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
-        nameof(SideBarWidth), nameof(SideBarMinWidth))]
+        nameof(DiagnosticsActive), nameof(LogActive), nameof(SideBarWidth), nameof(SideBarMinWidth))]
     public partial bool SideBarOpen { get; set; } = true;
 
     public bool ConversationsActive => SideBarOpen && SideView == ConversationsView;
     public bool SettingsActive => SideBarOpen && SideView == SettingsView;
     public bool VoicesActive => SideBarOpen && SideView == VoicesView;
     public bool ServerActive => SideBarOpen && SideView == ServerView;
+    public bool DiagnosticsActive => SideBarOpen && SideView == DiagnosticsView;
+    public bool LogActive => SideBarOpen && SideView == LogView;
 
     public string SideViewTitle => SideView switch
     {
         SettingsView => "RÉGLAGES",
         VoicesView => "VOIX RECONNUES",
         ServerView => "SERVEUR",
+        DiagnosticsView => "VÉRIFICATIONS",
+        LogView => "JOURNAL",
         _ => "CONVERSATIONS",
     };
 
@@ -337,6 +350,153 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnSideViewChanged(string value) => QueueSave();
     partial void OnSideBarOpenChanged(bool value) => QueueSave();
+
+    // ---- Vérifications: is everything the app needs there? --------------------------------
+
+    /// <summary>One line of the « Vérifications » view: what was checked, its result in French, how long it took and
+    /// why it failed or does not apply. Red when it failed.</summary>
+    public sealed record CheckLine(string Id, string Label, string Status, bool Failed, bool Skipped, string Detail)
+    {
+        /// <summary>The duration, as the view writes it (« 882 ms »).</summary>
+        public string Duration { get; init; } = "";
+    }
+
+    /// <summary>The lines of the last check run (the startup warm-up until a manual run is made).</summary>
+    public IReadOnlyList<CheckLine> Checks { get; private set; } = [];
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ChecksSummary), nameof(ChecksAtLabel), nameof(ChecksRunning))]
+    public partial bool ChecksAreRunning { get; set; }
+
+    /// <summary>The summary line of the last run (« 8 ok, 1 échoué… »), empty before any run.</summary>
+    [ObservableProperty]
+    public partial string ChecksSummary { get; private set; } = "";
+
+    /// <summary>When the last run finished (« Vérifications du 26/11 14:02 »), or « en cours » while one runs.</summary>
+    public string ChecksAtLabel => ChecksRun is null ? "" : $"Vérifications du {ChecksRun.At.LocalDateTime:dd/MM HH:mm}";
+
+    /// <summary>A run is going: the view says so and a second click joins it instead of starting another.</summary>
+    public bool ChecksRunning => ChecksAreRunning;
+
+    /// <summary>The last run, in memory for the window, the state and an agent.</summary>
+    /// <summary>The steps of the last run, kept so the view can be opened again and so the control point can
+    /// report them (the adapter publishes a run that ended before it came up).</summary>
+    internal DiagnosticsRun? ChecksRun { get; private set; }
+
+    private Task<DiagnosticsRun>? _checksTask;
+
+    /// <summary>Runs the checks now (the « Vérifications » button, and an agent's run_checks). A run already going is
+    /// joined rather than started twice. Never blocks a question in progress: this runs on its own.</summary>
+    public Task<DiagnosticsRun> RunChecksAsync()
+    {
+        if (_checksTask is { } running) return running;
+        ShowSideView(DiagnosticsView); // the user sees the run going, whoever started it
+        ChecksAreRunning = true;
+        // On demand: only the voice in use (synthesising every allowed voice is slow and noisy); startup checks them all.
+        IReadOnlyList<string> voices = [SynthesisVoice()];
+        _checksTask = Task.Run(() => _diagnostics.RunAsync(voices));
+        _ = _checksTask.ContinueWith(t => Post(() => ShowRun(t.IsCompletedSuccessfully ? t.Result : null)));
+        return _checksTask;
+    }
+
+    /// <summary>Starts or joins a check run from the window.</summary>
+    [RelayCommand]
+    private Task RunChecks() => RunChecksAsync();
+
+    /// <summary>Puts a finished run in the view, and reports it to an agent following the app.</summary>
+    private void ShowRun(DiagnosticsRun? run)
+    {
+        ChecksAreRunning = false;
+        _checksTask = null;
+        if (run is null) return;
+        ChecksRun = run;
+        Checks = [.. run.Steps.Select(s => new CheckLine(s.Id, DiagnosticsLabels.For(s.Id), DiagnosticsLabels.Status(s),
+            !s.Ok && !s.Skipped, s.Skipped, s.Skipped ? DiagnosticsLabels.SkippedReason(s) : s.Error ?? "")
+        { Duration = $"{s.ElapsedMs:0} ms" })];
+        ChecksSummary = run.Summary;
+        OnPropertyChanged(nameof(Checks));
+        OnPropertyChanged(nameof(ChecksAtLabel));
+        foreach (var s in run.Steps.Where(s => !s.Ok && !s.Skipped))
+            Report("check_failed", new { id = s.Id, label = DiagnosticsLabels.For(s.Id), error = s.Error });
+    }
+
+    // ---- Journal: the app log inside the window -----------------------------------------
+
+    /// <summary>How many lines the « Journal » view shows (the most recent ones).</summary>
+    public const int LogLines = 500;
+
+    /// <summary>What « Copier » puts on the clipboard at most, so a whole log fits into another chat.</summary>
+    public const int LogCopyBytes = 200 * 1024;
+
+    /// <summary>One line of the log view: its text (key values hidden) and whether to draw it in red.</summary>
+    public sealed record LogLine(string Text, bool Failed);
+
+    /// <summary>The lines shown, newest first.</summary>
+    public IReadOnlyList<LogLine> LogLinesShown { get; private set; } = [];
+
+    /// <summary>How many older lines the view does not show (« 120 lignes plus anciennes non affichées »).</summary>
+    [ObservableProperty]
+    public partial string LogHiddenLabel { get; private set; } = "";
+
+    /// <summary>The full path of the log file, above the lines.</summary>
+    public string LogPath => AppLog.LogPath;
+
+    private List<string> _logRaw = [];
+
+    /// <summary>Reads the end of the log file again (opening the view, « Rafraîchir », and for an agent).</summary>
+    public void RefreshLog()
+    {
+        _logRaw = [.. AppLogReader.Tail(AppLog.LogPath, LogLines)];
+        int total = AppLogReader.CountLines(AppLog.LogPath);
+        int hidden = Math.Max(0, total - _logRaw.Count);
+        LogHiddenLabel = hidden > 0 ? $"{hidden} lignes plus anciennes non affichées" : "";
+        var secrets = LogRedaction.SecretValues(Settings);
+        LogLinesShown = [.. _logRaw.Select(l =>
+        {
+            var text = LogRedaction.Redact(l, secrets);
+            return new LogLine(text, LogFailureLines.IsFailure(text));
+        })];
+        OnPropertyChanged(nameof(LogLinesShown));
+        OnPropertyChanged(nameof(LogPath));
+    }
+
+    /// <summary>Reads the log again so a problem still going can be followed without closing the view.</summary>
+    [RelayCommand]
+    private void RefreshLogCommand() => RefreshLog();
+
+    /// <summary>The log as plain text for another program: the newest part, capped at 200 ko, keys hidden. The same text
+    /// an agent gets from get_log.</summary>
+    public string LogClipboardText(int maxBytes = LogCopyBytes)
+    {
+        var secrets = LogRedaction.SecretValues(Settings);
+        // Newest lines first, oldest last: keep the newest ones that fit.
+        var sb = new System.Text.StringBuilder();
+        int used = 0;
+        int taken = 0;
+        foreach (var line in _logRaw)
+        {
+            var text = LogRedaction.Redact(line, secrets);
+            int size = System.Text.Encoding.UTF8.GetByteCount(text) + 1;
+            if (used + size > maxBytes) break;
+            sb.Append(text).AppendLine();
+            used += size;
+            taken++;
+        }
+        if (taken < _logRaw.Count)
+            sb.Insert(0, $"(les {taken} lignes les plus récentes sur {_logRaw.Count} ; journal limité à {maxBytes / 1024} ko)\n");
+        return sb.ToString();
+    }
+
+    /// <summary>« Copier »: puts the log on the clipboard so it can be pasted into another AI chat.</summary>
+    [RelayCommand]
+    private void CopyLog()
+    {
+        RefreshLog();
+        try { System.Windows.Clipboard.SetText(LogClipboardText()); }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            // The clipboard is momentarily locked by another app; nothing to do.
+        }
+    }
 
     /// <summary>"Visage animé": the talking face in the record card; off, the level waveform.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowSmallWaveform))]
@@ -778,6 +938,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ConfigSummary))]
     public partial string ControlStatus { get; set; } = "désactivé (CONTROL_MCP_ENABLED)";
 
+    /// <summary>The control server bound its port (set by App once it starts). The « Point de contrôle » check reads it.</summary>
+    public bool ControlPortUp { get; set; }
+
     /// <summary>The search Gemma proposed, waiting for « oui » or « non » (local control point).</summary>
     internal string? PendingSearchQuery => _pendingSearch?.Query;
 
@@ -1074,17 +1237,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Loads every model in the background at startup (relay model, Gemma, web
-    /// search, the allowed voices), so the first question doesn't pay the loading.</summary>
+    /// search, the allowed voices), so the first question doesn't pay the loading. The result is kept as
+    /// the last check run, which « Vérifications » shows until the user runs it again.</summary>
     private async Task WarmUpModelsAsync()
     {
         IReadOnlyList<string> voices = _voiceList?.AllowedIds is { } ids
             ? [.. _voiceList.Voices.Select(v => v.Id).Where(ids.Contains)]
             : [SynthesisVoice()];
         var t0 = Stopwatch.GetTimestamp();
-        var steps = await Task.Run(() => _warmUp.RunAsync(voices));
-        foreach (var s in steps)
-            AppLog.Write($"warm-up: {s.Name} {(s.Ok ? "ok" : $"failed ({s.Error})")} in {s.ElapsedMs:0} ms");
-        AppLog.Write($"warm-up: done in {Stopwatch.GetElapsedTime(t0).TotalSeconds:0.0} s");
+        var run = await Task.Run(() => _diagnostics.RunAsync(voices));
+        foreach (var s in run.Steps)
+            AppLog.Write($"warm-up: {s.Name} {(s.Ok ? "ok" : s.Skipped ? $"n/a ({s.SkippedBecause})" : $"failed ({s.Error})")} in {s.ElapsedMs:0} ms");
+        AppLog.Write($"warm-up: done in {Stopwatch.GetElapsedTime(t0).TotalSeconds:0.0} s · {run.Summary}");
+        Post(() => ShowRun(run));
         // The model and the profile file are loaded now: show the voices.
         _speakersLoaded = true;
         Post(RefreshSpeakerProfiles);

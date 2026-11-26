@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using PersonalAssistant.VoiceChat.Control;
+using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Llm;
 
 namespace PersonalAssistant.VoiceChat.Core.Tests;
@@ -19,13 +20,21 @@ internal sealed class FakeController : IAssistantController
         Voice = "v1", Voices = [new ControlVoice("v1", "female-standard"), new ControlVoice("v2", "Male-standard")],
         Listening = "off", Relay = true, Speak = true, FaceModel = "female", SideView = "conversations", SideBar = true, HistoryPane = true,
     };
+    /// <summary>What get_state reports after a run: the app fills these from its last DiagnosticsRun.</summary>
+    public bool ChecksRunning;
+    public int ChecksFailed;
+    public IReadOnlyList<string> ChecksFailedNames = [];
     public readonly List<string> Calls = [];
     public ControlOptions? LastOptions;
     public byte[]? LastWav;
     public AudioInjection? LastInjection;
     public TaskCompletionSource<QuestionResult> Answer = new();
 
-    public Task<ControlState> GetStateAsync(CancellationToken ct) { Calls.Add("state"); return Task.FromResult(State); }
+    public Task<ControlState> GetStateAsync(CancellationToken ct)
+    {
+        Calls.Add("state");
+        return Task.FromResult(State with { ChecksRunning = ChecksRunning, ChecksFailed = ChecksFailed, ChecksFailedNames = ChecksFailedNames });
+    }
 
     public Task<ControlState> SetOptionsAsync(ControlOptions options, CancellationToken ct)
     {
@@ -205,6 +214,40 @@ internal sealed class FakeController : IAssistantController
         LastTurn = (yaw, pitch, reset);
         return Task.FromResult(State with { HeadYaw = yaw ?? 0, HeadPitch = Math.Clamp(pitch ?? 0, -35, 35) });
     }
+
+    /// <summary>What run_checks answers; a second call while one runs reports the run in progress.</summary>
+    public CheckResult Checks = new(false, new DateTimeOffset(2026, 11, 26, 14, 2, 0, TimeSpan.Zero), 7, 1, 2,
+        "7 ok, 1 échoué, 2 non configuré · l'application peut transcrire et répondre", true, true,
+        [
+            new CheckLineInfo(CheckIds.Whisper, "Transcription Whisper", "ok", true, false, false, null, 882),
+            new CheckLineInfo(CheckIds.SpeakerModel + " file", "Reconnaissance des voix (fichier)", "échoué", false, true, false,
+                "modèle introuvable (C:\\app\\models\\speaker\\wespeaker.onnx)", 0),
+        ]);
+    public bool ChecksRunInProgress;
+
+    public Task<CheckResult> RunChecksAsync(CancellationToken ct)
+    {
+        Calls.Add("run-checks");
+        if (ChecksRunInProgress) return Task.FromResult(new CheckResult(true, null, 0, 0, 0, "en cours", false, false, []));
+        ChecksRunning = false;
+        ChecksFailed = Checks.FailedCount;
+        ChecksFailedNames = [.. Checks.Steps.Where(s => s.Failed).Select(s => s.Label)];
+        return Task.FromResult(Checks);
+    }
+
+    /// <summary>What get_log answers: newest first, keys already hidden.</summary>
+    public LogResult Log = new(@"C:\Users\me\AppData\Local\PersonalAssistantVoiceChat\app.log", 4,
+    [
+        new LogLineInfo("13:25:17.443 warm-up: speaker model failed (modèle introuvable) in 8 ms", true),
+        new LogLineInfo("13:25:17.440 warm-up: whisper whisper ok in 882 ms", false),
+        new LogLineInfo("13:25:16.100 request with LITELLM_API_KEY=… failed with HTTP 401", true),
+    ]);
+
+    public Task<LogResult> GetLogAsync(int lines, bool onlyErrors, CancellationToken ct)
+    {
+        Calls.Add($"get-log:{lines}:{onlyErrors}");
+        return Task.FromResult(Log with { Lines = [.. Log.Lines.Where(l => !onlyErrors || l.Failed)] });
+    }
 }
 
 public sealed class ControlEventLogTests
@@ -333,9 +376,9 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_state", "get_web_view",
+        Assert.Equal(["ask_audio", "ask_text", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_state", "get_web_view",
             "hide_web_view", "list_commands", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "record", "refresh_voices",
-            "rename_speaker", "replay", "run_command", "set_options", "stop", "train_command", "turn_head"], names);
+            "rename_speaker", "replay", "run_checks", "run_command", "set_options", "stop", "train_command", "turn_head"], names);
     }
 
     [Fact]
@@ -864,6 +907,98 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.Equal(["voices"], _app.Calls);
     }
 
+
+    [Fact]
+    public async Task Run_checks_gives_the_view_s_wording_and_the_summary()
+    {
+        await using var client = await Connect();
+        var page = Json(await client.CallToolAsync("run_checks"));
+        Assert.Equal(["run-checks"], _app.Calls);
+        Assert.Equal(1, page.GetProperty("failedCount").GetInt32());
+        Assert.Contains("peut transcrire et répondre", page.GetProperty("summary").GetString());
+        var failed = page.GetProperty("steps").EnumerateArray().First(s => s.GetProperty("failed").GetBoolean());
+        Assert.Equal("Reconnaissance des voix (fichier)", failed.GetProperty("label").GetString());
+        Assert.Contains("modèle introuvable", failed.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Run_checks_joins_a_run_already_going()
+    {
+        _app.ChecksRunInProgress = true;
+        try
+        {
+            await using var client = await Connect();
+            var page = Json(await client.CallToolAsync("run_checks"));
+            Assert.True(page.GetProperty("running").GetBoolean());
+            Assert.Equal("en cours", page.GetProperty("summary").GetString());
+        }
+        finally { _app.ChecksRunInProgress = false; }
+    }
+
+    [Fact]
+    public async Task Get_log_gives_the_tail_newest_first_and_only_errors_on_request()
+    {
+        await using var client = await Connect();
+        var all = Json(await client.CallToolAsync("get_log"));
+        Assert.Contains("app.log", all.GetProperty("path").GetString());
+        Assert.Equal(3, all.GetProperty("lines").GetArrayLength());
+
+        var errors = Json(await client.CallToolAsync("get_log", new Dictionary<string, object?> { ["only_errors"] = true }));
+        Assert.Equal(2, errors.GetProperty("lines").GetArrayLength());
+        Assert.All(errors.GetProperty("lines").EnumerateArray(), l => Assert.True(l.GetProperty("failed").GetBoolean()));
+
+        // The line carrying a key shows no value: the app redacts before it reaches the agent.
+        var withKey = errors.GetProperty("lines").EnumerateArray().First(l => l.GetProperty("text").GetString()!.Contains("API_KEY"));
+        Assert.Contains("LITELLM_API_KEY=…", withKey.GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task Run_checks_answers_with_the_window_s_labels_and_no_key_value()
+    {
+        await using var client = await Connect();
+        var page = Json(await client.CallToolAsync("run_checks"));
+        // The id and the status are the window's; a skipped line explains itself with its setting, not a value.
+        var steps = page.GetProperty("steps");
+        Assert.Equal(2, steps.GetArrayLength());
+        Assert.Equal("whisper", steps[0].GetProperty("id").GetString());
+        Assert.Equal("ok", steps[0].GetProperty("status").GetString());
+        var failed = steps[1];
+        Assert.Equal("speaker-model file", failed.GetProperty("id").GetString());
+        Assert.Equal("échoué", failed.GetProperty("status").GetString());
+        Assert.DoesNotContain("sk-", failed.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Get_log_clamps_the_number_of_lines()
+    {
+        await using var client = await Connect();
+        await client.CallToolAsync("get_log", new Dictionary<string, object?> { ["lines"] = 9000 });
+        Assert.Contains("get-log:2000:False", _app.Calls);
+    }
+
+    [Fact]
+    public async Task Get_state_reports_the_last_run_and_what_failed()
+    {
+        await using var client = await Connect();
+        await client.CallToolAsync("run_checks");
+        var state = Json(await client.CallToolAsync("get_state"));
+        Assert.Equal(1, state.GetProperty("checksFailed").GetInt32());
+        Assert.Equal("Reconnaissance des voix (fichier)", state.GetProperty("checksFailedNames")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Set_options_opens_the_new_side_bar_views()
+    {
+        await using var client = await Connect();
+        foreach (var view in new[] { "diagnostics", "journal" })
+        {
+            var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["side_view"] = view });
+            Assert.NotEqual(true, r.IsError);
+        }
+        var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["side_view"] = "checks" });
+        Assert.Equal(true, bad.IsError);
+        Assert.Contains("diagnostics", Text(bad));
+    }
 
     [Fact]
     public async Task Get_events_waits_for_new_events()

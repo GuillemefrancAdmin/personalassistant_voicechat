@@ -112,6 +112,8 @@ In the middle of the record card the assistant has a 3D head (**Visage animé** 
 
 - **Expressions (rires, soupirs…)**: asks Gemma for spoken-style French with Voice Studio sound tags (`[laughter]`, `[sigh]`…), which OmniVoice performs instead of reading. The tags are hidden on screen.
 - **Serveur** (activity bar): the active configuration (keys never shown), the web search setting and the live-preview toggle. **Voix reconnues** has its own icon.
+- **Vérifications** (activity bar): one line per dependency, with « Vérifier maintenant ». See [Check everything the app needs](#check-everything-the-app-needs).
+- **Journal** (activity bar): the app log inside the window, failed lines in red, with **Copier** and **Rafraîchir**. See [Read and share the log](#read-and-share-the-log).
 
 Every choice above is remembered in `%APPDATA%\PersonalAssistantVoiceChat\preferences.json`.
 
@@ -169,6 +171,31 @@ Copy the contents of `src\PersonalAssistant.VoiceChat.App\bin\Release\net10.0-wi
 ### Startup warm-up
 
 When the app starts (in Répondre mode with reading aloud), it loads every model once in the background so the first question isn't slow: the relay model, Gemma (text, then 0.5 s of silence as audio), Whisper (when `WHISPER_URL` is set), the web search, one synthesis per voice offered, and the speaker model. Each step and its duration goes to `app.log`; a failed step is only logged. After the backends restart, run `.\deploy\warm-up.ps1` to do the same without the app (`deploy\start-all.ps1` runs it at the end, unless `-NoWarmUp`).
+
+### Check everything the app needs
+
+**Vérifications** (activity bar) answers, in one click, whether everything the app needs is present and reachable — the same checks startup already runs in the background, asked again on demand:
+
+| Line | What it needs | When it says « non configuré » |
+| --- | --- | --- |
+| Réglages | a valid `.env` (a bad value names the variable) | never |
+| Modèle de relais | `CONTINUE_MODEL` answering on its server | `CONTINUE_MODEL` empty |
+| Réponses (Gemma) | `LITELLM_BASE_URL` + `LITELLM_MODEL`, text only | never |
+| Transcription Gemma | the same, accepting an audio part | never |
+| Transcription Whisper | `WHISPER_URL` (a recording of silence is sent) | `WHISPER_URL` empty |
+| Reconnaissance des voix / (fichier) | the ONNX model at `SPEAKER_MODEL`, and its profile file | « Reconnaître les voix » off |
+| Commandes vocales (fichier) | the Vosk folder at `COMMAND_MODEL` (it must contain `am\`) | « Commandes vocales » off |
+| Recherche web | `WEB_SEARCH_TOOL` on the LiteLLM proxy | `WEB_SEARCH_TOOL` empty |
+| Voix (Voice Studio) | Voice Studio, one synthesis per voice (startup: every voice offered; on demand: the one in use) | `VOICE_STUDIO_URL` empty |
+| Point de contrôle | the control port answering (see below) | `CONTROL_MCP_ENABLED` off |
+
+A line is red when it failed, and says why: a missing file names the path looked for, an unset variable names the variable. The last line counts what is ok, failed or not configured, and says whether the app can transcribe and answer — which answers « does my app work at all ». A run never stops a question in progress, takes a few seconds, and clicking again while one is going joins it instead of starting a second. Startup's result is kept: opening the view right after a failed start shows what startup found, with its date.
+
+### Read and share the log
+
+**Journal** (activity bar) shows `%LOCALAPPDATA%\PersonalAssistantVoiceChat\app.log` inside the window: the path in the header, the most recent 500 lines newest first, and how many older lines are hidden. Lines the app wrote as failures are red (`failed (`, `send failed`, `unreachable`, `Whisper:`, `HTTP 4xx/5xx`, `modèle introuvable`, `Exception`, `erreur`). **Rafraîchir** reads the file again without leaving the view, so a problem still going can be followed.
+
+**Copier** puts the log on the clipboard as plain text, ready to paste into another AI chat: the newest lines first, capped at 200 ko, with a first line saying how many lines were kept. **Key values never appear in it**: every value of `*_API_KEY`, `CONTROL_MCP_TOKEN` and `VOICE_STUDIO_API_KEY` is replaced by `…`, as is any `NOM_API_KEY=…` written in the log — so what you paste can be shared safely. The same text, with the same hiding, comes back from `get_log`.
 
 ### Configuration (`.env`)
 
@@ -252,8 +279,8 @@ claude mcp add --transport http personalassistant http://127.0.0.1:8765/mcp --he
 
 | Tool | What it does |
 | --- | --- |
-| `get_state` | Mode, options, voice and voices offered, hands-free state (off / listening / speech), whether an answer is being generated or spoken, the pending search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, `cite_memory`, `auto_search`, `show_web_view`, `voice_commands` with `command_model_available` (and why not), `paused`, `asleep`, `web_view` (whether the panel is shown, with its page's title and address, and whether it is enlarged), `browse_pages` and whether the browser is available (`browser_status` says why not) |
-| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free, animated face) and start or stop listening. Also `face_model` (`female`, `male`, or the path of a `.vrm` / `.glb` file, refused with the window's reason when it cannot be used), `side_view` (`conversations`, `settings`, `voices`, `server`; opens the side bar), `side_bar`, `history_pane`, `cite_memory` (« Citer la mémoire »), `browse_pages` (« Lire les pages web »), `auto_search` (« Recherche automatique »), `show_web_view` (« Afficher la page web ») and `voice_commands` (« Commandes vocales »). Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
+| `get_state` | Mode, options, voice and voices offered, hands-free state (off / listening / speech), whether an answer is being generated or spoken, the pending search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, `cite_memory`, `auto_search`, `show_web_view`, `voice_commands` with `command_model_available` (and why not), `paused`, `asleep`, `web_view` (whether the panel is shown, with its page's title and address, and whether it is enlarged), `browse_pages` and whether the browser is available (`browser_status` says why not), and the last check run: `checks_running`, `checks_at`, `checks_failed` with their French names in `checks_failed_names` |
+| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free, animated face) and start or stop listening. Also `face_model` (`female`, `male`, or the path of a `.vrm` / `.glb` file, refused with the window's reason when it cannot be used), `side_view` (`conversations`, `settings`, `voices`, `server`, `diagnostics`, `journal`; opens the side bar), `side_bar`, `history_pane`, `cite_memory` (« Citer la mémoire »), `browse_pages` (« Lire les pages web »), `auto_search` (« Recherche automatique »), `show_web_view` (« Afficher la page web ») and `voice_commands` (« Commandes vocales »). Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
 | `ask_text` | Ask a question as text (Répondre mode): answered like a spoken one (relay, web search and « oui » / « non », conversation, reading aloud, history), without transcription. `wait=true` returns the answer, its stats, its long-term memories (tag, text, cited) and the web pages read (title, url) |
 | `ask_audio` | Send a WAV (PCM 16-bit or float 32-bit, mono or stereo, 16 kHz or more, at most 60 s) by path or base64. `as=recording`: processed like push-to-record. `as=microphone`: played in real time into the voice detection in place of the microphone (listening must be on), to test speech start, barge-in and dropped bursts; the real microphone is ignored meanwhile |
 | `stop` | Same as Arrêter / Escape |
@@ -276,7 +303,9 @@ claude mcp add --transport http personalassistant http://127.0.0.1:8765/mcp --he
 | `train_command` | Train one command on the user's voice from two WAV recordings (paths or base64), as « Entraîner les commandes »; returns what was heard and the threshold kept |
 | `expand_web_view` | Enlarge the web view to the whole window (`expanded=true`) or put it back (`false`), as its ⛶ button; refused when no page is shown |
 | `get_web_view` | The picture the web view panel shows now (JPEG) with its title and address, or « No page is shown » |
-| `get_events` | Live events after a sequence number (question, answer text, searches, speaker, memories, pages read and skipped, web view shown and hidden, voice commands run (name, phrase heard, confidence, source), asleep and awake, completed (with each memory marked cited or not), voice started and stopped, listening state, speech started, confirmed, ended and dropped (with the reason: too short or too quiet), replay started and stopped, conversation opened and deleted, recognised voices changed, errors), with an optional wait of up to 30 s |
+| `run_checks` | Run the « Vérifications » checks now and return every line with its id, French label, status (ok / échoué / non configuré), duration and reason, plus the summary counts and whether the app can transcribe and answer — the same wording as the window, on the same code path. A run already going is joined, not restarted; the run shows in the window too |
+| `get_log` | The app log newest first: `lines` (default 200, at most 2000) and `only_errors=true` for only the lines the window draws in red. Key values are replaced by `…` before anything is returned; an unreadable file simply has no lines |
+| `get_events` | Live events after a sequence number (question, answer text, searches, speaker, memories, pages read and skipped, web view shown and hidden, voice commands run (name, phrase heard, confidence, source), asleep and awake, completed (with each memory marked cited or not), voice started and stopped, listening state, speech started, confirmed, ended and dropped (with the reason: too short or too quiet), replay started and stopped, conversation opened and deleted, recognised voices changed, a check that failed (its id, label and reason), errors), with an optional wait of up to 30 s |
 
 **Every window action has its control command.** Each button and each remembered setting is reachable through a tool or a `set_options` option, except the few listed with their reason in `src/PersonalAssistant.VoiceChat.App/Control/ControlCoverage.cs` (copy to the clipboard, divider widths). `ControlCoverageTests` fails when a new action or setting has neither, so new features come with their command; see [AGENTS.md](AGENTS.md).
 

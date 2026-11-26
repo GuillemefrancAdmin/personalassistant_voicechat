@@ -59,6 +59,7 @@ public partial class App : Application
         {
             _control = await ControlServer.StartAsync(settings.ControlMcpPort, settings.ControlMcpToken, adapter, events, AppLog.Write);
             vm.ControlStatus = _control.Endpoint.ToString();
+            vm.ControlPortUp = true;
             AppLog.Write($"control point listening on {_control.Endpoint}");
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or System.Net.Sockets.SocketException)

@@ -44,6 +44,10 @@ public static class ControlCoverage
         ["ConversationItemViewModel.DeleteCommand"] = new Tool("delete_conversation"),
         ["ExchangeViewModel.PlayCommand"] = new Tool("replay"),
         ["ExchangeViewModel.CopyCommand"] = new Exempt("copies to the clipboard; get_history gives the same text"),
+        // « Vérifications » and « Journal »: the window's buttons go through the same adapter calls as these tools.
+        ["MainViewModel.RunChecksCommand"] = new Tool("run_checks"),
+        ["MainViewModel.RefreshLogCommandCommand"] = new Tool("get_log"),
+        ["MainViewModel.CopyLogCommand"] = new Exempt("copies to the clipboard; get_log gives the same text"),
         ["SpeakerProfileViewModel.RenameCommand"] = new Tool("rename_speaker"),
         ["SpeakerProfileViewModel.CancelRenameCommand"] = new Exempt("only closes the window's name field; rename_speaker takes the name at once"),
         ["SpeakerProfileViewModel.DeleteCommand"] = new Tool("delete_speaker"),

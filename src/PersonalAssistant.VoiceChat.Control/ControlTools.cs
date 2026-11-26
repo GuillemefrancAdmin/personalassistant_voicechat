@@ -24,7 +24,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
-    public static readonly IReadOnlyList<string> SideViews = ["conversations", "settings", "voices", "server"];
+    public static readonly IReadOnlyList<string> SideViews = ["conversations", "settings", "voices", "server", "diagnostics", "journal"];
 
     /// <summary>Recordings <c>enroll_speaker</c> needs, as the window's three sentences.</summary>
     public const int EnrollRecordings = 3;
@@ -50,7 +50,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("Animated face in the record card (off: the level waveform).")] bool? face = null,
         [Description("Start (true) or stop (false) hands-free listening; opens or closes the microphone.")] bool? listening = null,
         [Description("Face model: \"female\" or \"male\" (built-in heads), or the full path of a .vrm or .glb avatar file on this PC. A file that cannot be used is refused with its reason.")] string? face_model = null,
-        [Description("What the side bar shows: \"conversations\", \"settings\", \"voices\" or \"server\". Also opens the side bar.")] string? side_view = null,
+        [Description("What the side bar shows: \"conversations\", \"settings\", \"voices\", \"server\", \"diagnostics\" or \"journal\" (the app log). Also opens the side bar.")] string? side_view = null,
         [Description("Show (true) or hide (false) the side bar.")] bool? side_bar = null,
         [Description("Show (true) or hide (false) the conversation history pane on the right.")] bool? history_pane = null,
         [Description("« Lire les pages web »: after a confirmed search (or when the user names a site), open the result pages in a headless Edge, read and see them, and follow a few links, then answer from them. Needs web search, relay and an installed Edge or Chrome.")] bool? browse_pages = null,
@@ -304,6 +304,19 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     [Description("The voice commands: name, notice label, the phrases the command model hears (fast), the phrases only heard in Gemma's transcript (slower), and the confidence threshold in use (trained on the user's voice, or the default 0.85).")]
     public Task<IReadOnlyList<CommandInfo>> ListCommands(CancellationToken ct = default) =>
         Run("list_commands", () => app.ListCommandsAsync(ct));
+
+    [McpServerTool(Name = "run_checks")]
+    [Description("Run the app's checks (« Vérifications »): every dependency it needs answers or not — the models, Whisper, Voice Studio, web search, the model files, the settings, the control port. Same wording as the window; a check whose setting is off reads « non configuré », not failed. A run already going is joined, not started again. The reply gives each line with its duration and reason, and the summary saying whether the app can transcribe and answer.")]
+    public Task<CheckResult> RunChecks(CancellationToken ct = default) =>
+        Run("run_checks", () => app.RunChecksAsync(ct));
+
+    [McpServerTool(Name = "get_log", ReadOnly = true)]
+    [Description("Read the app log file (the « Journal » view): by default its most recent lines, newest first. only_errors=true gives just the lines the window draws in red. API keys and tokens never appear.")]
+    public Task<LogResult> GetLog(
+        [Description("How many lines, at most 2000 (default 200).")] int lines = 200,
+        [Description("Only the failure lines.")] bool only_errors = false,
+        CancellationToken ct = default) =>
+        Run($"get_log lines={lines} only_errors={only_errors}", () => app.GetLogAsync(Math.Clamp(lines, 1, 2000), only_errors, ct));
 
     [McpServerTool(Name = "train_command")]
     [Description("Train one voice command on the user's voice from two WAV recordings of its first phrase, as « Entraîner les commandes »: both recognized keeps a threshold from their confidences; otherwise nothing changes and synonyms are suggested. Give the recordings as paths or base64 (two of one or the other).")]

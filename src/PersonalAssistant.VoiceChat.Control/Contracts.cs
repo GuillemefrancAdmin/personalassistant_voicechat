@@ -1,3 +1,4 @@
+using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Llm;
 
 namespace PersonalAssistant.VoiceChat.Control;
@@ -52,6 +53,13 @@ public interface IAssistantController
 
     /// <summary>Adds a recognised voice from a first name and the three WAV recordings the window would record.</summary>
     Task<SpeakerInfo> EnrollSpeakerAsync(string name, IReadOnlyList<byte[]> wavs, CancellationToken ct);
+
+    /// <summary>Same as the « Vérifier maintenant » button: runs every check (or joins the run already going) and returns
+    /// its result with the same wording as the view.</summary>
+    Task<CheckResult> RunChecksAsync(CancellationToken ct);
+
+    /// <summary>Same as the « Journal » view: the end of the app log, newest first, key values hidden.</summary>
+    Task<LogResult> GetLogAsync(int lines, bool onlyErrors, CancellationToken ct);
 
     /// <summary>Starts a push-to-record recording with the real microphone, like Enregistrer.</summary>
     Task<ControlState> StartRecordingAsync(CancellationToken ct);
@@ -189,7 +197,29 @@ public sealed record ControlState
     public bool Enrolling { get; init; }
     /// <summary>Number of recognised voices.</summary>
     public int Speakers { get; init; }
+    /// <summary>A « Vérifications » run is going (started by the window or by an agent).</summary>
+    public bool ChecksRunning { get; init; }
+    /// <summary>When the last check run finished, when there was one.</summary>
+    public DateTimeOffset? ChecksAt { get; init; }
+    /// <summary>How many checks of the last run failed (a not-configured check is not one).</summary>
+    public int ChecksFailed { get; init; }
+    /// <summary>The French labels of those failed checks.</summary>
+    public IReadOnlyList<string> ChecksFailedNames { get; init; } = [];
 }
+
+/// <summary>What <c>run_checks</c> answers: the same lines and wording as the « Vérifications » view, plus the summary.</summary>
+public sealed record CheckResult(
+    bool Running, DateTimeOffset? At, int OkCount, int FailedCount, int SkippedCount, string Summary, bool CanTranscribe, bool CanAnswer,
+    IReadOnlyList<CheckLineInfo> Steps);
+
+/// <summary>One check line as the window shows it.</summary>
+public sealed record CheckLineInfo(string Id, string Label, string Status, bool Ok, bool Failed, bool Skipped, string? Detail, double ElapsedMs);
+
+/// <summary>What <c>get_log</c> answers: the log lines, newest first, with key values hidden.</summary>
+public sealed record LogResult(string Path, int TotalLines, IReadOnlyList<LogLineInfo> Lines);
+
+/// <summary>One log line; <see cref="Failed"/> is what the window draws in red.</summary>
+public sealed record LogLineInfo(string Text, bool Failed);
 
 /// <summary>Options to change; null leaves one unchanged.</summary>
 public sealed record ControlOptions
