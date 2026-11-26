@@ -69,6 +69,8 @@ Source: "{#SourceDir}\.playwright\*"; DestDir: "{app}\.playwright"; Flags: ignor
 Source: "{#SourceDir}\lib*.dll"; DestDir: "{app}"; Flags: ignoreversion
 ; « Commandes vocales »: Vosk's French command model (deploy\command-model\download.ps1), when it was fetched.
 Source: "{#SourceDir}\models\commands\*"; DestDir: "{app}\models\commands"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist
+; « Reconnaître les voix »: the speaker-embedding model (deploy\speaker-model\download.ps1).
+Source: "{#SourceDir}\models\speaker\*"; DestDir: "{app}\models\speaker"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist
 ; The built-in 3D head of the talking face.
 Source: "{#SourceDir}\assets\face\*"; DestDir: "{app}\assets\face"; Flags: ignoreversion recursesubdirs
 ; The developer's settings, keys included: installed as .env, replacing any previous one.

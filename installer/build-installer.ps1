@@ -16,8 +16,10 @@
 #   .\installer\build-installer.ps1
 #   .\installer\build-installer.ps1 -Version 0.2.0
 #   .\installer\build-installer.ps1 -ServerHost guillemeai
+#   ... -OptionalModels                    # build even when those models were not downloaded
 param(
     [string]$Version = '0.1.0',
+    [switch]$OptionalModels,
     [string]$Iscc = '',
     [string]$ServerHost = '',
     [switch]$KeepServerHost,
@@ -48,13 +50,23 @@ dotnet publish (Join-Path $root 'src\PersonalAssistant.VoiceChat.App') -c Releas
 $ErrorActionPreference = 'Stop'
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
-Write-Host '== command model' -ForegroundColor Cyan
-$commandModel = Join-Path $root 'models\commands'
-if (Test-Path (Join-Path $commandModel 'vosk-model-small-fr-0.22\am')) {
-    Copy-Item $commandModel (Join-Path $appOut 'models\commands') -Recurse -Force
-    Write-Host '  models\commands copied'
+Write-Host '== models' -ForegroundColor Cyan
+# Both are git-ignored downloads; copy them in so an install needs nothing extra.
+$models = @(
+    @{ Dir = 'models\commands'; Mark = 'vosk-model-small-fr-0.22\am'; Get = 'deploy\command-model\download.ps1';
+       Note = '« Commandes vocales » will use the transcript only' },
+    @{ Dir = 'models\speaker'; Mark = 'wespeaker_en_voxceleb_resnet34_LM.onnx'; Get = 'deploy\speaker-model\download.ps1';
+       Note = '« Reconnaître les voix » will not work (modèle introuvable)' }
+)
+foreach ($m in $models) {
+    $src = Join-Path $root $m.Dir
+    if (-not (Test-Path (Join-Path $src $m.Mark))) {
+        if ($OptionalModels) { Write-Host "  $($m.Dir) not downloaded: $($m.Note)" -ForegroundColor Yellow; continue }
+        throw "$($m.Dir) is missing (looked for $($m.Mark)): run $($m.Get) first, or pass -OptionalModels to build without it."
+    }
+    Copy-Item $src (Join-Path $appOut $m.Dir) -Recurse -Force
+    Write-Host "  $($m.Dir) copied"
 }
-else { Write-Host '  not downloaded (deploy\command-model\download.ps1): « Commandes vocales » will use the transcript only' -ForegroundColor Yellow }
 
 Write-Host "== settings ($(if ($StripKeys) { 'keys removed' } else { 'keys included' }))" -ForegroundColor Cyan
 $source = Join-Path $root '.env'

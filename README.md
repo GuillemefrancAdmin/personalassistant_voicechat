@@ -162,7 +162,7 @@ dotnet publish src\PersonalAssistant.VoiceChat.App -c Release -r win-x64 --self-
 
 Copy the contents of `src\PersonalAssistant.VoiceChat.App\bin\Release\net10.0-windows\win-x64\publish\` to any folder: the exe, plus `onnxruntime.dll` and `sherpa-onnx-c-api.dll`, which speaker recognition needs and which stay outside the single file. Put a `.env` next to them (and `models\speaker\` for speaker recognition). Without the DLLs or the model, the app still runs and answers, without names.
 
-**Installer**: `.\installer\build-installer.ps1` builds a self-contained Inno Setup installer in `publish\installer\`. It carries this repo's `.env` **with its keys** (`-StripKeys` empties them), so keep it on your own machines; see the script header for the options.
+**Installer**: `.\installer\build-installer.ps1` builds a self-contained Inno Setup installer in `publish\installer\`. It carries this repo's `.env` **with its keys** (`-StripKeys` empties them), so keep it on your own machines, and it bundles the downloaded models (Vosk commands, speaker recognition) so an install needs nothing extra -- the build stops if one was not downloaded (`-OptionalModels` builds anyway). See the script header for the options.
 
 **Logs**: `%LOCALAPPDATA%\PersonalAssistantVoiceChat\app.log` (startup, warm-up, model and Voice Studio errors).
 
