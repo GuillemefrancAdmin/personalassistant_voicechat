@@ -47,6 +47,17 @@ public sealed class ControlCoverageTests
         Assert.True(missing.Count == 0, $"Remembered settings with no control route: {string.Join(", ", missing)} — {Fix}.");
     }
 
+    /// <summary>What set_options side_view accepts is what the window's activity bar can show, so an agent cannot be
+    /// told a view exists that the window would refuse.</summary>
+    [Fact]
+    public void The_side_views_an_agent_can_open_are_the_window_s()
+    {
+        var views = typeof(MainViewModel).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f.Name.EndsWith("View") && f.FieldType == typeof(string))
+            .Select(f => (string)f.GetValue(null)!).ToList();
+        Assert.Equal(views.Order(), ControlTools.SideViews.Order());
+    }
+
     [Fact]
     public void Mapped_tools_and_options_exist()
     {

@@ -290,6 +290,12 @@
                 <Button Style="{StaticResource ActivityButton}" Content="&#xE968;" Tag="{Binding ServerActive}"
                         Command="{Binding ShowSideViewCommand}" CommandParameter="server"
                         AutomationProperties.Name="Serveur" ToolTip="Serveur : configuration active (.env) et aperçu en direct" />
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE9F9;" Tag="{Binding DiagnosticsActive}"
+                        Command="{Binding ShowSideViewCommand}" CommandParameter="diagnostics"
+                        AutomationProperties.Name="Vérifications" ToolTip="Vérifications : tout ce dont l'application a besoin répond-il ?" />
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE7C3;" Tag="{Binding LogActive}"
+                        Command="{Binding ShowSideViewCommand}" CommandParameter="journal"
+                        AutomationProperties.Name="Journal" ToolTip="Journal : le fichier de log, erreurs en rouge, à copier" />
             </StackPanel>
             </DockPanel>
         </Border>
@@ -608,6 +614,74 @@
                                       HorizontalAlignment="Left" Margin="0,16,0,0" />
                         </StackPanel>
                     </ScrollViewer>
+                
+                    <!-- Vérifications: does everything the app needs answer? -->
+                    <DockPanel Visibility="{Binding DiagnosticsActive, Converter={StaticResource Visible}}">
+                        <StackPanel DockPanel.Dock="Top">
+                            <Button Content="Vérifier maintenant" Command="{Binding RunChecksCommand}" Style="{StaticResource FlatButton}"
+                                    HorizontalAlignment="Left" Margin="4,0,0,10"
+                                    ToolTip="Relance toutes les vérifications ; n'interrompt pas une question en cours" />
+                            <TextBlock Text="en cours…" FontSize="12" Foreground="{StaticResource Blue}" Margin="4,0,0,8"
+                                       Visibility="{Binding ChecksRunning, Converter={StaticResource Visible}}" />
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding ChecksSummary, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="11.5"
+                                   Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="4,8,6,0" />
+                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding ChecksAtLabel, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="9.5"
+                                   Foreground="{StaticResource TextFaint}" Margin="4,4,6,0" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Checks}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock FontFamily="{StaticResource Mono}" FontSize="11.5" TextWrapping="Wrap" Margin="4,0,6,5"><TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Failed}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource Red}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style><Run Text="{Binding Label, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" · " /><Run Text="{Binding Status, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Duration, Mode=OneWay}" Foreground="{StaticResource TextFaint}" /><LineBreak /><Run Text="{Binding Detail, Mode=OneWay}" FontSize="10.5" Foreground="{StaticResource TextFaint}" /></TextBlock>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <!-- Journal: the app log, failures in red, ready to copy into another chat -->
+                    <DockPanel Visibility="{Binding LogActive, Converter={StaticResource Visible}}">
+                        <StackPanel DockPanel.Dock="Top" Margin="4,0,6,8">
+                            <TextBlock Text="{Binding LogPath, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="10"
+                                       Foreground="{StaticResource TextFaint}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="Copier" Command="{Binding CopyLogCommand}" Style="{StaticResource FlatButton}"
+                                        ToolTip="Copier le journal (les clés sont masquées) pour le coller dans une autre discussion" />
+                                <Button Content="Rafraîchir" Command="{Binding RefreshLogCommandCommand}" Style="{StaticResource FlatButton}"
+                                        Margin="8,0,0,0" ToolTip="Relire les dernières lignes sans fermer la vue" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding LogHiddenLabel, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="9.5"
+                                   Foreground="{StaticResource TextFaint}" Margin="4,6,6,0" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding LogLinesShown}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock FontFamily="{StaticResource Mono}" FontSize="11" TextWrapping="Wrap" Margin="4,0,6,2"
+                                                   Text="{Binding Text, Mode=OneWay}"><TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Failed}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource Red}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style></TextBlock>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
                 </Grid>
             </DockPanel>
         </Border>

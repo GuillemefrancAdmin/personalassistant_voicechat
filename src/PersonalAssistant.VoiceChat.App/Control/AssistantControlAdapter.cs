@@ -3,6 +3,7 @@ using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Llm;
 
 namespace PersonalAssistant.VoiceChat.App.Control;
@@ -19,10 +20,39 @@ public sealed class AssistantControlAdapter : IAssistantController
     {
         _vm = vm;
         _dispatcher = dispatcher;
+        // The window reports what happened; an agent reads it with get_events.
         vm.Activity += (type, data) => events.Append(type, data);
+        // Startup's run often ends before the control point is up: its failed checks are published here instead, so an
+        // agent reading get_events sees them. A later run was already reported when it ended, and is not written twice.
+        if (vm.ChecksRun is { } run)
+            foreach (var s in run.Steps.Where(s => !s.Ok && !s.Skipped))
+                events.Append("check_failed", new { id = s.Id, label = DiagnosticsLabels.For(s.Id), error = s.Error });
     }
 
     private Task<T> OnUi<T>(Func<T> action) => _dispatcher.InvokeAsync(action).Task;
+
+    /// <summary>The « Vérifications » button and the agent's run_checks: the same run, whoever starts it.</summary>
+    public Task<CheckResult> RunChecksAsync(CancellationToken ct) => _vm.RunChecksAsync().ContinueWith(t =>
+        t.IsCompletedSuccessfully ? LineUp(t.Result) : LineUp(_vm.ChecksRun));
+
+    private static CheckResult LineUp(DiagnosticsRun? run) => run is null
+        ? new CheckResult(true, null, 0, 0, 0, "en cours", false, false, [])
+        : new CheckResult(false, run.At, run.OkCount, run.FailedCount, run.SkippedCount, run.Summary, run.CanTranscribe, run.CanAnswer,
+            [.. run.Steps.Select(s => new CheckLineInfo(s.Id, DiagnosticsLabels.For(s.Id), DiagnosticsLabels.Status(s), s.Ok,
+                !s.Ok && !s.Skipped, s.Skipped, s.Skipped ? DiagnosticsLabels.SkippedReason(s) : s.Error, s.ElapsedMs))]);
+
+    /// <summary>The « Journal » view's read, for an agent: same file, same redaction.</summary>
+    public Task<LogResult> GetLogAsync(int lines, bool onlyErrors, CancellationToken ct) => OnUi(() =>
+    {
+        var path = AppLog.LogPath;
+        var raw = AppLogReader.Tail(path, Math.Clamp(lines, 1, 2000));
+        var secrets = LogRedaction.SecretValues(_vm.Settings);
+        var shown = raw.Select(l => new LogLineInfo(LogRedaction.Redact(l, secrets), false))
+            .Select(l => l with { Failed = LogFailureLines.IsFailure(l.Text) })
+            .Where(l => !onlyErrors || l.Failed)
+            .ToList();
+        return new LogResult(path, AppLogReader.CountLines(path), shown);
+    });
 
     public Task<ControlState> GetStateAsync(CancellationToken ct) => OnUi(State);
 
@@ -399,5 +429,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         ReplayingEntry = _vm.ReplayingEntry,
         Enrolling = _vm.IsEnrolling,
         Speakers = _vm.SpeakerList.Count,
+        ChecksRunning = _vm.ChecksAreRunning,
+        ChecksAt = _vm.ChecksRun?.At,
+        ChecksFailed = _vm.ChecksRun?.FailedCount ?? 0,
+        ChecksFailedNames = [.. _vm.ChecksRun?.Steps.Where(s => !s.Ok && !s.Skipped).Select(s => DiagnosticsLabels.For(s.Id)) ?? []],
     };
 }
