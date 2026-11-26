@@ -1,12 +1,12 @@
 # Whisper large-v3-turbo through faster-whisper (speaches, int8): OpenAI-compatible speech-to-text on port 8093.
-# The app's « Transcription Whisper » option sends recordings here instead of to Gemma.
+# The app's « Transcription Whisper » option sends recordings here through LiteLLM (model
+# "whisper" in D:\Github\memory\mem0\litellm\config.yaml), which reaches this container
+# as http://whisper:8000/v1 on the shared inference-net network.
 #
 #   docker compose up -d        # start, or apply a change
 #
-# Optional .env (git-ignored) with API_KEY=<token>: every request must then carry it
-# (WHISPER_API_KEY in the app's .env). Without it, no key is asked (fine on loopback only).
-# docker-compose.override.example.yml publishes the port on this PC's Tailscale IP for
-# the app installed on other tailnet PCs: set API_KEY first.
+# Optional .env (git-ignored) with API_KEY=<token>: every request must then carry it. LiteLLM
+# sends it (WHISPER_API_KEY in LiteLLM's .env); the app only needs its LiteLLM key.
 #
 # The model is kept on the host in D:\AIData\Models\whisper (WHISPER_MODELS_DIR), in the
 # Hugging Face cache layout (models--deepdml--faster-whisper-large-v3-turbo-ct2, ~1.6 GB). Download it once with:
@@ -15,14 +15,16 @@
 #
 # Measured on 20 spoken French questions (RTX 5060 Ti): large-v3-turbo int8 0.59 s per question,
 # large-v3 float16 1.88 s, medium 1.32 s, small 0.64 s (too many errors). Gemma E4B: ~0.2 s.
-# Switching model: set WHISPER_MODEL in the app's .env, then restart this container
-# (unloading through the API can hang the server).
+# Switching model: change litellm_params.model of "whisper" in LiteLLM's config.yaml and
+# WHISPER_MODEL here (preloaded), then restart this container (unloading through the API can
+# hang the server) and LiteLLM.
 name: whisper
 
 services:
   whisper:
     image: ghcr.io/speaches-ai/speaches:latest-cuda
     container_name: whisper
+    networks: [inference-net]
     ports:
       - "127.0.0.1:8093:8000"
     env_file:
@@ -57,3 +59,7 @@ services:
               device_ids: ["${WHISPER_GPU:-0}"]   # honoured on Linux hosts; keep in step
               capabilities: [gpu]
     restart: unless-stopped
+
+networks:
+  inference-net:
+    external: true   # shared with LiteLLM and the llama.cpp models

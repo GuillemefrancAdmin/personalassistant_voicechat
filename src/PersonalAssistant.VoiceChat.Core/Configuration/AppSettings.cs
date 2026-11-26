@@ -25,15 +25,17 @@ public sealed record AppSettings
     /// server's default); null = not sent. 0 stops Gemma from carrying out a spoken
     /// request instead of transcribing it.</summary>
     public double? TranscribeTemperature { get; init; } = 0;
-    /// <summary>« Transcription Whisper »: OpenAI-compatible speech-to-text server (faster-whisper / speaches),
-    /// e.g. <c>http://localhost:8093/v1</c>; empty = Whisper unavailable (Gemma transcribes).</summary>
+    /// <summary>« Transcription Whisper »: OpenAI-compatible <c>/audio/transcriptions</c> endpoint, normally the
+    /// LiteLLM proxy (same value as <c>LITELLM_BASE_URL</c>; LiteLLM forwards to faster-whisper / speaches);
+    /// empty = Whisper unavailable (Gemma transcribes).</summary>
     public string WhisperUrl { get; init; } = "";
-    /// <summary>Bearer token for the Whisper server; empty = none sent.</summary>
+    /// <summary>Bearer token for <see cref="WhisperUrl"/>. Empty: the LiteLLM key when the URL is LiteLLM's, else none.</summary>
     public string WhisperApiKey { get; init; } = "";
     public string WhisperModel { get; init; } = DefaultWhisperModel;
     /// <summary>Spoken language given to Whisper; empty = Whisper detects it.</summary>
     public string WhisperLanguage { get; init; } = "fr";
-    public const string DefaultWhisperModel = "deepdml/faster-whisper-large-v3-turbo-ct2";
+    /// <summary>The LiteLLM model group (large-v3-turbo int8 behind it). Calling speaches directly: its model id.</summary>
+    public const string DefaultWhisperModel = "whisper";
 
     /// <summary>Empty = relay off.</summary>
     public string ContinueModel { get; init; } = "reasoning-local";
@@ -236,14 +238,18 @@ public sealed record AppSettings
             : d.BrowseScreenshots;
 
         var whisperUrl = Str("WHISPER_URL", d.WhisperUrl).Trim().Length > 0 ? Url("WHISPER_URL", d.WhisperUrl) : "";
+        var liteLlmUrl = Url("LITELLM_BASE_URL", d.LiteLlmBaseUrl);
+        var whisperKey = Str("WHISPER_API_KEY", d.WhisperApiKey).Trim();
+        if (whisperKey.Length == 0 && whisperUrl.Length > 0 && string.Equals(whisperUrl, liteLlmUrl, StringComparison.OrdinalIgnoreCase))
+            whisperKey = Str("LITELLM_API_KEY", d.LiteLlmApiKey); // through LiteLLM: its key
 
         return new AppSettings
         {
             WhisperUrl = whisperUrl,
-            WhisperApiKey = Str("WHISPER_API_KEY", d.WhisperApiKey).Trim(),
+            WhisperApiKey = whisperKey,
             WhisperModel = Str("WHISPER_MODEL", d.WhisperModel).Trim() is { Length: > 0 } wm ? wm : d.WhisperModel,
             WhisperLanguage = Str("WHISPER_LANGUAGE", d.WhisperLanguage).Trim(),
-            LiteLlmBaseUrl = Url("LITELLM_BASE_URL", d.LiteLlmBaseUrl),
+            LiteLlmBaseUrl = liteLlmUrl,
             LiteLlmApiKey = Str("LITELLM_API_KEY", d.LiteLlmApiKey),
             LiteLlmModel = Str("LITELLM_MODEL", d.LiteLlmModel),
             TranscribePrompt = Str("TRANSCRIBE_PROMPT", d.TranscribePrompt),
