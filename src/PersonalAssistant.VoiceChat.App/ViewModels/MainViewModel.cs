@@ -19,6 +19,7 @@ using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Presentation;
 using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.Core.Speakers;
+using PersonalAssistant.VoiceChat.Core.Stt;
 using PersonalAssistant.VoiceChat.Core.Text;
 using PersonalAssistant.VoiceChat.Core.Tts;
 
@@ -113,9 +114,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // The model and the profile file load in the background warm-up, never on the UI thread.
         _speakers = SpeakerRecognition.Create(settings, appDirectory ?? AppContext.BaseDirectory);
         _pageBrowser = new PersonalAssistant.VoiceChat.Browser.PlaywrightPageBrowser(settings.BrowserChannel);
-        _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser);
+        // Whisper uses the LLM client's HttpClient (same timeouts); null when WHISPER_URL is empty.
+        var whisper = settings.WhisperConfigured ? new WhisperClient(llmHttp, settings) : null;
+        WhisperAvailable = whisper is not null;
+        _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser, whisper: whisper);
         _voiceStudio = new VoiceStudioClient(voiceHttp, settings);
-        _warmUp = new ModelWarmUp(llm, settings, _voiceStudio, search, _speakers);
+        _warmUp = new ModelWarmUp(llm, settings, _voiceStudio, search, _speakers, whisper);
         _playback = new PlaybackEngine();
         _speech = new SpeechQueue(_voiceStudio, _playback, SynthesisVoice);
         _speech.SpeakingChanged += s =>
@@ -157,6 +161,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         WebSearch = prefs.WebSearch;
         BrowsePages = prefs.BrowsePages;
         AutoSearch = prefs.AutoSearch;
+        UseWhisper = prefs.Transcriber != Transcribers.Gemma;
         ShowWebView = prefs.ShowWebView;
         WebView.Enabled = ShowWebView;
         CiteMemory = prefs.CiteMemory;
@@ -581,6 +586,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool AutoSearch { get; set; } = true;
 
+    /// <summary>« Transcription Whisper »: Whisper large-v3 writes the transcript (Transcrire) and the question (Répondre)
+    /// instead of Gemma. Remembered even without a Whisper server; Gemma transcribes then.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TranscriberId), nameof(StatusText))]
+    public partial bool UseWhisper { get; set; } = true;
+
+    /// <summary>WHISPER_URL is set (the option can take effect).</summary>
+    public bool WhisperAvailable { get; }
+
+    /// <summary>The engine that will transcribe the next recording: "whisper" or "gemma".</summary>
+    public string TranscriberId => UseWhisper && WhisperAvailable ? Transcribers.Whisper : Transcribers.Gemma;
+
+    public string WhisperTooltip => WhisperAvailable
+        ? "Whisper large-v3 (faster-whisper) transcrit l'enregistrement au lieu de Gemma : en Transcrire, et pour la question en Répondre (Gemma écrit toujours la réponse). Décoché : Gemma transcrit, comme avant."
+        : "Whisper indisponible : WHISPER_URL n'est pas défini dans .env (voir deploy/whisper). Gemma transcrit.";
+
     /// <summary>« Afficher la page web »: the panel (bottom-left) showing the page being read, live.</summary>
     [ObservableProperty]
     public partial bool ShowWebView { get; set; } = true;
@@ -737,7 +757,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string StatusText =>
         VadState == VadState.Speech ? "Je t'écoute…"
-        : IsProcessing ? "Transcribing with Gemma 4…"
+        : IsProcessing ? (TranscriberId == Transcribers.Whisper ? "Transcribing with Whisper…" : "Transcribing with Gemma 4…")
         : IsRecording ? Mode == PipelineMode.Answer
             ? "Recording — tap to stop and get the answer"
             : LiveEnabled ? "Recording — live transcription active" : "Tap to stop"
@@ -794,6 +814,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnCiteMemoryChanged(bool value) => QueueSave();
     partial void OnBrowsePagesChanged(bool value) => QueueSave();
     partial void OnAutoSearchChanged(bool value) => QueueSave();
+    partial void OnUseWhisperChanged(bool value) => QueueSave();
 
     partial void OnShowWebViewChanged(bool value)
     {
@@ -1505,7 +1526,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _liveInFlight = true;
         try
         {
-            var request = await Task.Run(() => Convert(frames, _mic.SampleRate, PipelineMode.Transcribe), cts.Token);
+            var request = await Task.Run(() => Convert(frames, _mic.SampleRate, PipelineMode.Transcribe), cts.Token) with { Whisper = UseWhisper };
             var text = "";
             await foreach (var e in _pipeline.RunAsync(request, cts.Token))
             {
@@ -1836,6 +1857,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 BrowsePages = relay && WebSearch && BrowsePages && BrowserAvailable,
                 AutoSearch = AutoSearch,
                 WebView = ShowWebView,
+                Whisper = UseWhisper,
             };
             if (textQuestion is null)
             {
@@ -1936,7 +1958,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (full.Length == 0)
             {
                 AppLog.Write("empty transcript: nothing to show");
-                Error = "Gemma n'a rien renvoyé pour cet enregistrement (aucun texte).";
+                Error = $"{(TranscriberId == Transcribers.Whisper ? "Whisper" : "Gemma")} n'a rien renvoyé pour cet enregistrement (aucun texte).";
             }
             if (full.Length > 0)
             {
@@ -2064,6 +2086,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 BrowsePages = BrowsePages,
                 VoiceCommands = VoiceCommandsEnabled,
                 AutoSearch = AutoSearch,
+                Transcriber = UseWhisper ? Transcribers.Whisper : Transcribers.Gemma,
                 ShowWebView = ShowWebView,
                 Conversation = ConversationEnabled,
                 RecognizeSpeakers = RecognizeSpeakers,

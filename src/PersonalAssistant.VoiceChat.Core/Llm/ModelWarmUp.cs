@@ -4,6 +4,7 @@ using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.Core.Speakers;
+using PersonalAssistant.VoiceChat.Core.Stt;
 using PersonalAssistant.VoiceChat.Core.Tts;
 
 namespace PersonalAssistant.VoiceChat.Core.Llm;
@@ -14,10 +15,10 @@ public sealed record WarmUpStep(string Name, bool Ok, double ElapsedMs, string? 
 /// <summary>Loads every model the app uses with tiny requests (results discarded), so the
 /// first question doesn't pay the model loading: the relay model, then Gemma with text and
 /// with a short silent clip (last, since every question starts with it and it shares GPU 0
-/// with the relay model), and alongside, the web search and each voice. Never throws.</summary>
+/// with the relay model), and alongside, Whisper (when configured), the web search and each voice. Never throws.</summary>
 public sealed class ModelWarmUp(
     LiteLlmClient llm, AppSettings settings, ISpeechSynthesizer? speech = null, WebSearchClient? search = null,
-    SpeakerIdentifier? speakers = null)
+    SpeakerIdentifier? speakers = null, ISpeechToText? whisper = null)
 {
     public async Task<IReadOnlyList<WarmUpStep>> RunAsync(IReadOnlyList<string> voices, CancellationToken ct = default)
     {
@@ -57,6 +58,11 @@ public sealed class ModelWarmUp(
     private async Task<List<WarmUpStep>> SearchAndVoicesAsync(IReadOnlyList<string> voices, CancellationToken ct)
     {
         var steps = new List<WarmUpStep>();
+        if (whisper is not null)
+        {
+            var silence = WavEncoder.Encode16BitMono(new float[Resampler.ModelSampleRate / 2], Resampler.ModelSampleRate);
+            steps.Add(await StepAsync($"whisper {settings.WhisperModel}", () => whisper.TranscribeAsync(silence, ct)).ConfigureAwait(false));
+        }
         if (speakers is not null)
         {
             // The speaker model and the profile file (CPU). A failure is reported, never fatal.

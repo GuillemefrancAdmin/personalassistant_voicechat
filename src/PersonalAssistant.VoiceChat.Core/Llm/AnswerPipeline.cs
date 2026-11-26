@@ -6,11 +6,21 @@ using PersonalAssistant.VoiceChat.Core.Browsing;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.Core.Speakers;
+using PersonalAssistant.VoiceChat.Core.Stt;
 using PersonalAssistant.VoiceChat.Core.Text;
 
 namespace PersonalAssistant.VoiceChat.Core.Llm;
 
 public enum PipelineMode { Transcribe, Answer }
+
+/// <summary>The engines that turn a recording into text (option « Transcription »).</summary>
+public static class Transcribers
+{
+    public const string Gemma = "gemma";
+    public const string Whisper = "whisper";
+
+    public static bool IsKnown(string? id) => id is Gemma or Whisper;
+}
 
 /// <summary>One recording to transcribe or answer.</summary>
 /// <param name="Wav">16 kHz mono 16-bit WAV.</param>
@@ -26,11 +36,14 @@ public enum PipelineMode { Transcribe, Answer }
 /// by name only when they differ from it (null at the start of a session or conversation).</param>
 /// <param name="CiteMemory">« Citer la mémoire »: answer streams ask the proxy to tag the long-term memories
 /// it gives the model, and the model to cite them (answer mode only).</param>
+/// <param name="Whisper">« Transcription : Whisper »: Whisper writes the transcript (Transcrire) or the question
+/// (Répondre) instead of Gemma; ignored when no Whisper server is configured.</param>
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
     bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null,
-    bool CiteMemory = false, bool BrowsePages = false, bool AutoSearch = false, bool WebView = false);
+    bool CiteMemory = false, bool BrowsePages = false, bool AutoSearch = false, bool WebView = false,
+    bool Whisper = false);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -82,6 +95,8 @@ public sealed class AnswerStats
     public int? CompletionTokens { get; set; }
     public double? TokensPerS { get; set; }
     public double ServerMs { get; set; }
+    /// <summary>Who wrote the transcript or the question: "gemma" or "whisper"; null for a question given as text.</summary>
+    public string? Transcriber { get; set; }
 
     /// <summary>Web search offered for this answer (relay + WEB_SEARCH_TOOL + option).</summary>
     public bool WebSearch { get; set; }
@@ -117,7 +132,8 @@ public sealed class AnswerStats
 /// events. Port of the former <c>/transcribe</c> endpoint, in-process.</summary>
 public sealed class AnswerPipeline(
     LiteLlmClient client, AppSettings settings, TimeProvider? timeProvider = null, WebSearchClient? searchClient = null,
-    SpeakerIdentifier? speakers = null, IPageBrowser? pageBrowser = null, ILinkChooser? linkChooser = null)
+    SpeakerIdentifier? speakers = null, IPageBrowser? pageBrowser = null, ILinkChooser? linkChooser = null,
+    ISpeechToText? whisper = null)
 {
     /// <summary>How long browsing runs before <c>BROWSE_WAIT_TEXT</c> is said.</summary>
     public static readonly TimeSpan BrowseWaitAfter = TimeSpan.FromSeconds(3);
@@ -173,6 +189,20 @@ public sealed class AnswerPipeline(
         // Conversation mode: the latest earlier turns that fit, sent with every answer request.
         var history = answerMode ? Conversation.Window(req.History ?? [], settings.ConversationMaxChars) : [];
         using var questionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var useWhisper = req.Whisper && whisper is not null;
+
+        // Transcrire with Whisper: one request, its text in one piece.
+        if (!answerMode && useWhisper)
+        {
+            stats.Transcriber = Transcribers.Whisper;
+            var r = await whisper!.TranscribeAsync(req.Wav, ct).ConfigureAwait(false);
+            if (r.Text.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(r.Text));
+            stats.FirstTokenMs = r.ElapsedMs;
+            stats.GenerateMs = r.ElapsedMs;
+            stats.ServerMs = Math.Round(req.ConvertMs + MsSince(tRequest), 1);
+            yield return new Completed(stats);
+            yield break;
+        }
 
         // In answer mode, transcribe the question so the UI can show "question +
         // answer". With ANSWER_FROM_TEXT the answer is generated from that
@@ -192,9 +222,12 @@ public sealed class AnswerPipeline(
         }
         else if (answerMode)
         {
-            questionTask = client.CompleteAsync(
-                ChatPayloads.Audio(settings.LiteLlmModel, wavB64, settings.TranscribePrompt, stream: false,
-                    settings.TranscribeTemperature), questionCts.Token);
+            stats.Transcriber = useWhisper ? Transcribers.Whisper : Transcribers.Gemma;
+            questionTask = useWhisper
+                ? whisper!.TranscribeAsync(req.Wav, questionCts.Token)
+                : client.CompleteAsync(
+                    ChatPayloads.Audio(settings.LiteLlmModel, wavB64, settings.TranscribePrompt, stream: false,
+                        settings.TranscribeTemperature), questionCts.Token);
             if (req.RecognizeSpeakers && speakers is not null && (!speakers.Available || speakers.HasProfiles))
                 speakerTask = Task.Run(() => speakers.Identify(req.Wav), CancellationToken.None);
         }
@@ -300,6 +333,7 @@ public sealed class AnswerPipeline(
             payload = ChatPayloads.Audio(settings.LiteLlmModel, wavB64, prompt, stream: true,
                 answerMode ? null : settings.TranscribeTemperature, history);
             if (answerMode) stats.AnswerFrom = "audio";
+            else stats.Transcriber = Transcribers.Gemma;
         }
         ChatPayloads.WithUsage(payload);
 

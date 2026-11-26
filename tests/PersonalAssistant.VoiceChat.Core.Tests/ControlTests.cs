@@ -35,7 +35,7 @@ internal sealed class FakeController : IAssistantController
         LastOptions = options;
         State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, BrowsePages = options.BrowsePages ?? State.BrowsePages,
             AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView,
-            VoiceCommands = options.VoiceCommands ?? State.VoiceCommands };
+            VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription };
         return Task.FromResult(State);
     }
 
@@ -675,6 +675,24 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.True(state.GetProperty("browsePages").GetBoolean());
         Assert.True(state.TryGetProperty("browserAvailable", out _));
         Assert.Contains("browse_pages", ControlTools.OptionNames);
+    }
+
+    [Fact]
+    public async Task Set_options_passes_transcription_and_get_state_reports_it()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["transcription"] = " Whisper " });
+        Assert.NotEqual(true, r.IsError);
+        Assert.Equal("whisper", _app.LastOptions!.Transcription);
+        Assert.Equal("whisper", Json(r).GetProperty("transcription").GetString());
+        Assert.Contains("transcription", ControlTools.OptionNames);
+
+        r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["transcription"] = "gemma" });
+        Assert.Equal("gemma", Json(r).GetProperty("transcription").GetString());
+
+        _app.LastOptions = null;
+        Assert.True((await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["transcription"] = "vosk" })).IsError);
+        Assert.Null(_app.LastOptions);
     }
 
     [Fact]

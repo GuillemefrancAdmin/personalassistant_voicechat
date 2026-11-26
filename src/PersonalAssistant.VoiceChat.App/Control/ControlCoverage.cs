@@ -60,6 +60,7 @@ public static class ControlCoverage
         ["CiteMemory"] = new Option("cite_memory"),
         ["BrowsePages"] = new Option("browse_pages"),
         ["AutoSearch"] = new Option("auto_search"),
+        ["Transcriber"] = new Option("transcription"),
         ["ShowWebView"] = new Option("show_web_view"),
         ["VoiceCommands"] = new Option("voice_commands"),
         ["Conversation"] = new Option("conversation"),

@@ -3,7 +3,7 @@
 #
 # Every deploy pulls the newest images first (project rule).
 #
-#   .\deploy\start-all.ps1                      # searxng, gemma-audio, voicestudio
+#   .\deploy\start-all.ps1                      # searxng, gemma-audio, whisper, voicestudio
 #   .\deploy\start-all.ps1 -WithLiteLLM         # also the LiteLLM stack (now in D:\Github\memory\mem0\litellm)
 #   ... -LiteLLMDir <path>                      # where that stack lives, if elsewhere
 #   ... -Recreate                               # recreate containers even if unchanged
@@ -18,7 +18,7 @@ param([switch]$WithLiteLLM, [switch]$NoPull, [switch]$Recreate, [switch]$NoWarmU
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 # searxng joins the litellm_default network, so it starts after LiteLLM.
-$stacks = @('searxng', 'gemma-audio', 'voicestudio')
+$stacks = @('searxng', 'gemma-audio', 'whisper', 'voicestudio')
 if ($WithLiteLLM) { $stacks = @('litellm') + $stacks }
 
 # Compose prints progress on stderr: PowerShell 5.1 would turn that into an
@@ -34,7 +34,8 @@ function Invoke-Compose([string]$dir, [string[]]$composeArgs) {
 foreach ($s in $stacks) {
     # The LiteLLM stack (proxy + Postgres + Qdrant/Mem0) moved out of this repo.
     $dir = if ($s -eq 'litellm') { $LiteLLMDir } else { Join-Path $root $s }
-    if (-not (Test-Path (Join-Path $dir '.env'))) {
+    # whisper needs no .env (its defaults are in the compose file).
+    if ($s -ne 'whisper' -and -not (Test-Path (Join-Path $dir '.env'))) {
         throw "$s\.env is missing: copy $s\.env.example to $s\.env and fill it in."
     }
     Write-Host "== $s" -ForegroundColor Cyan
