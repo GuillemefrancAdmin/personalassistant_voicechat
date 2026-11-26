@@ -6,7 +6,7 @@ Everything the desktop app needs besides its own code, one folder per service:
 | --- | --- | --- | --- |
 | gemma-audio | Gemma 4 E4B (audio + vision) through llama.cpp: transcription, short answers, relay opening. **Moved to the llama-swap stack** (`D:\Github\inferenceEngine\llama-swap\local-deploy`) | 8091 | 0 |
 | nomic-embed | nomic-embed-text v1.5 through llama.cpp: embeddings for Mem0 (LiteLLM `embed-model`, 768 dimensions). **In the llama-swap stack** (`D:\Github\inferenceEngine\llama-swap\local-deploy`) | 8092 | 0 |
-| [whisper/](whisper/docker-compose.yml) | Whisper large-v3-turbo through faster-whisper (speaches, int8): transcription when « Transcription Whisper » is on. Model in `D:\AIData\Models\whisper` | 8093 | 0 |
+| [whisper/](whisper/docker-compose.yml) | Whisper large-v3-turbo through faster-whisper (speaches, int8): transcription when « Transcription Whisper » is on, reached through LiteLLM's `whisper` model. Model in `D:\AIData\Models\whisper` | 8093 (loopback) | 0 |
 | [voicestudio/](voicestudio/) | Voice Studio / OmniVoice: reads answers aloud | 3900 | 1 |
 | [litellm/](litellm/) | LiteLLM proxy + Postgres (+ Qdrant/Mem0): the app's single endpoint for the models and for web search. **Moved to `D:\Github\memory\mem0\litellm`** | 4000 | — |
 | [searxng/](searxng/) | SearXNG metasearch: LiteLLM's `web-search` tool, gives the relay model web search | 8095 (loopback) | — |
@@ -42,8 +42,7 @@ Why each setting is what it is (GPU pinning under Docker Desktop, the VRAM budge
    LITELLM_MODEL=gemma-audio
    CONTINUE_MODEL=reasoning-local
    CONTINUE_REASONING_EFFORT=none
-   WHISPER_URL=http://localhost:8093/v1
-   WHISPER_API_KEY=<API_KEY from whisper/.env>
+   WHISPER_URL=http://localhost:4000/v1
    VOICE_STUDIO_URL=http://localhost:3900
    VOICE_STUDIO_API_KEY=<OMNIVOICE_API_KEY from voicestudio/.env>
    ```
@@ -70,7 +69,7 @@ The compose files keep the project and container names of the original stacks (`
 
 SearXNG has no data to keep: its `.env` only needs a new random `SEARXNG_SECRET`.
 
-Whisper is called by the app directly (not through LiteLLM). Its `.env` holds `API_KEY`, a random token every request must carry (the app's `WHISPER_API_KEY`). For the app installed on other PCs of the tailnet, copy `whisper/docker-compose.override.example.yml` to `docker-compose.override.yml` with this PC's `tailscale ip -4`: the installer already points their `WHISPER_URL` at that address, and ships the key in their `.env`.
+Whisper is reached through LiteLLM only: the app sends recordings to LiteLLM's `whisper` model (`WHISPER_URL` = `LITELLM_BASE_URL`, with the LiteLLM key), and LiteLLM forwards them to the `whisper` container on the shared `inference-net` network. Whisper's own port stays on loopback. Its `.env` holds `API_KEY`, a random token LiteLLM sends (`WHISPER_API_KEY` in LiteLLM's `.env`). Apps installed on other tailnet PCs reach Whisper the same way, through LiteLLM's Tailscale address.
 
 `D:\Github\memory\mem0\litellm\config.yaml` is the full config of the local stack: this app's `gemma-audio` and `reasoning-local`, plus `fast-local`, `complex-local`, `router-judge` and `smart-router` for other clients. Edit models here, then run `docker compose restart litellm`.
 

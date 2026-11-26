@@ -159,6 +159,27 @@ public class WhisperTests
     }
 
     [Fact]
+    public void Through_litellm_the_litellm_key_is_used_unless_a_whisper_key_is_given()
+    {
+        var via = AppSettings.FromValues(new Dictionary<string, string>
+        {
+            ["LITELLM_BASE_URL"] = "http://llm:4000/v1", ["LITELLM_API_KEY"] = "sk-llm", ["WHISPER_URL"] = "http://llm:4000/v1/",
+        });
+        Assert.Equal("sk-llm", via.WhisperApiKey);
+        Assert.Equal("whisper", via.WhisperModel);
+        var own = AppSettings.FromValues(new Dictionary<string, string>
+        {
+            ["LITELLM_BASE_URL"] = "http://llm:4000/v1", ["LITELLM_API_KEY"] = "sk-llm", ["WHISPER_URL"] = "http://llm:4000/v1", ["WHISPER_API_KEY"] = "sk-w",
+        });
+        Assert.Equal("sk-w", own.WhisperApiKey);
+        var direct = AppSettings.FromValues(new Dictionary<string, string>
+        {
+            ["LITELLM_BASE_URL"] = "http://llm:4000/v1", ["LITELLM_API_KEY"] = "sk-llm", ["WHISPER_URL"] = "http://other:8093/v1",
+        });
+        Assert.Equal("", direct.WhisperApiKey); // never sent to another server
+    }
+
+    [Fact]
     public void Stats_name_the_transcriber()
     {
         var groups = StatsPresenter.Build(new MessageStats { Server = new AnswerStats { Mode = PipelineMode.Transcribe, Transcriber = Transcribers.Whisper, GenerateMs = 300, AudioMs = 3000 } });
