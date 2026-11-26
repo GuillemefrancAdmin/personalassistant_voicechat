@@ -25,7 +25,7 @@ public sealed record AppSettings
     /// server's default); null = not sent. 0 stops Gemma from carrying out a spoken
     /// request instead of transcribing it.</summary>
     public double? TranscribeTemperature { get; init; } = 0;
-    /// <summary>« Transcription : Whisper »: OpenAI-compatible speech-to-text server (faster-whisper / speaches),
+    /// <summary>« Transcription Whisper »: OpenAI-compatible speech-to-text server (faster-whisper / speaches),
     /// e.g. <c>http://localhost:8093/v1</c>; empty = Whisper unavailable (Gemma transcribes).</summary>
     public string WhisperUrl { get; init; } = "";
     /// <summary>Bearer token for the Whisper server; empty = none sent.</summary>
@@ -33,7 +33,7 @@ public sealed record AppSettings
     public string WhisperModel { get; init; } = DefaultWhisperModel;
     /// <summary>Spoken language given to Whisper; empty = Whisper detects it.</summary>
     public string WhisperLanguage { get; init; } = "fr";
-    public const string DefaultWhisperModel = "Systran/faster-whisper-large-v3";
+    public const string DefaultWhisperModel = "deepdml/faster-whisper-large-v3-turbo-ct2";
 
     /// <summary>Empty = relay off.</summary>
     public string ContinueModel { get; init; } = "reasoning-local";

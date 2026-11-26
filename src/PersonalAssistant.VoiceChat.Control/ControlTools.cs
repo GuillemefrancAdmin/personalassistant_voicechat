@@ -58,7 +58,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Afficher la page web »: show the web view panel (bottom of the right pane) with the page the headless browser is reading, live. Needs « Lire les pages web ».")] bool? show_web_view = null,
         [Description("« Commandes vocales »: short spoken French commands (« pause », « continue », « stop », « voix suivante »…) recognized on the PC and run at once, without Gemma. Off: every recording goes to Gemma.")] bool? voice_commands = null,
         [Description("« Citer la mémoire »: ask the LiteLLM proxy to tag the long-term memories (Mem0) it gives the model, and the model to end each sentence relying on one with its tag ([M1]). Off: memories are still listed, untagged.")] bool? cite_memory = null,
-        [Description("« Transcription »: who turns recordings into text, \"whisper\" (Whisper large-v3 through faster-whisper: the transcript in Transcrire, the question in Répondre; Gemma still writes the answer) or \"gemma\" (Gemma 4 E4B, as before). Whisper needs WHISPER_URL (state's whisper_available); without it Gemma transcribes.")] string? transcription = null,
+        [Description("« Transcription »: who turns recordings into text, \"whisper\" (Whisper large-v3-turbo through faster-whisper: the transcript in Transcrire, the question in Répondre; Gemma still writes the answer) or \"gemma\" (Gemma 4 E4B, as before). Whisper needs WHISPER_URL (state's whisper_available); without it Gemma transcribes.")] string? transcription = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {

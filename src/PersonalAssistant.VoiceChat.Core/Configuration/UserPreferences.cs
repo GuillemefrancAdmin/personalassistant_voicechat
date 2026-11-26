@@ -53,7 +53,7 @@ public sealed record UserPreferences
     public bool BrowsePages { get; init; } = true;
     /// <summary>« Citer la mémoire »: ask the proxy for memory citation tags in answers (default on).</summary>
     public bool CiteMemory { get; init; } = true;
-    /// <summary>« Transcription »: who turns a recording into text, "whisper" (default; Whisper large-v3, when
+    /// <summary>« Transcription »: who turns a recording into text, "whisper" (default; Whisper, when
     /// WHISPER_URL is set) or "gemma".</summary>
     public string Transcriber { get; init; } = "whisper";
     /// <summary>The built-in head used when there is no avatar: "male" (default) or "female".</summary>

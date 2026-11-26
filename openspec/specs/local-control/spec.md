@@ -423,7 +423,7 @@ The tool `train_command` SHALL train one command from two WAV recordings (paths 
 - **THEN** it receives both confidences and the new threshold, and `list_commands` shows it
 
 ### Requirement: Transcription option and state
-`set_options` SHALL take `transcription`: "whisper" or "gemma" (case and spaces ignored), changing the window's « Transcription Whisper large-v3 » option on the same code path. Any other value SHALL be refused with nothing changed. `get_state` SHALL report `transcription` and `whisperAvailable` (whether `WHISPER_URL` is set).
+`set_options` SHALL take `transcription`: "whisper" or "gemma" (case and spaces ignored), changing the window's « Transcription Whisper » option on the same code path. Any other value SHALL be refused with nothing changed. `get_state` SHALL report `transcription` and `whisperAvailable` (whether `WHISPER_URL` is set).
 
 #### Scenario: Switch to Whisper
 - **WHEN** an agent calls `set_options` with `transcription: "whisper"`

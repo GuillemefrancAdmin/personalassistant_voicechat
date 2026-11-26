@@ -75,7 +75,7 @@ public static class StatsPresenter
             ]));
             groups.Add(("STT",
             [
-                ("Moteur", s.Transcriber switch { Transcribers.Whisper => "Whisper large-v3", Transcribers.Gemma => "Gemma", _ => null },
+                ("Moteur", s.Transcriber switch { Transcribers.Whisper => "Whisper", Transcribers.Gemma => "Gemma", _ => null },
                     "Qui a transcrit l'enregistrement (option « Transcription »)"),
                 ("Décodage", FormatMs(sttMs), isAnswer
                     ? "Transcription de la question (avant la réponse, ou en parallèle)"

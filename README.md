@@ -179,9 +179,9 @@ When the app starts (in Répondre mode with reading aloud), it loads every model
 | `LITELLM_MODEL` | `fast-local` | Model group with audio input, e.g. `gemma-audio` |
 | `TRANSCRIBE_PROMPT` | French transcription prompt | Instruction sent with the audio to transcribe |
 | `TRANSCRIBE_TEMPERATURE` | `0` | Temperature of transcription requests only; answers keep the server default. Empty = not sent. At llama.cpp's default (0.8), Gemma E4B sometimes carried out a spoken request instead of transcribing it |
-| `WHISPER_URL` | *(empty)* | « Transcription Whisper large-v3 »: OpenAI-compatible speech-to-text server (faster-whisper / speaches, see [deploy/whisper](deploy/whisper/docker-compose.yml)), e.g. `http://localhost:8093/v1`. With the option on, Whisper writes the transcript in Transcrire and the question in Répondre; Gemma still answers. Empty = Gemma transcribes |
+| `WHISPER_URL` | *(empty)* | « Transcription Whisper »: OpenAI-compatible speech-to-text server (faster-whisper / speaches, see [deploy/whisper](deploy/whisper/docker-compose.yml)), e.g. `http://localhost:8093/v1`. With the option on, Whisper writes the transcript in Transcrire and the question in Répondre; Gemma still answers. Empty = Gemma transcribes |
 | `WHISPER_API_KEY` | *(empty)* | Bearer token for the Whisper server (empty = none sent) |
-| `WHISPER_MODEL` | `Systran/faster-whisper-large-v3` | Whisper model the server loads |
+| `WHISPER_MODEL` | `deepdml/faster-whisper-large-v3-turbo-ct2` | Whisper model the server loads. large-v3-turbo in int8 takes about 0.6 s per spoken question on an RTX 5060 Ti, against 1.9 s for `Systran/faster-whisper-large-v3`, with nearly the same accuracy |
 | `WHISPER_LANGUAGE` | `fr` | Spoken language given to Whisper (empty = detected) |
 | `VAD_MIN_VOICE_DB` | `-42` | Hands-free: a recording is sent only if it spends 250 ms at this level (dBFS) or louder; fainter ones (a breath, a click, a distant noise) are dropped, because Gemma makes up a sentence for them. Lower it (e.g. `-48`) for a microphone without gain control where your voice stays faint; `app.log` shows `vad: too quiet, dropped` for each one, and the last one is saved as `last-dropped.wav` |
 | `ANSWER_FROM_TEXT` | `1` | Répondre mode: answer the transcribed question (`1`) or straight from the audio (`0`) |
