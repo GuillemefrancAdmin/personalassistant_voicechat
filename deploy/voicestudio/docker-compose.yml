@@ -50,7 +50,8 @@ services:
       - OMNIVOICE_SERVER_MODE=1
       - OMNIVOICE_API_KEY=${OMNIVOICE_API_KEY:?set OMNIVOICE_API_KEY in .env}
       # Docker Desktop (WSL 2) ignores count/device_ids: this pins OmniVoice to
-      # one GPU. Without it, PyTorch takes cuda:0 (the desktop GPU).
+      # one GPU. GPU 0 = the llama.cpp/llama-swap models (intentional, see .env);
+      # GPU 1 = Strata/Maya, which must not have to share its VRAM with TTS.
       - CUDA_VISIBLE_DEVICES=${VOICESTUDIO_GPU:-1}
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:3900/health"]
@@ -70,5 +71,10 @@ services:
 volumes:
   omnivoice-data:
     # deploy_omnivoice-data = the volume of the original VoiceStudio checkout,
-    # to keep its downloaded models, voices and database.
+    # to keep its downloaded models, voices and database. external: that volume
+    # belongs to compose project "deploy", not "voicestudio" (Compose otherwise
+    # only warns, and would create an empty one -- ~4 GB of models re-downloaded --
+    # if the name in .env does not exist). On a new machine: docker volume create
+    # <the name in .env> first.
     name: ${OMNIVOICE_DATA_VOLUME:-voicestudio_omnivoice-data}
+    external: true

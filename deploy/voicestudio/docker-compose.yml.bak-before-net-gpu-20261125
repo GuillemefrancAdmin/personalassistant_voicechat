@@ -1,0 +1,74 @@
+# Voice Studio (OmniVoice engine) on an NVIDIA GPU: OpenAI-compatible TTS on port 3900.
+# Self-contained version of VoiceStudio's deploy/docker-compose.yml (gpu profile)
+# merged with the local override this app was tested with.
+#
+#   copy .env.example .env      # then set OMNIVOICE_API_KEY
+#   docker compose up -d        # start, or apply a change
+#
+# Optional: copy docker-compose.override.example.yml to docker-compose.override.yml
+# to also publish the port on a Tailscale IP (Compose merges it automatically).
+#
+# Same project and container names as the existing stack, so running this file
+# replaces those containers instead of conflicting with them.
+name: voicestudio
+
+services:
+  # Loopback relay so Voice Studio can reach the host's LiteLLM proxy as
+  # http://localhost:4000 (Voice Studio only sends API keys over HTTP to
+  # loopback). Voice Studio shares this container's network namespace, so the
+  # Studio port is published here, not on omnivoice-gpu.
+  llm-relay:
+    image: alpine/socat:latest
+    container_name: omnivoice-llm-relay
+    # Stable hostname: with no machine-id, Voice Studio derives its secret
+    # encryption key from hostname+user, so a random hostname would make saved
+    # keys undecryptable after every container recreate.
+    hostname: voicestudio
+    command: TCP-LISTEN:4000,fork,reuseaddr,bind=127.0.0.1 TCP:host.docker.internal:4000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:3900:3900"
+    restart: unless-stopped
+
+  omnivoice-gpu:
+    image: ghcr.io/debpalash/voicestudio:stable
+    container_name: omnivoice-studio-gpu
+    network_mode: "service:llm-relay"
+    depends_on:
+      - llm-relay
+    volumes:
+      - omnivoice-data:/app/omnivoice_data      # models (~4 GB), voices, database
+    environment:
+      - HF_HOME=/app/omnivoice_data/huggingface
+      - HF_TOKEN=${HF_TOKEN:-}
+      - OMNIVOICE_DATA_DIR=/app/omnivoice_data
+      - PYTHONPATH=/app/backend
+      - PYTHONUNBUFFERED=1
+      # Headless server: relaxes the desktop-only loopback origin gate so the
+      # web UI's admin routes work through Docker's NAT.
+      - OMNIVOICE_SERVER_MODE=1
+      - OMNIVOICE_API_KEY=${OMNIVOICE_API_KEY:?set OMNIVOICE_API_KEY in .env}
+      # Docker Desktop (WSL 2) ignores count/device_ids: this pins OmniVoice to
+      # one GPU. Without it, PyTorch takes cuda:0 (the desktop GPU).
+      - CUDA_VISIBLE_DEVICES=${VOICESTUDIO_GPU:-1}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:3900/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${VOICESTUDIO_GPU:-1}"]   # honoured on Linux hosts; keep in step
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  omnivoice-data:
+    # deploy_omnivoice-data = the volume of the original VoiceStudio checkout,
+    # to keep its downloaded models, voices and database.
+    name: ${OMNIVOICE_DATA_VOLUME:-voicestudio_omnivoice-data}

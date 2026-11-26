@@ -3,9 +3,10 @@
 #
 # Every deploy pulls the newest images first (project rule).
 #
-#   .\deploy\start-all.ps1                      # searxng, gemma-audio, whisper, voicestudio
+#   .\deploy\start-all.ps1                      # searxng, llama-swap stack (llama-swap + gemma-audio + nomic-embed), whisper, voicestudio
 #   .\deploy\start-all.ps1 -WithLiteLLM         # also the LiteLLM stack (now in D:\Github\memory\mem0\litellm)
 #   ... -LiteLLMDir <path>                      # where that stack lives, if elsewhere
+#   ... -LlamaSwapDir <path>                    # where the llama-swap stack lives (default D:\Github\inferenceEngine\llama-swap\local-deploy)
 #   ... -Recreate                               # recreate containers even if unchanged
 #   ... -NoPull                                 # skip the pull (offline only)
 #   ... -NoWarmUp                               # don't load the models at the end
@@ -13,12 +14,14 @@
 # At the end, warm-up.ps1 loads every model (relay model, Gemma, web search, voices) so
 # the first question is fast. Start LM Studio first, or the relay model step times out.
 param([switch]$WithLiteLLM, [switch]$NoPull, [switch]$Recreate, [switch]$NoWarmUp,
-      [string]$LiteLLMDir = (Join-Path $PSScriptRoot '..\..\memory\mem0\litellm'))
+      [string]$LiteLLMDir = (Join-Path $PSScriptRoot '..\..\memory\mem0\litellm'),
+      [string]$LlamaSwapDir = (Join-Path $PSScriptRoot '..\..\inferenceEngine\llama-swap\local-deploy'))
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 # searxng joins the litellm_default network, so it starts after LiteLLM.
-$stacks = @('searxng', 'gemma-audio', 'whisper', 'voicestudio')
+# gemma-audio and nomic-embed now run in the llama-swap stack (one compose project).
+$stacks = @('searxng', 'llama-swap', 'whisper', 'voicestudio')
 if ($WithLiteLLM) { $stacks = @('litellm') + $stacks }
 
 # Compose prints progress on stderr: PowerShell 5.1 would turn that into an
@@ -33,7 +36,7 @@ function Invoke-Compose([string]$dir, [string[]]$composeArgs) {
 
 foreach ($s in $stacks) {
     # The LiteLLM stack (proxy + Postgres + Qdrant/Mem0) moved out of this repo.
-    $dir = if ($s -eq 'litellm') { $LiteLLMDir } else { Join-Path $root $s }
+    $dir = switch ($s) { 'litellm' { $LiteLLMDir } 'llama-swap' { $LlamaSwapDir } default { Join-Path $root $s } }
     # whisper needs no .env (its defaults are in the compose file).
     if ($s -ne 'whisper' -and -not (Test-Path (Join-Path $dir '.env'))) {
         throw "$s\.env is missing: copy $s\.env.example to $s\.env and fill it in."

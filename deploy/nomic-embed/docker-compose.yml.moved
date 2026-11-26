@@ -1,0 +1,63 @@
+# nomic-embed-text v1.5 (embeddings, 768 dimensions) served by llama.cpp llama-server:
+# OpenAI API on port 8092. LiteLLM reaches it as http://host.docker.internal:8092/v1
+# (model group embed-model, used by Mem0).
+#
+#   docker compose up -d        # start, or apply a change
+#   docker compose logs -f      # ready at "listening on http://0.0.0.0:8092" (a few seconds)
+#
+# The model is LM Studio's bundled copy (read-only). The settings match LM Studio's
+# (2048 context, mean pooling, no rope scaling), so the vectors match the ones already
+# stored in Mem0's Qdrant collection. Changing the model or these settings means
+# re-embedding that collection.
+name: nomic-embed
+
+services:
+  nomic-embed:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: nomic-embed
+    restart: unless-stopped
+    ports:
+      - "8092:8092"
+    environment:
+      # Docker Desktop (WSL 2) ignores device_ids: without this, llama.cpp splits
+      # the model over every GPU it sees.
+      - CUDA_VISIBLE_DEVICES=${NOMIC_GPU:-0}
+    volumes:
+      - ${NOMIC_MODELS_DIR:-C:/Users/guill/.lmstudio/.internal/bundled-models/nomic-ai/nomic-embed-text-v1.5-GGUF}:/models:ro
+    command:
+      - -m
+      - /models/nomic-embed-text-v1.5.Q4_K_M.gguf
+      - --alias
+      - text-embedding-nomic-embed-text-v1.5      # model name LiteLLM asks for (LM Studio's ID)
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8092"
+      - --embedding
+      - --pooling
+      - mean
+      - -ngl
+      - "99"                                      # every layer on the GPU (~300 MB)
+      # 2 parallel slots x 2048 tokens (the model's native context) each.
+      # Batch sizes must cover a whole input for embeddings.
+      - -c
+      - "4096"
+      - -np
+      - "2"
+      - -b
+      - "2048"
+      - -ub
+      - "2048"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8092/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${NOMIC_GPU:-0}"]    # honoured on Linux hosts; keep in step
+              capabilities: [gpu]

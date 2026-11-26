@@ -4,7 +4,8 @@ Everything the desktop app needs besides its own code, one folder per service:
 
 | Folder | Service | Port | GPU |
 | --- | --- | --- | --- |
-| [gemma-audio/](gemma-audio/) | Gemma 4 E4B (audio + vision) through llama.cpp: transcription, short answers, relay opening | 8091 | 0 |
+| gemma-audio | Gemma 4 E4B (audio + vision) through llama.cpp: transcription, short answers, relay opening. **Moved to the llama-swap stack** (`D:\Github\inferenceEngine\llama-swap\local-deploy`) | 8091 | 0 |
+| nomic-embed | nomic-embed-text v1.5 through llama.cpp: embeddings for Mem0 (LiteLLM `embed-model`, 768 dimensions). **In the llama-swap stack** (`D:\Github\inferenceEngine\llama-swap\local-deploy`) | 8092 | 0 |
 | [whisper/](whisper/docker-compose.yml) | Whisper large-v3-turbo through faster-whisper (speaches, int8): transcription when « Transcription Whisper » is on. Model in `D:\AIData\Models\whisper` | 8093 | 0 |
 | [voicestudio/](voicestudio/) | Voice Studio / OmniVoice: reads answers aloud | 3900 | 1 |
 | [litellm/](litellm/) | LiteLLM proxy + Postgres (+ Qdrant/Mem0): the app's single endpoint for the models and for web search. **Moved to `D:\Github\memory\mem0\litellm`** | 4000 | — |
