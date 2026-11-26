@@ -348,7 +348,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    partial void OnSideViewChanged(string value) => QueueSave();
+    partial void OnSideViewChanged(string value)
+    {
+        QueueSave();
+        // Opening « Journal » reads the file: the view must show something before the first « Rafraîchir ».
+        if (value == LogView) RefreshLog();
+    }
     partial void OnSideBarOpenChanged(bool value) => QueueSave();
 
     // ---- Vérifications: is everything the app needs there? --------------------------------
