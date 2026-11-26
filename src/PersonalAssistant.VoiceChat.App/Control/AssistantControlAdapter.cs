@@ -68,6 +68,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.AutoSearch is { } auto) _vm.AutoSearch = auto;
         if (o.ShowWebView is { } showView) _vm.ShowWebView = showView;
         if (o.VoiceCommands is { } commands) _vm.VoiceCommandsEnabled = commands;
+        if (o.Transcription is { } transcription) _vm.UseWhisper = transcription == Transcribers.Whisper;
         if (o.Conversation is { } conversation) _vm.ConversationEnabled = conversation;
         if (o.RecognizeSpeakers is { } recognize) _vm.RecognizeSpeakers = recognize;
         if (o.Expressive is { } expressive) _vm.Expressive = expressive;
@@ -360,6 +361,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         BrowsePages = _vm.BrowsePages,
         AutoSearch = _vm.AutoSearch,
         ShowWebView = _vm.ShowWebView,
+        Transcription = _vm.UseWhisper ? Transcribers.Whisper : Transcribers.Gemma,
+        WhisperAvailable = _vm.WhisperAvailable,
         WebView = new WebViewState(_vm.WebView.Visible, _vm.WebView.Title, _vm.WebView.Url, _vm.WebView.Expanded),
         VoiceCommands = _vm.VoiceCommandsEnabled,
         CommandModelAvailable = _vm.CommandModelAvailable,

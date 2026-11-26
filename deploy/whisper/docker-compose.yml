@@ -1,0 +1,46 @@
+# Whisper large-v3 through faster-whisper (speaches): OpenAI-compatible speech-to-text on port 8093.
+# The app's « Transcription : Whisper » option sends recordings here instead of to Gemma.
+#
+#   docker compose up -d        # start, or apply a change (no .env needed; see below)
+#
+# The model (~3 GB) is kept on the host in D:\AIData\Models\whisper (WHISPER_MODELS_DIR), in the
+# Hugging Face cache layout (models--Systran--faster-whisper-large-v3). Download it once with:
+#   hf download Systran/faster-whisper-large-v3 --cache-dir D:\AIData\Models\whisper
+# or, with the container running:  curl -X POST http://127.0.0.1:8093/v1/models/Systran/faster-whisper-large-v3
+name: whisper
+
+services:
+  whisper:
+    image: ghcr.io/speaches-ai/speaches:latest-cuda
+    container_name: whisper-large-v3
+    ports:
+      - "127.0.0.1:8093:8000"
+    volumes:
+      - ${WHISPER_MODELS_DIR:-D:/AIData/Models/whisper}:/home/ubuntu/.cache/huggingface/hub
+    environment:
+      - PRELOAD_MODELS=["${WHISPER_MODEL:-Systran/faster-whisper-large-v3}"]
+      # Keep the model loaded: a reload costs several seconds on the next question.
+      - WHISPER__TTL=-1
+      # float16 ≈ 3.5 GB on GPU 0 next to Gemma E4B; int8_float16 ≈ 2 GB if VRAM is short.
+      - WHISPER__COMPUTE_TYPE=${WHISPER_COMPUTE_TYPE:-float16}
+      - WHISPER__INFERENCE_DEVICE=cuda
+      - LOG_LEVEL=info
+      # No API_KEY: the port is on loopback only, and speaches turns authentication on even
+      # for an empty value. To require a token, add API_KEY=<token> here and WHISPER_API_KEY in the app's .env.
+      # Docker Desktop (WSL 2) ignores count/device_ids: this pins Whisper to one GPU.
+      # GPU 0 = the llama.cpp models (Gemma E4B, nomic-embed), which leave ~7 GB free.
+      - CUDA_VISIBLE_DEVICES=${WHISPER_GPU:-0}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${WHISPER_GPU:-0}"]   # honoured on Linux hosts; keep in step
+              capabilities: [gpu]
+    restart: unless-stopped

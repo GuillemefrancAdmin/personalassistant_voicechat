@@ -25,6 +25,16 @@ public sealed record AppSettings
     /// server's default); null = not sent. 0 stops Gemma from carrying out a spoken
     /// request instead of transcribing it.</summary>
     public double? TranscribeTemperature { get; init; } = 0;
+    /// <summary>« Transcription : Whisper »: OpenAI-compatible speech-to-text server (faster-whisper / speaches),
+    /// e.g. <c>http://localhost:8093/v1</c>; empty = Whisper unavailable (Gemma transcribes).</summary>
+    public string WhisperUrl { get; init; } = "";
+    /// <summary>Bearer token for the Whisper server; empty = none sent.</summary>
+    public string WhisperApiKey { get; init; } = "";
+    public string WhisperModel { get; init; } = DefaultWhisperModel;
+    /// <summary>Spoken language given to Whisper; empty = Whisper detects it.</summary>
+    public string WhisperLanguage { get; init; } = "fr";
+    public const string DefaultWhisperModel = "Systran/faster-whisper-large-v3";
+
     /// <summary>Empty = relay off.</summary>
     public string ContinueModel { get; init; } = "reasoning-local";
     /// <summary>Empty = not sent.</summary>
@@ -225,8 +235,14 @@ public sealed record AppSettings
             ? bs.Trim().ToLowerInvariant() is not ("0" or "false" or "no" or "off" or "")
             : d.BrowseScreenshots;
 
+        var whisperUrl = Str("WHISPER_URL", d.WhisperUrl).Trim().Length > 0 ? Url("WHISPER_URL", d.WhisperUrl) : "";
+
         return new AppSettings
         {
+            WhisperUrl = whisperUrl,
+            WhisperApiKey = Str("WHISPER_API_KEY", d.WhisperApiKey).Trim(),
+            WhisperModel = Str("WHISPER_MODEL", d.WhisperModel).Trim() is { Length: > 0 } wm ? wm : d.WhisperModel,
+            WhisperLanguage = Str("WHISPER_LANGUAGE", d.WhisperLanguage).Trim(),
             LiteLlmBaseUrl = Url("LITELLM_BASE_URL", d.LiteLlmBaseUrl),
             LiteLlmApiKey = Str("LITELLM_API_KEY", d.LiteLlmApiKey),
             LiteLlmModel = Str("LITELLM_MODEL", d.LiteLlmModel),
@@ -291,4 +307,6 @@ public sealed record AppSettings
     public bool RelayAvailable => ContinueModel.Length > 0;
 
     public bool WebSearchConfigured => WebSearchTool.Length > 0;
+
+    public bool WhisperConfigured => WhisperUrl.Length > 0;
 }

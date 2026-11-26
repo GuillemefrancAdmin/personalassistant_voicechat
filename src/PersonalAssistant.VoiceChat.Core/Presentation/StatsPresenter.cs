@@ -75,10 +75,12 @@ public static class StatsPresenter
             ]));
             groups.Add(("STT",
             [
+                ("Moteur", s.Transcriber switch { Transcribers.Whisper => "Whisper large-v3", Transcribers.Gemma => "Gemma", _ => null },
+                    "Qui a transcrit l'enregistrement (option « Transcription »)"),
                 ("Décodage", FormatMs(sttMs), isAnswer
                     ? "Transcription de la question (avant la réponse, ou en parallèle)"
                     : "Transcription complète : envoi à LiteLLM → dernier token"),
-                isAnswer ? null : ("1er token", FormatMs(s.FirstTokenMs), "Envoi à LiteLLM → premier mot transcrit"),
+                isAnswer || s.Transcriber == Transcribers.Whisper ? null : ("1er token", FormatMs(s.FirstTokenMs), "Envoi à LiteLLM → premier mot transcrit"),
                 ("Temps réel", sttMs is > 0 && s.AudioMs > 0 ? (s.AudioMs / sttMs.Value).ToString("0.0", Inv) + "×" : null,
                     "Durée de l'audio / temps de décodage (plus c'est haut, plus c'est rapide)"),
             ]));

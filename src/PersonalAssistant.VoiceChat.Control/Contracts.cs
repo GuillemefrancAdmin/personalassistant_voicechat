@@ -136,6 +136,10 @@ public sealed record ControlState
     public bool AutoSearch { get; init; }
     /// <summary>« Afficher la page web »: the panel showing the page being read.</summary>
     public bool ShowWebView { get; init; }
+    /// <summary>« Transcription »: "whisper" or "gemma", as chosen; Gemma transcribes whenever Whisper is unavailable.</summary>
+    public string Transcription { get; init; } = "gemma";
+    /// <summary>WHISPER_URL is set, so choosing "whisper" takes effect.</summary>
+    public bool WhisperAvailable { get; init; }
     /// <summary>The web view panel now.</summary>
     public WebViewState WebView { get; init; } = new(false, null, null);
     /// <summary>« Commandes vocales », and whether the command model is available (else <see cref="CommandModelStatus"/> says why).</summary>
@@ -202,6 +206,8 @@ public sealed record ControlOptions
     public bool? AutoSearch { get; init; }
     public bool? ShowWebView { get; init; }
     public bool? VoiceCommands { get; init; }
+    /// <summary>« Transcription »: "whisper" or "gemma" (checked by the tool).</summary>
+    public string? Transcription { get; init; }
     public string? Chunking { get; init; }
     /// <summary>A voice id or name from <see cref="ControlState.Voices"/>.</summary>
     public string? Voice { get; init; }

@@ -1,6 +1,6 @@
 # Loads every model personalassistant_voicechat uses, so the first question after a start is fast:
 # the relay model (CONTINUE_MODEL, LM Studio), then Gemma (LITELLM_MODEL) with text and
-# with a short silent clip (the audio encoder), the web search (WEB_SEARCH_TOOL) and each
+# with a short silent clip (the audio encoder), Whisper (WHISPER_URL), the web search (WEB_SEARCH_TOOL) and each
 # allowed Voice Studio voice. Gemma goes last: every question starts with it, and it shares
 # GPU 0 with the relay model.
 #
@@ -49,6 +49,9 @@ $gemma = Get-Setting 'LITELLM_MODEL' 'fast-local'
 $relay = (Get-Setting 'CONTINUE_MODEL' 'reasoning-local').Trim()
 $effort = (Get-Setting 'CONTINUE_REASONING_EFFORT' 'low').Trim()
 $searchTool = (Get-Setting 'WEB_SEARCH_TOOL' '').Trim()
+$whisperUrl = (Get-Setting 'WHISPER_URL' '').Trim().TrimEnd('/')
+$whisperKey = (Get-Setting 'WHISPER_API_KEY' '').Trim()
+$whisperModel = (Get-Setting 'WHISPER_MODEL' 'Systran/faster-whisper-large-v3').Trim()
 $vsUrl = (Get-Setting 'VOICE_STUDIO_URL' 'http://localaitools:3900').TrimEnd('/')
 $vsKey = Get-Setting 'VOICE_STUDIO_API_KEY' ''
 $vsModel = Get-Setting 'VOICE_STUDIO_MODEL' 'omnivoice'
@@ -124,6 +127,17 @@ $audioBody = @{
         @{ type = 'text'; text = 'Transcribe the audio in French.' }) })
 }
 if (-not (Invoke-Step "gemma audio ($gemma)" { Invoke-Json "$llmUrl/chat/completions" $llmHeaders $audioBody })) { $failed++ }
+
+if ($whisperUrl) {
+    # Whisper (faster-whisper): the same silent clip as a file upload (curl.exe does the multipart form).
+    $wavFile = Join-Path $env:TEMP 'pavc-warmup-silence.wav'
+    [IO.File]::WriteAllBytes($wavFile, [Convert]::FromBase64String($wav))
+    $auth = if ($whisperKey) { @('-H', "Authorization: Bearer $whisperKey") } else { @() }
+    if (-not (Invoke-Step "whisper ($whisperModel)" {
+        $out = & curl.exe -s --fail-with-body --max-time 120 @auth -F "file=@$wavFile;type=audio/wav" -F "model=$whisperModel" -F 'language=fr' "$whisperUrl/audio/transcriptions"
+        if ($LASTEXITCODE -ne 0) { throw "curl exit $LASTEXITCODE $out" }
+    })) { $failed++ }
+}
 
 if ($searchTool) {
     $searchBody = @{ query = 'meteo Montreal'; max_results = 5 }
