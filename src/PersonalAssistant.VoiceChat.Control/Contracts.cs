@@ -166,6 +166,9 @@ public sealed record ControlState
     /// <summary>« Réactivité »: "rapide", "equilibre" or "qualite".</summary>
     public required string Reactivity { get; init; }
     public IReadOnlyList<string> ReactivityOptions { get; init; } = [];
+    /// <summary>How loud the assistant's own voice reaches the microphone (dB, microphone minus output level), once learned
+    /// while it spoke; absent while unknown.</summary>
+    public double? EchoGainDb { get; init; }
     /// <summary>The relay model's recent time to first token (ms, median of the last answers it continued); null before
     /// the first. Under <c>RELAY_FAST_MS</c>, Équilibré keeps the serial order.</summary>
     public double? RelayStartMs { get; init; }
@@ -276,7 +279,8 @@ public sealed record QuestionResult
 {
     public required string Id { get; init; }
     /// <summary>"completed", "failed", "replaced" (by a newer question), "stopped", "empty" (nothing
-    /// came back) or "dropped" (microphone audio too short to be a question).</summary>
+    /// came back), "dropped" (microphone audio too short to be a question) or "echo" (the assistant's own voice,
+    /// heard over its answer).</summary>
     public required string Status { get; init; }
     public string? Question { get; init; }
     public string? Answer { get; init; }

@@ -59,6 +59,7 @@ public sealed partial class SpeechQueue
     private readonly object _lock = new();
     private readonly List<(string Text, SpeechMessage? Msg)> _pending = [];
     private readonly Dictionary<string, TtsStats> _stats = [];
+    private readonly List<PlayedChunk> _played = [];
     private int _generation;
     private CancellationTokenSource _cts = new();
     private Task _chain = Task.CompletedTask;
@@ -92,6 +93,29 @@ public sealed partial class SpeechQueue
     public event Action<bool>? SpeakingChanged;
 
     public bool IsSpeaking { get { lock (_lock) return _speaking; } }
+
+    /// <summary>A chunk handed to the scheduler: its text and when (<see cref="TimeProvider"/> timestamps) its sound
+    /// starts and ends.</summary>
+    private sealed record PlayedChunk(string? MessageId, string Text, long StartTs, long EndTs);
+
+    private const int MaxPlayedChunks = 200;
+
+    /// <summary>The text of the chunks of <paramref name="messageId"/> whose sound had started by
+    /// <paramref name="atTimestamp"/> (a <see cref="TimeProvider.GetTimestamp"/> value), in order: what the user had
+    /// heard of the answer by then. A chunk counts from its first sound, so one in progress is whole.</summary>
+    public string PlayedText(string messageId, long atTimestamp)
+    {
+        lock (_lock)
+            return string.Join(' ', _played.Where(c => c.MessageId == messageId && c.StartTs <= atTimestamp).Select(c => c.Text));
+    }
+
+    /// <summary>The text of every chunk whose sound overlaps the span from <paramref name="fromTimestamp"/> to
+    /// <paramref name="toTimestamp"/>: what the assistant was saying then, for telling its own voice from the user's.</summary>
+    public string SpokenText(long fromTimestamp, long toTimestamp)
+    {
+        lock (_lock)
+            return string.Join(' ', _played.Where(c => c.StartTs <= toTimestamp && c.EndTs >= fromTimestamp).Select(c => c.Text));
+    }
 
     [GeneratedRegex("[,;:]$")]
     private static partial Regex EndsWithClause();
@@ -249,6 +273,13 @@ public sealed partial class SpeechQueue
         {
             if (generation != _generation) return;
             result = _scheduler.Schedule(prepared, pause, msg?.Id);
+        }
+        var startTs = _time.GetTimestamp() + (long)(result.StartInS * _time.TimestampFrequency);
+        var endTs = startTs + (long)(prepared.Length / (double)_scheduler.SampleRate * _time.TimestampFrequency);
+        lock (_lock)
+        {
+            _played.Add(new PlayedChunk(msg?.Id, text, startTs, endTs));
+            if (_played.Count > MaxPlayedChunks) _played.RemoveRange(0, _played.Count - MaxPlayedChunks);
         }
         if (msg is null) return;
         ChunkScheduled?.Invoke(msg.Id, samples, pause);

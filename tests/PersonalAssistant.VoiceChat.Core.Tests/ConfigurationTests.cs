@@ -216,6 +216,8 @@ public class AppSettingsTests
     [InlineData("VOICE_STUDIO_NUM_STEP", "1.5")]
     [InlineData("RELAY_MAX_WORDS", "many")]
     [InlineData("RELAY_FAST_MS", "-5")]
+    [InlineData("ECHO_MARGIN_DB", "-3")]
+    [InlineData("ECHO_MARGIN_DB", "loud")]
     [InlineData("LITELLM_BASE_URL", "localaitools:4000")]
     [InlineData("VOICE_STUDIO_VOICES_URL", "ftp://x")]
     [InlineData("TRANSCRIBE_TEMPERATURE", "chaud")]

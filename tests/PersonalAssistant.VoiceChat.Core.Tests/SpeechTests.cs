@@ -397,4 +397,70 @@ public class SpeechQueueTests
         await warm;
         Assert.False(q.IsSpeaking);
     }
+
+    /// <summary>A scheduler whose chunks start at scripted offsets (seconds from now), in order.</summary>
+    private sealed class ScriptedScheduler(params double[] starts) : IAudioScheduler
+    {
+        private int _next;
+        public int SampleRate => 24000;
+        public bool IsPlaying => false;
+        public event Action? Idle;
+        public int Scheduled => _next;
+
+        public ScheduleResult Schedule(float[] samples, double pauseAfterS, string? messageId)
+        {
+            var start = starts[Math.Min(_next++, starts.Length - 1)];
+            Idle?.Invoke();
+            return new ScheduleResult(start, 0);
+        }
+
+        public void Stop() { }
+    }
+
+    private static async Task Say(SpeechQueue q, ScriptedScheduler sched, string text, SpeechMessage msg)
+    {
+        var before = sched.Scheduled;
+        q.Enqueue(text, msg);
+        await WaitUntil(() => sched.Scheduled > before);
+    }
+
+    [Fact]
+    public async Task Played_text_is_what_had_started_by_a_moment()
+    {
+        // Three one-second chunks of the same answer start 0.05 s, 2 s and 4 s from now.
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var t0 = time.GetTimestamp();
+        var sched = new ScriptedScheduler(0.05, 2, 4);
+        var synth = new FakeSynth { AutoComplete = true, Audio = _ => Tone(24000) };
+        var q = new SpeechQueue(synth, sched, () => "v", time);
+        var m = new SpeechMessage("a", t0);
+        await Say(q, sched, "Un.", m);
+        await Say(q, sched, "Deux.", m);
+        await Say(q, sched, "Trois.", m);
+
+        long At(double s) => t0 + (long)(s * time.TimestampFrequency);
+        Assert.Equal("", q.PlayedText("a", At(0)));
+        Assert.Equal("Un.", q.PlayedText("a", At(0.5)));
+        Assert.Equal("Un. Deux.", q.PlayedText("a", At(2.5))); // a chunk counts from its first sound
+        Assert.Equal("Un. Deux. Trois.", q.PlayedText("a", At(30)));
+        Assert.Equal("", q.PlayedText("other", At(30)));
+    }
+
+    [Fact]
+    public async Task Spoken_text_is_what_overlaps_a_span_of_any_message()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var t0 = time.GetTimestamp();
+        var sched = new ScriptedScheduler(0.05, 2, 4);
+        var synth = new FakeSynth { AutoComplete = true, Audio = _ => Tone(24000) };
+        var q = new SpeechQueue(synth, sched, () => "v", time);
+        await Say(q, sched, "Un.", new SpeechMessage("a", t0));
+        await Say(q, sched, "Deux.", new SpeechMessage("a", t0));
+        await Say(q, sched, "Trois.", new SpeechMessage("b", t0));
+
+        long At(double s) => t0 + (long)(s * time.TimestampFrequency);
+        Assert.Equal("Deux.", q.SpokenText(At(2.2), At(2.4)));
+        Assert.Equal("Un. Deux. Trois.", q.SpokenText(At(0.5), At(4.5)));
+        Assert.Equal("", q.SpokenText(At(20), At(21)));
+    }
 }

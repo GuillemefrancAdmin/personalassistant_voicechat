@@ -47,6 +47,9 @@ public sealed record AppSettings
     /// <summary>Empty = not sent.</summary>
     public string ContinueReasoningEffort { get; init; } = "low";
     public int RelayMaxWords { get; init; } = 25;
+    /// <summary>Hands-free: while the assistant speaks, speech must start this many dB above the echo its own voice is
+    /// expected to make at the microphone (learned while it talks); 0 = only the fixed margin above the noise floor.</summary>
+    public double EchoMarginDb { get; init; } = 10;
     /// <summary>« Réactivité » Équilibré skips the speculative continuation once the relay model's recent first
     /// tokens come within this many ms (it then hears the opener and continues it cleanly); 0 = always speculate.</summary>
     public int RelayFastMs { get; init; } = 1500;
@@ -295,6 +298,7 @@ public sealed record AppSettings
             ContinueModelFast = Str("CONTINUE_MODEL_FAST", d.ContinueModelFast).Trim(),
             ContinueReasoningEffort = Str("CONTINUE_REASONING_EFFORT", d.ContinueReasoningEffort).Trim(),
             RelayMaxWords = ReqInt("RELAY_MAX_WORDS", d.RelayMaxWords),
+            EchoMarginDb = NonNegative("ECHO_MARGIN_DB", (int)d.EchoMarginDb),
             RelayFastMs = NonNegative("RELAY_FAST_MS", d.RelayFastMs),
             VadPauseRapideMs = Positive("VAD_PAUSE_RAPIDE_MS", d.VadPauseRapideMs),
             VadPauseNormalMs = Positive("VAD_PAUSE_NORMAL_MS", d.VadPauseNormalMs),
