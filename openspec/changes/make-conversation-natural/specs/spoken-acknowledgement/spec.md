@@ -25,11 +25,11 @@ When « Accusé de réception » is on, reading aloud is on, and the mode is Ré
 The answer's audio SHALL be scheduled after the acknowledgement, never over it. A newer question, Arrêter or a barge-in SHALL stop the acknowledgement with the answer. The acknowledgement SHALL NOT appear in the answer text, the history or the conversation.
 
 #### Scenario: Answer arrives during the acknowledgement
-- **WHEN** the first answer chunk is ready while « Alors… » is still playing
+- **WHEN** the first answer chunk is ready while « D'accord. » is still playing
 - **THEN** the chunk plays right after it, and the answer text starts with the answer, not with « Alors… »
 
 ### Requirement: Varied acknowledgement phrases
-The app SHALL pick the acknowledgement from a fixed list of short French reactions with no content (such as « Mm. », « Alors… », « Voyons. », « Hmm, oui. », « D'accord. »), and SHALL NOT play the same one twice in a row.
+The app SHALL pick the acknowledgement from a fixed list of short French reactions with no content (such as « Mm. », « Oui. », « Bien. », « D'accord. », « Hm. »), each making less than about 0.75 s of sound in the voice, and SHALL NOT play the same one twice in a row.
 
 #### Scenario: Two questions in a row
 - **WHEN** two hands-free questions are asked one after the other

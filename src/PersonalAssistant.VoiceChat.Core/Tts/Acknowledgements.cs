@@ -7,8 +7,11 @@ namespace PersonalAssistant.VoiceChat.Core.Tts;
 /// in memory, so playing one costs nothing. A phrase never plays twice in a row.</summary>
 public sealed class Acknowledgements(ISpeechSynthesizer synth, Func<int, int>? random = null)
 {
-    /// <summary>Short French reactions with no content: nothing in them can be wrong about the question.</summary>
-    public static readonly IReadOnlyList<string> Phrases = ["Mm.", "Alors…", "Voyons.", "Hmm, oui.", "D'accord."];
+    /// <summary>Short French reactions with no content: nothing in them can be wrong about the question. They are
+    /// chosen for how little sound they make in the voice (measured with OmniVoice, 2026-11-28: « Bien. » 0.4 s, « Oui. »
+    /// 0.6 s, « Mm. » and « Hm. » 0.7 s, « D'accord. » 0.7 s; « Voyons. » took a full second): the answer's chunks wait
+    /// for the clip, and the gap it fills before the answer is only about 0.6 s long.</summary>
+    public static readonly IReadOnlyList<string> Phrases = ["Mm.", "Oui.", "Bien.", "D'accord.", "Hm."];
 
     private readonly Func<int, int> _random = random ?? Random.Shared.Next;
     private readonly object _lock = new();

@@ -163,7 +163,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _library.Changed += RefreshConversations;
         AppLog.Write($"conversations: {_library.Items.Count} in {_store.Root}{(_store.ReadOnly ? " (read-only)" : "")}");
         _speech.Error += e => Post(() => Error = e);
-        _speech.StatsChanged += (id, tts) => Post(() => StatsFor(id).Update(m => m with { Tts = tts }));
+        _speech.StatsChanged += (id, tts) => Post(() =>
+        {
+            if (tts.FirstAudioMs is { } first && StatsFor(id).Stats.Tts?.FirstAudioMs is null)
+                AppLog.Write($"tts: first sound of the answer {first:0} ms after the end of speech");
+            StatsFor(id).Update(m => m with { Tts = tts });
+        });
         _playback.Failed += e => Post(() => Error = e);
         _playback.OutputDeviceChanged += _echo.Reset;
         _mic.FrameAvailable += OnMicFrame;

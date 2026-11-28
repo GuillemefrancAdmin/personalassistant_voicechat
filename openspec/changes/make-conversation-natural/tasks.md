@@ -62,14 +62,20 @@
 
 ## 6. Integration check
 
-- [ ] 6.1 Run the full suite (`dotnet test -c Release`, Core and App) with the app closed. Verify all tests pass.
-- [ ] 6.2 Hands-free session on speakers through the control MCP, watching events:
-  - The assistant's own voice gives no barge-in, or gets `speech_rejected_echo` and resumes.
-  - A finished question gets `pause_adjusted finished` and an acknowledgement within 150 ms.
-  - A mid-sentence « euh » waits.
+- [x] 6.1 Run the full suite (`dotnet test -c Release`, Core and App) with the app closed. Verify all tests pass.
+- [x] 6.2 Hands-free session through the control MCP (audio injected as microphone input), watching events:
+  - The assistant's own voice gets `speech_rejected_echo` and the answer resumes (status `echo`, `speaking` still true, nothing sent); a real question over the voice interrupts it.
+  - A finished question is held for its early transcript and submitted with the question already written (`questionMs` about 0), and its acknowledgement starts 60–110 ms after the end of speech.
+  - A mid-sentence « euh » waits (`pause_adjusted continues`, one question).
   - An interruption leaves an interrupted turn the next answer follows.
 
   Record end-of-speech to first-sound times before and after in this change.
+  - **Measured 2026-11-28** (relay `relay-gemma-26b`, Qualité, the same question injected 5 times per configuration; times from the real end of speech, medians; the answer's first sound is the app's own « tts: first sound of the answer » measure):
+    - Before (`EARLY_TRANSCRIPT_AFTER_MS=0`, no acknowledgement): question ready 1,697 ms, first sound of the answer **2,964 ms** (2,628–3,342), question transcription 0.60 s.
+    - Early transcript: question ready 1,091 ms (**−0.6 s**), first sound of the answer **2,464 ms** (**−0.5 s**), question transcription about 0 ms.
+    - Early transcript + acknowledgement: the reaction is the first sound at **976 ms**, 1.4 s before the answer's own first sound, which is unchanged (2,380 ms): the relay and the voice need about 2.4 s to produce the answer's first sound, so a reaction of up to a second ends before the answer is ready.
+  - **Not verifiable on this PC:** the real microphone delivers digital silence (every level reads −120 dB), so no acoustic echo could be produced; echo rejection was exercised with injected audio and, for the level gate, with simulated coupling in Core.Tests (`echoGainDb` read −104 dB, meaning « hears nothing »).
+  - Two corrections found on the way (see design): the turn now waits for its early transcript (a 650 ms pause cut « …si » in two before), and the reaction phrases were made shorter (a first measurement wrongly suggested they delayed the answer; the corrected one shows they do not).
 
 ## Workflow follow-up
 

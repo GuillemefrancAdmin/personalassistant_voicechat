@@ -166,7 +166,7 @@ public sealed partial class SpeechQueue
     }
 
     /// <summary>Pause (s) after a short clip played with <see cref="PlayClip"/>, before what follows it.</summary>
-    public const double ClipPauseS = 0.15;
+    public const double ClipPauseS = 0.05;
 
     /// <summary>Plays a short ready-made clip (24 kHz, as Voice Studio returns) at once, ahead of whatever is scheduled
     /// after it: the answer's chunks follow it, never over it. It belongs to no message, so it is not part of an
