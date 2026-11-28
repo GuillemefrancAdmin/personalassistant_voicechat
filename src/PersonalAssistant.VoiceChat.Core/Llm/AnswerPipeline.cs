@@ -422,13 +422,42 @@ public sealed class AnswerPipeline(
 
         // Speculative continuation: the request opens while Gemma's opener is still streaming.
         Speculation? spec = null;
+        // The speculation opens in the background: its response headers come only once the route has read the
+        // prompt (seconds on the relay model), and the opener must not wait for that.
+        Task<Speculation?>? specOpening = null;
+        CancellationTokenSource? specCts = null;
+        void StartSpeculation()
+        {
+            if (specOpening is not null || !speculative || fixedText is not null || searchTask is not null) return;
+            specCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            stats.ContinueOpenMs = MsSince(tRequest);
+            specOpening = OpenSpeculationAsync(specCts.Token);
+        }
+        // Waits for the speculation to be open (use) or cancels it, even mid-open, without reading its text.
+        async Task<Speculation?> TakeSpeculationAsync(bool use)
+        {
+            if (specOpening is null) return null;
+            var opening = specOpening;
+            specOpening = null;
+            if (!use) await specCts!.CancelAsync().ConfigureAwait(false);
+            Speculation? opened;
+            try { opened = await opening.ConfigureAwait(false); }
+            catch (OperationCanceledException) { opened = null; }
+            if (opened is not null && !use)
+            {
+                await opened.DiscardAsync().ConfigureAwait(false);
+                await opened.DisposeAsync().ConfigureAwait(false);
+                opened = null;
+            }
+            return opened;
+        }
 
         // The question was settled before the answer stream began (given as text, or transcribed first):
         // open the speculation at once, so its route works in parallel with Gemma's opener.
         if (question.Length > 0)
         {
             yield return new QuestionReady(TextNormalizer.OneLine(question));
-            spec = await OpenSpeculationAsync().ConfigureAwait(false);
+            StartSpeculation();
         }
 
         ChatStream? upstream = null;
@@ -442,25 +471,22 @@ public sealed class AnswerPipeline(
             throw;
         }
 
-        async Task<Speculation?> OpenSpeculationAsync()
+        async Task<Speculation?> OpenSpeculationAsync(CancellationToken openToken)
         {
-            if (!speculative || fixedText is not null || searchTask is not null || spec is not null) return null;
             var baseSystem = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
             baseSystem = SpeakerPrompts.Apply(baseSystem, speakerName, greet: false, settings);
             // The speculative prompt says the introduction comes later (the model never sees it).
             var system = $"{baseSystem} {settings.ContinueSpeculativePrompt}";
-            // The request carries its own token so dropping the speculation cancels it.
-            using var openCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            // The request carries its own token so dropping the speculation cancels it, even while it opens.
             ChatStream? opened = null;
             if (fastModel is not null)
                 opened = await TryOpenAsync(
                     ChatPayloads.SpeculativeContinuation(fastModel, system, question, settings.ContinueReasoningEffort, history),
-                    memories.HeadersFor(question), openCts.Token).ConfigureAwait(false);
+                    memories.HeadersFor(question), openToken).ConfigureAwait(false);
             opened ??= await TryOpenAsync(
                 ChatPayloads.SpeculativeContinuation(settings.ContinueModel, system, question, settings.ContinueReasoningEffort, history),
-                memories.HeadersFor(question), openCts.Token).ConfigureAwait(false);
+                memories.HeadersFor(question), openToken).ConfigureAwait(false);
             if (opened is null) return null;
-            stats.ContinueOpenMs = MsSince(tRequest);
             // The request is open: the route starts generating now. Its deltas are read when the answer
             // needs them (the opener still streams meanwhile). Dropping it cancels through _cancel.
             return new Speculation(opened, tRequest, ct);
@@ -525,7 +551,7 @@ public sealed class AnswerPipeline(
                         yield return new QuestionReady(TextNormalizer.OneLine(question));
                     }
                     // The question arrived while the opener streams: open the speculation now.
-                    spec ??= await OpenSpeculationAsync().ConfigureAwait(false);
+                    StartSpeculation();
                 }
                 if (!await nextChunk.ConfigureAwait(false)) break;
                 var chunk = chunkReader.Current;
@@ -546,7 +572,7 @@ public sealed class AnswerPipeline(
                         yield return new QuestionReady(TextNormalizer.OneLine(question));
                     }
                     // The question arrived while the opener streams: open the speculation now.
-                    spec ??= await OpenSpeculationAsync().ConfigureAwait(false);
+                    StartSpeculation();
                 }
                 if (chunk.IsDone) break; // the stream ended on its own: no read is pending, so nothing to drain
                 usage = chunk.Usage ?? usage;
@@ -578,7 +604,7 @@ public sealed class AnswerPipeline(
                     yield return new QuestionReady(TextNormalizer.OneLine(q));
                 }
                 // The opener ended before the question did: open the speculation with it now.
-                spec ??= await OpenSpeculationAsync().ConfigureAwait(false);
+                StartSpeculation();
             }
         }
         finally
@@ -586,12 +612,7 @@ public sealed class AnswerPipeline(
             // The enumeration can end at any yield (a cancelled answer, a caller that stops reading):
             // release the speculation here so its request is never left open. When the answer reaches the
             // continuation handoff below, that code reads or discards it first and clears the field.
-            if (spec is not null && ct.IsCancellationRequested)
-            {
-                await spec.DiscardAsync().ConfigureAwait(false);
-                await spec.DisposeAsync().ConfigureAwait(false);
-                spec = null;
-            }
+            if (ct.IsCancellationRequested) await TakeSpeculationAsync(use: false).ConfigureAwait(false);
             if (questionWatcher is not null) await questionWatcher.ConfigureAwait(false);
             if (questionTask is { IsCompleted: false })
             {
@@ -638,13 +659,11 @@ public sealed class AnswerPipeline(
         {
             // No continuation will run from the speculation (the opener was cut, a search is proposed,
             // nothing was said, or the search was declined): cancel it without reading its text.
-            if (spec is not null)
-            {
-                await spec.DiscardAsync().ConfigureAwait(false); // cancel without reading its text
-                await spec.DisposeAsync().ConfigureAwait(false); // and release its request token
-                spec = null;
-            }
+            await TakeSpeculationAsync(use: false).ConfigureAwait(false); // cancel without reading its text
         }
+        // The opener is final: the continuation reads the speculation (waiting for it to open if needed).
+        spec = await TakeSpeculationAsync(use: true).ConfigureAwait(false);
+        if (spec is null && specCts is not null) stats.ContinueOpenMs = null; // it never opened: the serial path runs
 
         if (pendingQuery.Length > 0 && answer.Trim().Length > 0)
         {
@@ -739,6 +758,7 @@ public sealed class AnswerPipeline(
                 {
                     await using (spec.ConfigureAwait(false)) { } // finished with it either way: cancel and drain
                 }
+                specCts?.Dispose();
             }
         }
 

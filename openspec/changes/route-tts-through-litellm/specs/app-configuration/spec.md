@@ -30,12 +30,17 @@ The Serveur view of the side bar SHALL show the LiteLLM URL, the model, the cont
 
 ### Requirement: Voice list address
 The app SHALL read the list of voices from `VOICE_STUDIO_VOICES_URL` (default `http://localaitools:3900`, trailing
-slash removed), which the proxy does not serve. An unreachable voice-list address SHALL NOT stop synthesis: the app
+slash removed), which the proxy does not serve, sending `VOICE_STUDIO_VOICES_API_KEY` (empty = none; Voice Studio's
+`OMNIVOICE_API_KEY`) as the bearer token of that request only. An unreachable voice-list address SHALL NOT stop synthesis: the app
 SHALL speak with `VOICE_STUDIO_VOICE`.
 
 #### Scenario: Voice list down, speech works
 - **WHEN** the voice-list address refuses connections and the proxy answers
 - **THEN** the voice picker shows `VOICE_STUDIO_VOICE`, and answering aloud still works
+
+#### Scenario: Voice list key
+- **WHEN** `VOICE_STUDIO_VOICES_API_KEY` is set
+- **THEN** the voice list request carries it as its bearer token, and speech still carries the LiteLLM key
 
 #### Scenario: Voice list from another port
 - **WHEN** `.env` sets `VOICE_STUDIO_VOICES_URL=http://100.105.126.85:3900`

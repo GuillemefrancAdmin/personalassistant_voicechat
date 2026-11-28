@@ -131,6 +131,13 @@ public class VoiceStudioClientTests
         c.VoicesUrl = "http://other:3900"; // an agent's voices_url applies from the next load
         await c.ListVoicesAsync(default);
         Assert.Equal("http://other:3900/v1/audio/voices", h.Requests[1].Uri.ToString());
+
+        // Voice Studio's own key, when set, goes with the voice list only.
+        var keyed = Client(h, Settings(v => { v["LITELLM_API_KEY"] = "proxy-key"; v["VOICE_STUDIO_VOICES_API_KEY"] = "vs-key"; }));
+        await keyed.ListVoicesAsync(default);
+        Assert.Equal("Bearer vs-key", h.Requests[2].Authorization);
+        await keyed.SynthesizeAsync("Bonjour.", null, default);
+        Assert.Equal("Bearer proxy-key", h.Requests[^1].Authorization);
     }
 
     [Theory]

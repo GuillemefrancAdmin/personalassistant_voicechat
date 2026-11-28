@@ -341,8 +341,10 @@ public class AnswerPipelineTests
 
         var cont = h.Requests.Single(r => r.Model == "big");
         var messages = cont.Json["messages"]!.AsArray();
-        Assert.Equal("", messages[^2]!["content"]!.GetValue<string>()); // the empty opener marker
-        Assert.True(messages[^2]!["partial"]!.GetValue<bool>());
+        // Just the question, last: no empty assistant turn and no « Continue ta réponse » after it.
+        Assert.Equal("user", messages[^1]!["role"]!.GetValue<string>());
+        Assert.Equal("Comment volent les avions ?", messages[^1]!["content"]!.GetValue<string>());
+        Assert.DoesNotContain(messages, m => m!["role"]!.GetValue<string>() == "assistant");
         Assert.Contains("will be spoken aloud after you start", cont.System);
         Assert.DoesNotContain("The beginning of your answer", cont.System);
     }
@@ -371,7 +373,7 @@ public class AnswerPipelineTests
         Assert.NotNull(s.ContinueOpenMs);
         Assert.True(s.ContinueOpenMs >= 100, $"continueOpenMs {s.ContinueOpenMs}"); // opened with the transcription
         var cont = h.Requests.Single(r => r.Model == "big");
-        Assert.True(cont.Json["messages"]!.AsArray()[^2]!["partial"]!.GetValue<bool>());
+        Assert.Equal("Quelle heure est-il ?", cont.Json["messages"]!.AsArray()[^1]!["content"]!.GetValue<string>());
     }
 
     [Fact]
@@ -436,6 +438,28 @@ public class AnswerPipelineTests
             new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
         Assert.Equal("Bonne question. Suite.", Text(events));
         Assert.DoesNotContain(h.Requests, r => r.Model == "quick");
+    }
+
+    [Fact]
+    public async Task Slow_speculation_open_never_delays_the_opener()
+    {
+        // The relay route answers its headers only after reading the prompt (seconds on the real model).
+        var h = new FakeHandler(async (req, ct) =>
+        {
+            if (!req.IsStream) return Completion("Q ?");
+            if (req.Model == "big")
+            {
+                await Task.Delay(500, ct);
+                return Stream(new ScriptedStream(Sse([" Suite."])));
+            }
+            return Stream(new ScriptedStream(DeltaLine("Bonne question."), DoneLine));
+        });
+        var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Equilibre), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        Assert.Equal("Bonne question. Suite.", Text(events));
+        var s = Stats(events);
+        Assert.True(s.FirstTokenMs < 300, $"firstTokenMs {s.FirstTokenMs}"); // the opener did not wait for the speculation
+        Assert.True(s.ContinueOpenMs < 300, $"continueOpenMs {s.ContinueOpenMs}");
     }
 
     [Fact]

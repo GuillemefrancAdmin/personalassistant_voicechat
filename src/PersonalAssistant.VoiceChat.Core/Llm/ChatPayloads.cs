@@ -76,14 +76,18 @@ public static class ChatPayloads
         IReadOnlyList<ConversationTurn>? history = null) =>
         WithTurns(ContinuationCore(model, system, question, opener, reasoningEffort), 1, history);
 
-    /// <summary>Speculative continuation (design D1): opened before Gemma's opener exists, so the assistant
-    /// turn is left open (<c>partial: true</c>, empty content — confirmed against the llama-swap route in task 2.1)
-    /// and the model continues from the question alone; the real opener is prepended client-side.</summary>
+    /// <summary>Speculative continuation (design D1): opened before Gemma's opener exists, so the model answers
+    /// the question alone (the system prompt says an introduction is spoken first); the real opener is prepended
+    /// client-side and ContinuationFilter drops any repeat.</summary>
     public static JsonObject SpeculativeContinuation(string model, string system, string question, string reasoningEffort,
         IReadOnlyList<ConversationTurn>? history = null)
     {
+        // Just the question: the system prompt says an introduction is spoken first. An empty assistant turn
+        // followed by « Continue ta réponse » read as "no question was asked" (seen on the fallback route).
         var core = ContinuationCore(model, system, question, "", reasoningEffort);
-        core["messages"]!.AsArray()[2]!["partial"] = true;
+        var messages = core["messages"]!.AsArray();
+        messages.RemoveAt(3); // « Continue ta réponse là où elle s'arrête. »
+        messages.RemoveAt(2); // the empty assistant turn
         return WithTurns(core, 1, history);
     }
 
