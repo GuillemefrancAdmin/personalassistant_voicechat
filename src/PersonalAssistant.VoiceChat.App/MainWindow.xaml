@@ -369,18 +369,9 @@
                         </ScrollViewer>
                     </DockPanel>
 
-                    <!-- Réglages: mode and options -->
+                    <!-- Réglages: the options (the mode is chosen at the top of the centre pane) -->
                     <ScrollViewer Visibility="{Binding SettingsActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="4,0,6,12">
-                            <!-- Mode selector -->
-                            <Border HorizontalAlignment="Left" Background="#0AFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="10" Padding="4"
-                                    IsEnabled="{Binding ModeEnabled}" Margin="0,0,0,10">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Content="Transcrire" GroupName="Mode" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsTranscribeMode}" />
-                                    <RadioButton Content="Répondre" GroupName="Mode" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsAnswerMode}" />
-                                </StackPanel>
-                            </Border>
-
                             <!-- Options -->
                             <CheckBox Content="Mains libres (détection de la voix)" IsChecked="{Binding HandsFree}" Style="{StaticResource SideCheck}"
                                       ToolTip="Le micro reste ouvert : quand tu parles, la voix s'arrête et l'enregistrement commence ; quand tu fais une pause, ta question est envoyée. Avec des haut-parleurs, la voix de l'assistant peut déclencher l'écoute : un casque évite ce problème." />
@@ -706,7 +697,20 @@
 
         <!-- Centre: the talking head, large and centred, with the round Enregistrer / Écouter button, Arrêter and the status line under it -->
         <Grid Grid.Column="3">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <!-- Mode selector, top centre: always in view, whatever the side bar shows -->
+            <Border Grid.Row="0" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,16,0,0"
+                    Background="#0AFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="10" Padding="4"
+                    IsEnabled="{Binding ModeEnabled}">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Content="Transcrire" GroupName="Mode" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsTranscribeMode}" />
+                    <RadioButton Content="Répondre" GroupName="Mode" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsAnswerMode}" />
+                </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel VerticalAlignment="Center" MaxWidth="580" Margin="28">
                     <!-- Configuration errors -->
                     <Border Visibility="{Binding HasSettingsErrors, Converter={StaticResource Visible}}" Background="#1AEF4444" BorderBrush="#40EF4444"
