@@ -42,6 +42,7 @@
 
 - [x] 7.1 Run the full suite (`dotnet test -c Release`) with the app closed, and a live pass through the control MCP: `set_options side_view diagnostics`, `run_checks` with one container stopped, `get_log only_errors`; verify the failing check is named in the reply, in `get_state` and in the window
 - [ ] 7.2 Install the built setup file on a second machine and run « Vérifications » there; verify it reports the missing model file case that motivated this change, with the path
+  - Not done at archive (2026-11-28): needs a second machine; left open on purpose.
 
 ## Workflow follow-up
 
