@@ -37,6 +37,10 @@ public sealed class PlaybackEngine : IAudioScheduler, IDisposable
 
     public event Action? Idle;
 
+    /// <summary>Raised when the default output device changes: how loud the voice reaches the microphone must be
+    /// learned again.</summary>
+    public event Action? OutputDeviceChanged;
+
     /// <summary>Raised when the output device fails (the next chunk reopens it).</summary>
     public event Action<string>? Failed;
 
@@ -64,6 +68,10 @@ public sealed class PlaybackEngine : IAudioScheduler, IDisposable
     public long HeardClock => _mixer.Clock - (long)(LatencyMs / 1000.0 * _mixer.SampleRate);
 
     public bool IsPlaying => _mixer.IsPlaying;
+
+    /// <summary>The loudest 10 ms block rendered in the last <paramref name="windowMs"/> (dBFS): what the speakers
+    /// are playing, to predict the echo at the microphone.</summary>
+    public double RecentOutputDb(double windowMs) => _mixer.Levels.RecentMaxDb(windowMs);
 
     public ScheduleResult Schedule(float[] samples, double pauseAfterS, string? messageId)
     {
@@ -139,6 +147,7 @@ public sealed class PlaybackEngine : IAudioScheduler, IDisposable
     /// Otherwise the next chunk opens it.</summary>
     private void OnDefaultDeviceChanged()
     {
+        OutputDeviceChanged?.Invoke();
         lock (_lock)
         {
             if (_disposed || _output is null) return;

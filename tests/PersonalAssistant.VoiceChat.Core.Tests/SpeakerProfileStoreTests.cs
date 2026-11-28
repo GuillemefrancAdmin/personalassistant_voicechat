@@ -95,12 +95,13 @@ public class SpeakerProfileStoreTests
         var path = dir.File("s.json");
         var store = new SpeakerProfileStore(path, Model, 3);
         store.Add("François", Vec(1, 0, 0));
-        var marie = store.Add("Marie", Vec(0.25f, 0.5f, 0.75f));
-        Assert.Contains("0.75", File.ReadAllText(path));
+        // -0.8125 cannot occur in the file's timestamps (a plain "0.75" did, now and then: …10.7532617…).
+        var marie = store.Add("Marie", Vec(0.25f, 0.5f, -0.8125f));
+        Assert.Contains("-0.8125", File.ReadAllText(path));
         store.Delete(marie.Id);
         var text = File.ReadAllText(path);
         Assert.DoesNotContain("Marie", text);
-        Assert.DoesNotContain("0.75", text);
+        Assert.DoesNotContain("-0.8125", text);
         Assert.Single(new SpeakerProfileStore(path, Model, 3).Profiles);
     }
 

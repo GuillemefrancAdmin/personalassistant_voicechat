@@ -66,6 +66,10 @@ public sealed class ScheduledMixer(int sampleRate) : ISampleProvider, IAudioSche
     /// <summary>Optional listener of every rendered block (the talking face); null costs nothing.</summary>
     public IMixerTap? Tap { get; set; }
 
+    /// <summary>How loud the rendered output has been over the last second (10 ms blocks, after ducking): the echo
+    /// the microphone may pick up is predicted from it.</summary>
+    public OutputLevels Levels { get; } = new(sampleRate);
+
     public event Action? Idle;
 
     public ScheduleResult Schedule(float[] samples, double pauseAfterS, string? messageId)
@@ -125,7 +129,11 @@ public sealed class ScheduledMixer(int sampleRate) : ISampleProvider, IAudioSche
         lock (_lock)
         {
             buffer.Clear();
-            if (_paused) return buffer.Length; // the clock stands still; the face keeps its last frame
+            if (_paused)
+            {
+                Levels.Add(buffer); // silence: the echo history fades while paused
+                return buffer.Length; // the clock stands still; the face keeps its last frame
+            }
             from = _clock;
             var to = from + buffer.Length;
             var hadEntries = _entries.Count > 0;
@@ -152,6 +160,7 @@ public sealed class ScheduledMixer(int sampleRate) : ISampleProvider, IAudioSche
                 if (end <= to) _entries.RemoveAt(i);
             }
             if (_ducked || _duckGain < 1) ApplyDuck(buffer);
+            Levels.Add(buffer);
             _clock = to;
             becameIdle = hadEntries && _entries.Count == 0;
         }

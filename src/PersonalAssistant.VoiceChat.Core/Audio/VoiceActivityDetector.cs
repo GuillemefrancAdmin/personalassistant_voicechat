@@ -108,7 +108,10 @@ public sealed class VoiceActivityDetector
         return 10 * Math.Log10(sum / Math.Max(frame.Length, 1) + 1e-12);
     }
 
-    public VadResult Process(ReadOnlySpan<float> frame, int sampleRate, bool assistantSpeaking)
+    /// <param name="echoThresholdDb">While the assistant speaks: the level its own voice is expected to reach the
+    /// microphone, plus a margin (<see cref="EchoEstimator.ThresholdDb"/>). Speech must start above it as well as above
+    /// the usual threshold; null = no echo estimate.</param>
+    public VadResult Process(ReadOnlySpan<float> frame, int sampleRate, bool assistantSpeaking, double? echoThresholdDb = null)
     {
         if (frame.Length == 0) return default;
         var data = frame.ToArray();
@@ -127,6 +130,9 @@ public sealed class VoiceActivityDetector
         // room with headphones, -50 + 10 dB was above a normal voice on a raw (no gain control)
         // microphone, so the user could not interrupt.
         var startThreshold = Math.Max(MinStartDb, floorDb + StartAboveFloorDb + (assistantSpeaking ? EchoExtraDb : 0));
+        // A loud speaker returns more than the fixed margin allows for: while the assistant speaks, also stay above
+        // the echo its own output predicts (learned by EchoEstimator).
+        if (assistantSpeaking && echoThresholdDb is { } echo) startThreshold = Math.Max(startThreshold, echo);
         // Quiet = near the noise floor, or far below the speaker's own level (catches a
         // misjudged floor). Outside speech the peak term is -110 dB: no effect.
         var endThreshold = Math.Max(Math.Max(MinStartDb, floorDb + EndAboveFloorDb), _speechPeakDb - EndBelowSpeechDb);

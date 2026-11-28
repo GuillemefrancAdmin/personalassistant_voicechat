@@ -795,6 +795,18 @@ public sealed class ControlServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Get_state_reports_the_echo_gain_once_learned()
+    {
+        await using var client = await Connect();
+        var before = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+        Assert.False(before.TryGetProperty("echoGainDb", out _)); // unknown until the assistant has spoken for a while
+
+        _app.State = _app.State with { EchoGainDb = -14.5 };
+        var state = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+        Assert.Equal(-14.5, state.GetProperty("echoGainDb").GetDouble());
+    }
+
+    [Fact]
     public async Task Set_options_passes_auto_search_and_show_web_view_and_get_state_reports_them()
     {
         await using var client = await Connect();

@@ -38,12 +38,15 @@ public static class Transcribers
 /// it gives the model, and the model to cite them (answer mode only).</param>
 /// <param name="Whisper">« Transcription : Whisper »: Whisper writes the transcript (Transcrire) or the question
 /// (Répondre) instead of Gemma; ignored when no Whisper server is configured.</param>
+/// <param name="Transcript">A transcription of <see cref="Wav"/> already started with
+/// <see cref="AnswerPipeline.TranscribeQuestionAsync"/> (a barge-in checked for echo, an early transcript of a
+/// hands-free pause): the question is read from it instead of transcribing again.</param>
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
     bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null,
     bool CiteMemory = false, bool BrowsePages = false, bool AutoSearch = false, bool WebView = false,
-    bool Whisper = false);
+    bool Whisper = false, Task<CompletionResult>? Transcript = null);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -352,11 +355,7 @@ public sealed class AnswerPipeline(
         else if (answerMode)
         {
             stats.Transcriber = useWhisper ? Transcribers.Whisper : Transcribers.Gemma;
-            questionTask = useWhisper
-                ? whisper!.TranscribeAsync(req.Wav, questionCts.Token)
-                : client.CompleteAsync(
-                    ChatPayloads.Audio(settings.LiteLlmModel, wavB64, settings.TranscribePrompt, stream: false,
-                        settings.TranscribeTemperature), questionCts.Token);
+            questionTask = req.Transcript ?? TranscribeQuestionAsync(req.Wav, useWhisper, questionCts.Token);
             if (req.RecognizeSpeakers && speakers is not null && (!speakers.Available || speakers.HasProfiles))
                 speakerTask = Task.Run(() => speakers.Identify(req.Wav), CancellationToken.None);
         }
@@ -926,6 +925,19 @@ public sealed class AnswerPipeline(
             return new SpeakerResult(null, null, null, MsSince(started), Error: task.Exception!.GetBaseException().Message);
         return new SpeakerResult(null, null, null, MsSince(started), Error: "timeout");
     }
+
+    /// <summary>Transcribes a recording of a question the way answers do: Whisper when asked for and configured,
+    /// else Gemma from the audio. Started early (a barge-in, a hands-free pause), its task can go in
+    /// <see cref="AnswerRequest.Transcript"/>.</summary>
+    public Task<CompletionResult> TranscribeQuestionAsync(byte[] wav, bool useWhisper, CancellationToken ct) =>
+        useWhisper && whisper is not null
+            ? whisper.TranscribeAsync(wav, ct)
+            : client.CompleteAsync(
+                ChatPayloads.Audio(settings.LiteLlmModel, Convert.ToBase64String(wav), settings.TranscribePrompt, stream: false,
+                    settings.TranscribeTemperature), ct);
+
+    /// <summary>Whether Whisper is configured (an early transcript can use it).</summary>
+    public bool WhisperAvailable => whisper is not null;
 
     /// <summary>Awaits the question transcription; null (logged) when it failed.</summary>
     private static async Task<string?> AwaitQuestionAsync(Task<CompletionResult> task, AnswerStats stats)

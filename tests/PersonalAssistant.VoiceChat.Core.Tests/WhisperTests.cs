@@ -102,6 +102,42 @@ public class WhisperTests
         Assert.Equal(Transcribers.Whisper, Stats(events).Transcriber);
     }
 
+    [Fact]
+    public async Task A_transcript_already_started_is_used_instead_of_transcribing_again()
+    {
+        var r = new Router("Quel temps fait-il ?");
+        var s = Settings();
+        var http = new HttpClient(r.Handler);
+        var pipeline = new AnswerPipeline(new LiteLlmClient(http, s.LiteLlmBaseUrl, ""), s, new FakeTimeProvider(),
+            whisper: new WhisperClient(http, s));
+        // A barge-in is transcribed first, to tell the assistant's own voice from a question; then it is answered.
+        var transcript = pipeline.TranscribeQuestionAsync(Wav, useWhisper: true, CancellationToken.None);
+        Assert.Equal("Quel temps fait-il ?", (await transcript).Text);
+
+        var events = new List<PipelineEvent>();
+        await foreach (var e in pipeline.RunAsync(new AnswerRequest(Wav, PipelineMode.Answer, Whisper: true, Transcript: transcript)))
+            events.Add(e);
+
+        Assert.Single(r.Whisper); // one request for both
+        Assert.Equal("Quel temps fait-il ?", events.OfType<QuestionReady>().Single().Text);
+        Assert.Equal("Il fait beau.", string.Concat(events.OfType<TextDelta>().Select(d => d.Text)));
+        Assert.Equal(Transcribers.Whisper, Stats(events).Transcriber);
+        Assert.True(pipeline.WhisperAvailable);
+    }
+
+    [Fact]
+    public async Task Gemma_can_transcribe_a_question_ahead_of_time_too()
+    {
+        var r = new Router("inutilisé", gemmaTranscript: "Combien de lunes a Mars ?");
+        var s = Settings();
+        var pipeline = new AnswerPipeline(new LiteLlmClient(new HttpClient(r.Handler), s.LiteLlmBaseUrl, ""), s, new FakeTimeProvider());
+        var text = (await pipeline.TranscribeQuestionAsync(Wav, useWhisper: false, CancellationToken.None)).Text;
+        Assert.Equal("Combien de lunes a Mars ?", text);
+        Assert.Empty(r.Whisper);
+        Assert.Single(r.GemmaAudio);
+        Assert.False(pipeline.WhisperAvailable);
+    }
+
     [Theory]
     [InlineData(PipelineMode.Transcribe)]
     [InlineData(PipelineMode.Answer)]

@@ -65,6 +65,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // Hands-free state (the detector runs on the capture thread).
     private VoiceActivityDetector? _vad;
+    /// <summary>How loud the assistant's own voice reaches the microphone: learned while it speaks, used to raise the
+    /// speech start threshold over its echo (capture thread; reset when a device changes).</summary>
+    private readonly EchoEstimator _echo = new();
+    /// <summary>The speech in progress started while the assistant was speaking, and when (capture thread).</summary>
+    private bool _speechOverAssistant;
+    private long _speechStartTs;
     /// <summary>The assistant's voice or a replay is playing: voice detection uses the raised threshold.</summary>
     private bool _speakingForVad => (_voiceForVad && !_answerPausedForVad) || _replayForVad;
 
@@ -154,6 +160,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _speech.Error += e => Post(() => Error = e);
         _speech.StatsChanged += (id, tts) => Post(() => StatsFor(id).Update(m => m with { Tts = tts }));
         _playback.Failed += e => Post(() => Error = e);
+        _playback.OutputDeviceChanged += _echo.Reset;
         _mic.FrameAvailable += OnMicFrame;
         _mic.Failed += e => Post(() => OnMicFailed(e));
 
@@ -1844,7 +1851,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsRecordingUnsafe) lock (_framesLock) _frames.Add(frame);
         var vad = _vad;
         if (vad is null) return;
-        var result = vad.Process(frame, _mic.SampleRate, _speakingForVad);
+        var speaking = _speakingForVad;
+        double? echoThreshold = null;
+        if (speaking)
+        {
+            // Learn how loud the assistant's voice comes back, and start speech only above that echo.
+            var outputDb = _playback.RecentOutputDb(EchoEstimator.OutputWindowMs);
+            _echo.Observe(VoiceActivityDetector.LevelDb(frame), outputDb, frame.Length * 1000.0 / _mic.SampleRate, vad.InSpeech);
+            echoThreshold = _echo.ThresholdDb(outputDb, Settings.EchoMarginDb);
+        }
+        var result = vad.Process(frame, _mic.SampleRate, speaking, echoThreshold);
         LogSpeechLevel(frame, vad);
         // Barge-in: while the assistant speaks, its voice pauses only once the speech is real
         // (long enough not to be dropped), so a knock or a breath doesn't cut the answer. What was
@@ -1866,6 +1882,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 AppLog.Write($"vad: speech started (floor={vad.FloorDb:0.0} dB, level={VoiceActivityDetector.LevelDb(frame):0.0} dB)");
                 var interruptNow = !_speakingForVad;
                 _bargeInPending = !interruptNow;
+                _speechOverAssistant = !interruptNow;
+                _speechStartTs = _time.GetTimestamp();
                 Report("speech_started", new { assistant_speaking = _speakingForVad });
                 Post(() =>
                 {
@@ -1884,6 +1902,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 var frames = result.Frames!.ToList();
                 var rate = _mic.SampleRate;
                 var interrupt = _bargeInPending; // a question long enough to be sent is real speech
+                var overAssistant = _speechOverAssistant;
+                var speechStartTs = _speechStartTs;
                 _bargeInPending = false;
                 var silenceMs = result.SilenceMs;
                 var control = _injecting ? Interlocked.Exchange(ref _injectedQuestion, null) : null;
@@ -1896,7 +1916,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         return;
                     }
                     VadState = VadState.Listening;
-                    _ = HandleHandsFreeRecordingAsync(frames, rate, stop, control, silenceMs, interrupt);
+                    _ = HandleHandsFreeRecordingAsync(frames, rate, stop, control, silenceMs, interrupt, overAssistant, speechStartTs);
                 });
                 break;
             case VadEvent.SpeechDropped:
@@ -1962,6 +1982,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EnrollRecordLabel));
     }
 
+    /// <summary>The echo gain learned so far (dB), or null while unknown.</summary>
+    public double? EchoGainDb => _echo.GainDb;
+
     private void OnMicFailed(Exception e)
     {
         Error = e.Message;
@@ -1982,6 +2005,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _vad = new VoiceActivityDetector(Settings.VadMinVoiceDb);
             ApplyPauses(_vad);
+            _echo.Reset(); // the input device may be another one than last time
             _mic.Start();
             AppLog.Write($"listen start: rate={_mic.SampleRate} comms={_mic.CommunicationsMode}");
             VadState = VadState.Listening;
@@ -2031,8 +2055,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Sends a recording and shows (and reads aloud) the result.</summary>
-    private Task ProcessAudioAsync(List<float[]> frames, int sampleRate, long stopTimestamp, ControlQuestion? control = null) =>
-        ProcessAsync(frames, sampleRate, null, stopTimestamp, control);
+    private Task ProcessAudioAsync(List<float[]> frames, int sampleRate, long stopTimestamp, ControlQuestion? control = null,
+        Task<CompletionResult>? transcript = null) =>
+        ProcessAsync(frames, sampleRate, null, stopTimestamp, control, transcript);
 
     /// <summary>Answers a question given as text (local control point), exactly as a transcribed one.</summary>
     internal Task ProcessTextAsync(string question, ControlQuestion control) =>
@@ -2045,7 +2070,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>From recorded frames, or from <paramref name="textQuestion"/> (no transcription); then
     /// streams, reads aloud and records the result. <paramref name="control"/> learns how it ended.</summary>
-    private async Task ProcessAsync(List<float[]>? frames, int sampleRate, string? textQuestion, long stopTimestamp, ControlQuestion? control)
+    private async Task ProcessAsync(List<float[]>? frames, int sampleRate, string? textQuestion, long stopTimestamp, ControlQuestion? control,
+        Task<CompletionResult>? transcript = null)
     {
         _replay.Stop(); // replay never plays over an answer
         IsProcessing = true;
@@ -2109,6 +2135,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 AutoSearch = AutoSearch,
                 WebView = ShowWebView,
                 Whisper = UseWhisper,
+                Transcript = transcript,
             };
             if (textQuestion is null)
             {

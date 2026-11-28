@@ -415,6 +415,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         Reactivity = _vm.ReactivityId,
         ReactivityOptions = [.. Reactif.All.Select(c => c.Id)],
         RelayStartMs = _vm.RelayStartMs,
+        EchoGainDb = _vm.EchoGainDb,
         Speculating = _vm.WillSpeculate,
         VoicesUrl = _vm.VoicesUrl,
         Voice = string.IsNullOrEmpty(_vm.Voice) ? null : _vm.Voice,

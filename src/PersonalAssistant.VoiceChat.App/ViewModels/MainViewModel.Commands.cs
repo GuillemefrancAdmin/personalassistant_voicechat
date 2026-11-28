@@ -8,7 +8,9 @@ using PersonalAssistant.VoiceChat.App.Control;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Commands;
+using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Speakers;
+using PersonalAssistant.VoiceChat.Core.Text;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -311,8 +313,12 @@ public sealed partial class MainViewModel
 
     /// <summary>A hands-free recording: a command runs at once; otherwise (awake) it is a question, which drops the answer
     /// it interrupted. Asleep, only « reviens » is heard.</summary>
+    /// <param name="overAssistant">The speech started while the assistant was speaking (a barge-in, or its own voice
+    /// coming back): the recording is transcribed first, and dropped when that is empty or what the assistant was saying.</param>
+    /// <param name="speechStartTs">When the speech started (<see cref="TimeProvider.GetTimestamp"/>), to find what the
+    /// assistant was saying then.</param>
     private async Task HandleHandsFreeRecordingAsync(List<float[]> frames, int rate, long stop, ControlQuestion? control,
-        double silenceMs, bool interrupt)
+        double silenceMs, bool interrupt, bool overAssistant = false, long speechStartTs = 0)
     {
         var (command, heard, confidence) = await RecognizeCommandAsync(frames, rate, silenceMs);
         if (command is not null && (!Asleep || command == VoiceCommands.Wake))
@@ -333,12 +339,60 @@ public sealed partial class MainViewModel
             control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "asleep" });
             return;
         }
+        Task<CompletionResult>? transcript = null;
+        if (overAssistant && Mode == PipelineMode.Answer)
+        {
+            // Over the assistant's voice: its own echo or a noise is not a question, and is never answered from the
+            // audio. The transcript decides, and the answer then reuses it.
+            transcript = StartTranscript(frames, rate);
+            var (echo, heardText) = await IsOwnVoiceAsync(transcript, speechStartTs);
+            if (echo)
+            {
+                AppLog.Write($"echo: recording over the assistant dropped, heard \"{heardText}\"");
+                Report("speech_rejected_echo", new { text = heardText });
+                if (_pausedByBargeIn) ResumeVoice(); // it was only the assistant's voice: the answer goes on
+                else if (!_playback.Paused) _playback.Ducked = false;
+                control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "echo", Answer = heardText.Length > 0 ? heardText : null });
+                return;
+            }
+        }
         if (interrupt || _pausedByBargeIn || AnswerPaused)
         {
             _replay.Stop();
             StopVoice(); // a new question replaces the interrupted (or paused) answer
         }
-        _ = ProcessAudioAsync(frames, rate, stop, control);
+        _ = ProcessAudioAsync(frames, rate, stop, control, transcript);
+    }
+
+    /// <summary>How far before the speech started the assistant's words still count as what the microphone heard:
+    /// the sound takes a moment to leave the speakers, cross the room and be detected.</summary>
+    private static readonly TimeSpan EchoLookBack = TimeSpan.FromSeconds(2.4);
+
+    /// <summary>Starts transcribing a recording (Whisper when it is the chosen transcriber, else Gemma).</summary>
+    private Task<CompletionResult> StartTranscript(List<float[]> frames, int rate) =>
+        Task.Run(() =>
+        {
+            var wav = WavEncoder.Encode16BitMono(Resampler.To16kMono(frames, rate), Resampler.ModelSampleRate);
+            return _pipeline.TranscribeQuestionAsync(wav, UseWhisper, CancellationToken.None);
+        });
+
+    /// <summary>Whether what was heard over the assistant's voice is that voice: an empty or failed transcript, or one
+    /// made of words the assistant was saying around then. Also returns the heard text.</summary>
+    private async Task<(bool Echo, string Heard)> IsOwnVoiceAsync(Task<CompletionResult> transcript, long speechStartTs)
+    {
+        string heard;
+        try
+        {
+            heard = (await transcript).Text.Trim();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            AppLog.Write($"echo: transcription failed ({e.Message}); the recording over the assistant is dropped");
+            return (true, "");
+        }
+        var from = speechStartTs - (long)(EchoLookBack.TotalSeconds * _time.TimestampFrequency);
+        var spoken = _speech.SpokenText(from, _time.GetTimestamp());
+        return (EchoText.Matches(heard, spoken), heard);
     }
 
     /// <summary>A hands-free burst too short to be a question (the 500 ms knock filter): runs only if it is exactly one

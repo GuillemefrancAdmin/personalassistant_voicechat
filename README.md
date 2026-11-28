@@ -222,6 +222,7 @@ A line is red when it failed, and says why: a missing file names the path looked
 | `CONTINUE_PROMPT` | Continuation prompt | Tells `CONTINUE_MODEL` to give the answer after the spoken opening, without repeating it or using lists |
 | `OPENER_PROMPT` | Brief-reaction prompt | Relay mode: asks Gemma for a reaction of at most 12 words that says nothing about the subject |
 | `RELAY_MAX_WORDS` | `25` | Relay mode: Gemma is stopped at the first sentence end after this many words |
+| `ECHO_MARGIN_DB` | `10` | Hands-free, while the assistant speaks: speech must start this many dB above the echo its own voice is expected to make at the microphone (learned after about 2 s of speaking; `get_state` reports `echoGainDb`). `0` = only the fixed margin above the noise floor |
 | `RELAY_FAST_MS` | `1500` | Réactivité Équilibré: once the relay model's first token comes within this many ms (median of its last 3 answers), the continuation waits for the opening instead of being opened early; `0` = always open it early |
 | `WEB_SEARCH_TOOL` | *(empty)* | Relay mode: name of the LiteLLM search tool (e.g. `web-search`). Empty = web search off |
 | `WEB_SEARCH_MAX_RESULTS` | `5` | Results given to the model per search |
@@ -358,7 +359,7 @@ Up to the port, this was a Python web app: `server.py` (FastAPI) served a React 
 
 - Without the **Conversation** option each question is answered on its own; with it, old turns beyond `CONVERSATION_MAX_CHARS` are dropped, not summarized.
 - Conversations cannot be renamed or searched, and saved audio is never cleaned up automatically.
-- Hands-free mode with speakers can pick up the assistant's own voice; use headphones.
+- Hands-free mode with speakers can still pick up the assistant's own voice, though much less than before: while it speaks, the app learns how loud its voice comes back through the microphone and starts speech only above that echo (`ECHO_MARGIN_DB`), and a recording made over its voice is dropped, and the answer goes on, when what was heard is empty or is what it was saying (`speech_rejected_echo` event). Headphones are still best.
 - The lips are timed for a 50 ms output buffer. Bluetooth headphones add 150-300 ms of their own, which the app cannot see, so the lips lead the sound; wired, USB and built-in outputs are in step.
 - The spoken language and accent depend on the Voice Studio voice you pick.
 - Windows only (WPF, WASAPI).
