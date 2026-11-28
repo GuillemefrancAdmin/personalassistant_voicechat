@@ -23,7 +23,8 @@ public class AcknowledgementTests
     [Fact]
     public async Task Phrases_are_synthesized_with_the_voice_once_and_a_failed_one_is_left_out()
     {
-        var synth = new FakeSynth { Failing = ["Voyons."] };
+        var failing = Acknowledgements.Phrases[1];
+        var synth = new FakeSynth { Failing = [failing] };
         var ack = new Acknowledgements(synth);
         Assert.False(ack.IsReady("v1"));
 
@@ -34,7 +35,7 @@ public class AcknowledgementTests
         Assert.True(ack.IsReady("v1"));
         Assert.False(ack.IsReady("v2")); // clips are per voice
         var seen = Enumerable.Range(0, 60).Select(_ => ack.Next("v1")!.Value.Phrase).ToHashSet();
-        Assert.DoesNotContain("Voyons.", seen);
+        Assert.DoesNotContain(failing, seen);
         Assert.Equal(Acknowledgements.Phrases.Count - 1, seen.Count);
     }
 
@@ -118,6 +119,8 @@ public class AcknowledgementTests
     {
         Assert.InRange(Acknowledgements.Phrases.Count, 3, 12);
         Assert.All(Acknowledgements.Phrases, p => Assert.True(p.Length <= 12, p));
+        // None of them says anything about the question.
+        Assert.All(Acknowledgements.Phrases, p => Assert.False(p.Contains('?') || p.Contains('!'), p));
         Assert.Equal(Acknowledgements.Phrases.Count, Acknowledgements.Phrases.Distinct().Count());
     }
 }
