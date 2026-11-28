@@ -77,7 +77,7 @@ public class DiagnosticsRunnerTests
         var chats = h.Requests.Where(r => r.Uri.AbsolutePath.EndsWith("/chat/completions")).ToList();
         Assert.Equal(["big", "big", "gemma", "gemma"], chats.Select(r => r.Model));
         Assert.Equal("none", chats[0].Json["reasoning_effort"]!.GetValue<string>());
-        Assert.True(chats[1].IsStream); // the speculative probe streams a partial turn
+        Assert.True(chats[1].IsStream); // the speculative probe streams, as the speculation does
         Assert.False(chats[2].HasAudio);
         Assert.True(chats[3].HasAudio); // Gemma last, with audio
         Assert.All(chats.Where(c => !c.IsStream), r => Assert.Equal(5, r.Json["max_tokens"]!.GetValue<int>()));
@@ -86,7 +86,7 @@ public class DiagnosticsRunnerTests
     }
 
     [Fact]
-    public async Task The_speculative_probe_opens_a_partial_turn_and_passes_when_text_arrives()
+    public async Task The_speculative_probe_streams_and_passes_when_text_arrives()
     {
         // The fake route answers the probe with SSE text: the step goes ok.
         var (warm, h) = Create(Settings(), new FakeSpeech());
@@ -96,7 +96,7 @@ public class DiagnosticsRunnerTests
         var probe = h.Requests.Single(r => r.IsStream);
         Assert.Equal("big", probe.Model);
         var messages = probe.Json["messages"]!.AsArray();
-        Assert.True(messages[^2]!["partial"]!.GetValue<bool>()); // the trailing assistant turn is partial
+        Assert.Equal("user", messages[^1]!["role"]!.GetValue<string>()); // the same layout as the speculation: the question last
         Assert.Equal(8, probe.Json["max_tokens"]!.GetValue<int>());
 
         // A route that answers with a completion and no deltas: the probe reports it failed, naming why.

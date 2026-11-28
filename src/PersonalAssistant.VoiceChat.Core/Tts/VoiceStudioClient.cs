@@ -95,7 +95,10 @@ public sealed class VoiceStudioClient(
         HttpRequestMessage NewRequest()
         {
             // Voice Studio itself: the proxy has no voice list, and the LiteLLM key is not Voice Studio's.
-            return new HttpRequestMessage(HttpMethod.Get, $"{VoicesUrl}/v1/audio/voices");
+            var r = new HttpRequestMessage(HttpMethod.Get, $"{VoicesUrl}/v1/audio/voices");
+            if (settings.VoicesApiKey.Length > 0)
+                r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.VoicesApiKey);
+            return r;
         }
         using var response = await SendAsync(NewRequest, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);

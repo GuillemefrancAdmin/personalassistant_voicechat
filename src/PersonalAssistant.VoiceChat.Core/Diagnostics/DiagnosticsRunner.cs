@@ -103,7 +103,7 @@ public sealed class DiagnosticsRunner(
             var p = Chat(settings.ContinueModel, "Dis bonjour.");
             if (settings.ContinueReasoningEffort.Length > 0) p["reasoning_effort"] = settings.ContinueReasoningEffort;
             steps.Add(await StepAsync(CheckIds.Relay, $"relay model {settings.ContinueModel}", () => llm.CompleteAsync(p, ct)).ConfigureAwait(false));
-            // The speculative relay needs the route to accept a partial assistant turn: ask for one and
+            // The speculative relay needs the route to stream an answer to its payload: ask for one and
             // read what comes back. Ok = the answer pipeline may speculate; not Ok = it keeps the serial order.
             steps.Add(await SpeculativeProbeAsync(ct).ConfigureAwait(false));
         }
@@ -122,8 +122,8 @@ public sealed class DiagnosticsRunner(
         return steps;
     }
 
-    /// <summary>The « relais spéculatif » probe: open the continuation route with a trailing partial
-    /// assistant turn (the same payload the speculative relay sends) and read its first content delta.
+    /// <summary>The « relais spéculatif » probe: open the continuation route with the payload the speculative
+    /// relay sends and read its first content delta.
     /// Ok when text arrives; Ok false, naming what came back instead, when the route answers with
     /// reasoning only, with nothing, or fails — the pipeline then keeps the serial order.</summary>
     private async Task<CheckStep> SpeculativeProbeAsync(CancellationToken ct)

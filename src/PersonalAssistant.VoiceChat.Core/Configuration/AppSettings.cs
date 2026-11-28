@@ -79,6 +79,9 @@ public sealed record AppSettings
     /// LiteLLM proxy does not serve it. Speech goes to <see cref="LiteLlmBaseUrl"/>.</summary>
     public string VoicesUrl { get; init; } = DefaultVoicesUrl;
     public const string DefaultVoicesUrl = "http://localaitools:3900";
+    /// <summary>Voice Studio's own key (its <c>OMNIVOICE_API_KEY</c>), sent only with the voice list request;
+    /// empty = no key. Speech uses the LiteLLM key.</summary>
+    public string VoicesApiKey { get; init; } = "";
     /// <summary>The proxy's own name for speech synthesis; it rejects any other model name.</summary>
     public string VoiceStudioModel { get; init; } = "voicestudio-tts";
     public string VoiceStudioVoice { get; init; } = "default";
@@ -301,6 +304,7 @@ public sealed record AppSettings
             SpeakerGreetPrompt = Str("SPEAKER_GREET_PROMPT", d.SpeakerGreetPrompt),
             SpeakerContextPrompt = Str("SPEAKER_CONTEXT_PROMPT", d.SpeakerContextPrompt),
             VoicesUrl = Url("VOICE_STUDIO_VOICES_URL", d.VoicesUrl),
+            VoicesApiKey = Str("VOICE_STUDIO_VOICES_API_KEY", d.VoicesApiKey).Trim(),
             VoiceStudioModel = Str("VOICE_STUDIO_MODEL", d.VoiceStudioModel).Trim() is { Length: > 0 } vm ? vm : d.VoiceStudioModel,
             VoiceStudioVoice = Str("VOICE_STUDIO_VOICE", d.VoiceStudioVoice),
             VoiceStudioLanguage = Str("VOICE_STUDIO_LANGUAGE", d.VoiceStudioLanguage).Trim(),
