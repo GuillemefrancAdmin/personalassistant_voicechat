@@ -45,6 +45,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly AnswerPipeline _pipeline;
     private readonly DiagnosticsRunner _diagnostics;
     private readonly VoiceStudioClient _voiceStudio;
+    /// <summary>The short spoken reactions played when a hands-free question is submitted (« Accusé de réception »).</summary>
+    private readonly Acknowledgements _ack;
     private readonly SpeechQueue _speech;
     private readonly PlaybackEngine _playback;
     private readonly MicrophoneCapture _mic = new();
@@ -129,6 +131,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         WhisperAvailable = whisper is not null;
         _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser, whisper: whisper);
         _voiceStudio = new VoiceStudioClient(voiceHttp, settings);
+        _ack = new Acknowledgements(_voiceStudio);
         _diagnostics = new DiagnosticsRunner(llm, settings, _voiceStudio, search, _speakers, whisper, appDirectory,
             // The Vosk recognizer exists once the voice commands are set up; the check then looks at its folder.
             commands: () => _commandRecognizer,
@@ -182,6 +185,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ShowWebView = prefs.ShowWebView;
         WebView.Enabled = ShowWebView;
         CiteMemory = prefs.CiteMemory;
+        AcknowledgeEnabled = prefs.Acknowledge;
         InitVoiceCommands(appDirectory ?? AppContext.BaseDirectory, prefs.VoiceCommands);
         ConversationEnabled = prefs.Conversation;
         RecognizeSpeakers = prefs.RecognizeSpeakers;
@@ -832,6 +836,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool CiteMemory { get; set; } = true;
 
+    /// <summary>« Accusé de réception »: a short spoken reaction (« Mm. », « Alors… ») plays the moment a hands-free
+    /// question is submitted, before the answer's first word.</summary>
+    [ObservableProperty]
+    public partial bool AcknowledgeEnabled { get; set; } = true;
+
     /// <summary>"Conversation": Répondre answers are made with the earlier turns of the current conversation.</summary>
     [ObservableProperty]
     public partial bool ConversationEnabled { get; set; }
@@ -1065,6 +1074,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnRelayChanged(bool value) => QueueSave();
     partial void OnWebSearchChanged(bool value) => QueueSave();
     partial void OnCiteMemoryChanged(bool value) => QueueSave();
+    partial void OnAcknowledgeEnabledChanged(bool value)
+    {
+        QueueSave();
+        if (value) WarmUp(); // the clips for the current voice
+    }
     partial void OnBrowsePagesChanged(bool value) => QueueSave();
     partial void OnAutoSearchChanged(bool value) => QueueSave();
     partial void OnUseWhisperChanged(bool value) => QueueSave();
@@ -1581,6 +1595,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SetVoiceOptions([]);
         }
         OnPropertyChanged(nameof(VoicesEnabled));
+        // The voice is known now (a saved voice that did not change raised no change event): load it and make the
+        // acknowledgement clips, so the first question already gets its reaction.
+        WarmUp();
     }
 
     private void SetVoiceOptions(IReadOnlyList<VoiceInfo> voices)
@@ -1607,7 +1624,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void WarmUp()
     {
         if (!_initialized || Mode != PipelineMode.Answer || !SpeakAnswers || string.IsNullOrEmpty(Voice)) return;
-        _ = _speech.WarmUpAsync(SynthesisVoice());
+        // The acknowledgement clips are made first when they are on: the first one loads the voice, as the « Bonjour. »
+        // warm-up did.
+        if (AcknowledgeEnabled) _ = PrepareAcknowledgementsAsync(SynthesisVoice());
+        else _ = _speech.WarmUpAsync(SynthesisVoice());
+    }
+
+    private async Task PrepareAcknowledgementsAsync(string? voice)
+    {
+        await _ack.PrepareAsync(voice).ConfigureAwait(false);
+        AppLog.Write($"acknowledgements: {(_ack.IsReady(voice) ? "ready" : "not available")} for voice \"{voice}\"");
     }
 
     // ---- Commands -----------------------------------------------------------------------
@@ -2376,6 +2402,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Relay = Relay,
                 WebSearch = WebSearch,
                 CiteMemory = CiteMemory,
+                Acknowledge = AcknowledgeEnabled,
                 BrowsePages = BrowsePages,
                 VoiceCommands = VoiceCommandsEnabled,
                 AutoSearch = AutoSearch,

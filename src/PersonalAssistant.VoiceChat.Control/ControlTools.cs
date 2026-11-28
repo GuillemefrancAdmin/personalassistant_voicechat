@@ -21,7 +21,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     [
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
-        "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription", "voices_url",
+        "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription", "voices_url", "acknowledge",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -60,6 +60,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Afficher la page web »: show the web view panel (bottom of the right pane) with the page the headless browser is reading, live. Needs « Lire les pages web ».")] bool? show_web_view = null,
         [Description("« Commandes vocales »: short spoken French commands (« pause », « continue », « stop », « voix suivante »…) recognized on the PC and run at once, without Gemma. Off: every recording goes to Gemma.")] bool? voice_commands = null,
         [Description("« Citer la mémoire »: ask the LiteLLM proxy to tag the long-term memories (Mem0) it gives the model, and the model to end each sentence relying on one with its tag ([M1]). Off: memories are still listed, untagged.")] bool? cite_memory = null,
+        [Description("« Accusé de réception »: when a hands-free question is submitted, a short spoken reaction (« Mm. », « Alors… », « Voyons. »…, in the selected voice, never the same twice in a row) plays at once, before the answer's first word. Not played for voice commands, push-to-record or text questions. Needs reading aloud and Répondre mode. Remembered; on by default.")] bool? acknowledge = null,
         [Description("« Transcription »: who turns recordings into text, \"whisper\" (Whisper large-v3-turbo through faster-whisper: the transcript in Transcrire, the question in Répondre; Gemma still writes the answer) or \"gemma\" (Gemma 4 E4B, as before). Whisper needs WHISPER_URL (state's whisper_available); without it Gemma transcribes.")] string? transcription = null,
         [Description("The address the voice list is read from (Voice Studio's own address, which the LiteLLM proxy does not serve), e.g. \"http://100.105.126.85:3900\": an absolute http(s) URL. Remembered; takes effect at the next refresh_voices. An empty or malformed value is refused.")] string? voices_url = null,
         RequestContext<CallToolRequestParams>? request = null,
@@ -96,7 +97,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             RecognizeSpeakers = recognize_speakers, Expressive = expressive, Chunking = chunking, Reactivity = reactivityId, Voice = voice,
             Live = live, HandsFree = hands_free, Face = face, Listening = listening,
             FaceModel = face_model?.Trim(), SideView = view, SideBar = side_bar, HistoryPane = history_pane,
-            CiteMemory = cite_memory, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
+            CiteMemory = cite_memory, Acknowledge = acknowledge, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
             VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
@@ -156,7 +157,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run("list_conversations", () => app.ListConversationsAsync(ct));
 
     [McpServerTool(Name = "get_events", ReadOnly = true)]
-    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), speech_rejected_echo (a recording made over the assistant's voice was its own voice: the heard text), pause_adjusted (the early transcript of a hands-free pause changed how long the app waits: reason finished or continues, pause_ms, text), replay_started, replay_stopped, conversation_opened, conversation_deleted, speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
+    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), acknowledged (the phrase that played when a hands-free question was submitted), speech_rejected_echo (a recording made over the assistant's voice was its own voice: the heard text), pause_adjusted (the early transcript of a hands-free pause changed how long the app waits: reason finished or continues, pause_ms, text), replay_started, replay_stopped, conversation_opened, conversation_deleted, speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
     public async Task<EventPage> GetEvents(
         [Description("Return events after this number (0 = the oldest kept).")] long after_seq = 0,
         [Description("Wait this long for a new event when there is none (ms, at most 30000).")] int wait_ms = 0,

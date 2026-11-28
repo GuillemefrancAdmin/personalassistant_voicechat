@@ -165,6 +165,29 @@ public sealed partial class SpeechQueue
         Refresh();
     }
 
+    /// <summary>Pause (s) after a short clip played with <see cref="PlayClip"/>, before what follows it.</summary>
+    public const double ClipPauseS = 0.15;
+
+    /// <summary>Plays a short ready-made clip (24 kHz, as Voice Studio returns) at once, ahead of whatever is scheduled
+    /// after it: the answer's chunks follow it, never over it. It belongs to no message, so it is not part of an
+    /// answer's audio or stats; <see cref="Stop"/> silences it with the rest.</summary>
+    public void PlayClip(float[] samples, double pauseAfterS = ClipPauseS)
+    {
+        float[] prepared;
+        try
+        {
+            prepared = AudioDsp.PrepareChunk(Resample(samples), _scheduler.SampleRate);
+        }
+        catch (Exception e)
+        {
+            Trace.WriteLine($"[TTS clip] {e.Message}");
+            return;
+        }
+        if (prepared.Length == 0) return;
+        lock (_lock) _scheduler.Schedule(prepared, pauseAfterS, null);
+        Refresh();
+    }
+
     /// <summary>Loads the TTS model and voice before the first answer; the result is discarded.</summary>
     public async Task WarmUpAsync(string? voice)
     {

@@ -36,17 +36,17 @@
 
 ## 3. Instant acknowledgement
 
-- [ ] 3.1 **`Acknowledgements` in Core.** Add the phrase list and a picker that never repeats the last phrase. Add `Acknowledge` (default true) to `UserPreferences`, saved and loaded. Verify with Core tests: 20 picks never repeat back to back; the preference round-trips and defaults to true.
-- [ ] 3.2 **Preparing clips per voice.** On TTS warm-up and on a voice change, synthesize the phrases in the background with the selected voice, keeping the PCM per voice and skipping failures. This replaces the « Bonjour. » warm-up. Verify with a Core test using a fake synthesizer (one request per phrase; a failed phrase is left out), and check that `app.log` shows the clips prepared at start.
-- [ ] 3.3 **Playing the clip.**
+- [x] 3.1 **`Acknowledgements` in Core.** Add the phrase list and a picker that never repeats the last phrase. Add `Acknowledge` (default true) to `UserPreferences`, saved and loaded. Verify with Core tests: 20 picks never repeat back to back; the preference round-trips and defaults to true.
+- [x] 3.2 **Preparing clips per voice.** On TTS warm-up and on a voice change, synthesize the phrases in the background with the selected voice, keeping the PCM per voice and skipping failures. This replaces the « Bonjour. » warm-up. Verify with a Core test using a fake synthesizer (one request per phrase; a failed phrase is left out), and check that `app.log` shows the clips prepared at start.
+- [x] 3.3 **Playing the clip.**
   - On a hands-free submission that will be answered (after the command check, not echo, not asleep, with reading aloud on and Répondre mode), schedule the clip at once with a 0.15 s pause after it.
   - The answer's chunks follow it; `StopVoice` clears it.
   - Report `acknowledged` with the phrase.
 
   Verify with a Core test on `SpeechQueue` with a fake scheduler (the answer's first chunk is scheduled after the clip). Also run it live: the reaction starts within 150 ms of submission, and none plays for « pause » or `ask_text`.
-- [ ] 3.4 **The window toggle.** Add the « Accusé de réception » toggle to the Réglages view, bound to a `MainViewModel` property saved in `UserPreferences`. Verify that the toggle persists across a restart.
-- [ ] 3.5 **Control.** Add the `acknowledge` option to `ControlTools.OptionNames` and `set_options`, refusing non-boolean values by name. Add `acknowledge` to `get_state`, implemented in `AssistantControlAdapter` on the window's path, and map it in `ControlCoverage.cs`. Verify with Core.Tests against `FakeController` (set, read, bad value refused), `ControlCoverageTests` passing, and a live `set_options acknowledge=false` through the control MCP followed by a hands-free question with no reaction.
-- [ ] 3.6 **Docs.** Document « Accusé de réception » in the README (Réglages section and the `set_options` list). Verify the README mentions `acknowledge`.
+- [x] 3.4 **The window toggle.** Add the « Accusé de réception » toggle to the Réglages view, bound to a `MainViewModel` property saved in `UserPreferences`. Verify that the toggle persists across a restart.
+- [x] 3.5 **Control.** Add the `acknowledge` option to `ControlTools.OptionNames` and `set_options`, refusing non-boolean values by name. Add `acknowledge` to `get_state`, implemented in `AssistantControlAdapter` on the window's path, and map it in `ControlCoverage.cs`. Verify with Core.Tests against `FakeController` (set, read, bad value refused), `ControlCoverageTests` passing, and a live `set_options acknowledge=false` through the control MCP followed by a hands-free question with no reaction.
+- [x] 3.6 **Docs.** Document « Accusé de réception » in the README (Réglages section and the `set_options` list). Verify the README mentions `acknowledge`.
 
 ## 4. Interrupted turns
 

@@ -426,6 +426,9 @@
                             <CheckBox Content="Citer la mémoire" IsChecked="{Binding CiteMemory}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
                                       ToolTip="Quand LiteLLM donne au modèle des souvenirs à long terme (Mem0), la réponse marque chaque phrase qui s'en sert : [M1], [M2]… La liste « Mémoire » sous la réponse montre ces souvenirs dans tous les cas. Les repères ne sont jamais lus à voix haute." />
+                            <CheckBox Content="Accusé de réception" IsChecked="{Binding AcknowledgeEnabled}" Style="{StaticResource SideCheck}"
+                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                      ToolTip="Quand tu poses une question en mains libres, l'assistant fait aussitôt un petit bruit de réaction (« Mm. », « Alors… », « Voyons. »), dans la voix choisie, avant le premier mot de la réponse. Rien n'est lu pour une commande vocale ni pour une question tapée." />
                             <CheckBox Content="Conversation" IsChecked="{Binding ConversationEnabled}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
                                       ToolTip="L'assistant se souvient des questions et réponses précédentes de la conversation choisie à gauche, comme ChatGPT, Gemini ou Claude : tu peux poser des questions de suivi (« Et pourquoi ? »), même après un redémarrage. Décoché : chaque question est traitée seule, mais elle est quand même ajoutée à la conversation." />

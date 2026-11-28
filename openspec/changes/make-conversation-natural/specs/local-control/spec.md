@@ -11,7 +11,7 @@
 
 #### Scenario: Bad value refused
 - **WHEN** an agent calls `set_options` with `acknowledge: "souvent"`
-- **THEN** the call fails naming `acknowledge`, and the setting is unchanged
+- **THEN** the call fails (not a boolean) and the setting is unchanged
 
 ### Requirement: Turn-taking reported to an agent
 `get_state` SHALL report `echoGainDb` (the learned echo estimate, absent when unknown). The event stream SHALL send `speech_rejected_echo` (with the heard text) when a recording is dropped as echo, `pause_adjusted` (with `reason` `finished` or `continues` and the pause in ms) when an early transcript changes the pause, and `acknowledged` (with the phrase) when an acknowledgement plays.

@@ -64,6 +64,7 @@ public static class ControlCoverage
         ["Relay"] = new Option("relay"),
         ["WebSearch"] = new Option("web_search"),
         ["CiteMemory"] = new Option("cite_memory"),
+        ["Acknowledge"] = new Option("acknowledge"),
         ["BrowsePages"] = new Option("browse_pages"),
         ["AutoSearch"] = new Option("auto_search"),
         ["Transcriber"] = new Option("transcription"),
