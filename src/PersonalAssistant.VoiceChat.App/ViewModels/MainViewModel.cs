@@ -720,7 +720,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // ---- Observable state ---------------------------------------------------------------
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAnswerMode), nameof(IsTranscribeMode), nameof(StatusText), nameof(ShowSpeakOptions), nameof(ShowWebSearchOption))]
-    public partial PipelineMode Mode { get; set; } = PipelineMode.Transcribe;
+    public partial PipelineMode Mode { get; set; } = PipelineMode.Answer; // the app starts ready to answer
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(StatusText), nameof(ModeEnabled), nameof(RecordButtonLabel), nameof(RecordButtonActive), nameof(RecordButtonTooltip), nameof(WaveformActive), nameof(CanReplay), nameof(ShowSmallWaveform))]
     public partial bool IsRecording { get; set; }

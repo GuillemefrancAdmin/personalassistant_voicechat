@@ -63,7 +63,7 @@ The small model lacks some natural forms (« arrête », « répète », « rév
 The window is laid out like VS Code. On the far left, an **activity bar** of four icons chooses what the side bar next to it shows; clicking the icon already shown hides the side bar, and clicking it again brings it back:
 
 - **Conversations**: **＋ Nouvelle conversation** and the saved conversations, the most recently used first: each shows its first question (cut at 60 characters), when it was last used and its number of exchanges; the current one is highlighted.
-- **Réglages**: the mode (Transcrire / Répondre) and every option described below.
+- **Réglages**: the mode (Transcrire / Répondre; the app starts in Répondre) and every option described below.
 - **Voix reconnues**: the voice profiles used to recognise who is speaking.
 - **Serveur**: the active configuration from `.env` and the live-preview toggle.
 
