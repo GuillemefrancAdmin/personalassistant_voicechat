@@ -119,8 +119,8 @@ public class ConversationPipelineTests
         Assert.Equal([.. TurnMessages, $"user:{Question}"], opener.Skip(1));
         var continuation = Messages(Assert.Single(r.Relay));
         Assert.StartsWith("system:", continuation[0]);
-        Assert.Equal([.. TurnMessages, $"user:{Question}", "assistant:Une fourmi a six pattes.", $"user:{ChatPayloads.ContinueUserMessage}"],
-            continuation.Skip(1));
+        Assert.Equal([.. TurnMessages, $"user:{Question}"], continuation.Skip(1));
+        Assert.Contains("« Une fourmi a six pattes. »", continuation[0]); // the spoken opener, in the system prompt
     }
 
     [Fact]
@@ -215,6 +215,6 @@ public class ConversationPipelineTests
         var withNone = new Router();
         await Run(withNone, Ask(relay: true, history: []));
         Assert.Equal(2, Messages(Assert.Single(withNone.Gemma)).Count);
-        Assert.Equal(4, Messages(Assert.Single(withNone.Relay)).Count);
+        Assert.Equal(2, Messages(Assert.Single(withNone.Relay)).Count); // system (with the spoken opener), question
     }
 }

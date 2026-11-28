@@ -49,7 +49,7 @@ public class ChatPayloadsTests
     {
         var with = ChatPayloads.Continuation("big", "sys", "q", "opener", "low");
         var expected = System.Text.Json.Nodes.JsonNode.Parse(
-            """{"model":"big","stream":true,"max_tokens":3000,"messages":[{"role":"system","content":"sys"},{"role":"user","content":"q"},{"role":"assistant","content":"opener"},{"role":"user","content":"Continue ta réponse là où elle s'arrête."}],"reasoning_effort":"low"}""");
+            """{"model":"big","stream":true,"max_tokens":3000,"messages":[{"role":"system","content":"sys The introduction already spoken aloud is: « opener ». Write only what comes after it, without repeating or commenting on it, and never say that you are resuming, continuing or where you stopped."},{"role":"user","content":"q"}],"reasoning_effort":"low"}""");
         Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(expected, with), with.ToJsonString());
         Assert.Equal("big", with["model"]!.GetValue<string>()); // key order: model first, like the Python dict
         var without = ChatPayloads.Continuation("big", "sys", "q", "opener", "").ToJsonString();
@@ -319,8 +319,13 @@ public class AnswerPipelineTests
         Assert.Equal("low", cont.Json["reasoning_effort"]!.GetValue<string>());
         Assert.Contains("The beginning of your answer", cont.System);
         var messages = cont.Json["messages"]!.AsArray();
+        // The question last, the spoken opener in the system prompt: no « continue where it stops » message for the model
+        // to answer « je m'arrêtais sur… ».
+        Assert.Equal(2, messages.Count);
         Assert.Equal("Comment volent les avions ?", messages[1]!["content"]!.GetValue<string>());
-        Assert.Equal("Les avions, voilà une belle question.", messages[2]!["content"]!.GetValue<string>());
+        Assert.Contains("« Les avions, voilà une belle question. »", cont.System);
+        Assert.Contains("never say that you are resuming", cont.System);
+        Assert.DoesNotContain(messages, m => m!["role"]!.GetValue<string>() == "assistant");
     }
 
     [Fact]
@@ -389,8 +394,9 @@ public class AnswerPipelineTests
         var cont = h.Requests.Single(r => r.Model == "big");
         Assert.Contains("The beginning of your answer", cont.System);
         var messages = cont.Json["messages"]!.AsArray();
-        Assert.Equal("Bonne question.", messages[2]!["content"]!.GetValue<string>()); // the real opener, no partial turn
-        Assert.Null(messages[2]!["partial"]);
+        Assert.Contains("« Bonne question. »", cont.System); // the real opener, said in the system prompt
+        Assert.Equal("user", messages[^1]!["role"]!.GetValue<string>());
+        Assert.Equal(2, messages.Count);
     }
 
     [Fact]
@@ -407,8 +413,9 @@ public class AnswerPipelineTests
         Assert.Equal("Bonne question. Quatre heures.", Text(events));
         Assert.Null(Stats(events).ContinueOpenMs);
         var cont = h.Requests.Single(r => r.Model == "big");
-        Assert.Null(cont.Json["messages"]!.AsArray()[2]!["partial"]);
+        Assert.Equal(2, cont.Json["messages"]!.AsArray().Count);
         Assert.Contains("The beginning of your answer", cont.System);
+        Assert.Contains("« Bonne question. »", cont.System);
     }
 
     [Fact]
