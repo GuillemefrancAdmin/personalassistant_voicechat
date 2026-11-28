@@ -31,7 +31,7 @@ The relay is now fast: 0.6–1 s to the first continuation word. The remaining d
   - The next answer can then follow « non, attends » or « et l'autre ? ».
 - **Conversational answers.**
   - The answer prompts ask for spoken-length turns: two to four sentences for conversational questions, while long content asked for is still written in full.
-  - Answers end with a natural hand-off rather than a summary.
+  - Answers just stop once the question is answered: no summary, and no offer to say more or question for the user at the end of every answer.
   - The relay opener is told the last openings it used, so it varies them.
   - The continuation prompt forbids asking what to develop when the question is clear.
 - **Control and reporting.**
@@ -48,7 +48,7 @@ The relay is now fast: 0.6–1 s to the first continuation word. The remaining d
 - `voice-capture`: speech start while the assistant speaks is judged against the playback level (echo); the end-of-speech pause depends on the early transcript's ending; a barge-in recording that is empty or echo is dropped and the voice resumes.
 - `speech-transcription`: hands-free recordings are transcribed early at the start of a pause, and that transcript is reused when the pause ends without new speech.
 - `conversation-mode`: an answer replaced by a newer question adds an interrupted turn with what was played.
-- `spoken-answers`: spoken-length answers with a hand-off, varied relay openings using the recent ones, and no clarification request on a clear question; a barge-in with no transcript is not answered from the audio.
+- `spoken-answers`: spoken-length answers that simply end when answered, varied relay openings using the recent ones, and no clarification request on a clear question; a barge-in with no transcript is not answered from the audio.
 - `local-control`: `acknowledge` option in `set_options` and `get_state`; echo estimate in `get_state`; `speech_rejected_echo` and `pause_adjusted` events.
 
 ## Impact

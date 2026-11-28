@@ -7,6 +7,14 @@ namespace PersonalAssistant.VoiceChat.Core.Llm;
 /// <summary>Chat-completions request bodies, identical to the former Python server's.</summary>
 public static class ChatPayloads
 {
+    /// <summary>The opener's system prompt with the openers it said lately, to be worded differently
+    /// (<paramref name="recent"/> empty: unchanged).</summary>
+    public static string AvoidOpeners(string system, IReadOnlyList<string> recent) =>
+        recent.Count == 0
+            ? system
+            : $"{system} Your last openings were {string.Join(" ", recent.Select(o => $"« {o} »"))}. " +
+              "Do not reuse their wording or start with the same words: say it differently.";
+
     public const int AudioMaxTokens = 500;
     public const int TextMaxTokens = 2000; // room for a long story
     public const int OpenerMaxTokens = 100; // the opener is one or two sentences

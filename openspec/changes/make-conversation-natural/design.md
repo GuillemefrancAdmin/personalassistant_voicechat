@@ -111,7 +111,7 @@ On a barge-in that replaces the answer, the view model takes `PlayedText` at the
 - **[Extra Whisper load]** (about one call per turn, more with mid-sentence pauses) → At most one early call in flight. Calls are cancelled when speech resumes. 0.6 s calls on the local GPU are cheap.
 - **[The extended pause feels slow when the user really ends on « et »]** → Capped at 1,500 ms. `TURN_CONTINUES_PAUSE_MS` tunes it.
 - **[An acknowledgement plays and then the turn is dropped]** (too quiet, a command found late) → The acknowledgement waits until the command check returns « not a command ». The Vosk check runs in tens of ms, so the 150 ms target holds.
-- **[Shorter answers disappoint when the user wanted detail]** → The hand-off invites « dis-m'en plus ». Long requests keep the full length.
+- **[Shorter answers disappoint when the user wanted detail]** → The user can always say « dis-m'en plus ». Long requests keep the full length.
 
 ## Migration Plan
 

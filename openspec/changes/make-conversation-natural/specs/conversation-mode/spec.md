@@ -16,7 +16,7 @@ While the option is on, each answer that completes SHALL add one turn to the con
 ## ADDED Requirements
 
 ### Requirement: Interrupted turns
-When a newer question replaces an answer that had started playing, the conversation SHALL keep the old question and only the answer text whose audio had started playing, ending with « … (interrompu) ». An answer replaced before any of it was heard SHALL add no turn. The interrupted turn SHALL be saved and shown like any other.
+When a newer question replaces an answer that had started playing, the conversation SHALL keep the old question and only the answer text whose audio had started playing, ending with « … (interrompu) ». An answer heard to its end is not cut off and stays whole. An answer replaced before any of it was heard SHALL add no turn of its own (a turn recorded when the answer completed stays as it was). The interrupted turn SHALL be saved like any other; the history entry keeps the whole answer.
 
 #### Scenario: Cut off mid-answer
 - **WHEN** the assistant has said « Le mont Logan fait 5 959 mètres. Il se trouve au Yukon. » of a longer answer and the user says « Non, attends, je parlais du Québec »

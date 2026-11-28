@@ -154,6 +154,30 @@ public sealed class AnswerPipeline(
     /// check). False keeps the serial order of Qualité whatever the Réactivité.</summary>
     public bool SpeculativeSupported { get; set; } = true;
 
+    /// <summary>How many recent openers the opener is told not to repeat.</summary>
+    public const int RecentOpenerCount = 3;
+
+    private readonly Queue<string> _recentOpeners = new();
+    private readonly Lock _recentOpenersLock = new();
+
+    /// <summary>The last openers Gemma said (at most <see cref="RecentOpenerCount"/>, oldest first), for the next opener
+    /// to vary its wording: without it the small model starts nearly every answer with « …, bonne question. ».</summary>
+    public IReadOnlyList<string> RecentOpeners
+    {
+        get { lock (_recentOpenersLock) return [.. _recentOpeners]; }
+    }
+
+    private void RememberOpener(string opener)
+    {
+        opener = opener.Trim();
+        if (opener.Length == 0) return;
+        lock (_recentOpenersLock)
+        {
+            _recentOpeners.Enqueue(opener.Length > 160 ? opener[..160] : opener);
+            while (_recentOpeners.Count > RecentOpenerCount) _recentOpeners.Dequeue();
+        }
+    }
+
     /// <summary>How many recent relay answers <see cref="RelayStartMs"/> is the median of.</summary>
     public const int RelayStartSamples = 3;
 
@@ -454,6 +478,7 @@ public sealed class AnswerPipeline(
             var baseSystem = relay
                 ? (pendingQuery.Length > 0 ? settings.OpenerSearchPrompt : settings.OpenerPrompt)
                 : settings.AnswerTextPrompt;
+            if (relay) baseSystem = ChatPayloads.AvoidOpeners(baseSystem, RecentOpeners);
             var system = expressive ? $"{baseSystem} {settings.ExpressivePrompt}" : baseSystem;
             system = SpeakerPrompts.Apply(system, speakerName, greet, settings);
             payload = ChatPayloads.Text(settings.LiteLlmModel, system, question, stream: true,
@@ -730,6 +755,7 @@ public sealed class AnswerPipeline(
         {
             stats.OpenerChars = answer.Length;
             stats.OpenerCut = cut;
+            if (fixedText is null) RememberOpener(answer); // only what Gemma worded: not a fixed text
             if (fastRelaySerial) stats.SpeculationSkipped = true;
             SearchOutcome? outcome = null;
             var browsed = BrowseResult.None;

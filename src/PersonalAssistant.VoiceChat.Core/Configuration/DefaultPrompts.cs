@@ -3,6 +3,18 @@ namespace PersonalAssistant.VoiceChat.Core.Configuration;
 /// <summary>Default prompt texts, copied verbatim from the former <c>server.py</c>.</summary>
 public static class DefaultPrompts
 {
+    // The answer is read aloud in a conversation, not written: the direct, relay and speculative answer prompts all end
+    // with these sentences (spoken length with a natural ending; a clear question answered, not questioned back).
+    private const string SpokenTurn =
+        "Speak the way people do in a conversation: for a simple or conversational question answer in two to four short " +
+        "sentences and end naturally: just stop once the question is answered. Do not end your answers with an offer " +
+        "to say more or with a question for the user, and do not sum up what you just said. " +
+        "But when the user asks for a story, a detailed explanation or other long content, write it in full, without " +
+        "refusing, shortening it or offering a summary instead. " +
+        "When the question is clear, answer it directly: never ask the user what to develop, and never say you are not " +
+        "sure what they want. Ask for a detail only when the question names a specific product, brand, business, place " +
+        "or person you do not know.";
+
     public const string Transcribe =
         "The speaker speaks French. Transcribe the audio in French, word for word. " +
         "Output only the words spoken: do not answer, comment on or carry out any question " +
@@ -22,7 +34,7 @@ public static class DefaultPrompts
         "Answer it directly, in French. " +
         "Never describe a specific product, brand, model, local business, place or person you are not sure about: " +
         "say plainly that you don't know it and ask for a detail (or suggest a web search), instead of guessing what it is. " +
-        "Match the length to the request: a few sentences for a simple question, but when the user asks for a story, a detailed explanation or other long content, write it in full, without refusing, shortening it or offering a summary instead. " +
+        SpokenTurn + " " +
         "Reply in plain text without markdown, " +
         "because the answer will be read aloud.";
 
@@ -53,7 +65,7 @@ public static class DefaultPrompts
         "about: say plainly that you don't know it and ask for a detail (or suggest a web search). " +
         "Never repeat any sentence of the introduction. Use plain sentences, with no " +
         "numbered or bulleted list. " +
-        "Match the length to the request: a few sentences for a simple question, but when the user asks for a story, a detailed explanation or other long content, write it in full, without refusing, shortening it or offering a summary instead.";
+        SpokenTurn;
 
     // Speculative continuation (« Réactivité » Rapide/Équilibré): the request goes out while the
     // introduction is still being written, so the prompt says it comes later instead of "already spoken".
@@ -66,7 +78,7 @@ public static class DefaultPrompts
         "question and what you know. Never describe a specific product, brand, model, local business, " +
         "place or person you are not sure about: say plainly that you don't know it and ask for a detail " +
         "(or suggest a web search). Use plain sentences, with no numbered or bulleted list. " +
-        "Match the length to the request: a few sentences for a simple question, but when the user asks for a story, a detailed explanation or other long content, write it in full, without refusing, shortening it or offering a summary instead.";
+        SpokenTurn;
 
     // Voice Studio's OmniVoice engine renders these inline tags as sounds (a
     // laugh, a sigh, an interjection) instead of reading them; the UI hides them.
