@@ -318,7 +318,8 @@ public sealed partial class MainViewModel
     /// <param name="speechStartTs">When the speech started (<see cref="TimeProvider.GetTimestamp"/>), to find what the
     /// assistant was saying then.</param>
     private async Task HandleHandsFreeRecordingAsync(List<float[]> frames, int rate, long stop, ControlQuestion? control,
-        double silenceMs, bool interrupt, bool overAssistant = false, long speechStartTs = 0)
+        double silenceMs, bool interrupt, bool overAssistant = false, long speechStartTs = 0,
+        Task<CompletionResult>? earlyTranscript = null)
     {
         var (command, heard, confidence) = await RecognizeCommandAsync(frames, rate, silenceMs);
         if (command is not null && (!Asleep || command == VoiceCommands.Wake))
@@ -344,7 +345,7 @@ public sealed partial class MainViewModel
         {
             // Over the assistant's voice: its own echo or a noise is not a question, and is never answered from the
             // audio. The transcript decides, and the answer then reuses it.
-            transcript = StartTranscript(frames, rate);
+            transcript = earlyTranscript ?? StartTranscript(frames, rate);
             var (echo, heardText) = await IsOwnVoiceAsync(transcript, speechStartTs);
             if (echo)
             {
@@ -361,7 +362,35 @@ public sealed partial class MainViewModel
             _replay.Stop();
             StopVoice(); // a new question replaces the interrupted (or paused) answer
         }
-        _ = ProcessAudioAsync(frames, rate, stop, control, transcript);
+        _ = ProcessAudioAsync(frames, rate, stop, control, transcript ?? earlyTranscript);
+    }
+
+    /// <summary>A pause began in hands-free mode: with Whisper, transcribe the recording so far now, so the transcript is
+    /// ready when the pause ends and its ending can shorten or extend the pause (capture thread).</summary>
+    private void StartEarlyTranscript(VoiceActivityDetector vad, VadResult pause)
+    {
+        if (!UseWhisper || !_pipeline.WhisperAvailable || Mode != PipelineMode.Answer || Asleep || pause.Frames is not { Count: > 0 } frames) return;
+        var rate = _mic.SampleRate;
+        var serial = pause.PauseSerial;
+        // The turn waits for this transcript (a little): it can still extend the pause, and the question needs it anyway.
+        // Held before it starts, so a transcript that settles at once cannot release a hold not yet set.
+        vad.HoldPause(serial);
+        _early.Start(serial, ct => StartTranscript(frames.ToList(), rate, ct),
+            (s, result) => AdjustPause(vad, s, result.Text),
+            s => vad.ReleasePause(s)); // however it ended: the turn no longer waits for it
+    }
+
+    /// <summary>The early transcript is in: a finished sentence ends the turn at the short pause, a word that announces
+    /// more extends it. A transcript for a pause that is over (the speech resumed) changes nothing.</summary>
+    private void AdjustPause(VoiceActivityDetector vad, int serial, string transcript)
+    {
+        var end = TurnEnding.Classify(transcript);
+        AppLog.Write($"turn: early transcript \"{transcript}\" ({end}) arrived {vad.SilenceMs:0} ms into the pause (needs {vad.RequiredPauseMs:0}; short {vad.ShortPauseMs:0}, long {vad.LongPauseMs:0})");
+        if (end == TurnEnd.Unknown || _vad != vad) return;
+        var ms = end == TurnEnd.Finished ? vad.ShortPauseMs : Math.Max(vad.LongPauseMs, Settings.TurnContinuesPauseMs);
+        if (Math.Abs(ms - vad.RequiredPauseMs) < 1 || !vad.TrySetPauseOverride(serial, ms)) return;
+        AppLog.Write($"turn: \"{transcript}\" is {(end == TurnEnd.Finished ? "finished" : "not over")}, pause {ms:0} ms");
+        Report("pause_adjusted", new { reason = end == TurnEnd.Finished ? "finished" : "continues", pause_ms = Math.Round(ms), text = transcript });
     }
 
     /// <summary>How far before the speech started the assistant's words still count as what the microphone heard:
@@ -369,12 +398,12 @@ public sealed partial class MainViewModel
     private static readonly TimeSpan EchoLookBack = TimeSpan.FromSeconds(2.4);
 
     /// <summary>Starts transcribing a recording (Whisper when it is the chosen transcriber, else Gemma).</summary>
-    private Task<CompletionResult> StartTranscript(List<float[]> frames, int rate) =>
+    private Task<CompletionResult> StartTranscript(List<float[]> frames, int rate, CancellationToken ct = default) =>
         Task.Run(() =>
         {
             var wav = WavEncoder.Encode16BitMono(Resampler.To16kMono(frames, rate), Resampler.ModelSampleRate);
-            return _pipeline.TranscribeQuestionAsync(wav, UseWhisper, CancellationToken.None);
-        });
+            return _pipeline.TranscribeQuestionAsync(wav, UseWhisper, ct);
+        }, ct);
 
     /// <summary>Whether what was heard over the assistant's voice is that voice: an empty or failed transcript, or one
     /// made of words the assistant was saying around then. Also returns the heard text.</summary>

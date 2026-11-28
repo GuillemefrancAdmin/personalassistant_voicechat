@@ -68,6 +68,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>How loud the assistant's own voice reaches the microphone: learned while it speaks, used to raise the
     /// speech start threshold over its echo (capture thread; reset when a device changes).</summary>
     private readonly EchoEstimator _echo = new();
+    /// <summary>The early transcript of the hands-free recording in progress (started when a pause begins).</summary>
+    private readonly EarlyTranscripts _early = new();
     /// <summary>The speech in progress started while the assistant was speaking, and when (capture thread).</summary>
     private bool _speechOverAssistant;
     private long _speechStartTs;
@@ -1895,6 +1897,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     VadState = VadState.Speech;
                 });
                 break;
+            case VadEvent.PauseStarted:
+                StartEarlyTranscript(vad, result);
+                break;
             case VadEvent.SpeechEnded:
                 AppLog.Write($"vad: speech ended, {Describe(result.Frames!, _mic.SampleRate)}, pause={result.SilenceMs:0} ms");
                 // Latency counts from the real end of speech, including the pause wait.
@@ -1904,6 +1909,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 var interrupt = _bargeInPending; // a question long enough to be sent is real speech
                 var overAssistant = _speechOverAssistant;
                 var speechStartTs = _speechStartTs;
+                // The transcript begun at the pause that ended the recording is the question's: no new transcription.
+                var earlyTranscript = result.PauseSerial > 0
+                    ? _early.Take(result.PauseSerial, () => StartTranscript(frames, rate))
+                    : null;
+                if (earlyTranscript is null) _early.Cancel();
                 _bargeInPending = false;
                 var silenceMs = result.SilenceMs;
                 var control = _injecting ? Interlocked.Exchange(ref _injectedQuestion, null) : null;
@@ -1916,10 +1926,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         return;
                     }
                     VadState = VadState.Listening;
-                    _ = HandleHandsFreeRecordingAsync(frames, rate, stop, control, silenceMs, interrupt, overAssistant, speechStartTs);
+                    _ = HandleHandsFreeRecordingAsync(frames, rate, stop, control, silenceMs, interrupt, overAssistant, speechStartTs, earlyTranscript);
                 });
                 break;
             case VadEvent.SpeechDropped:
+                _early.Cancel();
                 _bargeInPending = false; // the answer keeps playing
                 AppLog.Write(result.TooQuiet
                     ? $"vad: too quiet, dropped ({result.VoiceMs:0} ms at {vad.MinVoiceDb:0} dB or more, {VoiceActivityDetector.MinVoiceMs:0} needed; " +
@@ -2006,6 +2017,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _vad = new VoiceActivityDetector(Settings.VadMinVoiceDb);
             ApplyPauses(_vad);
             _echo.Reset(); // the input device may be another one than last time
+            _vad.EarlyTranscriptAfterMs = Settings.EarlyTranscriptAfterMs;
             _mic.Start();
             AppLog.Write($"listen start: rate={_mic.SampleRate} comms={_mic.CommunicationsMode}");
             VadState = VadState.Listening;
@@ -2021,6 +2033,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void StopListening()
     {
         _vad = null;
+        _early.Cancel();
         VadState = VadState.Off;
         if (!IsRecording) _mic.Stop();
     }
