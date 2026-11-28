@@ -28,6 +28,14 @@ When Réactivité is Équilibré or Rapide and relay applies, the app SHALL open
 - **WHEN** a web search is confirmed after the speculative continuation was opened
 - **THEN** the speculative stream is discarded and the search continuation runs as today
 
+#### Scenario: Fast relay model keeps the serial order in Équilibré
+- **WHEN** Réactivité is Équilibré and the median `continueFirstTokenMs` of `CONTINUE_MODEL`'s last 3 continuations is at most `RELAY_FAST_MS` (default 1500; 0 turns this off)
+- **THEN** the next answer opens the continuation only once the opener is final, so the model continues the spoken opener instead of writing its own introduction, and the stats record `speculationSkipped` = true; Rapide still speculates
+
+#### Scenario: Slow relay model brings the speculation back
+- **WHEN** Réactivité is Équilibré and the relay model's recent first tokens rise above `RELAY_FAST_MS` (for example after it was swapped for a slower model)
+- **THEN** the following answers open the continuation early again
+
 #### Scenario: Newer question discards speculation
 - **WHEN** a new question replaces the answer while a speculative continuation is open
 - **THEN** the speculative stream is closed at once and only the newer answer is shown

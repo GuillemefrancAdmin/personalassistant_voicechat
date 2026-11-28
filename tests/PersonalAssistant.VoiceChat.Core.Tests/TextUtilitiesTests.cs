@@ -126,6 +126,21 @@ public class ContinuationFilterTests
     }
 
     [Fact]
+    public void A_lone_leading_punctuation_is_dropped()
+    {
+        // Seen 2026-11-28 with Gemma 4 26B continuing serially: « Le téléphone, bonne question. . C'est… ».
+        var f = new ContinuationFilter(alreadySaid: "Le téléphone, bonne question.");
+        Assert.Equal(" C'est Alexander Graham Bell.", Run(f, ".", " C'est Alexander", " Graham Bell."));
+        var g = new ContinuationFilter(alreadySaid: "Mars, eh !");
+        Assert.Equal(" Deux lunes.", Run(g, " . ", "Deux lunes."));
+        var h = new ContinuationFilter(alreadySaid: "Bonne question.");
+        Assert.Equal(" « Bell », dit-on.", Run(h, "« Bell », dit-on."));
+        var only = new ContinuationFilter(alreadySaid: "Bonne question.");
+        Assert.Equal("", Run(only, "."));
+        Assert.False(only.Continued);
+    }
+
+    [Fact]
     public void Marker_split_across_deltas_and_markdown_removed()
     {
         var f = new ContinuationFilter();

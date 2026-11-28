@@ -9,6 +9,10 @@ The « Réactivité » choice SHALL be a remembered setting readable in `get_sta
 - **WHEN** an agent calls `set_options` with `reactivity: "rapide"`
 - **THEN** the window's « Réactivité » shows Rapide, `get_state` reports `"reactivity": "rapide"`, and the next answer uses the fast pause and speculative continuation
 
+#### Scenario: Agent sees whether the relay speculates
+- **WHEN** an agent calls `get_state`
+- **THEN** it reports `relayStartMs` (the relay model's recent median time to first token, null before its first answer) and `speculating` (whether the next relay answer opens its continuation early)
+
 #### Scenario: Bad value refused
 - **WHEN** an agent calls `set_options` with `reactivity: "turbo"`
 - **THEN** the call fails naming `reactivity`, and the setting is unchanged

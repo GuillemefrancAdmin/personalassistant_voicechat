@@ -782,6 +782,19 @@ public sealed class ControlServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Get_state_reports_the_relay_start_and_whether_it_speculates()
+    {
+        await using var client = await Connect();
+        var before = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+        Assert.False(before.TryGetProperty("relayStartMs", out _)); // null before the first relay answer: left out
+
+        _app.State = _app.State with { RelayStartMs = 640.5, Speculating = false };
+        var state = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+        Assert.Equal(640.5, state.GetProperty("relayStartMs").GetDouble());
+        Assert.False(state.GetProperty("speculating").GetBoolean());
+    }
+
+    [Fact]
     public async Task Set_options_passes_auto_search_and_show_web_view_and_get_state_reports_them()
     {
         await using var client = await Connect();

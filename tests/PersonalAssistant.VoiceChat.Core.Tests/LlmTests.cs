@@ -411,6 +411,71 @@ public class AnswerPipelineTests
         Assert.Contains("The beginning of your answer", cont.System);
     }
 
+    /// <summary>Two answers in a row on one pipeline; returns each answer's stats.</summary>
+    private static async Task<List<AnswerStats>> TwoAnswers(AnswerPipeline p)
+    {
+        var stats = new List<AnswerStats>();
+        for (var i = 0; i < 2; i++)
+            stats.Add(Stats(await Run(p, new AnswerRequest(Wav, PipelineMode.Answer, Relay: true))));
+        return stats;
+    }
+
+    private static FakeHandler ContinuingHandler(int firstTokenDelayMs) => RelayHandler(
+        Sse(["Bonne question."]),
+        _ => Stream(new ScriptedStream(
+            (Func<Task>)(async () => await Task.Delay(firstTokenDelayMs)), DeltaLine(" Quatre heures."), DoneLine)));
+
+    [Fact]
+    public async Task Fast_relay_model_keeps_the_serial_order_in_equilibre()
+    {
+        // The first answer measures the relay model; once it starts within RELAY_FAST_MS, Équilibré waits for
+        // the opener (the model then continues it instead of writing its own introduction).
+        var h = ContinuingHandler(0);
+        var p = Pipeline(h, Settings(), reactivity: Reactif.Equilibre);
+        Assert.True(p.WillSpeculate);
+        Assert.Null(p.RelayStartMs);
+
+        var s = await TwoAnswers(p);
+
+        Assert.NotNull(s[0].ContinueOpenMs);
+        Assert.Null(s[0].SpeculationSkipped);
+        Assert.Null(s[1].ContinueOpenMs);
+        Assert.True(s[1].SpeculationSkipped);
+        Assert.True(s[1].Continued);
+        Assert.NotNull(p.RelayStartMs);
+        Assert.False(p.WillSpeculate);
+        // The second continuation is the serial one: it sees the opener.
+        var second = h.Requests.Where(r => r.Model == "big").Last();
+        Assert.Contains("The beginning of your answer", second.System);
+    }
+
+    [Fact]
+    public async Task Slow_relay_model_keeps_speculating()
+    {
+        var p = Pipeline(ContinuingHandler(80), Settings(v => v["RELAY_FAST_MS"] = "20"), reactivity: Reactif.Equilibre);
+
+        var s = await TwoAnswers(p);
+
+        Assert.All(s, x => Assert.NotNull(x.ContinueOpenMs));
+        Assert.True(p.RelayStartMs >= 80, $"relayStartMs {p.RelayStartMs}");
+        Assert.True(p.WillSpeculate);
+    }
+
+    [Theory]
+    [InlineData(Reactif.Rapide, "1500", true)]
+    [InlineData(Reactif.Equilibre, "0", true)]
+    [InlineData(Reactif.Qualite, "1500", false)]
+    public async Task Fast_relay_rule_applies_to_equilibre_only(string reactivity, string fastMs, bool speculates)
+    {
+        var p = Pipeline(ContinuingHandler(0), Settings(v => v["RELAY_FAST_MS"] = fastMs), reactivity: reactivity);
+
+        var s = await TwoAnswers(p);
+
+        Assert.Equal(speculates, s[1].ContinueOpenMs is not null);
+        Assert.Null(s[1].SpeculationSkipped);
+        Assert.Equal(speculates, p.WillSpeculate);
+    }
+
     [Fact]
     public async Task Rapide_uses_the_fast_route_and_falls_back_when_it_is_down()
     {

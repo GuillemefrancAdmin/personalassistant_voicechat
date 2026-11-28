@@ -105,6 +105,7 @@ public class AppSettingsTests
         Assert.Equal("", s.ContinueModelFast);
         Assert.Equal("low", s.ContinueReasoningEffort);
         Assert.Equal(25, s.RelayMaxWords);
+        Assert.Equal(1500, s.RelayFastMs);
         // Équilibré (the default Réactivité) keeps today's 900 ms; the shorter pauses are Rapide's.
         Assert.Equal((int)VoiceActivityDetector.EndSilenceMs, s.VadPauseEquilibreMs);
         Assert.Equal(500, s.VadPauseRapideMs);
@@ -214,6 +215,7 @@ public class AppSettingsTests
     [InlineData("VOICE_STUDIO_SEED", "abc")]
     [InlineData("VOICE_STUDIO_NUM_STEP", "1.5")]
     [InlineData("RELAY_MAX_WORDS", "many")]
+    [InlineData("RELAY_FAST_MS", "-5")]
     [InlineData("LITELLM_BASE_URL", "localaitools:4000")]
     [InlineData("VOICE_STUDIO_VOICES_URL", "ftp://x")]
     [InlineData("TRANSCRIBE_TEMPERATURE", "chaud")]
