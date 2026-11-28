@@ -361,7 +361,10 @@ public sealed class AnswerPipeline(
         }
         if (answerMode && settings.AnswerFromText && !textQuestion)
         {
+            var tAwait = Time.GetTimestamp();
             question = await AwaitQuestionAsync(questionTask!, stats).ConfigureAwait(false) ?? "";
+            // A transcript that was already running (an early one) is timed by what was left to wait, not by its own length.
+            if (req.Transcript is not null) stats.QuestionMs = MsSince(tAwait);
             ct.ThrowIfCancellationRequested();
             questionTask = null;
         }

@@ -1,14 +1,16 @@
 namespace PersonalAssistant.VoiceChat.Core.Audio;
 
-public enum VadEvent { None, SpeechStarted, SpeechEnded, SpeechDropped }
+public enum VadEvent { None, SpeechStarted, SpeechEnded, SpeechDropped, PauseStarted }
 
 /// <summary>Result of one frame. For <see cref="VadEvent.SpeechEnded"/>, <see cref="Frames"/>
 /// holds the recording (preroll included) and <see cref="SilenceMs"/> the trailing pause. For
 /// <see cref="VadEvent.SpeechDropped"/>, <see cref="TooQuiet"/> tells a recording that never reached
 /// a voice's level from a burst too short; both give their <see cref="Frames"/> (diagnosis, and a short burst may
-/// still be a one-word command); <see cref="VoiceMs"/> is its time at a voice's level.</summary>
+/// still be a one-word command); <see cref="VoiceMs"/> is its time at a voice's level. For
+/// <see cref="VadEvent.PauseStarted"/>, <see cref="Frames"/> is the recording so far and <see cref="PauseSerial"/>
+/// numbers the pause; <see cref="VadEvent.SpeechEnded"/> carries the number of the pause that ended it.</summary>
 public readonly record struct VadResult(VadEvent Event, IReadOnlyList<float[]>? Frames = null, double SilenceMs = 0,
-    bool TooQuiet = false, double VoiceMs = 0);
+    bool TooQuiet = false, double VoiceMs = 0, int PauseSerial = 0);
 
 /// <summary>Hands-free voice activity detection (port of the web UI's state machine). The
 /// microphone level is compared with a background noise floor tracked on every frame; speech
@@ -65,9 +67,77 @@ public sealed class VoiceActivityDetector
     /// <summary>Pause (ms) that ends speech after an ending that held its level (a stop mid-phrase).</summary>
     public double LongPauseMs { get; set; } = EndSilenceMs;
 
-    /// <summary>The pause in force for the current silence: <see cref="ShortPauseMs"/> after a falling ending,
-    /// <see cref="LongPauseMs"/> otherwise.</summary>
-    public double RequiredPauseMs => _fallingEnd ? Math.Min(ShortPauseMs, LongPauseMs) : LongPauseMs;
+    /// <summary>A pause this long (ms) raises <see cref="VadEvent.PauseStarted"/> once, so the recording so far can be
+    /// transcribed while the pause runs. 0 (the default) = never.</summary>
+    public double EarlyTranscriptAfterMs { get; set; }
+
+    /// <summary>The longest a pause is held past its required length while the transcript of the recording is awaited
+    /// (<see cref="HoldPause"/>): a transcript that never comes must not stop the turn from ending.</summary>
+    public const double MaxHoldMs = 500;
+
+    private readonly object _pauseLock = new();
+    private double _pauseOverrideMs = double.NaN; // set from outside for the current pause
+    private int _pauseSerial; // numbers the pauses that raised PauseStarted
+    private int _holdSerial; // the pause whose transcript is awaited (0 = none)
+
+    /// <summary>The pause in force for the current silence: what <see cref="TrySetPauseOverride"/> set for it, else
+    /// <see cref="ShortPauseMs"/> after a falling ending, <see cref="LongPauseMs"/> otherwise.</summary>
+    public double RequiredPauseMs
+    {
+        get
+        {
+            lock (_pauseLock) if (!double.IsNaN(_pauseOverrideMs)) return _pauseOverrideMs;
+            return _fallingEnd ? Math.Min(ShortPauseMs, LongPauseMs) : LongPauseMs;
+        }
+    }
+
+    /// <summary>Sets the pause for the pause numbered <paramref name="serial"/> (from its
+    /// <see cref="VadEvent.PauseStarted"/>) when it is still the current one: a transcript that arrives after the
+    /// speech resumed must not change the next pause. The override goes away when speech resumes. Safe to call from
+    /// another thread than the one feeding frames.</summary>
+    public bool TrySetPauseOverride(int serial, double ms)
+    {
+        lock (_pauseLock)
+        {
+            if (serial != _pauseSerial || !InSpeech || _silenceMs <= 0) return false;
+            _pauseOverrideMs = ms;
+            return true;
+        }
+    }
+
+    /// <summary>Asks the pause numbered <paramref name="serial"/> not to end the turn until
+    /// <see cref="ReleasePause"/> is called (for at most <see cref="MaxHoldMs"/> past its required length): the
+    /// transcript that can still extend it is on its way, and the question needs it anyway. False when that is not the
+    /// current pause.</summary>
+    public bool HoldPause(int serial)
+    {
+        lock (_pauseLock)
+        {
+            if (serial != _pauseSerial || !InSpeech || _silenceMs <= 0) return false;
+            _holdSerial = serial;
+            return true;
+        }
+    }
+
+    /// <summary>Ends the hold of <see cref="HoldPause"/> (the transcript arrived, failed or was dropped).</summary>
+    public void ReleasePause(int serial)
+    {
+        lock (_pauseLock) if (_holdSerial == serial) _holdSerial = 0;
+    }
+
+    private bool PauseHeld
+    {
+        get { lock (_pauseLock) return _holdSerial != 0; }
+    }
+
+    private void ClearPauseOverride()
+    {
+        lock (_pauseLock)
+        {
+            _pauseOverrideMs = double.NaN;
+            _holdSerial = 0;
+        }
+    }
 
     private double? _floorDb; // background noise level, set from the first frame
     private double _warmupMs;
@@ -80,6 +150,7 @@ public sealed class VoiceActivityDetector
     private double _voiceMs; // time of the recording in progress at a voice's level
     private double _lastVoicedDb = FloorMinDb; // smoothed level at the last frame above the end threshold
     private bool _fallingEnd; // the current pause follows a falling level
+    private bool _pauseSignaled; // PauseStarted was raised for the current pause
 
     public bool InSpeech { get; private set; }
 
@@ -183,6 +254,8 @@ public sealed class VoiceActivityDetector
                 _speechPeakDb = _levelDb;
                 _lastVoicedDb = _levelDb;
                 _fallingEnd = false;
+                _pauseSignaled = false;
+                ClearPauseOverride();
                 return new VadResult(VadEvent.SpeechStarted);
             }
             return default;
@@ -203,10 +276,16 @@ public sealed class VoiceActivityDetector
             _lastVoicedDb = _levelDb;
             // Speech resumes only once the sound lasts; a short blip keeps the pause running.
             _resumeMs += frameMs;
-            if (_resumeMs >= ResumeMs) _silenceMs = 0;
+            if (_resumeMs >= ResumeMs)
+            {
+                if (_silenceMs > 0) ClearPauseOverride(); // speech resumed: the next pause starts afresh
+                _silenceMs = 0;
+                _pauseSignaled = false;
+            }
             else if (_silenceMs > 0) _silenceMs += frameMs;
         }
-        if (_silenceMs >= RequiredPauseMs || _speechMs >= MaxSpeechMs)
+        var required = RequiredPauseMs;
+        if ((_silenceMs >= required && !(PauseHeld && _silenceMs < required + MaxHoldMs)) || _speechMs >= MaxSpeechMs)
         {
             InSpeech = false;
             _speechPeakDb = FloorMinDb;
@@ -216,10 +295,23 @@ public sealed class VoiceActivityDetector
             // A short burst keeps its frames: a one-word command (« stop ») can be that short.
             if (spokenMs < MinSpeechMs) return new VadResult(VadEvent.SpeechDropped, frames, _silenceMs, VoiceMs: _voiceMs);
             return _voiceMs >= MinVoiceMs
-                ? new VadResult(VadEvent.SpeechEnded, frames, _silenceMs, VoiceMs: _voiceMs)
+                ? new VadResult(VadEvent.SpeechEnded, frames, _silenceMs, VoiceMs: _voiceMs, PauseSerial: PauseSerialNow())
                 : new VadResult(VadEvent.SpeechDropped, frames, TooQuiet: true, VoiceMs: _voiceMs); // kept for diagnosis
         }
+        if (EarlyTranscriptAfterMs > 0 && !_pauseSignaled && _silenceMs >= EarlyTranscriptAfterMs && _speechMs - _silenceMs >= MinSpeechMs)
+        {
+            // The pause is under way and the recording is long enough to be sent: let the caller transcribe it now.
+            _pauseSignaled = true;
+            int serial;
+            lock (_pauseLock) serial = ++_pauseSerial;
+            return new VadResult(VadEvent.PauseStarted, [.. _frames], _silenceMs, VoiceMs: _voiceMs, PauseSerial: serial);
+        }
         return default;
+    }
+
+    private int PauseSerialNow()
+    {
+        lock (_pauseLock) return _pauseSignaled ? _pauseSerial : 0;
     }
 
     /// <summary>Forgets any speech in progress and the preroll (keeps the noise floor and
@@ -227,6 +319,8 @@ public sealed class VoiceActivityDetector
     public void Reset()
     {
         InSpeech = false;
+        _pauseSignaled = false;
+        ClearPauseOverride();
         _preroll.Clear();
         _prerollMs = 0;
         _frames = [];

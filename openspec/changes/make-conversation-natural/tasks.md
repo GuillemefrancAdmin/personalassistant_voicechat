@@ -24,15 +24,15 @@
 
 ## 2. Smarter end of turn
 
-- [ ] 2.1 **`TurnEnding.Classify`.** Add it in Core (`Finished` / `Continues` / `Unknown`, with the French connector list from design.md). Verify with Core tests: « Quelle est la capitale du Japon ? » is Finished; « Je voudrais savoir si euh » and « …le prix de la » are Continues; « Bonjour » is Unknown.
-- [ ] 2.2 **VAD signals.** Add a `PauseStarted` signal to `VoiceActivityDetector` once a pause passes `EARLY_TRANSCRIPT_AFTER_MS` (250, 0 = off), carrying the frames so far. Add a caller-set `PauseOverrideMs`, cleared when speech resumes. Add `EARLY_TRANSCRIPT_AFTER_MS` and `TURN_CONTINUES_PAUSE_MS` (1500) to `AppSettings`. Verify with Core tests: the signal fires once per pause; the override shortens or extends the required pause; resumed speech clears it; 0 disables the signal.
-- [ ] 2.3 **Early transcript in the view model.**
+- [x] 2.1 **`TurnEnding.Classify`.** Add it in Core (`Finished` / `Continues` / `Unknown`, with the French connector list from design.md). Verify with Core tests: « Quelle est la capitale du Japon ? » is Finished; « Je voudrais savoir si euh » and « …le prix de la » are Continues; « Bonjour » is Unknown.
+- [x] 2.2 **VAD signals.** Add a `PauseStarted` signal to `VoiceActivityDetector` once a pause passes `EARLY_TRANSCRIPT_AFTER_MS` (150, 0 = off), carrying the frames so far. Add a caller-set `PauseOverrideMs`, cleared when speech resumes. Add `EARLY_TRANSCRIPT_AFTER_MS` and `TURN_CONTINUES_PAUSE_MS` (1500) to `AppSettings`. Verify with Core tests: the signal fires once per pause; the override shortens or extends the required pause; resumed speech clears it; 0 disables the signal.
+- [x] 2.3 **Early transcript in the view model.**
   - On `PauseStarted` with Whisper selected, start one early transcription, cancelling the previous one on resumed speech.
   - Apply `TurnEnding` to the pause and report `pause_adjusted` (reason, ms).
   - At `SpeechEnded`, hand the transcript task to `ProcessAudioAsync` when no speech followed it, and fall back to a full transcription on failure.
 
   Verify with a Core test of the reuse rule (a fake STT counts calls: one call when the pause ends cleanly, two when speech resumed after it), plus a manual hands-free run where `app.log` shows `question_ms` near 0 for a finished question.
-- [ ] 2.4 **Docs.** Document `EARLY_TRANSCRIPT_AFTER_MS` and `TURN_CONTINUES_PAUSE_MS` in the README and `.env.example`. Verify the table rows exist.
+- [x] 2.4 **Docs.** Document `EARLY_TRANSCRIPT_AFTER_MS` and `TURN_CONTINUES_PAUSE_MS` in the README and `.env.example`. Verify the table rows exist.
 
 ## 3. Instant acknowledgement
 

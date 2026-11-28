@@ -54,19 +54,19 @@ The app knows exactly what it plays. `ScheduledMixer` publishes a short history 
 
 **Transcribing a barge-in before deciding.** A barge-in recording always goes through Whisper before it is answered, even when Gemma is the transcriber, because the echo check needs text. When the Whisper route is unavailable, the transcript check is skipped and only the level gate applies.
 
-### 2. Early transcript at 250 ms of pause
+### 2. Early transcript at 150 ms of pause
 
-**What the VAD exposes.** It gets a `PauseStarted(frames so far)` signal when the silence first passes 250 ms (`EarlyTranscriptAfterMs`). It also exposes a caller-set `PauseOverrideMs` that replaces `RequiredPauseMs` for the current pause, cleared when speech resumes.
+**What the VAD exposes.** It gets a `PauseStarted(frames so far)` signal when the silence first passes 150 ms (`EarlyTranscriptAfterMs`). It also exposes a caller-set `PauseOverrideMs` that replaces `RequiredPauseMs` for the current pause, cleared when speech resumes.
 
 **The flow** (view model, off the capture thread):
 1. It starts `whisper.TranscribeAsync` on the frames so far.
 2. `TurnEnding.Classify(text)` returns `Finished` (ends with `.`, `?`, `!` or `…` after a non-connector word), `Continues` (the last word is in a French connector list: et, mais, ou, donc, parce, que, qui, si, de, du, des, le, la, les, un, une, à, au, pour, avec, euh, hum, alors, puis, comme), or `Unknown`.
 3. `Finished` sets `PauseOverrideMs = ShortPauseMs`, `Continues` sets 1,500 ms (`TurnContinuesPauseMs`), and `Unknown` leaves the pause alone.
-4. The task is kept with the frame count it covered.
+4. The task is kept with the pause's number. **The turn waits for it:** the detector holds the pause (`HoldPause`) until the transcript settles (`ReleasePause`: arrived, failed or cancelled), at most `MaxHoldMs` (500 ms) past the required pause. Without the hold, a transcript arriving just after the pause ended could not extend it (seen 2026-11-28 with a 650 ms pause: « …si » arrived at 661 ms, the question was cut in two). The wait costs nothing: the question needs the transcript anyway, and it was already running.
 
 **Reusing it.** At `SpeechEnded`, if the kept task covers every voiced frame (no speech after it), `ProcessAudioAsync` gets the transcript task instead of transcribing. If it failed, or speech followed, the transcription runs as today.
 
-**Why 250 ms?** It is shorter than every short pause (500 or 650 ms), so a 0.6 s Whisper call mostly overlaps the pause. It is also longer than the gaps between syllables (under 100 ms) and most breaths, which keeps wasted calls low.
+**Why 150 ms?** Measured on 2026-11-28: Whisper answers 0.5–0.6 s after it is asked, so a call started at 250 ms came back 750–830 ms into the pause: only about 70 ms inside the 900 ms pause, and after the 650 ms short pause. At 150 ms it comes back at about 730 ms. That is still too late to shorten a 650 ms pause, but early enough to extend a 900 ms one and to shorten a 900 ms one that the level rule did not recognise as a finished ending. The main gain does not depend on this: the question is already transcribed when the pause ends (`question_ms` about 0 against about 600 ms). 150 ms is still above the gaps between syllables (under 100 ms), so wasted calls stay limited to real pauses between phrases; `EARLY_TRANSCRIPT_AFTER_MS` tunes it.
 
 **Alternatives.**
 - A level-only « falling ending », which is today's proxy. It can't hear « et… ».
@@ -101,7 +101,7 @@ On a barge-in that replaces the answer, the view model takes `PlayedText` at the
 - **Reporting.** `get_state` gets `acknowledge` and `echoGainDb`. The new events go through the existing `Report(...)`.
 - **New `.env` settings:**
   - `ECHO_MARGIN_DB` (10).
-  - `EARLY_TRANSCRIPT_AFTER_MS` (250, 0 = off).
+  - `EARLY_TRANSCRIPT_AFTER_MS` (150, 0 = off).
   - `TURN_CONTINUES_PAUSE_MS` (1500).
 
 ## Risks / Trade-offs

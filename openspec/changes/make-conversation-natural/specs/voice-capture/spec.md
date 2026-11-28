@@ -92,11 +92,15 @@ A hands-free recording that started while the assistant was speaking SHALL be dr
 - **THEN** the recording is not echo and is answered as a new question
 
 ### Requirement: Turn ending
-In hands-free mode with Whisper as the transcriber, once a pause reaches 250 ms the recording so far SHALL be transcribed. A transcript ending in a finished sentence SHALL end the turn at the short pause. One ending with a word that announces more (a conjunction, a preposition, an article, « euh ») SHALL extend the pause to 1,500 ms. New speech SHALL discard it.
+In hands-free mode with Whisper as the transcriber, once a pause reaches 150 ms the recording so far SHALL be transcribed, and the turn SHALL wait for that transcript, at most 500 ms past the required pause. A finished sentence SHALL end the turn at the short pause (at once when that has passed); one ending with a word that announces more (a conjunction, a preposition, an article, « euh ») SHALL extend the pause to 1,500 ms. New speech SHALL discard it.
 
 #### Scenario: Finished question
-- **WHEN** Réactivité is Équilibré, the user says « Quelle est la capitale du Japon » and stops, and the early transcript is « Quelle est la capitale du Japon ? »
-- **THEN** the recording is submitted at the 650 ms pause, and an agent receives `pause_adjusted` with `reason: "finished"`
+- **WHEN** Réactivité is Équilibré with a 650 ms short pause, and the user says « Quelle est la capitale du Japon ? » and stops, and the transcript arrives 700 ms into the pause
+- **THEN** the turn was held for it and is submitted at once, with the question already transcribed
+
+#### Scenario: Transcript slower than the cap
+- **WHEN** the early transcript has not arrived 500 ms past the required pause
+- **THEN** the turn ends anyway, no `pause_adjusted` is sent, and the question uses the transcript when it is ready (see speech-transcription, Early transcript reused)
 
 #### Scenario: Thinking mid-sentence
 - **WHEN** the user says « Je voudrais savoir si… euh » and stops for 1 s, then goes on « …il pleut demain »

@@ -50,6 +50,12 @@ public sealed record AppSettings
     /// <summary>Hands-free: while the assistant speaks, speech must start this many dB above the echo its own voice is
     /// expected to make at the microphone (learned while it talks); 0 = only the fixed margin above the noise floor.</summary>
     public double EchoMarginDb { get; init; } = 10;
+    /// <summary>Hands-free with Whisper: once a pause lasts this many ms, the recording so far is transcribed, so the
+    /// transcript is ready when the pause ends and its ending can tune the pause; 0 = off.</summary>
+    public int EarlyTranscriptAfterMs { get; init; } = 150;
+    /// <summary>Hands-free: the pause (ms) used when the early transcript ends on a word that announces more
+    /// (« et », « parce que », « euh »…).</summary>
+    public int TurnContinuesPauseMs { get; init; } = 1500;
     /// <summary>« Réactivité » Équilibré skips the speculative continuation once the relay model's recent first
     /// tokens come within this many ms (it then hears the opener and continues it cleanly); 0 = always speculate.</summary>
     public int RelayFastMs { get; init; } = 1500;
@@ -299,6 +305,8 @@ public sealed record AppSettings
             ContinueReasoningEffort = Str("CONTINUE_REASONING_EFFORT", d.ContinueReasoningEffort).Trim(),
             RelayMaxWords = ReqInt("RELAY_MAX_WORDS", d.RelayMaxWords),
             EchoMarginDb = NonNegative("ECHO_MARGIN_DB", (int)d.EchoMarginDb),
+            EarlyTranscriptAfterMs = NonNegative("EARLY_TRANSCRIPT_AFTER_MS", d.EarlyTranscriptAfterMs),
+            TurnContinuesPauseMs = Positive("TURN_CONTINUES_PAUSE_MS", d.TurnContinuesPauseMs),
             RelayFastMs = NonNegative("RELAY_FAST_MS", d.RelayFastMs),
             VadPauseRapideMs = Positive("VAD_PAUSE_RAPIDE_MS", d.VadPauseRapideMs),
             VadPauseNormalMs = Positive("VAD_PAUSE_NORMAL_MS", d.VadPauseNormalMs),
