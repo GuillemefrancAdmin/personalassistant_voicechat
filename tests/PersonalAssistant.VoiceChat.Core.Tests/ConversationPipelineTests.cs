@@ -74,7 +74,7 @@ public class ConversationPipelineTests
         var s = settings ?? Settings();
         var http = new HttpClient(r.Handler);
         var pipeline = new AnswerPipeline(new LiteLlmClient(http, s.LiteLlmBaseUrl, ""), s, new FakeTimeProvider(Now),
-            new WebSearchClient(http, s.LiteLlmBaseUrl, "", s.WebSearchTool, 5));
+            new WebSearchClient(http, s.LiteLlmBaseUrl, "", s.WebSearchTool, 5), reactivity: Reactif.Qualite);
         var events = new List<PipelineEvent>();
         await foreach (var e in pipeline.RunAsync(req)) events.Add(e);
         return events;

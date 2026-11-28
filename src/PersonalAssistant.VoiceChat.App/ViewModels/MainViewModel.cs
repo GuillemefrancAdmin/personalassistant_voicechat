@@ -34,6 +34,7 @@ public sealed record VoiceOption(string Id, string Display, string Group);
 
 /// <summary>A Découpage choice.</summary>
 public sealed record ChunkingOption(string Id, string Label, string Help);
+public sealed record ReactivityOption(string Id, string Label, string Help);
 
 /// <summary>Application state and behaviour (port of the web UI's main component).</summary>
 public sealed partial class MainViewModel : ObservableObject, IDisposable
@@ -161,6 +162,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var prefs = UserPreferences.Load(preferencesPath);
         Voice = prefs.Voice ?? "";
         TtsChunkingId = prefs.Chunking;
+        ReactivityId = prefs.Reactivity;
+        VoicesUrl = prefs.VoicesUrl ?? settings.VoicesUrl;
         Expressive = prefs.Expressive;
         Relay = prefs.Relay;
         WebSearch = prefs.WebSearch;
@@ -413,6 +416,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ChecksAreRunning = false;
         _checksTask = null;
         if (run is null) return;
+        // The « relais spéculatif » check decides whether the pipeline may open the continuation early.
+        if (run.Steps.FirstOrDefault(s => s.Id == CheckIds.RelaySpeculative) is { Skipped: false } probe)
+            _pipeline.SpeculativeSupported = probe.Ok;
         ChecksRun = run;
         Checks = [.. run.Steps.Select(s => new CheckLine(s.Id, DiagnosticsLabels.For(s.Id), DiagnosticsLabels.Status(s),
             !s.Ok && !s.Skipped, s.Skipped, s.Skipped ? DiagnosticsLabels.SkippedReason(s) : s.Error ?? "")
@@ -691,6 +697,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public event Action<ExchangeViewModel>? PlayingEntryChanged;
     public ObservableCollection<VoiceOption> Voices { get; } = [];
     public IReadOnlyList<ChunkingOption> ChunkingOptions { get; } = [.. TtsChunking.All.Select(c => new ChunkingOption(c.Id, c.Label, c.Help))];
+    public IReadOnlyList<ReactivityOption> ReactivityOptions { get; } = [.. Reactif.All.Select(c => new ReactivityOption(c.Id, c.Label, c.Help))];
 
     // ---- Observable state ---------------------------------------------------------------
 
@@ -869,8 +876,36 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(WaveformActive), nameof(IsSpeechDetected), nameof(IsListeningIdle), nameof(ShowSmallWaveform))]
     public partial VadState VadState { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ChunkingHelp))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ChunkingHelp), nameof(ReactivityHelp))]
     public partial string TtsChunkingId { get; set; } = TtsChunking.Sentences;
+
+    /// <summary>« Réactivité »: rapide / equilibre / qualite (<see cref="Reactif"/>).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ReactivityHelp), nameof(IsRapide), nameof(IsEquilibre), nameof(IsQualite))]
+    public partial string ReactivityId { get; set; } = Reactif.Equilibre;
+
+    /// <summary>Where the voice list is read from: <c>VOICE_STUDIO_VOICES_URL</c>, or what an agent set with
+    /// <c>voices_url</c>. Speech itself goes through the LiteLLM endpoint.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ConfigSummary))]
+    public partial string VoicesUrl { get; set; } = AppSettings.DefaultVoicesUrl;
+
+    /// <summary>The segmented « Réactivité » control: each button sets the id, and reading it keeps them exclusive.</summary>
+    public bool IsRapide
+    {
+        get => ReactivityId == Reactif.Rapide;
+        set { if (value) ReactivityId = Reactif.Rapide; }
+    }
+
+    public bool IsEquilibre
+    {
+        get => ReactivityId == Reactif.Equilibre;
+        set { if (value) ReactivityId = Reactif.Equilibre; }
+    }
+
+    public bool IsQualite
+    {
+        get => ReactivityId == Reactif.Qualite;
+        set { if (value) ReactivityId = Reactif.Qualite; }
+    }
 
     [ObservableProperty]
     public partial string Voice { get; set; } = "";
@@ -918,6 +953,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         : IsRecording ? "Arrêter et envoyer" : "Enregistrer";
     public string DurationText => $"{Duration / 60:00}:{Duration % 60:00}";
     public string ChunkingHelp => TtsChunking.All.FirstOrDefault(c => c.Id == TtsChunkingId).Help ?? "";
+    public string ReactivityHelp => Reactif.All.FirstOrDefault(c => c.Id == ReactivityId).Help ?? "";
     public string LiveLabel => $"Live transcription (every {LiveIntervalMs / 1000}s while recording)";
 
     public string StatusText =>
@@ -936,7 +972,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         $"Modèle avancé (relais) : {(Settings.RelayAvailable ? Settings.ContinueModel : "désactivé")}\n" +
         $"Recherche web : {(Settings.WebSearchConfigured ? Settings.WebSearchTool : "désactivée (WEB_SEARCH_TOOL vide)")}\n" +
         $"Reconnaissance des voix : seuil {StatsPresenter.FormatScore(Settings.SpeakerThreshold)}, modèle {System.IO.Path.GetFileName(Settings.SpeakerModel)}\n" +
-        $"Voice Studio : {Settings.VoiceStudioUrl}\n" +
+        $"Voix (synthèse) : {Settings.LiteLlmBaseUrl}/audio/speech\n" +
+        $"Liste des voix : {VoicesUrl}\n" +
         $"Contrôle IA : {ControlStatus}";
 
     /// <summary>The local control point: its address, or why it is not running.</summary>
@@ -976,6 +1013,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     partial void OnTtsChunkingIdChanged(string value) => QueueSave();
+    partial void OnVoicesUrlChanged(string value)
+    {
+        _voiceStudio.VoicesUrl = value;
+        QueueSave();
+    }
+
+    partial void OnReactivityIdChanged(string value)
+    {
+        _pipeline.Reactivity = value;
+        if (_vad is { } vad) ApplyPauses(vad, value);
+        QueueSave();
+    }
+
+    /// <summary>The end-of-speech pauses of « Réactivité »: Rapide ends a sentence-like ending sooner
+    /// (VAD_PAUSE_RAPIDE_MS) and keeps a shorter long pause (VAD_PAUSE_NORMAL_MS); Équilibré and Qualité keep
+    /// today's 900 ms (Équilibré's short pause is VAD_PAUSE_EQUILIBRE_MS, also 900 by default).</summary>
+    private void ApplyPauses(VoiceActivityDetector vad, string? reactivity = null)
+    {
+        switch (reactivity ?? ReactivityId)
+        {
+            case Reactif.Rapide:
+                vad.ShortPauseMs = Settings.VadPauseRapideMs;
+                vad.LongPauseMs = Settings.VadPauseNormalMs;
+                break;
+            case Reactif.Equilibre:
+                vad.ShortPauseMs = Settings.VadPauseEquilibreMs;
+                vad.LongPauseMs = VoiceActivityDetector.EndSilenceMs;
+                break;
+            default:
+                vad.ShortPauseMs = vad.LongPauseMs = VoiceActivityDetector.EndSilenceMs;
+                break;
+        }
+    }
     partial void OnExpressiveChanged(bool value) => QueueSave();
     partial void OnRelayChanged(bool value) => QueueSave();
     partial void OnWebSearchChanged(bool value) => QueueSave();
@@ -1795,6 +1865,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 {
                     if (_vad != vad) return;
                     if (interruptNow && !AnswerPaused) StopVoice(); // a paused answer waits for what is said
+                    // The assistant is speaking: the voice dips at once (a fast fade, the answer keeps its place),
+                    // and goes quiet for good only once the burst is confirmed as speech.
+                    else if (!interruptNow) _playback.Ducked = true;
                     VadState = VadState.Speech;
                 });
                 break;
@@ -1841,6 +1914,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     if (_vad != vad) return;
                     VadState = VadState.Listening;
                     if (_pausedByBargeIn) ResumeVoice(); // not speech after all: the answer goes on
+                    else if (!_playback.Paused) _playback.Ducked = false; // a knock: the voice returns on its own
                     // Too short for a question, but maybe a one-word command (« stop »).
                     if (shortBurst is { Count: > 0 }) _ = HandleShortBurstAsync(shortBurst, burstRate, burstSilence);
                 });
@@ -1901,6 +1975,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             _vad = new VoiceActivityDetector(Settings.VadMinVoiceDb);
+            ApplyPauses(_vad);
             _mic.Start();
             AppLog.Write($"listen start: rate={_mic.SampleRate} comms={_mic.CommunicationsMode}");
             VadState = VadState.Listening;
@@ -2249,6 +2324,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 Voice = string.IsNullOrEmpty(Voice) ? null : Voice,
                 Chunking = TtsChunkingId,
+                Reactivity = ReactivityId,
+                VoicesUrl = VoicesUrl == Settings.VoicesUrl ? null : VoicesUrl, // only a change is remembered
                 Expressive = Expressive,
                 Relay = Relay,
                 WebSearch = WebSearch,

@@ -38,7 +38,11 @@ public class DiagnosticsRunnerTests
     {
         var h = new FakeHandler((req, _) => Task.FromResult(req.Uri.AbsolutePath.EndsWith("/search/web-search")
             ? Json(HttpStatusCode.OK, "{\"results\":[{\"title\":\"t\",\"url\":\"https://a.ex/\",\"snippet\":\"s\"}]}")
-            : llmStatus == HttpStatusCode.OK ? Completion("Bonjour") : PlainText(llmStatus, "down")));
+            : llmStatus != HttpStatusCode.OK ? PlainText(llmStatus, "down")
+            // A stream request is the speculative probe: answer it with SSE text, as a route that
+            // accepts a partial turn does.
+            : req.IsStream ? Stream(new ScriptedStream(Sse([" Paris."])))
+            : Completion("Bonjour")));
         var http = new HttpClient(h);
         var warm = new DiagnosticsRunner(new LiteLlmClient(http, s.LiteLlmBaseUrl, ""), s, speech,
             s.WebSearchConfigured ? new WebSearchClient(http, s.LiteLlmBaseUrl, "", s.WebSearchTool, 5) : null);
@@ -71,13 +75,38 @@ public class DiagnosticsRunnerTests
 
         Assert.All(steps.Where(s => !s.Skipped), s => Assert.True(s.Ok, s.Error));
         var chats = h.Requests.Where(r => r.Uri.AbsolutePath.EndsWith("/chat/completions")).ToList();
-        Assert.Equal(["big", "gemma", "gemma"], chats.Select(r => r.Model));
+        Assert.Equal(["big", "big", "gemma", "gemma"], chats.Select(r => r.Model));
         Assert.Equal("none", chats[0].Json["reasoning_effort"]!.GetValue<string>());
-        Assert.False(chats[1].HasAudio);
-        Assert.True(chats[2].HasAudio); // Gemma last, with audio
-        Assert.All(chats, r => Assert.Equal(5, r.Json["max_tokens"]!.GetValue<int>()));
+        Assert.True(chats[1].IsStream); // the speculative probe streams a partial turn
+        Assert.False(chats[2].HasAudio);
+        Assert.True(chats[3].HasAudio); // Gemma last, with audio
+        Assert.All(chats.Where(c => !c.IsStream), r => Assert.Equal(5, r.Json["max_tokens"]!.GetValue<int>()));
         Assert.Single(h.Requests, r => r.Uri.AbsolutePath.EndsWith("/search/web-search"));
         Assert.Equal(["b55cfbdd", "3e46a72a"], speech.Voices);
+    }
+
+    [Fact]
+    public async Task The_speculative_probe_opens_a_partial_turn_and_passes_when_text_arrives()
+    {
+        // The fake route answers the probe with SSE text: the step goes ok.
+        var (warm, h) = Create(Settings(), new FakeSpeech());
+        var steps = (await warm.RunAsync(["default"])).Steps;
+        Assert.Contains(steps, s => s is { Id: CheckIds.RelaySpeculative, Ok: true });
+
+        var probe = h.Requests.Single(r => r.IsStream);
+        Assert.Equal("big", probe.Model);
+        var messages = probe.Json["messages"]!.AsArray();
+        Assert.True(messages[^2]!["partial"]!.GetValue<bool>()); // the trailing assistant turn is partial
+        Assert.Equal(8, probe.Json["max_tokens"]!.GetValue<int>());
+
+        // A route that answers with a completion and no deltas: the probe reports it failed, naming why.
+        var plain = new FakeHandler((_, _) => Task.FromResult(Completion("Bonjour")));
+        var s = Settings();
+        var warm2 = new DiagnosticsRunner(new LiteLlmClient(new HttpClient(plain), s.LiteLlmBaseUrl, ""), s, new FakeSpeech());
+        var down = (await warm2.RunAsync(["default"])).Steps;
+        var step = down.Single(st => st.Id == CheckIds.RelaySpeculative);
+        Assert.False(step.Ok);
+        Assert.Contains("rien continué", step.Error);
     }
 
     [Fact]
@@ -91,6 +120,36 @@ public class DiagnosticsRunnerTests
         Assert.Contains(steps, s => s is { Id: CheckIds.Whisper, SkippedBecause: "WHISPER_URL" });
         Assert.Contains(steps, s => s is { Id: CheckIds.WebSearch, SkippedBecause: "WEB_SEARCH_TOOL" });
         Assert.DoesNotContain(h.Requests, r => r.Uri.AbsolutePath.Contains("/search/"));
+    }
+
+    [Fact]
+    public async Task Voice_checks_are_skipped_naming_the_litellm_setting_when_speech_is_not_configured()
+    {
+        var s = new AppSettings { LiteLlmModel = "gemma", ContinueModel = "big", LiteLlmBaseUrl = "" };
+        var (warm, _) = Create(s, new FakeSpeech());
+        var steps = (await warm.RunAsync(["default"])).Steps;
+        Assert.Contains(steps, st => st is { Id: CheckIds.Voice, SkippedBecause: "LITELLM_BASE_URL" });
+        Assert.DoesNotContain(steps, st => st.Name.StartsWith("voice default"));
+    }
+
+    [Fact]
+    public async Task Proxy_500_behind_the_voice_check_fails_it_with_the_proxy_message()
+    {
+        // The real client against a proxy that cannot reach the synthesis service: the check fails naming the answer.
+        var s = Settings();
+        var h = new FakeHandler((req, _) => Task.FromResult(req.Uri.AbsolutePath.EndsWith("/audio/speech")
+            ? Json(HttpStatusCode.InternalServerError, """{"error":{"message":"litellm.InternalServerError: connection refused"}}""")
+            : req.IsStream ? Stream(new ScriptedStream(Sse([" Paris."]))) : Completion("Bonjour")));
+        var http = new HttpClient(h);
+        var warm = new DiagnosticsRunner(new LiteLlmClient(http, s.LiteLlmBaseUrl, ""), s, new VoiceStudioClient(http, s));
+        var run = await warm.RunAsync(["default"]);
+
+        var voice = Assert.Single(run.Steps, st => st.Id.StartsWith(CheckIds.Voice));
+        Assert.False(voice.Ok);
+        Assert.Contains("Voice Studio 500", voice.Error);
+        Assert.Contains("connection refused", voice.Error);
+        Assert.Contains(h.Requests, r => r.Uri.AbsolutePath.EndsWith("/audio/speech") && r.Uri.Host == "localaitools" && r.Uri.Port == 4000);
+        Assert.Equal(1, run.FailedCount);
     }
 
     [Fact]

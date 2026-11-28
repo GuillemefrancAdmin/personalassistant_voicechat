@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace PersonalAssistant.VoiceChat.Core.Configuration;
@@ -21,11 +21,41 @@ public static class TtsChunking
     public static bool IsKnown(string? id) => id is Sentences or First or Block;
 }
 
+/// <summary>« Réactivité »: how eager the answer pipeline is for speed over depth.</summary>
+public static class Reactif
+{
+    public const string Rapide = "rapide";
+    public const string Equilibre = "equilibre";
+    public const string Qualite = "qualite";
+
+    /// <summary>The pipeline setting's id ("1"/"2"/"3") for a stored Réactivité; unknown ids read Équilibré.</summary>
+    public static string PipelineId(string? id) => id switch
+    {
+        Rapide => "1",
+        Qualite => "3",
+        _ => "2",
+    };
+
+    /// <summary>(id, label, help) in display order.</summary>
+    public static readonly IReadOnlyList<(string Id, string Label, string Help)> All =
+    [
+        (Rapide, "Rapide", "Réponse la plus rapide : pause plus courte pour envoyer la question, relais commencé d'avance, et modèle de relais plus petit si CONTINUE_MODEL_FAST est fixé."),
+        (Equilibre, "Équilibré", "Comme aujourd'hui, mais le relais du modèle avancé est demandé en parallèle de l'introduction : la suite arrive pendant qu'elle est encore lue."),
+        (Qualite, "Qualité", "Comportement habituel, pause complète de 900 ms : le relais n'est demandé qu'une fois l'introduction terminée."),
+    ];
+
+    public static bool IsKnown(string? id) => id is Rapide or Equilibre or Qualite;
+}
+
 /// <summary>UI choices remembered between runs.</summary>
 public sealed record UserPreferences
 {
     public string? Voice { get; init; }
     public string Chunking { get; init; } = TtsChunking.Sentences;
+    /// <summary>« Réactivité »: "rapide", "equilibre" (default) or "qualite" (<see cref="Reactif"/>).</summary>
+    public string Reactivity { get; init; } = Reactif.Equilibre;
+    /// <summary>Where the voice list is read from, when the user changed it (null: <c>VOICE_STUDIO_VOICES_URL</c>).</summary>
+    public string? VoicesUrl { get; init; }
     public bool Expressive { get; init; } = true;
     // Relay became on by default: stored under a new key so files saved with the old
     // default (false) start on, like the web UI's ".v2" storage key.
@@ -87,8 +117,8 @@ public sealed record UserPreferences
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    /// <summary>Loads the file; a missing or unreadable file gives the defaults,
-    /// and an unknown chunking value falls back to "sentences".</summary>
+    /// <summary>Loads the file; a missing or unreadable file gives the defaults, and an unknown
+    /// chunking or reactivity value falls back to its default ("sentences", "equilibre").</summary>
     public static UserPreferences Load(string path)
     {
         // The app was renamed from Gemma4Transcribe: read the old file until the first save.
@@ -105,7 +135,10 @@ public sealed record UserPreferences
         {
             prefs = new();
         }
-        return TtsChunking.IsKnown(prefs.Chunking) ? prefs : prefs with { Chunking = TtsChunking.Sentences };
+        if (!TtsChunking.IsKnown(prefs.Chunking)) prefs = prefs with { Chunking = TtsChunking.Sentences };
+        if (!Reactif.IsKnown(prefs.Reactivity)) prefs = prefs with { Reactivity = Reactif.Equilibre };
+        if (prefs.VoicesUrl is not null && AppSettings.NormalizeUrl(prefs.VoicesUrl) is null) prefs = prefs with { VoicesUrl = null };
+        return prefs;
     }
 
     public void Save(string path)

@@ -74,6 +74,10 @@ public sealed class AssistantControlAdapter : IAssistantController
             throw new ControlException("mode cannot change while a recording or an answer is in progress (as in the window).");
         if (o.Chunking is { } chunking && TtsChunking.All.All(c => c.Id != chunking))
             throw new ControlException($"chunking \"{chunking}\" is not valid: use one of {string.Join(", ", TtsChunking.All.Select(c => c.Id))}.");
+        if (o.Reactivity is { } reactivity && !Reactif.IsKnown(reactivity))
+            throw new ControlException($"reactivity \"{reactivity}\" is not valid: use one of {string.Join(", ", Reactif.All.Select(c => c.Id))}.");
+        if (o.VoicesUrl is { } voicesUrl && AppSettings.NormalizeUrl(voicesUrl) is null)
+            throw new ControlException($"voices_url \"{voicesUrl}\" is not valid: use an absolute http(s) address such as http://localaitools:3900.");
         VoiceOption? voice = null;
         if (o.Voice is { } wanted)
         {
@@ -103,6 +107,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.RecognizeSpeakers is { } recognize) _vm.RecognizeSpeakers = recognize;
         if (o.Expressive is { } expressive) _vm.Expressive = expressive;
         if (o.Chunking is { } c) _vm.TtsChunkingId = c;
+        if (o.Reactivity is { } reactivity) _vm.ReactivityId = reactivity;
+        if (o.VoicesUrl is { } newVoicesUrl) _vm.VoicesUrl = AppSettings.NormalizeUrl(newVoicesUrl)!;
         if (voice is not null) _vm.Voice = voice.Id;
         if (o.Live is { } live) _vm.LiveEnabled = live;
         if (o.HandsFree is { } hf) _vm.HandsFree = hf;
@@ -406,6 +412,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         Expressive = _vm.Expressive,
         Chunking = _vm.TtsChunkingId,
         ChunkingOptions = [.. TtsChunking.All.Select(c => c.Id)],
+        Reactivity = _vm.ReactivityId,
+        ReactivityOptions = [.. Reactif.All.Select(c => c.Id)],
+        VoicesUrl = _vm.VoicesUrl,
         Voice = string.IsNullOrEmpty(_vm.Voice) ? null : _vm.Voice,
         Voices = [.. _vm.Voices.Select(v => new ControlVoice(v.Id, Name(v)))],
         Live = _vm.LiveEnabled,

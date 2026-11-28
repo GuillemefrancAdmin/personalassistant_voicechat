@@ -22,7 +22,7 @@ Microphone (WASAPI, communications device)
               └─► Gemma 4 server with audio input (llama.cpp llama-server)
 
 Answer text, chunk by chunk
-  └─► Voice Studio  /v1/audio/speech  (streamed PCM)
+  └─► LiteLLM  /v1/audio/speech  (route voicestudio-tts → Voice Studio, PCM)
         └─► one always-open WASAPI output, chunks scheduled back to back
 ```
 
@@ -108,7 +108,9 @@ In the middle of the record card the assistant has a 3D head (**Visage animé** 
 | --- | --- | --- |
 | **Phrase par phrase** (default) | The first clause, then one request per sentence | The earliest first sound; a cut at every sentence |
 | **1re phrase + reste** | The first sentence, then the rest once the answer is complete | One cut; the first sound comes after the first sentence |
-| **Tout d'un coup** | The whole answer once it is complete | No cut, the most natural; the first sound comes last |
+| **Tout d'un coup** | The whole answer once it is complete | No cut, the most natural; the first sound comes last |
+
+- **Réactivité** (Rapide / Équilibré / Qualité, remembered, `set_options reactivity`): how eager the answer is for speed. **Qualité** keeps the serial relay: the stronger model starts only once Gemma's opening is final. **Équilibré** (default) opens the stronger model's request as soon as the question is ready, in parallel with the opening, so its wait overlaps the opening's playback; the opening is prepended and any repetition is dropped. **Rapide** adds the optional `CONTINUE_MODEL_FAST` route (falls back to `CONTINUE_MODEL`) and, in hands-free mode, submits after `VAD_PAUSE_RAPIDE_MS` (500 ms) when your voice fell away like the end of a sentence, `VAD_PAUSE_NORMAL_MS` (700 ms) otherwise, instead of 900 ms. In every level, speech detected over the assistant ducks its voice within 80 ms; it goes quiet once the speech is confirmed, and returns on its own after a knock. The « Vérifications » view has a « Relais spéculatif » line: when the route cannot continue a partial turn, the order stays serial whatever the choice. The stats line and the Journal show `continueOpenMs`.
 
 - **Expressions (rires, soupirs…)**: asks Gemma for spoken-style French with Voice Studio sound tags (`[laughter]`, `[sigh]`…), which OmniVoice performs instead of reading. The tags are hidden on screen.
 - **Serveur** (activity bar): the active configuration (keys never shown), the web search setting and the live-preview toggle. **Voix reconnues** has its own icon.
@@ -186,7 +188,7 @@ When the app starts (in Répondre mode with reading aloud), it loads every model
 | Reconnaissance des voix / (fichier) | the ONNX model at `SPEAKER_MODEL`, and its profile file | « Reconnaître les voix » off |
 | Commandes vocales (fichier) | the Vosk folder at `COMMAND_MODEL` (it must contain `am\`) | « Commandes vocales » off |
 | Recherche web | `WEB_SEARCH_TOOL` on the LiteLLM proxy | `WEB_SEARCH_TOOL` empty |
-| Voix (Voice Studio) | Voice Studio, one synthesis per voice (startup: every voice offered; on demand: the one in use) | `VOICE_STUDIO_URL` empty |
+| Voix (Voice Studio) | Voice Studio, one synthesis per voice (startup: every voice offered; on demand: the one in use) | `LITELLM_BASE_URL` empty |
 | Point de contrôle | the control port answering (see below) | `CONTROL_MCP_ENABLED` off |
 
 A line is red when it failed, and says why: a missing file names the path looked for, an unset variable names the variable. The last line counts what is ok, failed or not configured, and says whether the app can transcribe and answer — which answers « does my app work at all ». A run never stops a question in progress, takes a few seconds, and clicking again while one is going joins it instead of starting a second. Startup's result is kept: opening the view right after a failed start shows what startup found, with its date.
@@ -195,7 +197,7 @@ A line is red when it failed, and says why: a missing file names the path looked
 
 **Journal** (activity bar) shows `%LOCALAPPDATA%\PersonalAssistantVoiceChat\app.log` inside the window: the path in the header, the most recent 500 lines newest first, and how many older lines are hidden. Lines the app wrote as failures are red (`failed (`, `send failed`, `unreachable`, `Whisper:`, `HTTP 4xx/5xx`, `modèle introuvable`, `Exception`, `erreur`). **Rafraîchir** reads the file again without leaving the view, so a problem still going can be followed.
 
-**Copier** puts the log on the clipboard as plain text, ready to paste into another AI chat: the newest lines first, capped at 200 ko, with a first line saying how many lines were kept. **Key values never appear in it**: every value of `*_API_KEY`, `CONTROL_MCP_TOKEN` and `VOICE_STUDIO_API_KEY` is replaced by `…`, as is any `NOM_API_KEY=…` written in the log — so what you paste can be shared safely. The same text, with the same hiding, comes back from `get_log`.
+**Copier** puts the log on the clipboard as plain text, ready to paste into another AI chat: the newest lines first, capped at 200 ko, with a first line saying how many lines were kept. **Key values never appear in it**: every value of `*_API_KEY` and `CONTROL_MCP_TOKEN` is replaced by `…`, as is any `NOM_API_KEY=…` written in the log — so what you paste can be shared safely. The same text, with the same hiding, comes back from `get_log`.
 
 ### Configuration (`.env`)
 
@@ -247,9 +249,8 @@ A line is red when it failed, and says why: a missing file names the path looked
 | `SPEAKER_MIN_AUDIO_MS` | `1000` | Recordings with less speech than this are not identified |
 | `SPEAKER_GREET_PROMPT` | Greeting prompt | Added to the system prompt when a known speaker is greeted; `{name}` is the first name |
 | `SPEAKER_CONTEXT_PROMPT` | Name-as-context prompt | Added when the speaker is known but not greeted |
-| `VOICE_STUDIO_URL` | `http://localaitools:3900` | Voice Studio server |
-| `VOICE_STUDIO_API_KEY` | *(empty)* | The server's `OMNIVOICE_API_KEY`, if it sets one |
-| `VOICE_STUDIO_MODEL` | `omnivoice` | `omnivoice` speaks French and uses cloned voices; `tts-1` uses whatever engine is active |
+| `VOICE_STUDIO_VOICES_URL` | `http://localaitools:3900` | Where the voice list is read from: Voice Studio itself, because LiteLLM does not serve it (port 3900 stays on loopback; use this PC's Tailscale address from another machine). Speech itself goes through `LITELLM_BASE_URL` with `LITELLM_API_KEY`. `set_options voices_url` changes it |
+| `VOICE_STUDIO_MODEL` | `voicestudio-tts` | The proxy's name for speech; LiteLLM rejects any other. The engine (OmniVoice, …) is chosen on the server (`POST /engines/select`), not here. `VOICE_STUDIO_URL` and `VOICE_STUDIO_API_KEY` are no longer read |
 | `VOICE_STUDIO_VOICE` | `default` | Voice used until one is picked |
 | `VOICE_STUDIO_VOICES` | *(empty)* | Voices offered (names or ids, comma-separated). Empty = every Voice Studio voice |
 | `VOICE_STUDIO_LANGUAGE` | `fr` | Language of the spoken answers (ISO 639-1); empty lets Voice Studio guess |
@@ -280,7 +281,7 @@ claude mcp add --transport http personalassistant http://127.0.0.1:8765/mcp --he
 | Tool | What it does |
 | --- | --- |
 | `get_state` | Mode, options, voice and voices offered, hands-free state (off / listening / speech), whether an answer is being generated or spoken, the pending search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, `cite_memory`, `auto_search`, `show_web_view`, `voice_commands` with `command_model_available` (and why not), `paused`, `asleep`, `web_view` (whether the panel is shown, with its page's title and address, and whether it is enlarged), `browse_pages` and whether the browser is available (`browser_status` says why not), and the last check run: `checks_running`, `checks_at`, `checks_failed` with their French names in `checks_failed_names` |
-| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free, animated face) and start or stop listening. Also `face_model` (`female`, `male`, or the path of a `.vrm` / `.glb` file, refused with the window's reason when it cannot be used), `side_view` (`conversations`, `settings`, `voices`, `server`, `diagnostics`, `journal`; opens the side bar), `side_bar`, `history_pane`, `cite_memory` (« Citer la mémoire »), `browse_pages` (« Lire les pages web »), `auto_search` (« Recherche automatique »), `show_web_view` (« Afficher la page web ») and `voice_commands` (« Commandes vocales »). Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
+| `set_options` | Change any option of the window (mode, reading aloud, relay, web search, conversation, speaker recognition, expressions, Découpage, voice, live preview, hands-free, animated face) and start or stop listening. Also `face_model` (`female`, `male`, or the path of a `.vrm` / `.glb` file, refused with the window's reason when it cannot be used), `side_view` (`conversations`, `settings`, `voices`, `server`, `diagnostics`, `journal`; opens the side bar), `side_bar`, `history_pane`, `cite_memory` (« Citer la mémoire »), `browse_pages` (« Lire les pages web »), `auto_search` (« Recherche automatique »), `show_web_view` (« Afficher la page web ») `voice_commands` (« Commandes vocales »), `transcription` (`whisper` or `gemma`), `reactivity` (`rapide`, `equilibre`, `qualite`) and `voices_url` (where the voice list is read from). Remembered like a click; refused with the option's name when invalid, and refused while busy for the mode, as in the window |
 | `ask_text` | Ask a question as text (Répondre mode): answered like a spoken one (relay, web search and « oui » / « non », conversation, reading aloud, history), without transcription. `wait=true` returns the answer, its stats, its long-term memories (tag, text, cited) and the web pages read (title, url) |
 | `ask_audio` | Send a WAV (PCM 16-bit or float 32-bit, mono or stereo, 16 kHz or more, at most 60 s) by path or base64. `as=recording`: processed like push-to-record. `as=microphone`: played in real time into the voice detection in place of the microphone (listening must be on), to test speech start, barge-in and dropped bursts; the real microphone is ignored meanwhile |
 | `stop` | Same as Arrêter / Escape |

@@ -8,7 +8,7 @@
 # The keys are therefore inside the installer: keep it on your own machines.
 # -StripKeys empties every *_API_KEY instead.
 #
-# The server addresses (LITELLM_BASE_URL, VOICE_STUDIO_URL, WHISPER_URL) get this PC's Tailscale IPv4
+# The server addresses (LITELLM_BASE_URL, VOICE_STUDIO_VOICES_URL, WHISPER_URL) get this PC's Tailscale IPv4
 # as their host, so an install on another PC of the tailnet reaches the servers even when
 # the name used here (for example localaitools, from this PC's hosts file) doesn't exist
 # there. -ServerHost picks another host; -KeepServerHost keeps the addresses unchanged.
@@ -79,12 +79,12 @@ if (-not $KeepServerHost -and -not $ServerHost) {
 }
 $lines = Get-Content $source -Encoding UTF8 | ForEach-Object {
     if ($StripKeys -and $_ -match '^\s*([A-Z0-9_]*_API_KEY)\s*=') { "$($Matches[1])=" }
-    elseif (-not $KeepServerHost -and $ServerHost -and $_ -match '^\s*(LITELLM_BASE_URL|VOICE_STUDIO_URL|WHISPER_URL)\s*=\s*(https?://)([^:/]+)(.*)$') {
+    elseif (-not $KeepServerHost -and $ServerHost -and $_ -match '^\s*(LITELLM_BASE_URL|VOICE_STUDIO_VOICES_URL|WHISPER_URL)\s*=\s*(https?://)([^:/]+)(.*)$') {
         "$($Matches[1])=$($Matches[2])$ServerHost$($Matches[4])"
     }
     else { $_ }
 }
-$lines | Where-Object { $_ -match '^(LITELLM_BASE_URL|VOICE_STUDIO_URL|WHISPER_URL)=' } | ForEach-Object { Write-Host "  $_" }
+$lines | Where-Object { $_ -match '^(LITELLM_BASE_URL|VOICE_STUDIO_VOICES_URL|WHISPER_URL)=' } | ForEach-Object { Write-Host "  $_" }
 $template = Join-Path $appOut 'env.template'
 # UTF-8 with BOM: Inno Setup reads it as UTF-8, and the app's .env reader accepts the BOM.
 [IO.File]::WriteAllLines($template, [string[]]$lines, (New-Object Text.UTF8Encoding $true))

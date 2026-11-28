@@ -95,7 +95,7 @@ public class WebSearchPipelineTests
         var http = new HttpClient(fake.Handler);
         var pipeline = new AnswerPipeline(
             new LiteLlmClient(http, s.LiteLlmBaseUrl, s.LiteLlmApiKey), s, time ?? new FakeTimeProvider(Now),
-            new WebSearchClient(http, s.LiteLlmBaseUrl, s.LiteLlmApiKey, s.WebSearchTool, s.WebSearchMaxResults));
+            new WebSearchClient(http, s.LiteLlmBaseUrl, s.LiteLlmApiKey, s.WebSearchTool, s.WebSearchMaxResults), reactivity: Reactif.Qualite);
         var events = new List<PipelineEvent>();
         await foreach (var e in pipeline.RunAsync(req)) events.Add(e);
         return events;

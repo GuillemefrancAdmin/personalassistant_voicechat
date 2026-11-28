@@ -157,7 +157,7 @@ public class MemorySourcesTests
         var http = new HttpClient(h);
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 20, 15, 0, 0, TimeSpan.Zero));
         var pipeline = new AnswerPipeline(new LiteLlmClient(http, s.LiteLlmBaseUrl, ""), s, time,
-            new Search.WebSearchClient(http, s.LiteLlmBaseUrl, "", s.WebSearchTool, 5));
+            new Search.WebSearchClient(http, s.LiteLlmBaseUrl, "", s.WebSearchTool, 5), reactivity: Reactif.Qualite);
         var pending = new Search.PendingSearch("Quel temps à Jonquière ?", "météo Jonquière", time.GetUtcNow().AddMinutes(1), null, null);
         await foreach (var _ in pipeline.RunAsync(new AnswerRequest([], PipelineMode.Answer, Relay: true, WebSearch: true,
             Pending: pending, QuestionText: "oui"))) { }

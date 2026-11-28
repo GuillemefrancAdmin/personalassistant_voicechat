@@ -1,3 +1,4 @@
+using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 
 namespace PersonalAssistant.VoiceChat.Core.Tests;
@@ -101,10 +102,16 @@ public class AppSettingsTests
         Assert.True(s.AnswerFromText);
         Assert.Equal(0, s.TranscribeTemperature);
         Assert.Equal("reasoning-local", s.ContinueModel);
+        Assert.Equal("", s.ContinueModelFast);
         Assert.Equal("low", s.ContinueReasoningEffort);
         Assert.Equal(25, s.RelayMaxWords);
-        Assert.Equal("http://localaitools:3900", s.VoiceStudioUrl);
-        Assert.Equal("omnivoice", s.VoiceStudioModel);
+        // Équilibré (the default Réactivité) keeps today's 900 ms; the shorter pauses are Rapide's.
+        Assert.Equal((int)VoiceActivityDetector.EndSilenceMs, s.VadPauseEquilibreMs);
+        Assert.Equal(500, s.VadPauseRapideMs);
+        Assert.Equal(700, s.VadPauseNormalMs);
+        Assert.Equal("http://localaitools:3900", s.VoicesUrl);
+        Assert.Equal("voicestudio-tts", s.VoiceStudioModel);
+        Assert.True(s.VoiceStudioConfigured);
         Assert.Equal("default", s.VoiceStudioVoice);
         Assert.Equal("fr", s.VoiceStudioLanguage);
         Assert.Null(s.VoiceStudioNumStep);
@@ -120,10 +127,37 @@ public class AppSettingsTests
         var s = AppSettings.FromValues(new Dictionary<string, string>
         {
             ["LITELLM_BASE_URL"] = "http://host:4000/v1/",
-            ["VOICE_STUDIO_URL"] = "http://vs:3900/",
+            ["VOICE_STUDIO_VOICES_URL"] = "http://vs:3900/",
         });
         Assert.Equal("http://host:4000/v1", s.LiteLlmBaseUrl);
-        Assert.Equal("http://vs:3900", s.VoiceStudioUrl);
+        Assert.Equal("http://vs:3900", s.VoicesUrl);
+    }
+
+    [Fact]
+    public void Old_voice_studio_settings_change_nothing()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>
+        {
+            ["VOICE_STUDIO_URL"] = "http://elsewhere:1",
+            ["VOICE_STUDIO_API_KEY"] = "old-key",
+        });
+        Assert.Equal("http://localaitools:3900", s.VoicesUrl);
+        Assert.Empty(s.Validate());
+    }
+
+    [Fact]
+    public void Empty_voice_studio_model_falls_back_to_the_proxy_name()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string> { ["VOICE_STUDIO_MODEL"] = "  " });
+        Assert.Equal("voicestudio-tts", s.VoiceStudioModel);
+        Assert.Equal("other", AppSettings.FromValues(new Dictionary<string, string> { ["VOICE_STUDIO_MODEL"] = "other" }).VoiceStudioModel);
+    }
+
+    [Fact]
+    public void Unset_litellm_endpoint_means_speech_is_not_configured()
+    {
+        Assert.False(new AppSettings { LiteLlmBaseUrl = "" }.VoiceStudioConfigured);
+        Assert.True(new AppSettings().VoiceStudioConfigured);
     }
 
     [Theory]
@@ -181,7 +215,7 @@ public class AppSettingsTests
     [InlineData("VOICE_STUDIO_NUM_STEP", "1.5")]
     [InlineData("RELAY_MAX_WORDS", "many")]
     [InlineData("LITELLM_BASE_URL", "localaitools:4000")]
-    [InlineData("VOICE_STUDIO_URL", "ftp://x")]
+    [InlineData("VOICE_STUDIO_VOICES_URL", "ftp://x")]
     [InlineData("TRANSCRIBE_TEMPERATURE", "chaud")]
     [InlineData("TRANSCRIBE_TEMPERATURE", "-1")]
     [InlineData("WEB_SEARCH_MAX_RESULTS", "abc")]
@@ -424,6 +458,28 @@ public class UserPreferencesTests
         var p = UserPreferences.Load(path);
         Assert.Equal(TtsChunking.Sentences, p.Chunking);
         Assert.Equal("x", p.Voice);
+    }
+
+    [Fact]
+    public void Reactivity_defaults_to_equilibre_and_round_trips()
+    {
+        Assert.Equal(Reactif.Equilibre, new UserPreferences().Reactivity);
+        var path = TempPath();
+        (new UserPreferences { Reactivity = Reactif.Rapide }).Save(path);
+        Assert.Equal(Reactif.Rapide, UserPreferences.Load(path).Reactivity);
+        (new UserPreferences { Reactivity = Reactif.Qualite }).Save(path);
+        Assert.Equal(Reactif.Qualite, UserPreferences.Load(path).Reactivity);
+    }
+
+    [Fact]
+    public void Unknown_reactivity_falls_back_to_equilibre()
+    {
+        var path = TempPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "{\"reactivity\":\"turbo\",\"chunking\":\"first\"}");
+        var p = UserPreferences.Load(path);
+        Assert.Equal(Reactif.Equilibre, p.Reactivity);
+        Assert.Equal(TtsChunking.First, p.Chunking);
     }
 }
 

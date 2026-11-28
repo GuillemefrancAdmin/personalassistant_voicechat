@@ -58,6 +58,8 @@ public static class ControlCoverage
     {
         ["Voice"] = new Option("voice"),
         ["Chunking"] = new Option("chunking"),
+        ["Reactivity"] = new Option("reactivity"),
+        ["VoicesUrl"] = new Option("voices_url"),
         ["Expressive"] = new Option("expressive"),
         ["Relay"] = new Option("relay"),
         ["WebSearch"] = new Option("web_search"),

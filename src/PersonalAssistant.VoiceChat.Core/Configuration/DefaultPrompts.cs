@@ -55,6 +55,19 @@ public static class DefaultPrompts
         "numbered or bulleted list. " +
         "Match the length to the request: a few sentences for a simple question, but when the user asks for a story, a detailed explanation or other long content, write it in full, without refusing, shortening it or offering a summary instead.";
 
+    // Speculative continuation (« Réactivité » Rapide/Équilibré): the request goes out while the
+    // introduction is still being written, so the prompt says it comes later instead of "already spoken".
+    public const string ContinueSpeculative =
+        "A short generic introduction to your answer will be spoken aloud after you start, by a smaller " +
+        "model; it does not answer the question yet. Answer the question now, in the same voice and " +
+        "register: do not greet again, and make the first sentence follow on naturally from an " +
+        "introduction that only restates the question's subject (no pronoun without a clear antecedent). " +
+        "Never build on any claim such an introduction might make about the subject: rely only on the " +
+        "question and what you know. Never describe a specific product, brand, model, local business, " +
+        "place or person you are not sure about: say plainly that you don't know it and ask for a detail " +
+        "(or suggest a web search). Use plain sentences, with no numbered or bulleted list. " +
+        "Match the length to the request: a few sentences for a simple question, but when the user asks for a story, a detailed explanation or other long content, write it in full, without refusing, shortening it or offering a summary instead.";
+
     // Voice Studio's OmniVoice engine renders these inline tags as sounds (a
     // laugh, a sigh, an interjection) instead of reading them; the UI hides them.
     public const string Expressive =

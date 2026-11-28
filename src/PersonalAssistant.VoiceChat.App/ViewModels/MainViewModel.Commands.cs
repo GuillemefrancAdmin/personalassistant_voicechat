@@ -265,6 +265,7 @@ public sealed partial class MainViewModel
     private void ResumeVoice()
     {
         _playback.Paused = false;
+        _playback.Ducked = false;
         _pausedByBargeIn = false;
         AnswerPaused = false;
     }
@@ -320,6 +321,7 @@ public sealed partial class MainViewModel
             var resume = _pausedByBargeIn && command != VoiceCommands.Pause && command != VoiceCommands.Continue && command != VoiceCommands.Stop;
             var notice = RunCommand(command, "model", heard, confidence);
             if (resume && _pausedByBargeIn) ResumeVoice();
+            else if (!_playback.Paused) _playback.Ducked = false; // a command that lets the answer go on
             control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "command", Answer = notice });
             return;
         }
@@ -327,6 +329,7 @@ public sealed partial class MainViewModel
         {
             AppLog.Write("commands: asleep, recording ignored");
             if (_pausedByBargeIn) ResumeVoice();
+            else if (!_playback.Paused) _playback.Ducked = false;
             control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "asleep" });
             return;
         }

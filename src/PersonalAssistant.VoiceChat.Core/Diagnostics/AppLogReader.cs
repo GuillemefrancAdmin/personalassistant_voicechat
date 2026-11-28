@@ -102,7 +102,7 @@ public static class LogRedaction
 
     /// <summary>The values of the settings the app treats as keys — the ones never shown nor copied.</summary>
     public static IEnumerable<string> SecretValues(Configuration.AppSettings settings) =>
-        [settings.LiteLlmApiKey, settings.WhisperApiKey, settings.VoiceStudioApiKey, settings.ControlMcpToken];
+        [settings.LiteLlmApiKey, settings.WhisperApiKey, settings.ControlMcpToken];
 
     private static System.Text.RegularExpressions.Regex? _key;
     private static System.Text.RegularExpressions.Regex KeyAssignment() => _key ??= new(

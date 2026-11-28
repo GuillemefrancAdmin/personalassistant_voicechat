@@ -76,6 +76,17 @@ public static class ChatPayloads
         IReadOnlyList<ConversationTurn>? history = null) =>
         WithTurns(ContinuationCore(model, system, question, opener, reasoningEffort), 1, history);
 
+    /// <summary>Speculative continuation (design D1): opened before Gemma's opener exists, so the assistant
+    /// turn is left open (<c>partial: true</c>, empty content — confirmed against the llama-swap route in task 2.1)
+    /// and the model continues from the question alone; the real opener is prepended client-side.</summary>
+    public static JsonObject SpeculativeContinuation(string model, string system, string question, string reasoningEffort,
+        IReadOnlyList<ConversationTurn>? history = null)
+    {
+        var core = ContinuationCore(model, system, question, "", reasoningEffort);
+        core["messages"]!.AsArray()[2]!["partial"] = true;
+        return WithTurns(core, 1, history);
+    }
+
     private static JsonObject ContinuationCore(string model, string system, string question, string opener, string reasoningEffort)
     {
         var p = new JsonObject

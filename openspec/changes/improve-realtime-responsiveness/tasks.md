@@ -1,0 +1,41 @@
+# Tasks
+
+## 1. Réactivité setting
+
+- [x] 1.1 Add `Reactivity` to `UserPreferences` (`rapide|equilibre|qualite`, default `equilibre`, unknown value falls back like `Chunking` does); verify with a Core test of save/load and the fallback
+- [x] 1.2 Add optional `VAD_PAUSE_FAST_MS` / `VAD_PAUSE_NORMAL_MS` / `CONTINUE_MODEL_FAST` to `AppSettings` with today's values as defaults; verify a Core test asserts defaults unchanged when unset
+- [x] 1.3 Add the « Réactivité » segmented control (Rapide / Équilibré / Qualité) next to « Découpage » in the Réglages view, bound to a `[RelayCommand]`/property on `MainViewModel`; verify by running the app and seeing it persist across restarts
+- [x] 1.4 Expose it through the control point: `reactivity` in `ControlTools.OptionNames`, `get_state`, `set_options` (refuse unknown values naming the option), implemented in `AssistantControlAdapter` on the same path as the window; map it in `ControlCoverage.cs`; verify Core.Tests against `FakeController` and `ControlCoverageTests` passing
+
+## 2. Speculative continuation
+
+- [x] 2.1 Confirm whether the llama-swap/LiteLLM route accepts a partial assistant turn (trailing assistant message, `partial: true`) for `CONTINUE_MODEL`; record the answer in this change; verification is a curl against the route showing streamed continuation of an open assistant turn
+  - Result (2026-11-27, curl through LiteLLM :4000 → llama-swap :9292 → Strata, `reasoning-local`): **supported**. With `partial: true` on the trailing assistant message and `reasoning_effort: "none"`, the reply continues mid-sentence without repeating the opener ("…ne sont pas des insectes, mais bien des arachnides", first content 2.1 s). Without `partial`, the model repeats the whole opener (first content 0.3 s). With `reasoning_effort: "low"` the stream carries only `reasoning_content` until max_tokens — speculation must send the same effort handling as today, and the probe uses "none".
+- [x] 2.2 In `AnswerPipeline`, when relay applies and Réactivité is not Qualité, open the continuation at `QuestionReady` with the question payload and an empty opener marker, keeping the stream handle; wire `ContinueOpenMs` into `AnswerStats`; verify Core.Tests against a stub server assert the request opened before the opener stream finished
+- [x] 2.3 On opener completion, prepend the final opener client-side and reuse the speculative deltas through `ContinuationFilter(alreadySaid: answer)`; discard (dispose without text) when the opener was cut, empty, cancelled, or the answer takes the search path; verify Core.Tests cover each discard case and that no duplicate opening text reaches the output
+- [x] 2.4 Probe route support once per model at warm-up (DiagnosticsRunner gains a « relais spéculatif » line) and fall back to serial order when unsupported; verify a fake-route test shows `relay_speculative=false` behavior identical to today
+
+## 3. Hands-free pause and barge-in
+
+- [x] 3.1 Make `VoiceActivityDetector.EndSilenceMs` an instance value chosen per utterance from Réactivité and the floor-decay proxy (design D2), with `.env` overrides; verify Core.Tests: punctuated-style ending submits ~500 ms after end of speech in Rapide, mid-phrase keeps 700/900 ms
+- [x] 3.2 Add `DuckGain` to `ScheduledMixer` (80 ms ramp down, 250 ms back) multiplied in the render loop; expose through `PlaybackEngine`; verify a Core test renders silence-then-restored samples and that `Paused` still wins over ducking
+- [ ] 3.3 In `MainViewModel`, duck on speech-start detection while speaking, un-duck when the burst is dropped, hard-pause at confirmation as today; verify by running hands-free with speakers and observing the voice dip and recover on a knock
+
+## 4. Playback lock-in
+
+- [x] 4.1 Audit the chunk scheduler for any wait before the first chunk plays (warm-up synthesis, mixer open, merge rule) and remove accidental serialization; add the spec scenario as a Core test: with one chunk ready and request two in flight, playback starts immediately
+
+## 5. Rapide fast route
+
+- [ ] 5.1 Add `reasoning-fast` alias to `deploy/litellm/config.yaml` (Gemma 4 E4B + continue prompt) and document `CONTINUE_MODEL_FAST` in `.env.example`; verify a curl through LiteLLM returns a streamed continuation
+- [x] 5.2 Use `ContinueModelFast` only under Rapide with fallback to `CONTINUE_MODEL` on any failure; verify a Core test forces the fast route down and asserts the answer still completes from the slow model
+
+## 6. Integration check
+
+- [x] 6.1 Run the full suite (`dotnet test -c Release`) with the app closed
+- [ ] 6.2 Live pass through the control MCP: `set_options reactivity=rapide`, ask three questions, confirm stats show `continueOpenMs` set and first continuation word under ~1.5 s after the opener ends; hands-free: a punctuated question submits within ~600 ms of stopping; a knock ducks and restores the voice without dropping the answer
+- [ ] 6.3 Measure again with Qualité selected and record both number sets next to the 2026-11-26 baseline (continueFirstTokenMs ≈ 4.5 s) in this change, so the gain stays visible
+
+## Workflow follow-up
+
+- Archive the change with the OpenSpec archive workflow once the live check passes; commit on `main` and push to origin.

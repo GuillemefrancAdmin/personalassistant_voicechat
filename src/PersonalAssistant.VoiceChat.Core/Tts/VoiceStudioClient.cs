@@ -77,10 +77,15 @@ public sealed class VoiceStudioClient(
     private readonly TimeSpan _busyWait = busyWait ?? TimeSpan.FromSeconds(20);
     private readonly TimeSpan _busyRetryDelay = busyRetryDelay ?? TimeSpan.FromMilliseconds(200);
 
+    /// <summary>Where the voice list is read from (the proxy does not serve it). Starts as
+    /// <c>VOICE_STUDIO_VOICES_URL</c>; changing it applies from the next load.</summary>
+    public string VoicesUrl { get; set; } = settings.VoicesUrl;
+
+    /// <summary>Speech goes through the LiteLLM proxy with the LiteLLM key.</summary>
     private void Authorize(HttpRequestMessage r)
     {
-        if (settings.VoiceStudioApiKey.Length > 0)
-            r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.VoiceStudioApiKey);
+        if (settings.LiteLlmApiKey.Length > 0)
+            r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.LiteLlmApiKey);
     }
 
     /// <summary>Lists the voices: saved profiles first, then the other voices, each sorted by
@@ -89,9 +94,8 @@ public sealed class VoiceStudioClient(
     {
         HttpRequestMessage NewRequest()
         {
-            var r = new HttpRequestMessage(HttpMethod.Get, $"{settings.VoiceStudioUrl}/v1/audio/voices");
-            Authorize(r);
-            return r;
+            // Voice Studio itself: the proxy has no voice list, and the LiteLLM key is not Voice Studio's.
+            return new HttpRequestMessage(HttpMethod.Get, $"{VoicesUrl}/v1/audio/voices");
         }
         using var response = await SendAsync(NewRequest, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -150,7 +154,7 @@ public sealed class VoiceStudioClient(
         {
             HttpRequestMessage NewRequest()
             {
-                var r = new HttpRequestMessage(HttpMethod.Post, $"{settings.VoiceStudioUrl}/v1/audio/speech")
+                var r = new HttpRequestMessage(HttpMethod.Post, $"{settings.LiteLlmBaseUrl}/audio/speech")
                 {
                     Content = new StringContent(payload, Encoding.UTF8, "application/json"),
                 };

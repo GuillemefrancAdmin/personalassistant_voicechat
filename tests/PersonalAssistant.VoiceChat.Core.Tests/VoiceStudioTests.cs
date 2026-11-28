@@ -85,7 +85,7 @@ public class VoiceStudioClientTests
         var samples = await Client(h).SynthesizeAsync("[Sigh] Bonjour.", null, default);
         Assert.Equal([0f, 0.5f, -1f], samples);
         var json = h.Requests[0].Json;
-        Assert.Equal("omnivoice", json["model"]!.GetValue<string>());
+        Assert.Equal("voicestudio-tts", json["model"]!.GetValue<string>());
         Assert.Equal("default", json["voice"]!.GetValue<string>());
         Assert.Equal("[sigh] Bonjour.", json["input"]!.GetValue<string>());
         Assert.Equal("pcm", json["response_format"]!.GetValue<string>());
@@ -93,15 +93,18 @@ public class VoiceStudioClientTests
         Assert.Equal("fr", json["language"]!.GetValue<string>());
         Assert.Equal(42, json["seed"]!.GetValue<int>());
         Assert.False(json.ContainsKey("num_step"));
-        Assert.Equal("http://localaitools:3900/v1/audio/speech", h.Requests[0].Uri.ToString());
+        // Speech goes through the LiteLLM endpoint (its base URL ends in /v1).
+        Assert.Equal("http://localaitools:4000/v1/audio/speech", h.Requests[0].Uri.ToString());
+        Assert.Null(h.Requests[0].Authorization); // no LiteLLM key set
     }
 
     [Fact]
-    public async Task Optional_fields_and_api_key()
+    public async Task Optional_fields_and_litellm_key()
     {
         var s = Settings(v =>
         {
-            v["VOICE_STUDIO_API_KEY"] = "vs-key";
+            v["LITELLM_API_KEY"] = "proxy-key";
+            v["VOICE_STUDIO_API_KEY"] = "ignored";
             v["VOICE_STUDIO_NUM_STEP"] = "32";
             v["VOICE_STUDIO_SEED"] = "";
             v["VOICE_STUDIO_LANGUAGE"] = "";
@@ -113,7 +116,31 @@ public class VoiceStudioClientTests
         Assert.Equal(32, json["num_step"]!.GetValue<int>());
         Assert.False(json.ContainsKey("seed"));
         Assert.False(json.ContainsKey("language"));
-        Assert.Equal("Bearer vs-key", h.Requests[0].Authorization);
+        Assert.Equal("Bearer proxy-key", h.Requests[0].Authorization);
+    }
+
+    [Fact]
+    public async Task Voice_list_goes_to_the_voices_address_without_the_proxy_key()
+    {
+        var h = new FakeHandler((_, _) => Task.FromResult(Json(HttpStatusCode.OK, """{"voices":[]}""")));
+        var c = Client(h, Settings(v => { v["LITELLM_API_KEY"] = "proxy-key"; v["VOICE_STUDIO_VOICES_URL"] = "http://100.1.2.3:3900/"; }));
+        await c.ListVoicesAsync(default);
+        Assert.Equal("http://100.1.2.3:3900/v1/audio/voices", h.Requests[0].Uri.ToString());
+        Assert.Null(h.Requests[0].Authorization);
+
+        c.VoicesUrl = "http://other:3900"; // an agent's voices_url applies from the next load
+        await c.ListVoicesAsync(default);
+        Assert.Equal("http://other:3900/v1/audio/voices", h.Requests[1].Uri.ToString());
+    }
+
+    [Theory]
+    [InlineData(400, """{"error":{"message":"Invalid model name passed in model=omnivoice"}}""", "Voice Studio 400: Invalid model name passed in model=omnivoice")]
+    [InlineData(500, """{"error":{"message":"litellm.InternalServerError: connection refused"}}""", "Voice Studio 500: litellm.InternalServerError: connection refused")]
+    public async Task Proxy_errors_keep_the_voice_studio_wording(int status, string body, string expected)
+    {
+        var h = new FakeHandler((_, _) => Task.FromResult(Json((HttpStatusCode)status, body)));
+        var e = await Assert.ThrowsAsync<VoiceStudioException>(() => Client(h).SynthesizeAsync("Bonjour.", null, default));
+        Assert.Equal(expected, e.Message);
     }
 
     [Fact]

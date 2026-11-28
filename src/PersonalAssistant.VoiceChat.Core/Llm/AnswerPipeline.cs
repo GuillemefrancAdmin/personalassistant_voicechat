@@ -89,6 +89,9 @@ public sealed class AnswerStats
     public bool? Continued { get; set; }
     public double? ContinueFirstTokenMs { get; set; }
     public double? ContinueMs { get; set; }
+    /// <summary>When the continuation request opened, measured from the start of the answer (speculative
+    /// continuation: it opens with the question, before Gemma's opener ends); null when it was not speculative.</summary>
+    public double? ContinueOpenMs { get; set; }
     public double? FirstTokenMs { get; set; }
     public double? GenerateMs { get; set; }
     public int? PromptTokens { get; set; }
@@ -133,10 +136,18 @@ public sealed class AnswerStats
 public sealed class AnswerPipeline(
     LiteLlmClient client, AppSettings settings, TimeProvider? timeProvider = null, WebSearchClient? searchClient = null,
     SpeakerIdentifier? speakers = null, IPageBrowser? pageBrowser = null, ILinkChooser? linkChooser = null,
-    ISpeechToText? whisper = null)
+    ISpeechToText? whisper = null, string reactivity = Reactif.Equilibre)
 {
     /// <summary>How long browsing runs before <c>BROWSE_WAIT_TEXT</c> is said.</summary>
     public static readonly TimeSpan BrowseWaitAfter = TimeSpan.FromSeconds(3);
+
+    /// <summary>« Réactivité » (<see cref="Reactif"/>): read once at the start of each answer, so changing it
+    /// mid-answer applies from the next one.</summary>
+    public string Reactivity { get; set; } = reactivity;
+
+    /// <summary>Whether the continuation route accepts a partial assistant turn (the « relais spéculatif »
+    /// check). False keeps the serial order of Qualité whatever the Réactivité.</summary>
+    public bool SpeculativeSupported { get; set; } = true;
 
     private readonly ILinkChooser _chooser = linkChooser ?? new ModelLinkChooser(client, settings);
 
@@ -147,6 +158,10 @@ public sealed class AnswerPipeline(
     public static readonly TimeSpan SpeakerGrace = TimeSpan.FromMilliseconds(50);
 
     private static readonly TimeSpan GemmaLineTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long the answer's finally waits for a still-running opener read to settle before it
+    /// disposes the reader anyway (a transport that ignores cancellation would otherwise stop the answer).</summary>
+    public static readonly TimeSpan DrainTimeout = TimeSpan.FromMilliseconds(500);
 
     /// <summary>Memories reported by a continuation stream, handed to the main loop, and the Mem0 headers answer
     /// streams send (null for audio: the proxy gives no memories to audio).</summary>
@@ -166,6 +181,65 @@ public sealed class AnswerPipeline(
 
     private TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;
 
+    /// <summary>The speculative continuation (design D1): opened when the question is ready, read only once
+    /// Gemma's opener is final. The payload carries an empty partial assistant turn so the model starts from
+    /// the question alone; the real opener is prepended client-side and ContinuationFilter drops any overlap.
+    /// Dropping one cancels its request through a token of its own and closes the stream: never read after
+    /// that, because disposing mid-body makes later reads throw.</summary>
+    private sealed class Speculation(ChatStream stream, long openedAt, CancellationToken answerToken) : IAsyncDisposable
+    {
+        public ChatStream Stream { get; } = stream;
+        public long OpenedAt { get; } = openedAt;
+
+        /// <summary>The speculation's deltas: the live stream (the route kept generating while the opener
+        /// ran). Ends at [DONE], on cancel, or on a failure.</summary>
+        public async IAsyncEnumerable<string> DeltasAsync([EnumeratorCancellation] CancellationToken ct)
+        {
+            await using var e = Stream.ReadAsync(ct).GetAsyncEnumerator();
+            while (await TryMoveNextAsync(e, ct).ConfigureAwait(false))
+            {
+                if (e.Current.IsDone) yield break;
+                if (e.Current.Delta is { Length: > 0 } d) yield return d;
+            }
+        }
+
+        /// <summary>Drops the speculation without producing answer text. Cancelling its request closes the
+        /// response, which is what releases the connection (the same way the serial path's using does it);
+        /// nothing is ever read after that.</summary>
+        public async Task DiscardAsync()
+        {
+            if (_spent) return;
+            _spent = true;
+            await _cancel.CancelAsync().ConfigureAwait(false); // closes the response on any transport
+            await Stream.DisposeAsync().ConfigureAwait(false);
+        }
+
+        private bool _spent;
+
+        /// <summary>MoveNext that treats any failed read as the end of the stream (the speculation never
+        /// fails the answer).</summary>
+        private static async Task<bool> TryMoveNextAsync(IAsyncEnumerator<SseChunk> e, CancellationToken ct)
+        {
+            try
+            {
+                return await e.MoveNextAsync().ConfigureAwait(false);
+            }
+            catch (Exception x) when (x is OperationCanceledException or ModelException or IOException or ObjectDisposedException)
+            {
+                return false; // cancelled or failed: keep what arrived, the rest is lost with the stream
+            }
+        }
+
+        /// <summary>Cancels the speculation's own request when the speculation is dropped.</summary>
+        private readonly CancellationTokenSource _cancel = CancellationTokenSource.CreateLinkedTokenSource(answerToken);
+
+        public async ValueTask DisposeAsync()
+        {
+            if (!_spent) await DiscardAsync().ConfigureAwait(false); // cancel and drain, never leave a read pending
+            _cancel.Dispose();
+        }
+    }
+
     private double MsSince(long start) => Math.Round(Time.GetElapsedTime(start).TotalMilliseconds, 1);
 
     private double MsBetween(long start, long end) => Math.Round(Time.GetElapsedTime(start, end).TotalMilliseconds, 1);
@@ -174,6 +248,10 @@ public sealed class AnswerPipeline(
         AnswerRequest req, [EnumeratorCancellation] CancellationToken ct = default)
     {
         var tRequest = Time.GetTimestamp();
+        var speculates = Reactivity != Reactif.Qualite && SpeculativeSupported;
+        // « Réactivité » Rapide: the continuation goes to the fast route when one is configured, and to
+        // CONTINUE_MODEL when that route fails to open. The search continuation always uses CONTINUE_MODEL.
+        var fastModel = Reactivity == Reactif.Rapide && settings.ContinueModelFast.Length > 0 ? settings.ContinueModelFast : null;
         var answerMode = req.Mode == PipelineMode.Answer;
         var expressive = req.Expressive && answerMode;
         var prompt = answerMode ? settings.AnswerPrompt : settings.TranscribePrompt;
@@ -252,6 +330,9 @@ public sealed class AnswerPipeline(
 
         var relay = req.Relay && question.Length > 0 && settings.RelayAvailable;
         stats.Relay = relay;
+        // « Réactivité »: 1 = Rapide, 2 = Équilibré (default), 3 = Qualité. Rapide and Équilibré open the
+        // continuation as soon as the question is ready (D1); Qualité keeps the serial order.
+        var speculative = relay && speculates;
         var search = relay && req.WebSearch && settings.WebSearchConfigured && searchClient is not null;
         stats.WebSearch = search;
         Task<SearchOutcome>? searchTask = null; // the confirmed search, already running
@@ -338,6 +419,18 @@ public sealed class AnswerPipeline(
         ChatPayloads.WithUsage(payload);
 
         var tSend = Time.GetTimestamp();
+
+        // Speculative continuation: the request opens while Gemma's opener is still streaming.
+        Speculation? spec = null;
+
+        // The question was settled before the answer stream began (given as text, or transcribed first):
+        // open the speculation at once, so its route works in parallel with Gemma's opener.
+        if (question.Length > 0)
+        {
+            yield return new QuestionReady(TextNormalizer.OneLine(question));
+            spec = await OpenSpeculationAsync().ConfigureAwait(false);
+        }
+
         ChatStream? upstream = null;
         try
         {
@@ -349,11 +442,34 @@ public sealed class AnswerPipeline(
             throw;
         }
 
+        async Task<Speculation?> OpenSpeculationAsync()
+        {
+            if (!speculative || fixedText is not null || searchTask is not null || spec is not null) return null;
+            var baseSystem = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
+            baseSystem = SpeakerPrompts.Apply(baseSystem, speakerName, greet: false, settings);
+            // The speculative prompt says the introduction comes later (the model never sees it).
+            var system = $"{baseSystem} {settings.ContinueSpeculativePrompt}";
+            // The request carries its own token so dropping the speculation cancels it.
+            using var openCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            ChatStream? opened = null;
+            if (fastModel is not null)
+                opened = await TryOpenAsync(
+                    ChatPayloads.SpeculativeContinuation(fastModel, system, question, settings.ContinueReasoningEffort, history),
+                    memories.HeadersFor(question), openCts.Token).ConfigureAwait(false);
+            opened ??= await TryOpenAsync(
+                ChatPayloads.SpeculativeContinuation(settings.ContinueModel, system, question, settings.ContinueReasoningEffort, history),
+                memories.HeadersFor(question), openCts.Token).ConfigureAwait(false);
+            if (opened is null) return null;
+            stats.ContinueOpenMs = MsSince(tRequest);
+            // The request is open: the route starts generating now. Its deltas are read when the answer
+            // needs them (the opener still streams meanwhile). Dropping it cancels through _cancel.
+            return new Speculation(opened, tRequest, ct);
+        }
+
         long? tFirst = null, tLast = null;
         TokenUsage usage = new(null, null);
         var answer = ""; // Gemma's text sent so far
         var cut = false;
-        if (question.Length > 0) yield return new QuestionReady(TextNormalizer.OneLine(question));
         if (speaker is not null) yield return new SpeakerIdentified(speaker);
         if (searchTask is not null && siteUrl is null) yield return new SearchStarted(TextNormalizer.OneLine(searchQuery));
         if (answerMode && upstream is { Memories.Count: > 0 }) yield return new MemoriesUsed(upstream.Memories);
@@ -365,18 +481,74 @@ public sealed class AnswerPipeline(
             yield return new TextDelta(TextNormalizer.OneLine(answer));
         }
         var questionSent = questionTask is null;
+        // The transcription usually lands while the opener streams (the check inside the loop); when it
+        // never does, a task running alongside the loop completes it so the loop ends and the finally can
+        // cancel the pending read below.
+        var questionDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var questionWatcher = questionSent ? null : Task.Run(async () =>
+        {
+            try { await questionTask!.ConfigureAwait(false); }
+            catch (Exception e) when (e is not OperationCanceledException) { Trace.WriteLine($"question task failed: {e}"); }
+            catch (OperationCanceledException) { }
+            questionDone.TrySetResult();
+        });
+        // See the readCts in the loop: it must outlive the loop so its cancellation reaches the pending read.
+        var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        IAsyncEnumerator<SseChunk>? chunkReader = null;
         try
         {
-            await foreach (var chunk in (upstream?.ReadAsync(ct) ?? EmptyChunks()).ConfigureAwait(false))
+            // readCts: cancelled by the finally below when the transcription never lands, which unblocks a
+            // read on an opener stream that has nothing left to give (the answer token would otherwise
+            // stay registered until the whole enumeration unwinds, too late for this finally).
+            // The chunks and the transcription race: a pending read on an opener that has nothing left
+            // must not hide the fact that the question just landed.
+            chunkReader = (upstream?.ReadAsync(readCts.Token) ?? EmptyChunks()).GetAsyncEnumerator();
+            while (true)
             {
+                // One MoveNextAsync per enumeration step; its task identity is stable across AsTask().
+                var nextChunk = chunkReader.MoveNextAsync().AsTask();
+                var winner = questionSent ? nextChunk : await Task.WhenAny(nextChunk, questionDone.Task).ConfigureAwait(false);
+                if (winner != nextChunk && !nextChunk.IsCompleted)
+                {
+                    // The transcription landed while the opener had nothing to give: send the question and open
+                    // the speculation now, then go on reading the opener where it is.
+                    questionSent = true;
+                    // The local feeds the speculation and the continuation prompts.
+                    question = await AwaitQuestionAsync(questionTask!, stats).ConfigureAwait(false) ?? "";
+                    answerQuestion = question;
+                    if (question.Length > 0)
+                    {
+                        // The relay gate was computed with no question yet: it landed mid-opener.
+                        relay = req.Relay && settings.RelayAvailable;
+                        speculative = relay && speculates;
+                        stats.Relay = relay;
+                        yield return new QuestionReady(TextNormalizer.OneLine(question));
+                    }
+                    // The question arrived while the opener streams: open the speculation now.
+                    spec ??= await OpenSpeculationAsync().ConfigureAwait(false);
+                }
+                if (!await nextChunk.ConfigureAwait(false)) break;
+                var chunk = chunkReader.Current;
+                {
                 // Send the question as soon as it is ready, between answer tokens.
                 if (!questionSent && questionTask!.IsCompleted)
                 {
                     questionSent = true;
-                    if (await AwaitQuestionAsync(questionTask, stats).ConfigureAwait(false) is { Length: > 0 } q)
-                        yield return new QuestionReady(TextNormalizer.OneLine(q));
+                    // The local feeds the speculation and the continuation prompts.
+                    question = await AwaitQuestionAsync(questionTask, stats).ConfigureAwait(false) ?? "";
+                    answerQuestion = question;
+                    if (question.Length > 0)
+                    {
+                        // The relay gate was computed with no question yet: it landed mid-opener.
+                        relay = req.Relay && settings.RelayAvailable;
+                        speculative = relay && speculates;
+                        stats.Relay = relay;
+                        yield return new QuestionReady(TextNormalizer.OneLine(question));
+                    }
+                    // The question arrived while the opener streams: open the speculation now.
+                    spec ??= await OpenSpeculationAsync().ConfigureAwait(false);
                 }
-                if (chunk.IsDone) break;
+                if (chunk.IsDone) break; // the stream ended on its own: no read is pending, so nothing to drain
                 usage = chunk.Usage ?? usage;
                 var delta = chunk.Delta;
                 if (string.IsNullOrEmpty(delta)) continue;
@@ -390,18 +562,88 @@ public sealed class AnswerPipeline(
                 answer += delta;
                 if (delta.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(delta));
                 if (cut) break;
+                }
             }
             if (!questionSent)
             {
                 questionSent = true;
                 if (await AwaitQuestionAsync(questionTask!, stats).ConfigureAwait(false) is { Length: > 0 } q)
+                {
+                    question = q;
+                    answerQuestion = q;
+                    // The relay gate was computed with no question yet: it landed after the opener.
+                    relay = req.Relay && settings.RelayAvailable;
+                    speculative = relay && speculates;
+                    stats.Relay = relay;
                     yield return new QuestionReady(TextNormalizer.OneLine(q));
+                }
+                // The opener ended before the question did: open the speculation with it now.
+                spec ??= await OpenSpeculationAsync().ConfigureAwait(false);
             }
         }
         finally
         {
-            if (questionTask is { IsCompleted: false }) await questionCts.CancelAsync().ConfigureAwait(false);
+            // The enumeration can end at any yield (a cancelled answer, a caller that stops reading):
+            // release the speculation here so its request is never left open. When the answer reaches the
+            // continuation handoff below, that code reads or discards it first and clears the field.
+            if (spec is not null && ct.IsCancellationRequested)
+            {
+                await spec.DiscardAsync().ConfigureAwait(false);
+                await spec.DisposeAsync().ConfigureAwait(false);
+                spec = null;
+            }
+            if (questionWatcher is not null) await questionWatcher.ConfigureAwait(false);
+            if (questionTask is { IsCompleted: false })
+            {
+                // The transcription never landed and never will: stop it, and unblock the read above.
+                await questionCts.CancelAsync().ConfigureAwait(false);
+                await readCts.CancelAsync().ConfigureAwait(false);
+            }
+            // Settle the chunk reader before anything else goes: while a read is pending (an opener cut
+            // mid-stream, or an endless opener cancelled above), its iterator's own DisposeAsync would
+            // throw, and it runs inside upstream's dispose below. Settling means waiting out any read
+            // that is still running — the cancellation above makes one end on its own — so by the time
+            // DisposeAsync starts no read is in flight.
+            if (chunkReader is not null)
+            {
+                // One deadline for the whole drain: a stream that keeps going (or hangs after its last
+                // chunk) is cancelled, which makes the pending read end on its own.
+                var deadline = Task.Delay(DrainTimeout, Time);
+                try
+                {
+                    while (true)
+                    {
+                        var next = chunkReader.MoveNextAsync().AsTask();
+                        if (await Task.WhenAny(next, deadline).ConfigureAwait(false) != next)
+                        {
+                            await readCts.CancelAsync().ConfigureAwait(false);
+                            try { await next.ConfigureAwait(false); }
+                            catch { /* cancelled or failed: the read is over either way */ }
+                            break;
+                        }
+                        if (!await next.ConfigureAwait(false) || chunkReader.Current.IsDone) break;
+                    }
+                }
+                catch
+                {
+                    // A failed read after the answer is over: nothing left to use.
+                }
+                await chunkReader.DisposeAsync().ConfigureAwait(false);
+            }
             if (upstream is not null) await upstream.DisposeAsync().ConfigureAwait(false);
+            readCts.Dispose();
+        }
+
+        if (cut || pendingQuery.Length > 0 || answer.Trim().Length == 0 || stats.ConfirmReply == ConfirmReply.No)
+        {
+            // No continuation will run from the speculation (the opener was cut, a search is proposed,
+            // nothing was said, or the search was declined): cancel it without reading its text.
+            if (spec is not null)
+            {
+                await spec.DiscardAsync().ConfigureAwait(false); // cancel without reading its text
+                await spec.DisposeAsync().ConfigureAwait(false); // and release its request token
+                spec = null;
+            }
         }
 
         if (pendingQuery.Length > 0 && answer.Trim().Length > 0)
@@ -468,21 +710,36 @@ public sealed class AnswerPipeline(
                     stats.BrowseError = browsed.Error;
                 }
             }
+            // The speculation was opened from the question alone, so it repeats what the opener said in
+            // Gemma's words; deduplicate against the opener as spoken, not against the raw stream.
             var filter = new ContinuationFilter(leadingSpace: !answer.EndsWith(' '), alreadySaid: answer);
+            if (spec is not null && outcome is not null) await spec.DiscardAsync().ConfigureAwait(false); // search continuation wins
             // Only the opener greets; the continuation gets the name as context.
-            var deltas = outcome is null
-                ? ContinuationAsync(answerQuestion, answer, expressive, speakerName, history, stats, memories, ct)
-                : SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, searchQuery, outcome, browsed, history, stats, memories, ct);
-            await foreach (var delta in deltas.ConfigureAwait(false))
+            var deltas = outcome is not null
+                ? SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, searchQuery, outcome, browsed, history, stats, memories, ct)
+                : spec is not null // opened before the opener existed: read it now (D1)
+                    ? SpeculatedAsync(spec, stats, memories, ct)
+                    : ContinuationAsync(answerQuestion, answer, expressive, speakerName, history, stats, memories, fastModel, ct);
+            try
             {
-                if (memories.Take() is { } used) yield return used;
-                var output = filter.Push(delta);
-                if (output.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(output));
+                await foreach (var delta in deltas.ConfigureAwait(false))
+                {
+                    if (memories.Take() is { } used) yield return used;
+                    var output = filter.Push(delta);
+                    if (output.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(output));
+                }
+                if (memories.Take() is { } usedLate) yield return usedLate; // a continuation that wrote nothing
+                var tail = filter.Flush();
+                if (tail.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(tail));
+                stats.Continued ??= filter.Continued;
             }
-            if (memories.Take() is { } usedLate) yield return usedLate; // a continuation that wrote nothing
-            var tail = filter.Flush();
-            if (tail.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(tail));
-            stats.Continued = filter.Continued;
+            finally
+            {
+                if (spec is not null)
+                {
+                    await using (spec.ConfigureAwait(false)) { } // finished with it either way: cancel and drain
+                }
+            }
         }
 
         stats.PromptTokens = usage.PromptTokens;
@@ -612,17 +869,52 @@ public sealed class AnswerPipeline(
         }
     }
 
+    /// <summary>The continuation's system prompt: the answer prompt with the relay instructions and the
+    /// speaker context (the name as context, never greeted — only the opener greets).</summary>
+    private (string System, string Full) ContinuationSystem(bool expressive, string? speakerName)
+    {
+        var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
+        system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
+        return (system, $"{system} {settings.ContinuePrompt}");
+    }
+
+    /// <summary>Reads the speculation opened before the opener existed: ContinuationFilter(alreadySaid:)
+    /// drops any overlap with the spoken opener. Its first token is timed from when its request opened,
+    /// so the stats show the real wait.</summary>
+    private async IAsyncEnumerable<string> SpeculatedAsync(
+        Speculation spec, AnswerStats stats, MemorySink memories,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        if (spec.Stream.Memories is { Count: > 0 } m) memories.Pending = m;
+        var first = true;
+        await foreach (var d in spec.DeltasAsync(ct).ConfigureAwait(false))
+        {
+            if (first)
+            {
+                stats.ContinueFirstTokenMs = MsSince(spec.OpenedAt);
+                first = false;
+            }
+            yield return d;
+        }
+        stats.ContinueMs = MsSince(spec.OpenedAt);
+    }
+
     /// <summary>Streams CONTINUE_MODEL's continuation of the spoken opener (raw deltas).
     /// Failures end the continuation quietly: the answer stays with the opener.</summary>
     private async IAsyncEnumerable<string> ContinuationAsync(
         string question, string opener, bool expressive, string? speakerName, IReadOnlyList<ConversationTurn> history,
-        AnswerStats stats, MemorySink memories, [EnumeratorCancellation] CancellationToken ct)
+        AnswerStats stats, MemorySink memories, string? fastModel, [EnumeratorCancellation] CancellationToken ct)
     {
-        var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
-        system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
-        var payload = ChatPayloads.Continuation(
-            settings.ContinueModel, $"{system} {settings.ContinuePrompt}", question, opener, settings.ContinueReasoningEffort, history);
-        await foreach (var delta in StreamContinuationAsync(payload, memories.HeadersFor(question), stats, memories, ct).ConfigureAwait(false))
+        var (_, fullSystem) = ContinuationSystem(expressive, speakerName);
+        JsonObject Payload(string model) => ChatPayloads.Continuation(
+            model, fullSystem, question, opener, settings.ContinueReasoningEffort, history);
+        var t0 = Time.GetTimestamp();
+        var headers = memories.HeadersFor(question);
+        // The fast route first (Rapide); any failure to open it falls back to CONTINUE_MODEL.
+        var stream = fastModel is null ? null : await TryOpenAsync(Payload(fastModel), headers, ct).ConfigureAwait(false);
+        stream ??= await TryOpenAsync(Payload(settings.ContinueModel), headers, ct).ConfigureAwait(false);
+        if (stream is null) yield break;
+        await foreach (var delta in StreamContinuationAsync(stream, t0, stats, memories, ct).ConfigureAwait(false))
             yield return delta;
     }
 
@@ -633,11 +925,10 @@ public sealed class AnswerPipeline(
         BrowseResult browsed, IReadOnlyList<ConversationTurn> history, AnswerStats stats, MemorySink memories,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
-        system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
+        var (_, fullSystem) = ContinuationSystem(expressive, speakerName);
         // The opener goes in the system prompt, not as an earlier assistant turn: in that
         // layout the relay model keeps announcing instead of using the results.
-        system = $"{system} {settings.ContinuePrompt} {settings.WebSearchPrompt} {FrenchDates.Sentence(Today)} " +
+        var system = $"{fullSystem} {settings.WebSearchPrompt} {FrenchDates.Sentence(Today)} " +
                  $"L'introduction déjà dite à voix haute est : « {opener} » Écris seulement la suite.";
         var screenshots = settings.BrowseScreenshots
             ? browsed.Pages.Where(p => p.Screenshot is { Length: > 0 }).TakeLast(BrowseLimits.MaxScreenshots).Select(p => p.Screenshot!).ToList()
@@ -657,6 +948,16 @@ public sealed class AnswerPipeline(
         var t0 = Time.GetTimestamp();
         var stream = await TryOpenAsync(payload, headers, ct).ConfigureAwait(false);
         if (stream is null) yield break;
+        await foreach (var delta in StreamContinuationAsync(stream, t0, stats, memories, ct).ConfigureAwait(false))
+            yield return delta;
+    }
+
+    /// <summary>Reads an already-open continuation stream (the speculation), timing its first token from
+    /// <paramref name="t0"/> — when its request opened; failures end it quietly.</summary>
+    private async IAsyncEnumerable<string> StreamContinuationAsync(
+        ChatStream stream, long t0, AnswerStats stats, MemorySink memories,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
         if (stream.Memories.Count > 0) memories.Pending = stream.Memories;
         await using (stream.ConfigureAwait(false))
         {
