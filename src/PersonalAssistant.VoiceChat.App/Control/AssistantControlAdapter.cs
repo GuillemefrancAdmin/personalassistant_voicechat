@@ -98,6 +98,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.Relay is { } relay) _vm.Relay = relay;
         if (o.WebSearch is { } search) _vm.WebSearch = search;
         if (o.CiteMemory is { } cite) _vm.CiteMemory = cite;
+        if (o.Acknowledge is { } acknowledge) _vm.AcknowledgeEnabled = acknowledge;
         if (o.BrowsePages is { } browse) _vm.BrowsePages = browse;
         if (o.AutoSearch is { } auto) _vm.AutoSearch = auto;
         if (o.ShowWebView is { } showView) _vm.ShowWebView = showView;
@@ -394,6 +395,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         Relay = _vm.Relay,
         WebSearch = _vm.WebSearch,
         CiteMemory = _vm.CiteMemory,
+        Acknowledge = _vm.AcknowledgeEnabled,
         BrowsePages = _vm.BrowsePages,
         AutoSearch = _vm.AutoSearch,
         ShowWebView = _vm.ShowWebView,

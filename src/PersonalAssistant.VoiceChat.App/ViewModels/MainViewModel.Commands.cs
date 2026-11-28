@@ -362,7 +362,22 @@ public sealed partial class MainViewModel
             _replay.Stop();
             StopVoice(); // a new question replaces the interrupted (or paused) answer
         }
-        _ = ProcessAudioAsync(frames, rate, stop, control, transcript ?? earlyTranscript);
+        var question = transcript ?? earlyTranscript;
+        PlayAcknowledgement(question);
+        _ = ProcessAudioAsync(frames, rate, stop, control, question);
+    }
+
+    /// <summary>A hands-free question was submitted: a short reaction plays at once, ahead of the answer (its chunks follow
+    /// it). Not for a transcript that is exactly a voice command, nor when reading aloud or Répondre is off or no clip is
+    /// ready.</summary>
+    private void PlayAcknowledgement(Task<CompletionResult>? transcript)
+    {
+        if (!AcknowledgeEnabled || !SpeakAnswers || Mode != PipelineMode.Answer || Asleep) return;
+        if (transcript is { IsCompletedSuccessfully: true } done && IsTranscriptCommand(done.Result.Text, out _)) return;
+        if (_ack.Next(SynthesisVoice()) is not { } clip) return;
+        _speech.PlayClip(clip.Samples);
+        AppLog.Write($"acknowledged: \"{clip.Phrase}\"");
+        Report("acknowledged", new { phrase = clip.Phrase });
     }
 
     /// <summary>A pause began in hands-free mode: with Whisper, transcribe the recording so far now, so the transcript is

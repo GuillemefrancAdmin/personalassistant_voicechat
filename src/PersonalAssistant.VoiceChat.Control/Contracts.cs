@@ -138,6 +138,8 @@ public sealed record ControlState
     public bool Expressive { get; init; }
     /// <summary>« Citer la mémoire »: answers tag the long-term memories they rely on.</summary>
     public bool CiteMemory { get; init; }
+    /// <summary>« Accusé de réception »: a short spoken reaction plays when a hands-free question is submitted.</summary>
+    public bool Acknowledge { get; init; }
     /// <summary>« Lire les pages web »: a confirmed search reads the result pages.</summary>
     public bool BrowsePages { get; init; }
     /// <summary>« Recherche automatique »: a decided search runs at once, without « oui / non ».</summary>
@@ -245,6 +247,7 @@ public sealed record ControlOptions
     public bool? RecognizeSpeakers { get; init; }
     public bool? Expressive { get; init; }
     public bool? CiteMemory { get; init; }
+    public bool? Acknowledge { get; init; }
     public bool? BrowsePages { get; init; }
     public bool? AutoSearch { get; init; }
     public bool? ShowWebView { get; init; }

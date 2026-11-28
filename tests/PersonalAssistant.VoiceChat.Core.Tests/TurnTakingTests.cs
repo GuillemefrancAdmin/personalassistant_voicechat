@@ -338,15 +338,21 @@ public class EarlyTranscriptsTests
         var stt = new FakeStt();
         var early = new EarlyTranscripts();
         var settled = new List<int>();
-        early.Start(1, stt.Start, settled: settled.Add);
+        void Add(int serial) { lock (settled) settled.Add(serial); }
+        early.Start(1, stt.Start, settled: Add);
         stt.Pending[0].SetResult(Said("Bonjour."));
-        early.Start(2, stt.Start, settled: settled.Add);
+        early.Start(2, stt.Start, settled: Add);
         stt.Pending[1].SetException(new ModelException("down"));
-        early.Start(3, stt.Start, settled: settled.Add);
+        early.Start(3, stt.Start, settled: Add);
         early.Cancel();
         stt.Pending[2].SetCanceled();
-        await Task.Delay(150);
-        Assert.Equal([1, 2, 3], settled.Order());
+        var deadline = Environment.TickCount64 + 3000;
+        while (Volatile.Read(ref deadline) > Environment.TickCount64)
+        {
+            lock (settled) if (settled.Count == 3) break;
+            await Task.Delay(10);
+        }
+        lock (settled) Assert.Equal([1, 2, 3], settled.Order());
     }
 
     [Fact]

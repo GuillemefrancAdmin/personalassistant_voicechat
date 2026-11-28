@@ -83,6 +83,8 @@ public sealed record UserPreferences
     public bool BrowsePages { get; init; } = true;
     /// <summary>« Citer la mémoire »: ask the proxy for memory citation tags in answers (default on).</summary>
     public bool CiteMemory { get; init; } = true;
+    /// <summary>« Accusé de réception »: a short spoken reaction plays when a hands-free question is submitted (default on).</summary>
+    public bool Acknowledge { get; init; } = true;
     /// <summary>« Transcription »: who turns a recording into text, "whisper" (default; Whisper, when
     /// WHISPER_URL is set) or "gemma".</summary>
     public string Transcriber { get; init; } = "whisper";

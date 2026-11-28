@@ -17,7 +17,7 @@ internal sealed class FakeController : IAssistantController
     public ControlState State = new()
     {
         Mode = "answer", Chunking = "sentences", ChunkingOptions = ["sentences", "first-rest", "whole"],
-        Reactivity = "equilibre", ReactivityOptions = ["rapide", "equilibre", "qualite"],
+        Reactivity = "equilibre", ReactivityOptions = ["rapide", "equilibre", "qualite"], Acknowledge = true,
         Voice = "v1", Voices = [new ControlVoice("v1", "female-standard"), new ControlVoice("v2", "Male-standard")],
         Listening = "off", Relay = true, Speak = true, FaceModel = "female", SideView = "conversations", SideBar = true, HistoryPane = true,
     };
@@ -43,7 +43,7 @@ internal sealed class FakeController : IAssistantController
         if (options.Voice is { } v && State.Voices.All(x => x.Id != v && x.Name != v))
             throw new ControlException($"voice \"{v}\" is not offered.");
         LastOptions = options;
-        State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, BrowsePages = options.BrowsePages ?? State.BrowsePages,
+        State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, Acknowledge = options.Acknowledge ?? State.Acknowledge, BrowsePages = options.BrowsePages ?? State.BrowsePages,
             AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView,
             VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription,
             Reactivity = options.Reactivity ?? State.Reactivity, VoicesUrl = options.VoicesUrl ?? State.VoicesUrl };
@@ -706,6 +706,27 @@ public sealed class ControlServerTests : IAsyncLifetime
         var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["cite_memory"] = "peut-être" });
         Assert.True(bad.IsError);
         Assert.Null(_app.LastOptions);
+    }
+
+    [Fact]
+    public async Task Set_options_passes_acknowledge_and_get_state_reports_it()
+    {
+        await using var client = await Connect();
+        Assert.True(Json(await client.CallToolAsync("get_state")).GetProperty("acknowledge").GetBoolean()); // on by default
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["acknowledge"] = false });
+        Assert.NotEqual(true, r.IsError);
+        Assert.False(_app.LastOptions!.Acknowledge);
+        Assert.Null(_app.LastOptions.CiteMemory);
+        Assert.False(Json(r).GetProperty("acknowledge").GetBoolean());
+        Assert.Contains("acknowledge", ControlTools.OptionNames);
+
+        r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["acknowledge"] = true });
+        Assert.True(Json(r).GetProperty("acknowledge").GetBoolean());
+
+        _app.LastOptions = null;
+        var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["acknowledge"] = "souvent" });
+        Assert.True(bad.IsError); // not a boolean: refused before it reaches the app
+        Assert.Null(_app.LastOptions); // unchanged
     }
 
     [Fact]
