@@ -411,6 +411,51 @@ public class AnswerPipelineTests
         Assert.Contains("The beginning of your answer", cont.System);
     }
 
+    [Fact]
+    public async Task The_opener_is_told_the_last_three_openings_so_it_varies_its_wording()
+    {
+        var openers = new Queue<string>(["Les avions, bonne question.", "Les oiseaux, bonne question.",
+            "Les ballons, bonne question.", "Les fusées, voyons ça.", "Les cerfs-volants, tiens."]);
+        var h = new FakeHandler((req, _) => Task.FromResult(
+            !req.IsStream ? Completion("Q ?")
+            : req.Model == "big" ? Stream(new ScriptedStream(Sse([" La suite."])))
+            : Stream(new ScriptedStream(Sse([openers.Dequeue()])))));
+        var p = Pipeline(h, Settings());
+        Assert.Empty(p.RecentOpeners);
+
+        for (var i = 0; i < 5; i++)
+            await Run(p, new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        var asked = h.Requests.Where(r => r.IsStream && r.Model != "big").Select(r => r.System).ToList();
+        Assert.Equal(5, asked.Count);
+        Assert.DoesNotContain("Your last openings", asked[0]); // nothing said yet
+        Assert.Contains("« Les avions, bonne question. »", asked[1]);
+        Assert.DoesNotContain("oiseaux", asked[1]);
+        Assert.Contains("« Les avions, bonne question. »", asked[2]);
+        Assert.Contains("« Les oiseaux, bonne question. »", asked[2]);
+        // Only the last three: the fifth request no longer lists the first opening.
+        Assert.DoesNotContain("« Les avions, bonne question. »", asked[4]); // (the prompt's own example uses plain quotes)
+        Assert.Contains("« Les oiseaux, bonne question. »", asked[4]);
+        Assert.Contains("« Les ballons, bonne question. »", asked[4]);
+        Assert.Contains("« Les fusées, voyons ça. »", asked[4]);
+        Assert.Contains("Do not reuse their wording", asked[4]);
+        Assert.Equal(["Les ballons, bonne question.", "Les fusées, voyons ça.", "Les cerfs-volants, tiens."], p.RecentOpeners);
+
+        // A new pipeline (a new session) starts with none, and the continuation never sees them.
+        Assert.Empty(Pipeline(h, Settings()).RecentOpeners);
+        Assert.All(h.Requests.Where(r => r.Model == "big"), r => Assert.DoesNotContain("Your last openings", r.System));
+    }
+
+    [Fact]
+    public async Task Openers_are_only_remembered_for_relay_answers()
+    {
+        var h = new FakeHandler((req, _) => Task.FromResult(
+            !req.IsStream ? Completion("Q ?") : Stream(new ScriptedStream(Sse(["Il fait beau."])))));
+        var p = Pipeline(h, Settings());
+        await Run(p, new AnswerRequest(Wav, PipelineMode.Answer, Relay: false));
+        Assert.Empty(p.RecentOpeners); // a plain answer is not an opening
+    }
+
     /// <summary>Two answers in a row on one pipeline; returns each answer's stats.</summary>
     private static async Task<List<AnswerStats>> TwoAnswers(AnswerPipeline p)
     {

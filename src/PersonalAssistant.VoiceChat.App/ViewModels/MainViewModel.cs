@@ -2112,6 +2112,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task ProcessAsync(List<float[]>? frames, int sampleRate, string? textQuestion, long stopTimestamp, ControlQuestion? control,
         Task<CompletionResult>? transcript = null)
     {
+        // A newer question while the last answer is still being read aloud (or paused): the conversation keeps what was
+        // heard of it. Before this question takes its history; once only (a barge-in already did it before stopping).
+        if (_speech.IsSpeaking || AnswerPaused || _pausedByBargeIn)
+            KeepInterruptedTurn(AnswerPaused || _pausedByBargeIn ? _pausedAtTs : _time.GetTimestamp());
         _replay.Stop(); // replay never plays over an answer
         IsProcessing = true;
         SetStreamingText("");
@@ -2143,6 +2147,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // and the answer is added to it even if another conversation is current by then.
         var ask = _library.BeginQuestion(mode == PipelineMode.Answer && ConversationEnabled);
         var history = ask.History;
+        var answerState = new AnswerState(msg.Id, ask, mode == PipelineMode.Answer && ConversationEnabled);
+        _answer = answerState;
         byte[]? questionWav = null;
         AnswerStats? serverStats = null;
         IReadOnlyList<UsedMemory> memories = []; // the long-term memories the proxy gave the model
@@ -2196,6 +2202,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         break;
                     case QuestionReady q:
                         question = q.Text;
+                        answerState.Question = q.Text;
                         StreamingQuestion = q.Text;
                         Report("question", new { id = msg.Id, control_id = control?.Id, text = q.Text });
                         break;
@@ -2242,6 +2249,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     case TextDelta d:
                         clientFirstTokenMs ??= _time.GetElapsedTime(tStart).TotalMilliseconds;
                         full += d.Text;
+                        answerState.Full = full;
                         Report("answer_text", new { id = msg.Id, text = d.Text });
                         SetStreamingText(mode == PipelineMode.Answer ? SoundTags.StripForDisplay(full) : full);
                         if (speak) foreach (var chunk in chunker.Feed(full, false)) _speech.Enqueue(chunk, msg);
@@ -2284,6 +2292,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 // answer was made from the audio because the question could not be transcribed.
                 ConversationTurn? turn = mode == PipelineMode.Answer && question.Length > 0 && answerFrom == "text"
                     ? new ConversationTurn(question, MemoryTags.Strip(shown)) : null; // memory tags never go back to the model
+                if (answerState.Interrupted) turn = null; // a newer question already kept what was heard of it
                 // Who spoke last (greeting only when it changes); not updated if another conversation
                 // became current while this answer was being made.
                 if (mode == PipelineMode.Answer && ask.Generation == _conversation.Generation)
@@ -2299,6 +2308,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 var saved = _library.AddEntry(ask, entry, turn, ConversationEnabled, questionWav);
                 if (saved is not null)
                 {
+                    answerState.TurnNumber = saved.Turn;
                     if (_library.IsCurrent(ask.ConversationId))
                     {
                         Exchanges.Insert(0, new ExchangeViewModel(saved.Number, saved.Text, saved.Question, saved.Answer, stats, searches,

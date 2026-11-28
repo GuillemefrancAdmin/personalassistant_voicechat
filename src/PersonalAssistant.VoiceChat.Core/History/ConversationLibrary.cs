@@ -118,6 +118,36 @@ public sealed class ConversationLibrary
         return saved;
     }
 
+    /// <summary>The answer of turn number <paramref name="turnNumber"/> (as numbered by <see cref="AddEntry"/>) of the
+    /// conversation <paramref name="ask"/> was asked in was cut off while it was read aloud: its text becomes what the user
+    /// heard. The entry shown in the history keeps the whole answer. False when the turn is gone or the conversation was
+    /// not using turns.</summary>
+    public bool AmendTurn(AskContext ask, int turnNumber, string assistant)
+    {
+        if (ask.History is null || Find(ask.ConversationId) is not { } target || turnNumber < 1 || turnNumber > target.Turns.Count)
+            return false;
+        var turns = target.Turns.ToList();
+        var amended = turns[turnNumber - 1] with { Assistant = assistant };
+        turns[turnNumber - 1] = amended;
+        if (Current.Id == target.Id && ask.Generation == Turns.Generation) Turns.Replace(turnNumber - 1, amended);
+        Replace(target with { Turns = turns });
+        return true;
+    }
+
+    /// <summary>Adds a turn without an entry to the conversation <paramref name="ask"/> was asked in: an answer cut off
+    /// before it was complete leaves what was heard of it. False when the conversation is gone or was not using turns.</summary>
+    public bool AddTurn(AskContext ask, ConversationTurn turn)
+    {
+        if (ask.History is null) return false;
+        var target = Find(ask.ConversationId)
+            ?? (Current.Id == ask.ConversationId ? Current : null)
+            ?? (_deleted.Contains(ask.ConversationId) ? null : _askedIn.GetValueOrDefault(ask.ConversationId));
+        if (target is null) return false;
+        if (Current.Id == target.Id && ask.Generation == Turns.Generation) Turns.Add(turn);
+        Replace(target with { Turns = [.. target.Turns, turn] });
+        return true;
+    }
+
     /// <summary>Records an entry's answer audio once its voice has ended. False when the entry is gone.</summary>
     public bool SetAnswerAudio(string conversationId, int number, byte[] wav)
     {

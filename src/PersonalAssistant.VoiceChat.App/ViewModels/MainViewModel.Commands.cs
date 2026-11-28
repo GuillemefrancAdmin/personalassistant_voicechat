@@ -8,6 +8,7 @@ using PersonalAssistant.VoiceChat.App.Control;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Commands;
+using PersonalAssistant.VoiceChat.Core.History;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Text;
@@ -137,6 +138,7 @@ public sealed partial class MainViewModel
             if (AnswerPaused) return (false, "Déjà en pause");
             if (!_pausedByBargeIn && !_speech.IsSpeaking && !_replay.IsReplaying) return (false, "Rien à mettre en pause");
             _playback.Paused = true;
+            _pausedAtTs = _time.GetTimestamp();
             _pausedByBargeIn = false;
             AnswerPaused = true;
             return (true, c.Label);
@@ -261,7 +263,44 @@ public sealed partial class MainViewModel
     {
         if (_playback.Paused) return; // already paused by the user
         _playback.Paused = true;
+        _pausedAtTs = _time.GetTimestamp();
         _pausedByBargeIn = true;
+    }
+
+    /// <summary>When the voice was last paused (<see cref="TimeProvider.GetTimestamp"/>): the mixer's clock stands still
+    /// from then, so what had started playing by then is what the user heard.</summary>
+    private long _pausedAtTs;
+
+    /// <summary>The answer in progress or last given: what a newer question needs to know to keep it in the conversation
+    /// when it is cut off while read aloud (see <see cref="KeepInterruptedTurn"/>).</summary>
+    private sealed class AnswerState(string messageId, AskContext ask, bool conversationOn)
+    {
+        public string MessageId { get; } = messageId;
+        public AskContext Ask { get; } = ask;
+        public bool ConversationOn { get; } = conversationOn;
+        public string Question { get; set; } = "";
+        public string Full { get; set; } = "";
+        /// <summary>Its number in the conversation's turns, once the answer was complete and recorded.</summary>
+        public int? TurnNumber { get; set; }
+        public bool Interrupted { get; set; }
+    }
+
+    private AnswerState? _answer;
+
+    /// <summary>A newer question replaces an answer that was being read aloud: the conversation keeps the question and
+    /// only what the user heard of the answer, ending « … (interrompu) », so « non, attends » has its context. Nothing
+    /// heard: no turn of its own. Called before the newer question takes its history.</summary>
+    private void KeepInterruptedTurn(long heardAtTs)
+    {
+        if (_answer is not { Interrupted: false } a) return;
+        a.Interrupted = true; // whatever it still produces is a replaced answer: no full turn for it
+        if (!a.ConversationOn || a.Ask.History is null || a.Question.Length == 0) return;
+        var kept = InterruptedTurn.Kept(_speech.PlayedText(a.MessageId, heardAtTs), a.Full);
+        if (kept is null) return;
+        var done = a.TurnNumber is { } turn
+            ? _library.AmendTurn(a.Ask, turn, kept)
+            : _library.AddTurn(a.Ask, new ConversationTurn(a.Question, kept));
+        AppLog.Write($"conversation: answer cut off, kept \"{(kept.Length > 120 ? kept[..120] + "…" : kept)}\" ({(done ? "turn updated" : "not recorded")})");
     }
 
     private void ResumeVoice()
@@ -360,6 +399,8 @@ public sealed partial class MainViewModel
         if (interrupt || _pausedByBargeIn || AnswerPaused)
         {
             _replay.Stop();
+            // What the user heard of the answer: what had started by the moment the voice went quiet.
+            if (!_replayForVad) KeepInterruptedTurn(_pausedAtTs != 0 ? _pausedAtTs : _time.GetTimestamp());
             StopVoice(); // a new question replaces the interrupted (or paused) answer
         }
         var question = transcript ?? earlyTranscript;

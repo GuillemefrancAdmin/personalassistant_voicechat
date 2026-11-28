@@ -205,6 +205,38 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void Answer_prompts_ask_for_a_spoken_turn_and_never_for_what_to_develop()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>());
+        // The direct answer, the relay continuation and the speculative continuation all say it.
+        foreach (var prompt in new[] { s.AnswerTextPrompt, s.ContinuePrompt, s.ContinueSpeculativePrompt })
+        {
+            Assert.Contains("two to four short sentences", prompt);
+            Assert.Contains("just stop once the question is answered", prompt);
+            Assert.Contains("Do not end your answers with an offer", prompt);
+            Assert.Contains("never ask the user what to develop", prompt);
+            Assert.Contains("write it in full", prompt); // long content asked for is still written in full
+            Assert.Contains("Ask for a detail only when the question names a specific", prompt);
+        }
+        // The opener is not an answer: it keeps its own rules.
+        Assert.DoesNotContain("two to four short sentences", s.OpenerPrompt);
+    }
+
+    [Fact]
+    public void Env_overrides_of_the_answer_prompts_still_win()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string>
+        {
+            ["ANSWER_TEXT_PROMPT"] = "Réponds en une phrase.",
+            ["CONTINUE_PROMPT"] = "Continue.",
+            ["CONTINUE_SPECULATIVE_PROMPT"] = "Réponds.",
+        });
+        Assert.Equal("Réponds en une phrase.", s.AnswerTextPrompt);
+        Assert.Equal("Continue.", s.ContinuePrompt);
+        Assert.Equal("Réponds.", s.ContinueSpeculativePrompt);
+    }
+
+    [Fact]
     public void Custom_prompt_is_used()
     {
         var s = AppSettings.FromValues(new Dictionary<string, string> { ["TRANSCRIBE_PROMPT"] = "Transcribe in English." });

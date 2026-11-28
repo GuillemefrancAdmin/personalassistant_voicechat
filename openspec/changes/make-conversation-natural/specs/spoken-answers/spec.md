@@ -35,11 +35,15 @@ When "Relais modèle avancé" is checked, the question was transcribed, and `CON
 ## ADDED Requirements
 
 ### Requirement: Spoken-length answers
-The answer prompts (direct, relay continuation and speculative continuation) SHALL ask for a spoken turn: two to four sentences for a simple or conversational question, ending naturally (a short hand-off or offer to say more is allowed, a summary is not). Long content the user asks for (a story, a detailed explanation) SHALL still be written in full.
+The answer prompts (direct, relay continuation and speculative continuation) SHALL ask for a spoken turn: two to four sentences for a simple or conversational question, ending naturally (just stopping once the question is answered: no habitual offer to say more or question for the user, and no summary). Long content the user asks for (a story, a detailed explanation) SHALL still be written in full.
 
 #### Scenario: Simple question
 - **WHEN** the user asks « Combien de lunes a Mars ? »
 - **THEN** the answer is at most four sentences
+
+#### Scenario: Answers do not all end the same way
+- **WHEN** five simple questions are answered in a row
+- **THEN** at most two of the answers end with an offer to say more or a question for the user
 
 #### Scenario: Story requested
 - **WHEN** the user asks « Raconte-moi une histoire de pirates »
