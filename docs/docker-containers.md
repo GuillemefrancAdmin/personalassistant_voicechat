@@ -67,7 +67,7 @@ This is VoiceStudio's own `deploy/docker-compose.yml` (the `gpu` profile) merged
 
 - **`llm-relay`** (`socat`) lets Voice Studio reach the host's LiteLLM as `http://localhost:4000`, because Voice Studio only sends API keys over HTTP to loopback. Voice Studio shares this container's network, so port 3900 is published on `llm-relay`.
 - **`hostname: voicestudio`** must not change. With no machine-id, Voice Studio derives its encryption key from hostname + user, and a random hostname would make its saved keys unreadable after every recreate.
-- **`OMNIVOICE_API_KEY`** is required. The app sends it as `VOICE_STUDIO_API_KEY`.
+- **`OMNIVOICE_API_KEY`** is required by Voice Studio. The app no longer sends it: speech goes through LiteLLM's `voicestudio-tts` route (LiteLLM reaches port 3900 as `host.docker.internal` and sends the key as its `VOICESTUDIO_API_KEY`), and the app authorises with `LITELLM_API_KEY`. Port 3900 stays loopback-only, plus the Tailscale address for the voice list (`VOICE_STUDIO_VOICES_URL`). The engine is chosen on the server (`POST /engines/select`), not by `VOICE_STUDIO_MODEL`.
 - **`OMNIVOICE_DATA_VOLUME`** holds the models (about 4 GB), saved voices and the database. `deploy_omnivoice-data` reuses the original checkout's volume.
 - **A Tailscale port** goes in a git-ignored `docker-compose.override.yml`, copied from `docker-compose.override.example.yml`.
 - OmniVoice loads its model on the **first** speech request (about 22 s). Later sentences take a fraction of a second.
@@ -97,9 +97,8 @@ LITELLM_MODEL=gemma-audio
 CONTINUE_MODEL=reasoning-local
 CONTINUE_REASONING_EFFORT=none
 
-VOICE_STUDIO_URL=http://<host>:3900
-VOICE_STUDIO_API_KEY=<OMNIVOICE_API_KEY from deploy/voicestudio/.env>
-VOICE_STUDIO_MODEL=omnivoice
+VOICE_STUDIO_VOICES_URL=http://<host>:3900
+VOICE_STUDIO_MODEL=voicestudio-tts
 VOICE_STUDIO_LANGUAGE=fr
 ```
 

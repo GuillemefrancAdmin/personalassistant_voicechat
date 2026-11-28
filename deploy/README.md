@@ -43,8 +43,8 @@ Why each setting is what it is (GPU pinning under Docker Desktop, the VRAM budge
    CONTINUE_MODEL=reasoning-local
    CONTINUE_REASONING_EFFORT=none
    WHISPER_URL=http://localhost:4000/v1
-   VOICE_STUDIO_URL=http://localhost:3900
-   VOICE_STUDIO_API_KEY=<OMNIVOICE_API_KEY from voicestudio/.env>
+   VOICE_STUDIO_VOICES_URL=http://localhost:3900
+   VOICE_STUDIO_MODEL=voicestudio-tts
    ```
    Then build and run the desktop app as described in the [main README](../README.md#build-and-run). For speaker recognition, also run `.\deploy\speaker-model\download.ps1` once.
 

@@ -17,6 +17,7 @@ internal sealed class FakeController : IAssistantController
     public ControlState State = new()
     {
         Mode = "answer", Chunking = "sentences", ChunkingOptions = ["sentences", "first-rest", "whole"],
+        Reactivity = "equilibre", ReactivityOptions = ["rapide", "equilibre", "qualite"],
         Voice = "v1", Voices = [new ControlVoice("v1", "female-standard"), new ControlVoice("v2", "Male-standard")],
         Listening = "off", Relay = true, Speak = true, FaceModel = "female", SideView = "conversations", SideBar = true, HistoryPane = true,
     };
@@ -44,7 +45,8 @@ internal sealed class FakeController : IAssistantController
         LastOptions = options;
         State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, BrowsePages = options.BrowsePages ?? State.BrowsePages,
             AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView,
-            VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription };
+            VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription,
+            Reactivity = options.Reactivity ?? State.Reactivity, VoicesUrl = options.VoicesUrl ?? State.VoicesUrl };
         return Task.FromResult(State);
     }
 
@@ -736,6 +738,47 @@ public sealed class ControlServerTests : IAsyncLifetime
         _app.LastOptions = null;
         Assert.True((await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["transcription"] = "vosk" })).IsError);
         Assert.Null(_app.LastOptions);
+    }
+
+    [Fact]
+    public async Task Set_options_changes_the_voices_url_and_refuses_an_empty_or_malformed_one()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voices_url"] = " http://100.105.126.85:3900/ " });
+        Assert.NotEqual(true, r.IsError);
+        Assert.Equal("http://100.105.126.85:3900", _app.LastOptions!.VoicesUrl); // checked and without its trailing slash
+        Assert.Equal("http://100.105.126.85:3900", Json(r).GetProperty("voicesUrl").GetString());
+        Assert.Contains("voices_url", ControlTools.OptionNames);
+
+        _app.LastOptions = null;
+        foreach (var bad in new[] { "", "   ", "localaitools:3900", "ftp://x" })
+        {
+            var refused = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voices_url"] = bad });
+            Assert.True(refused.IsError, $"\"{bad}\" should be refused");
+            Assert.Contains("voices_url", Text(refused));
+        }
+        Assert.Null(_app.LastOptions); // nothing changed
+        Assert.Equal("http://100.105.126.85:3900", Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>())).GetProperty("voicesUrl").GetString());
+    }
+
+    [Fact]
+    public async Task Set_options_passes_reactivity_and_get_state_reports_it()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["reactivity"] = " Rapide " });
+        Assert.NotEqual(true, r.IsError);
+        Assert.Equal("rapide", _app.LastOptions!.Reactivity);
+        Assert.Equal("rapide", Json(r).GetProperty("reactivity").GetString());
+        Assert.Contains("reactivity", ControlTools.OptionNames);
+
+        r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["reactivity"] = "qualite" });
+        Assert.Equal("qualite", Json(r).GetProperty("reactivity").GetString());
+        Assert.Equal(["rapide", "equilibre", "qualite"],
+            Json(r).GetProperty("reactivityOptions").EnumerateArray().Select(e => e.GetString()!).ToArray());
+
+        var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["reactivity"] = "turbo" });
+        Assert.True(bad.IsError);
+        Assert.Contains("reactivity", Text(bad));
     }
 
     [Fact]

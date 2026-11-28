@@ -1,6 +1,7 @@
 using System.Net;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
+using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.Core.Tests.Fakes;
 using Microsoft.Extensions.Time.Testing;
 using static PersonalAssistant.VoiceChat.Core.Tests.Fakes.Responses;
@@ -117,8 +118,13 @@ public class AnswerPipelineTests
         return AppSettings.FromValues(v);
     }
 
-    private static AnswerPipeline Pipeline(FakeHandler h, AppSettings s, TimeProvider? time = null) =>
-        new(new LiteLlmClient(new HttpClient(h), s.LiteLlmBaseUrl, s.LiteLlmApiKey), s, time);
+    private static AnswerPipeline Pipeline(FakeHandler h, AppSettings s, TimeProvider? time = null, string reactivity = Reactif.Qualite) =>
+        new(new LiteLlmClient(new HttpClient(h), s.LiteLlmBaseUrl, s.LiteLlmApiKey), s, time, reactivity: reactivity);
+
+    /// <summary>The same pipeline with the web search wired (the confirmed-search path needs a client).</summary>
+    private static AnswerPipeline SearchPipeline(FakeHandler h, AppSettings s) =>
+        new(new LiteLlmClient(new HttpClient(h), s.LiteLlmBaseUrl, s.LiteLlmApiKey), s, null,
+            new WebSearchClient(new HttpClient(h), s.LiteLlmBaseUrl, s.LiteLlmApiKey, s.WebSearchTool, 5));
 
     private static async Task<List<PipelineEvent>> Run(AnswerPipeline p, AnswerRequest r, CancellationToken ct = default)
     {
@@ -281,6 +287,8 @@ public class AnswerPipelineTests
         Assert.IsType<Completed>(events[^1]);
     }
 
+    /// <summary><paramref name="openerSteps"/> is the opener stream's own step list (a shared
+    /// ScriptedStream would be consumed by the first request that reads it).</summary>
     private static FakeHandler RelayHandler(object[] openerSteps, Func<FakeRequest, HttpResponseMessage> continuation) =>
         new((req, _) => Task.FromResult(
             !req.IsStream ? Completion("Comment volent les avions ?")
@@ -313,6 +321,209 @@ public class AnswerPipelineTests
         var messages = cont.Json["messages"]!.AsArray();
         Assert.Equal("Comment volent les avions ?", messages[1]!["content"]!.GetValue<string>());
         Assert.Equal("Les avions, voilà une belle question.", messages[2]!["content"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Speculative_continuation_opens_before_the_opener_ends()
+    {
+        var h = RelayHandler(
+            [DeltaLine("Les avions,"), (Func<Task>)(async () => await Task.Delay(150)), DeltaLine(" bonne question."), DoneLine],
+            _ => Stream(new ScriptedStream(Sse([" Elles volent."]))));
+        var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Equilibre), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        Assert.Equal("Les avions, bonne question. Elles volent.", Text(events));
+        var s = Stats(events);
+        Assert.True(s.Continued);
+        Assert.NotNull(s.ContinueOpenMs);
+        // The continuation request opened before the opener's last delta (the opener waits 150 ms).
+        Assert.True(s.ContinueOpenMs < 150, $"continueOpenMs {s.ContinueOpenMs}");
+        Assert.True(s.ContinueFirstTokenMs! >= s.ContinueOpenMs);
+
+        var cont = h.Requests.Single(r => r.Model == "big");
+        var messages = cont.Json["messages"]!.AsArray();
+        Assert.Equal("", messages[^2]!["content"]!.GetValue<string>()); // the empty opener marker
+        Assert.True(messages[^2]!["partial"]!.GetValue<bool>());
+        Assert.Contains("will be spoken aloud after you start", cont.System);
+        Assert.DoesNotContain("The beginning of your answer", cont.System);
+    }
+
+    [Fact]
+    public async Task Speculation_opens_when_the_question_arrives_mid_opener()
+    {
+        // The opener is still streaming when the transcription lands (150 ms), and ends after it.
+        var opener = new ScriptedStream(DeltaLine("Bonne question."), (Func<Task>)(async () => await Task.Delay(300)), DoneLine);
+        var h = new FakeHandler(async (req, ct) =>
+        {
+            if (!req.IsStream)
+            {
+                await Task.Delay(150, ct); // the transcription lands while the opener streams
+                return Completion("Quelle heure est-il ?");
+            }
+            return req.Model == "big"
+                ? Stream(new ScriptedStream(DeltaLine(" Il est quatre heures."), DoneLine))
+                : Stream(opener);
+        });
+        var events = await Run(Pipeline(h, Settings(v => v["ANSWER_FROM_TEXT"] = "0"), reactivity: Reactif.Equilibre),
+            new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        Assert.Equal("Bonne question. Il est quatre heures.", Text(events));
+        var s = Stats(events);
+        Assert.NotNull(s.ContinueOpenMs);
+        Assert.True(s.ContinueOpenMs >= 100, $"continueOpenMs {s.ContinueOpenMs}"); // opened with the transcription
+        var cont = h.Requests.Single(r => r.Model == "big");
+        Assert.True(cont.Json["messages"]!.AsArray()[^2]!["partial"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Qualite_keeps_the_serial_continuation()
+    {
+        // The serial path reads the opener to its end, so the stream must finish (no HangAtEnd).
+        var h = RelayHandler(
+            [DeltaLine("Bonne question."), (Func<Task>)(async () => await Task.Delay(150)), DoneLine],
+            _ => Stream(new ScriptedStream(Sse([" Quatre heures."]))));
+        var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Qualite), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        Assert.Equal("Bonne question. Quatre heures.", Text(events));
+        var cont = h.Requests.Single(r => r.Model == "big");
+        Assert.Contains("The beginning of your answer", cont.System);
+        var messages = cont.Json["messages"]!.AsArray();
+        Assert.Equal("Bonne question.", messages[2]!["content"]!.GetValue<string>()); // the real opener, no partial turn
+        Assert.Null(messages[2]!["partial"]);
+    }
+
+    [Fact]
+    public async Task Unsupported_route_keeps_the_serial_continuation()
+    {
+        // The « relais spéculatif » check failed: Équilibré answers exactly as Qualité does.
+        var h = RelayHandler(
+            [DeltaLine("Bonne question."), (Func<Task>)(async () => await Task.Delay(100)), DoneLine],
+            _ => Stream(new ScriptedStream(Sse([" Quatre heures."]))));
+        var p = Pipeline(h, Settings(), reactivity: Reactif.Equilibre);
+        p.SpeculativeSupported = false;
+        var events = await Run(p, new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        Assert.Equal("Bonne question. Quatre heures.", Text(events));
+        Assert.Null(Stats(events).ContinueOpenMs);
+        var cont = h.Requests.Single(r => r.Model == "big");
+        Assert.Null(cont.Json["messages"]!.AsArray()[2]!["partial"]);
+        Assert.Contains("The beginning of your answer", cont.System);
+    }
+
+    [Fact]
+    public async Task Rapide_uses_the_fast_route_and_falls_back_when_it_is_down()
+    {
+        Func<FakeRequest, HttpResponseMessage> fast(bool up) => r => r.Model == "quick"
+            ? up ? Stream(new ScriptedStream(Sse([" Vite."]))) : PlainText(HttpStatusCode.ServiceUnavailable, "down")
+            : Stream(new ScriptedStream(Sse([" Lent."])));
+        foreach (var (up, expected, models) in new[] { (true, "Bonne question. Vite.", new[] { "quick" }), (false, "Bonne question. Lent.", new[] { "quick", "big" }) })
+        {
+            var h = new FakeHandler((req, _) => Task.FromResult(
+                !req.IsStream ? Completion("Q ?")
+                : req.Model is "quick" or "big" ? fast(up)(req)
+                : Stream(new ScriptedStream(DeltaLine("Bonne question."), DoneLine))));
+            var s = Settings(v => v["CONTINUE_MODEL_FAST"] = "quick");
+            var events = await Run(Pipeline(h, s, reactivity: Reactif.Rapide), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+            Assert.Equal(expected, Text(events));
+            Assert.Equal(models, h.Requests.Where(r => r.Model is "quick" or "big").Select(r => r.Model));
+        }
+    }
+
+    [Fact]
+    public async Task Equilibre_ignores_the_fast_route()
+    {
+        var h = RelayHandler([DeltaLine("Bonne question."), DoneLine], _ => Stream(new ScriptedStream(Sse([" Suite."]))));
+        var events = await Run(Pipeline(h, Settings(v => v["CONTINUE_MODEL_FAST"] = "quick"), reactivity: Reactif.Equilibre),
+            new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+        Assert.Equal("Bonne question. Suite.", Text(events));
+        Assert.DoesNotContain(h.Requests, r => r.Model == "quick");
+    }
+
+    [Fact]
+    public async Task Cut_opener_discards_the_speculation()
+    {
+        var words = string.Join(' ', Enumerable.Range(1, 27).Select(i => "mot" + i));
+        // The speculation must be readable while the opener is cut: no HangAtEnd on either stream.
+        var opener = new ScriptedStream(DeltaLine(words), DeltaLine(". Et encore"), DoneLine);
+        var cont = new ScriptedStream(DeltaLine("jamais lu"), DoneLine);
+        var h = new FakeHandler((req, _) => Task.FromResult(
+            !req.IsStream ? Completion("Q ?")
+            : req.Model == "big" ? Stream(cont)
+            : Stream(opener)));
+        var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Rapide), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        Assert.Equal(words + ".", Text(events)); // the speculation's text never reaches the output
+        Assert.True(cont.Disposed);
+        Assert.False(Stats(events).Continued);
+    }
+
+    [Fact]
+    public async Task Empty_opener_discards_the_speculation()
+    {
+        var cont = new ScriptedStream(DeltaLine("jamais lu"), DoneLine);
+        var h = new FakeHandler((req, _) => Task.FromResult(
+            !req.IsStream ? Completion("Q ?")
+            : req.Model == "big" ? Stream(cont)
+            : Stream(new ScriptedStream(DoneLine))));
+        var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Equilibre), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        Assert.Equal("", Text(events));
+        Assert.True(cont.Disposed);
+        Assert.Null(Stats(events).Continued); // no continuation ran
+    }
+
+    [Fact]
+    public async Task Cancelled_answer_discards_the_speculation()
+    {
+        using var cts = new CancellationTokenSource();
+        // The answer is cancelled mid-opener: the speculation must drain to its end, not hang.
+        var opener = new ScriptedStream(DeltaLine("Début"), DoneLine);
+        var cont = new ScriptedStream(DeltaLine("jamais lu"), DoneLine);
+        var h = new FakeHandler((req, _) => Task.FromResult(
+            !req.IsStream ? Completion("Q ?")
+            : req.Model == "big" ? Stream(cont)
+            : Stream(opener)));
+        var p = Pipeline(h, Settings(), reactivity: Reactif.Equilibre);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var e in p.RunAsync(new AnswerRequest(Wav, PipelineMode.Answer, Relay: true), cts.Token))
+            {
+                if (e is TextDelta) cts.Cancel();
+            }
+        });
+        Assert.True(cont.Disposed);
+    }
+
+    [Fact]
+    public async Task Search_path_never_opens_a_speculation()
+    {
+        var h = new FakeHandler((req, _) => Task.FromResult(
+            req.Uri.AbsolutePath.EndsWith("/search/web-search")
+                ? Json(HttpStatusCode.OK, "{\"results\":[{\"title\":\"Météo\",\"url\":\"https://a.ex/\",\"snippet\":\"Neige.\"}]}")
+                : !req.IsStream ? Completion("oui") // the pending search confirmed: fixedText, searchTask set
+                : req.Model == "big" ? Stream(new ScriptedStream(Sse(["Résultats."])))
+                : throw new InvalidOperationException("no opener stream on the search path")));
+        var pending = new PersonalAssistant.VoiceChat.Core.Search.PendingSearch(
+            "Quelle météo ?", "météo", DateTimeOffset.UtcNow.AddMinutes(1), null, null);
+        var s = Settings(v => v["WEB_SEARCH_TOOL"] = "web-search");
+        var events = await Run(SearchPipeline(h, s),
+            new AnswerRequest(Wav, PipelineMode.Answer, Relay: true, WebSearch: true, Pending: pending));
+
+        // (the handler throws if an opener stream opens at all: the test fails if it does)
+        Assert.Contains("Résultats.", Text(events));
+        // The continuation here is the search one (tool result), not a speculation.
+        var cont = h.Requests.Single(r => r.IsStream && r.Model == "big");
+        Assert.DoesNotContain("\"partial\"", cont.Body);
+    }
+
+    [Fact]
+    public async Task Speculative_model_repeating_the_opener_is_deduplicated()
+    {
+        // A route that ignores the partial turn and restates the opener: ContinuationFilter drops the repeat.
+        var h = RelayHandler(Sse(["Les avions, bonne question."]),
+            _ => Stream(new ScriptedStream(Sse(["Les avions, bonne question! Elles volent."]))));
+        var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Equilibre), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        Assert.Equal("Les avions, bonne question. Elles volent.", Text(events));
     }
 
     [Fact]

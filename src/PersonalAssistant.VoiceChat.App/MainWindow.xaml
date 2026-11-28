@@ -468,6 +468,17 @@
                                 <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding ChunkingOptions}" DisplayMemberPath="Label"
                                           SelectedValuePath="Id" SelectedValue="{Binding TtsChunkingId}" MinWidth="160" />
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
+                                        Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ReactivityHelp}">
+                                <TextBlock Text="Réactivité" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Border Background="#0AFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="10" Padding="4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton Content="Rapide" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsRapide}" />
+                                        <RadioButton Content="Équilibré" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsEquilibre}" />
+                                        <RadioButton Content="Qualité" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsQualite}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                             <DockPanel HorizontalAlignment="Stretch" Margin="0,6,0,2" LastChildFill="True"
                                         Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}">
                                 <TextBlock Text="Voix" Style="{StaticResource MonoLabel}" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,6,8,0" />

@@ -80,6 +80,14 @@ public sealed class PlaybackEngine : IAudioScheduler, IDisposable
         set => _mixer.Paused = value;
     }
 
+    /// <summary>Ducks the voice (a fast fade toward silence while the answer keeps its place) or brings it back;
+    /// see <see cref="ScheduledMixer.Ducked"/>.</summary>
+    public bool Ducked
+    {
+        get => _mixer.Ducked;
+        set => _mixer.Ducked = value;
+    }
+
     private void OnMixerIdle() => Idle?.Invoke();
 
     private static int DeviceSampleRate()

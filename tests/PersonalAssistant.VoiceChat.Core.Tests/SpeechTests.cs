@@ -169,6 +169,28 @@ public class SpeechQueueTests
     }
 
     [Fact]
+    public async Task First_chunk_plays_while_the_second_request_is_still_in_flight()
+    {
+        var synth = new FakeSynth();
+        var sched = new FakeScheduler();
+        var q = new SpeechQueue(synth, sched, () => "v");
+        var m = Msg("a");
+        q.Enqueue("Un.", m);
+        q.Enqueue("Deux.", m);
+        await WaitUntil(() => synth.Calls.Count == 2);
+
+        // Only the first sentence's audio has arrived; the second request is still running.
+        ByText(synth, "Un.").Result.SetResult(Tone(2400));
+        await WaitUntil(() => !sched.Scheduled.IsEmpty);
+        Assert.False(ByText(synth, "Deux.").Result.Task.IsCompleted);
+        Assert.Single(sched.Scheduled); // scheduled, audible: no wait for request two
+
+        // The second plays after it when its audio arrives.
+        ByText(synth, "Deux.").Result.SetResult(Tone(2400));
+        await WaitUntil(() => sched.Scheduled.Count == 2);
+    }
+
+    [Fact]
     public async Task Merge_respects_400_chars_and_message_boundaries()
     {
         var synth = new FakeSynth();

@@ -23,6 +23,11 @@ public sealed class VoiceActivityDetector
     public const double EchoExtraDb = 10; // stricter while the assistant talks (speaker echo)
     public const double StartMs = 200; // loud for this long = speech has started
     public const double EndSilenceMs = 900; // quiet for this long = the question is over
+    // A sentence-final ending (the voice's level falls away before the pause, unlike a stop mid-phrase that
+    // holds its level) is recognised by the smoothed level at the last voiced frame sitting this far below
+    // the speech's own peak. Core has no transcript yet at that point, so this prosody proxy stands in for
+    // « the recording ends at sentence punctuation » (design D2).
+    public const double FallingEndDb = 8;
     public const double MinSpeechMs = 500; // shorter bursts (a cough, a click) are dropped
     public const double MaxSpeechMs = 30000;
     public const double PrerollMs = 400; // audio kept from just before speech was detected
@@ -53,6 +58,17 @@ public sealed class VoiceActivityDetector
 
     public VoiceActivityDetector(double minVoiceDb = DefaultMinVoiceDb) => MinVoiceDb = minVoiceDb;
 
+    /// <summary>Pause (ms) that ends speech after a falling, sentence-like ending. Today's value by default;
+    /// « Réactivité » Rapide sets it lower. May change while listening: it applies from the next pause.</summary>
+    public double ShortPauseMs { get; set; } = EndSilenceMs;
+
+    /// <summary>Pause (ms) that ends speech after an ending that held its level (a stop mid-phrase).</summary>
+    public double LongPauseMs { get; set; } = EndSilenceMs;
+
+    /// <summary>The pause in force for the current silence: <see cref="ShortPauseMs"/> after a falling ending,
+    /// <see cref="LongPauseMs"/> otherwise.</summary>
+    public double RequiredPauseMs => _fallingEnd ? Math.Min(ShortPauseMs, LongPauseMs) : LongPauseMs;
+
     private double? _floorDb; // background noise level, set from the first frame
     private double _warmupMs;
     private double _levelDb = FloorMinDb; // short-term smoothed level
@@ -62,6 +78,8 @@ public sealed class VoiceActivityDetector
     private List<float[]> _frames = [];
     private double _loudMs, _startGapMs, _speechMs, _silenceMs, _resumeMs;
     private double _voiceMs; // time of the recording in progress at a voice's level
+    private double _lastVoicedDb = FloorMinDb; // smoothed level at the last frame above the end threshold
+    private bool _fallingEnd; // the current pause follows a falling level
 
     public bool InSpeech { get; private set; }
 
@@ -157,6 +175,8 @@ public sealed class VoiceActivityDetector
                 _loudMs = 0;
                 _startGapMs = 0;
                 _speechPeakDb = _levelDb;
+                _lastVoicedDb = _levelDb;
+                _fallingEnd = false;
                 return new VadResult(VadEvent.SpeechStarted);
             }
             return default;
@@ -169,16 +189,18 @@ public sealed class VoiceActivityDetector
         if (db < endThreshold)
         {
             _resumeMs = 0;
+            if (_silenceMs == 0) _fallingEnd = _lastVoicedDb <= _speechPeakDb - FallingEndDb;
             _silenceMs += frameMs;
         }
         else
         {
+            _lastVoicedDb = _levelDb;
             // Speech resumes only once the sound lasts; a short blip keeps the pause running.
             _resumeMs += frameMs;
             if (_resumeMs >= ResumeMs) _silenceMs = 0;
             else if (_silenceMs > 0) _silenceMs += frameMs;
         }
-        if (_silenceMs >= EndSilenceMs || _speechMs >= MaxSpeechMs)
+        if (_silenceMs >= RequiredPauseMs || _speechMs >= MaxSpeechMs)
         {
             InSpeech = false;
             _speechPeakDb = FloorMinDb;
@@ -204,5 +226,7 @@ public sealed class VoiceActivityDetector
         _frames = [];
         _speechPeakDb = FloorMinDb;
         _loudMs = _startGapMs = _speechMs = _silenceMs = _resumeMs = _voiceMs = 0;
+        _lastVoicedDb = FloorMinDb;
+        _fallingEnd = false;
     }
 }

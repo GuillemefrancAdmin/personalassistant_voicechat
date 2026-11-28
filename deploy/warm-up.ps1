@@ -54,16 +54,16 @@ $whisperKey = (Get-Setting 'WHISPER_API_KEY' '').Trim()
 # Through LiteLLM (WHISPER_URL = LITELLM_BASE_URL): its key, as in the app.
 if (-not $whisperKey -and $whisperUrl -eq $llmUrl) { $whisperKey = $llmKey }
 $whisperModel = (Get-Setting 'WHISPER_MODEL' 'whisper').Trim()
-$vsUrl = (Get-Setting 'VOICE_STUDIO_URL' 'http://localaitools:3900').TrimEnd('/')
-$vsKey = Get-Setting 'VOICE_STUDIO_API_KEY' ''
-$vsModel = Get-Setting 'VOICE_STUDIO_MODEL' 'omnivoice'
+# Speech goes through LiteLLM (its key, its voicestudio-tts route); the voice list is read from Voice Studio itself.
+$vsVoicesUrl = (Get-Setting 'VOICE_STUDIO_VOICES_URL' 'http://localaitools:3900').TrimEnd('/')
+$vsModel = (Get-Setting 'VOICE_STUDIO_MODEL' 'voicestudio-tts').Trim()
+if (-not $vsModel) { $vsModel = 'voicestudio-tts' }
 $vsVoice = Get-Setting 'VOICE_STUDIO_VOICE' 'default'
 $vsLanguage = (Get-Setting 'VOICE_STUDIO_LANGUAGE' 'fr').Trim()
 $vsVoices = @((Get-Setting 'VOICE_STUDIO_VOICES' '').Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 $llmHeaders = @{ Authorization = "Bearer $llmKey" }
 $vsHeaders = @{}
-if ($vsKey) { $vsHeaders['Authorization'] = "Bearer $vsKey" }
 $deadline = (Get-Date).AddSeconds($TimeoutSec)
 
 function Invoke-Json([string]$uri, [hashtable]$headers, $body, [int]$timeout = 300) {
@@ -151,7 +151,7 @@ $voiceIds = @($vsVoice)
 if ($vsVoices.Count -gt 0) {
     $listed = $null
     $null = Invoke-Step 'voice list (Voice Studio)' {
-        $script:listed = (Invoke-WebRequest -Uri "$vsUrl/v1/audio/voices" -Headers $vsHeaders -UseBasicParsing -TimeoutSec 30).Content | ConvertFrom-Json
+        $script:listed = (Invoke-WebRequest -Uri "$vsVoicesUrl/v1/audio/voices" -Headers $vsHeaders -UseBasicParsing -TimeoutSec 30).Content | ConvertFrom-Json
     }
     if ($listed) {
         $found = @()
@@ -167,7 +167,7 @@ if ($vsVoices.Count -gt 0) {
 foreach ($v in $voiceIds) {
     $ttsBody = @{ model = $vsModel; voice = $v; input = 'Bonjour.'; response_format = 'pcm'; stream_format = 'audio' }
     if ($vsLanguage) { $ttsBody['language'] = $vsLanguage }
-    if (-not (Invoke-Step "voice ($v)" { Invoke-Json "$vsUrl/v1/audio/speech" $vsHeaders $ttsBody 120 })) { $failed++ }
+    if (-not (Invoke-Step "voice ($v)" { Invoke-Json "$llmUrl/audio/speech" $llmHeaders $ttsBody 120 })) { $failed++ }
 }
 
 if ($failed -gt 0) {

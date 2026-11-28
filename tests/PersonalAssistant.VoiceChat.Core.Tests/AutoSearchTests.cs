@@ -42,7 +42,7 @@ public class AutoSearchTests
         var http = new HttpClient(llm.Handler);
         var pipeline = new AnswerPipeline(new LiteLlmClient(http, s.LiteLlmBaseUrl, ""), s,
             new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 11, 22, 15, 0, 0, TimeSpan.Zero)),
-            new WebSearchClient(http, s.LiteLlmBaseUrl, "", s.WebSearchTool, 5), pageBrowser: browser);
+            new WebSearchClient(http, s.LiteLlmBaseUrl, "", s.WebSearchTool, 5), pageBrowser: browser, reactivity: Reactif.Qualite);
         var events = new List<PipelineEvent>();
         await foreach (var e in pipeline.RunAsync(req)) events.Add(e);
         return (llm, events);

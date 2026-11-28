@@ -170,6 +170,50 @@ public class VoiceActivityDetectorTests
         return vad;
     }
 
+    private static VoiceActivityDetector Rapide()
+    {
+        var vad = Settled();
+        vad.ShortPauseMs = 500;
+        vad.LongPauseMs = 700;
+        return vad;
+    }
+
+    /// <summary>1 s of steady voice, then (when <paramref name="falling"/>) a short fade like the end of a
+    /// sentence, then silence: the first result.</summary>
+    private static VadResult SpeakThenStop(VoiceActivityDetector vad, bool falling)
+    {
+        Feed(vad, _ => Loud(), 1000);
+        if (falling) Feed(vad, i => Loud(new[] { 0.05f, 0.025f, 0.015f, 0.012f }[Math.Min(i, 3)]), 4 * FrameMs);
+        return Assert.Single(Feed(vad, Quiet, 1500));
+    }
+
+    [Fact]
+    public void Falling_ending_submits_after_the_short_pause()
+    {
+        var r = SpeakThenStop(Rapide(), falling: true);
+        Assert.Equal(VadEvent.SpeechEnded, r.Event);
+        Assert.InRange(r.SilenceMs, 500, 540);
+    }
+
+    [Fact]
+    public void Ending_that_holds_its_level_keeps_the_long_pause()
+    {
+        var r = SpeakThenStop(Rapide(), falling: false);
+        Assert.Equal(VadEvent.SpeechEnded, r.Event);
+        Assert.InRange(r.SilenceMs, 700, 740);
+    }
+
+    [Fact]
+    public void Default_detector_keeps_900ms_for_every_ending()
+    {
+        foreach (var falling in new[] { true, false })
+        {
+            var vad = Settled();
+            var r = SpeakThenStop(vad, falling);
+            Assert.InRange(r.SilenceMs, 900, 940);
+        }
+    }
+
     [Fact]
     public void Speech_starts_after_200ms_of_loud_signal()
     {

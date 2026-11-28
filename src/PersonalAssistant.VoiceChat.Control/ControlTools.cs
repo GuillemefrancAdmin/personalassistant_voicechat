@@ -2,6 +2,7 @@ using System.ComponentModel;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
 
 namespace PersonalAssistant.VoiceChat.Control;
@@ -19,8 +20,8 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public static readonly IReadOnlyList<string> OptionNames =
     [
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
-        "chunking", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
-        "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription",
+        "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
+        "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription", "voices_url",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -30,7 +31,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public const int EnrollRecordings = 3;
 
     [McpServerTool(Name = "get_state", ReadOnly = true)]
-    [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, cite_memory, auto_search, show_web_view, web_view (visible, title, url of the panel showing the page being read, and expanded when it fills the window), and browse_pages with whether the browser is available (browser_status says why not), voice_commands with whether the command model is available (command_model_status says why not), transcription (\"whisper\" or \"gemma\") with whisper_available, paused (the spoken answer is paused) and asleep.")]
+    [Description("Current state of the voice assistant: mode, options, voice and voices offered, hands-free listening state (off / listening / speech), whether an answer is being generated or spoken, the pending web search, conversation turns, last error, face model, side bar view, side bar and history pane shown, head turn, replay and enrolment in progress, number of recognised voices, reactivity (\"rapide\", \"equilibre\" or \"qualite\") with reactivity_options, cite_memory, auto_search, show_web_view, web_view (visible, title, url of the panel showing the page being read, and expanded when it fills the window), and browse_pages with whether the browser is available (browser_status says why not), voice_commands with whether the command model is available (command_model_status says why not), transcription (\"whisper\" or \"gemma\") with whisper_available, paused (the spoken answer is paused) and asleep.")]
     public Task<ControlState> GetState(CancellationToken ct) => Run("get_state", () => app.GetStateAsync(ct));
 
     [McpServerTool(Name = "set_options")]
@@ -44,6 +45,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("Recognise enrolled voices.")] bool? recognize_speakers = null,
         [Description("Sound tags (laughs, sighs).")] bool? expressive = null,
         [Description("How answers are cut for the voice: one of the state's chunking_options.")] string? chunking = null,
+        [Description("« Réactivité »: how eager the answer pipeline is for speed — \"rapide\", \"equilibre\" (default) or \"qualite\"; one of the state's reactivity_options.")] string? reactivity = null,
         [Description("Voice id or name from the state's voices.")] string? voice = null,
         [Description("Live preview while recording (Transcrire).")] bool? live = null,
         [Description("Hands-free mode (voice detection).")] bool? hands_free = null,
@@ -59,6 +61,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Commandes vocales »: short spoken French commands (« pause », « continue », « stop », « voix suivante »…) recognized on the PC and run at once, without Gemma. Off: every recording goes to Gemma.")] bool? voice_commands = null,
         [Description("« Citer la mémoire »: ask the LiteLLM proxy to tag the long-term memories (Mem0) it gives the model, and the model to end each sentence relying on one with its tag ([M1]). Off: memories are still listed, untagged.")] bool? cite_memory = null,
         [Description("« Transcription »: who turns recordings into text, \"whisper\" (Whisper large-v3-turbo through faster-whisper: the transcript in Transcrire, the question in Répondre; Gemma still writes the answer) or \"gemma\" (Gemma 4 E4B, as before). Whisper needs WHISPER_URL (state's whisper_available); without it Gemma transcribes.")] string? transcription = null,
+        [Description("The address the voice list is read from (Voice Studio's own address, which the LiteLLM proxy does not serve), e.g. \"http://100.105.126.85:3900\": an absolute http(s) URL. Remembered; takes effect at the next refresh_voices. An empty or malformed value is refused.")] string? voices_url = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
@@ -74,6 +77,11 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             "answer" or "répondre" or "repondre" => PipelineMode.Answer,
             _ => throw new McpException($"mode \"{mode}\" is not valid: use \"transcribe\" or \"answer\"."),
         };
+        var reactivityId = reactivity?.Trim().ToLowerInvariant();
+        if (reactivityId is not null && !Reactif.IsKnown(reactivityId))
+            throw new McpException($"reactivity \"{reactivity}\" is not valid: use one of {string.Join(", ", Reactif.All.Select(c => c.Id))}.");
+        var voicesUrl = voices_url is null ? null : AppSettings.NormalizeUrl(voices_url)
+            ?? throw new McpException($"voices_url \"{voices_url}\" is not valid: use an absolute http(s) address such as http://localaitools:3900.");
         var view = side_view?.Trim().ToLowerInvariant();
         if (view is not null && !SideViews.Contains(view))
             throw new McpException($"side_view \"{side_view}\" is not valid: use {string.Join(", ", SideViews)}.");
@@ -85,11 +93,11 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         var options = new ControlOptions
         {
             Mode = parsedMode, Speak = speak, Relay = relay, WebSearch = web_search, Conversation = conversation,
-            RecognizeSpeakers = recognize_speakers, Expressive = expressive, Chunking = chunking, Voice = voice,
+            RecognizeSpeakers = recognize_speakers, Expressive = expressive, Chunking = chunking, Reactivity = reactivityId, Voice = voice,
             Live = live, HandsFree = hands_free, Face = face, Listening = listening,
             FaceModel = face_model?.Trim(), SideView = view, SideBar = side_bar, HistoryPane = history_pane,
             CiteMemory = cite_memory, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
-            VoiceCommands = voice_commands, Transcription = transcriber,
+            VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }

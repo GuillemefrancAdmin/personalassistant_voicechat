@@ -7,6 +7,7 @@ public static class DiagnosticsLabels
     {
         [CheckIds.Settings] = "Réglages",
         [CheckIds.Relay] = "Modèle de relais",
+        [CheckIds.RelaySpeculative] = "Relais spéculatif",
         [CheckIds.GemmaText] = "Réponses (Gemma)",
         [CheckIds.GemmaAudio] = "Transcription Gemma",
         [CheckIds.Whisper] = "Transcription Whisper",

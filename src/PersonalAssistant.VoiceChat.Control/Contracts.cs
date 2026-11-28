@@ -163,6 +163,11 @@ public sealed record ControlState
     public string? BrowserStatus { get; init; }
     public required string Chunking { get; init; }
     public IReadOnlyList<string> ChunkingOptions { get; init; } = [];
+    /// <summary>« Réactivité »: "rapide", "equilibre" or "qualite".</summary>
+    public required string Reactivity { get; init; }
+    public IReadOnlyList<string> ReactivityOptions { get; init; } = [];
+    /// <summary>Where the voice list is read from (<c>VOICE_STUDIO_VOICES_URL</c>, or the address set with <c>voices_url</c>).</summary>
+    public string VoicesUrl { get; init; } = "";
     public string? Voice { get; init; }
     public IReadOnlyList<ControlVoice> Voices { get; init; } = [];
     public bool Live { get; init; }
@@ -239,6 +244,10 @@ public sealed record ControlOptions
     /// <summary>« Transcription »: "whisper" or "gemma" (checked by the tool).</summary>
     public string? Transcription { get; init; }
     public string? Chunking { get; init; }
+    /// <summary>« Réactivité »: "rapide", "equilibre" or "qualite" (checked by the adapter).</summary>
+    public string? Reactivity { get; init; }
+    /// <summary>The address the voice list is read from: an absolute http(s) URL (checked by the tool and the adapter).</summary>
+    public string? VoicesUrl { get; init; }
     /// <summary>A voice id or name from <see cref="ControlState.Voices"/>.</summary>
     public string? Voice { get; init; }
     public bool? Live { get; init; }

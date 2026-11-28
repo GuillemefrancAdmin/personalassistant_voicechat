@@ -58,6 +58,7 @@ public static class CheckIds
 {
     public const string Settings = "settings";
     public const string Relay = "relay";
+    public const string RelaySpeculative = "relay_speculative";
     public const string GemmaText = "gemma-text";
     public const string GemmaAudio = "gemma-audio";
     public const string Whisper = "whisper";
@@ -102,8 +103,15 @@ public sealed class DiagnosticsRunner(
             var p = Chat(settings.ContinueModel, "Dis bonjour.");
             if (settings.ContinueReasoningEffort.Length > 0) p["reasoning_effort"] = settings.ContinueReasoningEffort;
             steps.Add(await StepAsync(CheckIds.Relay, $"relay model {settings.ContinueModel}", () => llm.CompleteAsync(p, ct)).ConfigureAwait(false));
+            // The speculative relay needs the route to accept a partial assistant turn: ask for one and
+            // read what comes back. Ok = the answer pipeline may speculate; not Ok = it keeps the serial order.
+            steps.Add(await SpeculativeProbeAsync(ct).ConfigureAwait(false));
         }
-        else steps.Add(Skipped(CheckIds.Relay, "relay model", "CONTINUE_MODEL"));
+        else
+        {
+            steps.Add(Skipped(CheckIds.Relay, "relay model", "CONTINUE_MODEL"));
+            steps.Add(Skipped(CheckIds.RelaySpeculative, "relais spéculatif", "CONTINUE_MODEL"));
+        }
         steps.Add(await StepAsync(CheckIds.GemmaText, $"gemma text {settings.LiteLlmModel}",
             () => llm.CompleteAsync(Chat(settings.LiteLlmModel, "Dis bonjour."), ct)).ConfigureAwait(false));
         var silence = new float[Resampler.ModelSampleRate / 2];
@@ -112,6 +120,40 @@ public sealed class DiagnosticsRunner(
         audio["max_tokens"] = 5;
         steps.Add(await StepAsync(CheckIds.GemmaAudio, $"gemma audio {settings.LiteLlmModel}", () => llm.CompleteAsync(audio, ct)).ConfigureAwait(false));
         return steps;
+    }
+
+    /// <summary>The « relais spéculatif » probe: open the continuation route with a trailing partial
+    /// assistant turn (the same payload the speculative relay sends) and read its first content delta.
+    /// Ok when text arrives; Ok false, naming what came back instead, when the route answers with
+    /// reasoning only, with nothing, or fails — the pipeline then keeps the serial order.</summary>
+    private async Task<CheckStep> SpeculativeProbeAsync(CancellationToken ct)
+    {
+        var t0 = Stopwatch.GetTimestamp();
+        try
+        {
+            var payload = ChatPayloads.SpeculativeContinuation(
+                settings.ContinueModel, "Continue la phrase.", "Quelle est la capitale de la France ?",
+                settings.ContinueReasoningEffort);
+            payload["max_tokens"] = 8; // a probe, not an answer
+            await using var stream = await llm.OpenStreamAsync(payload, ct).ConfigureAwait(false);
+            string? text = null;
+            string only = "aucun delta";
+            await foreach (var chunk in stream.ReadAsync(ct).ConfigureAwait(false))
+            {
+                if (chunk.IsDone) break;
+                if (chunk.Delta is { Length: > 0 } d) { text = d; break; }
+            }
+            var ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            return text is not null
+                ? new CheckStep(CheckIds.RelaySpeculative, "relais spéculatif", true, ms)
+                : new CheckStep(CheckIds.RelaySpeculative, "relais spéculatif", false, ms,
+                    $"le modèle n'a rien continué ({only})");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return new CheckStep(CheckIds.RelaySpeculative, "relais spéculatif", false,
+                Stopwatch.GetElapsedTime(t0).TotalMilliseconds, e.Message);
+        }
     }
 
     private async Task<List<CheckStep>> SearchAndVoicesAsync(IReadOnlyList<string> voices, CancellationToken ct)
@@ -143,12 +185,12 @@ public sealed class DiagnosticsRunner(
             }).ConfigureAwait(false));
         }
         else steps.Add(Skipped(CheckIds.WebSearch, "web search", "WEB_SEARCH_TOOL"));
-        if (speech is not null)
+        if (speech is not null && settings.VoiceStudioConfigured)
         {
             foreach (var voice in voices.Distinct())
                 steps.Add(await StepAsync($"{CheckIds.Voice} {voice}", $"voice {voice}", () => speech.SynthesizeAsync("Bonjour.", voice, ct)).ConfigureAwait(false));
         }
-        else steps.Add(Skipped(CheckIds.Voice, "voice", "VOICE_STUDIO_URL"));
+        else steps.Add(Skipped(CheckIds.Voice, "voice", "LITELLM_BASE_URL"));
         return steps;
     }
 

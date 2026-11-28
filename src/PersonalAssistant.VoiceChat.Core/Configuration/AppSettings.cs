@@ -18,6 +18,9 @@ public sealed record AppSettings
     public string AnswerTextPrompt { get; init; } = DefaultPrompts.AnswerText;
     public string OpenerPrompt { get; init; } = DefaultPrompts.Opener;
     public string ContinuePrompt { get; init; } = DefaultPrompts.Continue;
+    /// <summary>The continuation prompt when the continuation is speculative (the introduction has not
+    /// been written yet); CONTINUE_PROMPT's text applies to the serial continuation only.</summary>
+    public string ContinueSpeculativePrompt { get; init; } = DefaultPrompts.ContinueSpeculative;
     public string ExpressivePrompt { get; init; } = DefaultPrompts.Expressive;
 
     public bool AnswerFromText { get; init; } = true;
@@ -39,9 +42,19 @@ public sealed record AppSettings
 
     /// <summary>Empty = relay off.</summary>
     public string ContinueModel { get; init; } = "reasoning-local";
+    /// <summary>« Réactivité » Rapide only: a smaller/faster continuation route; empty = use CONTINUE_MODEL.</summary>
+    public string ContinueModelFast { get; init; } = "";
     /// <summary>Empty = not sent.</summary>
     public string ContinueReasoningEffort { get; init; } = "low";
     public int RelayMaxWords { get; init; } = 25;
+    /// <summary>Hands-free pause (ms) after a burst that decayed to the floor (sentence-like ending),
+    /// under « Réactivité » Rapide.</summary>
+    public int VadPauseRapideMs { get; init; } = 500;
+    /// <summary>Hands-free pause (ms) for an ambiguous ending, under « Réactivité » Rapide.</summary>
+    public int VadPauseNormalMs { get; init; } = 700;
+    /// <summary>Hands-free pause (ms) under « Réactivité » Équilibré when the burst decayed to the floor
+    /// (today's 900 ms is unchanged unless this is set lower).</summary>
+    public int VadPauseEquilibreMs { get; init; } = (int)VoiceActivityDetector.EndSilenceMs;
     /// <summary>Conversation mode: most characters of earlier turns sent with an answer
     /// (latest whole turns first); 0 sends none.</summary>
     public int ConversationMaxChars { get; init; } = 8000;
@@ -62,9 +75,12 @@ public sealed record AppSettings
     public string CommandModel { get; init; } = DefaultCommandModel;
     public const string DefaultCommandModel = @"models\commands\vosk-model-small-fr-0.22";
 
-    public string VoiceStudioUrl { get; init; } = "http://localaitools:3900";
-    public string VoiceStudioApiKey { get; init; } = "";
-    public string VoiceStudioModel { get; init; } = "omnivoice";
+    /// <summary>Where the voice list (<c>/v1/audio/voices</c>) is read from: Voice Studio itself, because the
+    /// LiteLLM proxy does not serve it. Speech goes to <see cref="LiteLlmBaseUrl"/>.</summary>
+    public string VoicesUrl { get; init; } = DefaultVoicesUrl;
+    public const string DefaultVoicesUrl = "http://localaitools:3900";
+    /// <summary>The proxy's own name for speech synthesis; it rejects any other model name.</summary>
+    public string VoiceStudioModel { get; init; } = "voicestudio-tts";
     public string VoiceStudioVoice { get; init; } = "default";
     /// <summary>Empty = not sent (Voice Studio guesses).</summary>
     public string VoiceStudioLanguage { get; init; } = "fr";
@@ -209,6 +225,14 @@ public sealed record AppSettings
             return fallback;
         }
 
+        int Positive(string key, int fallback)
+        {
+            var n = ReqInt(key, fallback);
+            if (n > 0) return n;
+            errors.Add($"{key} must be 1 or more (got {n}).");
+            return fallback;
+        }
+
         double Unit(string key, double fallback)
         {
             if (!values.TryGetValue(key, out var v)) return fallback;
@@ -257,12 +281,17 @@ public sealed record AppSettings
             AnswerTextPrompt = Str("ANSWER_TEXT_PROMPT", d.AnswerTextPrompt),
             OpenerPrompt = Str("OPENER_PROMPT", d.OpenerPrompt),
             ContinuePrompt = Str("CONTINUE_PROMPT", d.ContinuePrompt),
+            ContinueSpeculativePrompt = Str("CONTINUE_SPECULATIVE_PROMPT", d.ContinueSpeculativePrompt),
             ExpressivePrompt = Str("EXPRESSIVE_PROMPT", d.ExpressivePrompt),
             AnswerFromText = answerFromText,
             TranscribeTemperature = OptDouble("TRANSCRIBE_TEMPERATURE", d.TranscribeTemperature),
             ContinueModel = Str("CONTINUE_MODEL", d.ContinueModel).Trim(),
+            ContinueModelFast = Str("CONTINUE_MODEL_FAST", d.ContinueModelFast).Trim(),
             ContinueReasoningEffort = Str("CONTINUE_REASONING_EFFORT", d.ContinueReasoningEffort).Trim(),
             RelayMaxWords = ReqInt("RELAY_MAX_WORDS", d.RelayMaxWords),
+            VadPauseRapideMs = Positive("VAD_PAUSE_RAPIDE_MS", d.VadPauseRapideMs),
+            VadPauseNormalMs = Positive("VAD_PAUSE_NORMAL_MS", d.VadPauseNormalMs),
+            VadPauseEquilibreMs = Positive("VAD_PAUSE_EQUILIBRE_MS", d.VadPauseEquilibreMs),
             ConversationMaxChars = NonNegative("CONVERSATION_MAX_CHARS", d.ConversationMaxChars),
             SpeakerModel = Str("SPEAKER_MODEL", d.SpeakerModel).Trim() is { Length: > 0 } m ? m : d.SpeakerModel,
             CommandModel = Str("COMMAND_MODEL", d.CommandModel).Trim() is { Length: > 0 } cm ? cm : d.CommandModel,
@@ -271,9 +300,8 @@ public sealed record AppSettings
             SpeakerMinAudioMs = NonNegative("SPEAKER_MIN_AUDIO_MS", d.SpeakerMinAudioMs),
             SpeakerGreetPrompt = Str("SPEAKER_GREET_PROMPT", d.SpeakerGreetPrompt),
             SpeakerContextPrompt = Str("SPEAKER_CONTEXT_PROMPT", d.SpeakerContextPrompt),
-            VoiceStudioUrl = Url("VOICE_STUDIO_URL", d.VoiceStudioUrl),
-            VoiceStudioApiKey = Str("VOICE_STUDIO_API_KEY", d.VoiceStudioApiKey),
-            VoiceStudioModel = Str("VOICE_STUDIO_MODEL", d.VoiceStudioModel),
+            VoicesUrl = Url("VOICE_STUDIO_VOICES_URL", d.VoicesUrl),
+            VoiceStudioModel = Str("VOICE_STUDIO_MODEL", d.VoiceStudioModel).Trim() is { Length: > 0 } vm ? vm : d.VoiceStudioModel,
             VoiceStudioVoice = Str("VOICE_STUDIO_VOICE", d.VoiceStudioVoice),
             VoiceStudioLanguage = Str("VOICE_STUDIO_LANGUAGE", d.VoiceStudioLanguage).Trim(),
             VoiceStudioNumStep = OptInt("VOICE_STUDIO_NUM_STEP", d.VoiceStudioNumStep),
@@ -307,6 +335,14 @@ public sealed record AppSettings
         };
     }
 
+    /// <summary>An absolute http(s) address without its trailing slash, or null when the text is not one
+    /// (the check <c>VOICE_STUDIO_VOICES_URL</c> and the control point's <c>voices_url</c> share).</summary>
+    public static string? NormalizeUrl(string? text)
+    {
+        var v = text?.Trim().TrimEnd('/') ?? "";
+        return Uri.TryCreate(v, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? v : null;
+    }
+
     /// <summary>Configuration problems to show at startup (empty when valid).</summary>
     public IReadOnlyList<string> Validate() => Errors;
 
@@ -315,4 +351,7 @@ public sealed record AppSettings
     public bool WebSearchConfigured => WebSearchTool.Length > 0;
 
     public bool WhisperConfigured => WhisperUrl.Length > 0;
+
+    /// <summary>Speech goes through the LiteLLM endpoint, so it is configured when that endpoint is set.</summary>
+    public bool VoiceStudioConfigured => LiteLlmBaseUrl.Length > 0;
 }
