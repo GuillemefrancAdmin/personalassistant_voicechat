@@ -24,7 +24,7 @@ The conversation loop still has dead time a person notices. Measured on this mac
 
 ### Modified Capabilities
 
-- `spoken-answers`: a « Réactivité » setting chooses how eager the relay is; the continuation request MAY be opened before the opener finishes (speculative open), with its result discarded when the opener was cut, empty or replaced; stats record the overlap.
+- `spoken-answers`: a « Réactivité » setting chooses how eager the relay is; the continuation request MAY be opened before the opener finishes (speculative open), with its result discarded when the opener was empty or replaced (a cut opener ends on a sentence and keeps it); stats record the overlap.
 - `voice-capture`: the end-of-speech pause adapts to the sentence ending and the Réactivité setting instead of a fixed 900 ms; barge-in ducks the voice at confirmation-start rather than only at confirmation.
 - `answer-playback`: playback of the first chunk starts as soon as its audio arrives while later chunks are still synthesizing; the Réactivité setting is honored by the chunking choices.
 - `local-control`: « Réactivité » is a remembered setting reachable through `set_options` and reported by `get_state`.

@@ -20,9 +20,9 @@ When Réactivité is Équilibré or Rapide and relay applies, the app SHALL open
 - **WHEN** relay answers with Équilibré and Gemma's opener takes 400 ms while the continuation's first token arrives 2 s after its request opened
 - **THEN** the first continuation word is available within about 1.6 s of the opener finishing, and `continueOpenMs` is non-null
 
-#### Scenario: Cut opener discards the speculation
-- **WHEN** the opener reaches `RELAY_MAX_WORDS` and is cut mid-sentence
-- **THEN** the speculative continuation stream is closed, no discarded text appears in the answer, and the continuation restarts with the final opener text
+#### Scenario: Cut opener keeps the speculation
+- **WHEN** the opener reaches `RELAY_MAX_WORDS` and is cut at the end of a sentence
+- **THEN** the speculative continuation is still used (no second relay request), and any text repeating the opener is dropped
 
 #### Scenario: Search path after speculation
 - **WHEN** a web search is confirmed after the speculative continuation was opened
