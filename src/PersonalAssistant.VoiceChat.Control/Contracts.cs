@@ -166,6 +166,11 @@ public sealed record ControlState
     /// <summary>« Réactivité »: "rapide", "equilibre" or "qualite".</summary>
     public required string Reactivity { get; init; }
     public IReadOnlyList<string> ReactivityOptions { get; init; } = [];
+    /// <summary>The relay model's recent time to first token (ms, median of the last answers it continued); null before
+    /// the first. Under <c>RELAY_FAST_MS</c>, Équilibré keeps the serial order.</summary>
+    public double? RelayStartMs { get; init; }
+    /// <summary>Whether the next relay answer opens its continuation early (speculative relay).</summary>
+    public bool Speculating { get; init; }
     /// <summary>Where the voice list is read from (<c>VOICE_STUDIO_VOICES_URL</c>, or the address set with <c>voices_url</c>).</summary>
     public string VoicesUrl { get; init; } = "";
     public string? Voice { get; init; }

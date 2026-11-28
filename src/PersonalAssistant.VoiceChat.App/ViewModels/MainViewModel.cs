@@ -766,6 +766,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>WHISPER_URL is set (the option can take effect).</summary>
     public bool WhisperAvailable { get; }
 
+    /// <summary>The relay model's recent time to first token (ms), measured on real answers.</summary>
+    public double? RelayStartMs => _pipeline.RelayStartMs;
+
+    /// <summary>Whether the next relay answer opens its continuation early.</summary>
+    public bool WillSpeculate => _pipeline.WillSpeculate;
+
     /// <summary>The engine that will transcribe the next recording: "whisper" or "gemma".</summary>
     public string TranscriberId => UseWhisper && WhisperAvailable ? Transcribers.Whisper : Transcribers.Gemma;
 

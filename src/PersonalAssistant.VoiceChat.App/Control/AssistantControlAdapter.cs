@@ -414,6 +414,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         ChunkingOptions = [.. TtsChunking.All.Select(c => c.Id)],
         Reactivity = _vm.ReactivityId,
         ReactivityOptions = [.. Reactif.All.Select(c => c.Id)],
+        RelayStartMs = _vm.RelayStartMs,
+        Speculating = _vm.WillSpeculate,
         VoicesUrl = _vm.VoicesUrl,
         Voice = string.IsNullOrEmpty(_vm.Voice) ? null : _vm.Voice,
         Voices = [.. _vm.Voices.Select(v => new ControlVoice(v.Id, Name(v)))],

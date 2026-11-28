@@ -233,7 +233,7 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
         _pending = _pending[^keep..];
         if (_first)
         {
-            output = output.TrimStart();
+            output = TrimLead(output);
             if (output.Length == 0) return "";
             output = _sep + output;
             _first = false;
@@ -241,6 +241,12 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
         if (output.Length > 0) Continued = true;
         return output;
     }
+
+    /// <summary>The continuation's start without spaces or sentence punctuation: the opener already ended its
+    /// sentence, and a relay model continuing it serially sometimes begins with a lone « . » (« bonne question. . C'est… »).</summary>
+    private static readonly char[] LeadTrim = [' ', '\t', '\r', '\n', '\u00A0', '.', ',', ';', ':', '!', '?', '\u2026'];
+
+    private static string TrimLead(string text) => text.TrimStart(LeadTrim);
 
     /// <summary>Returns what is left once the stream ends (possibly empty).</summary>
     public string Flush()
@@ -259,6 +265,7 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
             if (rest.Length > 0) _pending += rest;
         }
         var tail = _pending.Replace(EndMarker, "").Trim();
+        if (_first) tail = TrimLead(tail);
         _pending = "";
         if (tail.Length == 0 || EndMarker.StartsWith(tail, StringComparison.Ordinal)) return "";
         var output = (_first ? _sep : "") + tail;

@@ -47,6 +47,9 @@ public sealed record AppSettings
     /// <summary>Empty = not sent.</summary>
     public string ContinueReasoningEffort { get; init; } = "low";
     public int RelayMaxWords { get; init; } = 25;
+    /// <summary>« Réactivité » Équilibré skips the speculative continuation once the relay model's recent first
+    /// tokens come within this many ms (it then hears the opener and continues it cleanly); 0 = always speculate.</summary>
+    public int RelayFastMs { get; init; } = 1500;
     /// <summary>Hands-free pause (ms) after a burst that decayed to the floor (sentence-like ending),
     /// under « Réactivité » Rapide.</summary>
     public int VadPauseRapideMs { get; init; } = 500;
@@ -292,6 +295,7 @@ public sealed record AppSettings
             ContinueModelFast = Str("CONTINUE_MODEL_FAST", d.ContinueModelFast).Trim(),
             ContinueReasoningEffort = Str("CONTINUE_REASONING_EFFORT", d.ContinueReasoningEffort).Trim(),
             RelayMaxWords = ReqInt("RELAY_MAX_WORDS", d.RelayMaxWords),
+            RelayFastMs = NonNegative("RELAY_FAST_MS", d.RelayFastMs),
             VadPauseRapideMs = Positive("VAD_PAUSE_RAPIDE_MS", d.VadPauseRapideMs),
             VadPauseNormalMs = Positive("VAD_PAUSE_NORMAL_MS", d.VadPauseNormalMs),
             VadPauseEquilibreMs = Positive("VAD_PAUSE_EQUILIBRE_MS", d.VadPauseEquilibreMs),

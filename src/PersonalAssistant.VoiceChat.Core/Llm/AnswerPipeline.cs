@@ -92,6 +92,8 @@ public sealed class AnswerStats
     /// <summary>When the continuation request opened, measured from the start of the answer (speculative
     /// continuation: it opens with the question, before Gemma's opener ends); null when it was not speculative.</summary>
     public double? ContinueOpenMs { get; set; }
+    /// <summary>Équilibré kept the serial order because the relay model starts fast (<c>RELAY_FAST_MS</c>).</summary>
+    public bool? SpeculationSkipped { get; set; }
     public double? FirstTokenMs { get; set; }
     public double? GenerateMs { get; set; }
     public int? PromptTokens { get; set; }
@@ -148,6 +150,51 @@ public sealed class AnswerPipeline(
     /// <summary>Whether the continuation route accepts a partial assistant turn (the « relais spéculatif »
     /// check). False keeps the serial order of Qualité whatever the Réactivité.</summary>
     public bool SpeculativeSupported { get; set; } = true;
+
+    /// <summary>How many recent relay answers <see cref="RelayStartMs"/> is the median of.</summary>
+    public const int RelayStartSamples = 3;
+
+    private readonly Queue<double> _relayStarts = new();
+    private readonly Lock _relayStartsLock = new();
+
+    /// <summary>The relay model's time to first token (ms, from opening its request) over the last
+    /// <see cref="RelayStartSamples"/> answers continued by <c>CONTINUE_MODEL</c> (median); null before the first.</summary>
+    public double? RelayStartMs
+    {
+        get
+        {
+            lock (_relayStartsLock)
+            {
+                if (_relayStarts.Count == 0) return null;
+                var sorted = _relayStarts.Order().ToArray();
+                return sorted.Length % 2 == 1
+                    ? sorted[sorted.Length / 2]
+                    : Math.Round((sorted[sorted.Length / 2 - 1] + sorted[sorted.Length / 2]) / 2, 1);
+            }
+        }
+    }
+
+    /// <summary>The relay model starts within <c>RELAY_FAST_MS</c>: waiting for the opener costs less than the
+    /// speculation's repeated introductions, so Équilibré keeps the serial order.</summary>
+    public bool RelayIsFast => settings.RelayFastMs > 0 && RelayStartMs is { } ms && ms <= settings.RelayFastMs;
+
+    /// <summary>Whether the next relay answer opens its continuation early: Rapide always (when the route
+    /// supports it), Équilibré unless the relay model starts fast (<see cref="RelayIsFast"/>), Qualité never.</summary>
+    public bool WillSpeculate => SpeculativeSupported && Reactivity switch
+    {
+        Reactif.Rapide => true,
+        Reactif.Qualite => false,
+        _ => !RelayIsFast,
+    };
+
+    private void RecordRelayStart(double ms)
+    {
+        lock (_relayStartsLock)
+        {
+            _relayStarts.Enqueue(ms);
+            while (_relayStarts.Count > RelayStartSamples) _relayStarts.Dequeue();
+        }
+    }
 
     private readonly ILinkChooser _chooser = linkChooser ?? new ModelLinkChooser(client, settings);
 
@@ -251,7 +298,8 @@ public sealed class AnswerPipeline(
         AnswerRequest req, [EnumeratorCancellation] CancellationToken ct = default)
     {
         var tRequest = Time.GetTimestamp();
-        var speculates = Reactivity != Reactif.Qualite && SpeculativeSupported;
+        var speculates = WillSpeculate;
+        var fastRelaySerial = Reactivity == Reactif.Equilibre && SpeculativeSupported && !speculates;
         // « Réactivité » Rapide: the continuation goes to the fast route when one is configured, and to
         // CONTINUE_MODEL when that route fails to open. The search continuation always uses CONTINUE_MODEL.
         var fastModel = Reactivity == Reactif.Rapide && settings.ContinueModelFast.Length > 0 ? settings.ContinueModelFast : null;
@@ -680,6 +728,7 @@ public sealed class AnswerPipeline(
         {
             stats.OpenerChars = answer.Length;
             stats.OpenerCut = cut;
+            if (fastRelaySerial) stats.SpeculationSkipped = true;
             SearchOutcome? outcome = null;
             var browsed = BrowseResult.None;
             if (searchTask is not null)
@@ -759,6 +808,8 @@ public sealed class AnswerPipeline(
                 var tail = filter.Flush();
                 if (tail.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(tail));
                 stats.Continued ??= filter.Continued;
+                // Only CONTINUE_MODEL's own continuations tell how fast it starts (not a search, not the fast route).
+                if (outcome is null && fastModel is null && stats.ContinueFirstTokenMs is { } startMs) RecordRelayStart(startMs);
             }
             finally
             {
