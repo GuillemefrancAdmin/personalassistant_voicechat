@@ -73,10 +73,86 @@ public static partial class RelayCutter
     }
 }
 
+/// <summary>Keeps a model's reasoning out of the answer: everything between <c>&lt;think&gt;</c> and
+/// <c>&lt;/think&gt;</c> is held back, even with the tags split across deltas. The relay model sometimes reasons in
+/// its content despite <c>reasoning_effort: none</c> (seen 2026-11-28: an unclosed block of 8,000 characters ending
+/// with « Final content: … »). An unclosed block keeps only what follows its last « Final content: »-style marker
+/// once the stream ends, else nothing.</summary>
+public sealed class ThinkFilter
+{
+    public const string Open = "<think>";
+    public const string Close = "</think>";
+    private static readonly string[] FinalMarkers =
+        ["final content:", "final answer:", "final response:", "réponse finale :", "réponse finale:", "answer:"];
+    private string _held = ""; // a possible partial tag at the end of what came in
+    private readonly System.Text.StringBuilder _thought = new();
+
+    /// <summary>True while inside a reasoning block.</summary>
+    public bool Thinking { get; private set; }
+
+    /// <summary>Characters of reasoning held back so far (all blocks).</summary>
+    public int ThinkingChars { get; private set; }
+
+    /// <summary>Feeds one delta; returns the text outside reasoning blocks that is safe to pass on.</summary>
+    public string Push(string delta)
+    {
+        var text = _held + delta;
+        _held = "";
+        var output = new System.Text.StringBuilder();
+        while (text.Length > 0)
+        {
+            var tag = Thinking ? Close : Open;
+            var at = text.IndexOf(tag, StringComparison.OrdinalIgnoreCase);
+            if (at >= 0)
+            {
+                if (Thinking) Hold(text[..at]); else output.Append(text[..at]);
+                if (!Thinking) _thought.Clear();
+                Thinking = !Thinking;
+                text = text[(at + tag.Length)..];
+                continue;
+            }
+            // Keep back an end that could be the start of the tag.
+            var keep = 0;
+            for (var k = Math.Min(tag.Length - 1, text.Length); k > 0; k--)
+            {
+                if (tag.StartsWith(text[^k..], StringComparison.OrdinalIgnoreCase)) { keep = k; break; }
+            }
+            var body = text[..^keep];
+            if (Thinking) Hold(body); else output.Append(body);
+            _held = text[^keep..];
+            break;
+        }
+        return output.ToString();
+    }
+
+    private void Hold(string text)
+    {
+        _thought.Append(text);
+        ThinkingChars += text.Length;
+    }
+
+    /// <summary>What is left once the stream ends: a held partial tag that never completed, or, for a block never
+    /// closed, the text after its last final-answer marker (empty when there is none).</summary>
+    public string Flush()
+    {
+        var held = _held;
+        _held = "";
+        if (!Thinking) return held;
+        _thought.Append(held);
+        var thought = _thought.ToString();
+        foreach (var marker in FinalMarkers)
+        {
+            var at = thought.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (at >= 0) return thought[(at + marker.Length)..].Trim().Trim('"', '«', '»', ' ');
+        }
+        return "";
+    }
+}
+
 /// <summary>Filters the relay continuation stream: strips markdown <c>*</c>/<c>#</c>
 /// (gpt-oss adds them despite the prompt), removes the <c>[FIN]</c> end marker even
-/// when split across deltas, drops a beginning that repeats what was already said, and
-/// starts the continuation with a single space.</summary>
+/// when split across deltas, drops a beginning that repeats what was already said, keeps reasoning blocks out
+/// (<see cref="ThinkFilter"/>), and starts the continuation with a single space.</summary>
 /// <param name="leadingSpace">Start the continuation with one space (false when the opener
 /// already ends with one).</param>
 /// <param name="alreadySaid">The text already spoken (the opening, or the search acknowledgement): a
@@ -90,6 +166,13 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
     private bool _first = true;
     private string _head = "";
     private bool _decided = string.IsNullOrEmpty(alreadySaid) || Normalize(alreadySaid ?? "").Length == 0;
+    private readonly ThinkFilter _think = new();
+
+    /// <summary>Characters of reasoning held back so far: the pipeline stops reading past a limit.</summary>
+    public int ThinkingChars => _think.ThinkingChars;
+
+    /// <summary>True while the stream is inside a reasoning block.</summary>
+    public bool Thinking => _think.Thinking;
 
     /// <summary>True once any continuation text has been emitted.</summary>
     public bool Continued { get; private set; }
@@ -132,7 +215,9 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
     }
 
     /// <summary>Feeds one raw delta; returns the text to emit (possibly empty).</summary>
-    public string Push(string rawDelta)
+    public string Push(string rawDelta) => PushVisible(_think.Push(rawDelta));
+
+    private string PushVisible(string rawDelta)
     {
         var stripped = rawDelta.Replace("*", "").Replace("#", "");
         if (stripped.Length == 0) return "";
@@ -159,6 +244,14 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
 
     /// <summary>Returns what is left once the stream ends (possibly empty).</summary>
     public string Flush()
+    {
+        // The reasoning filter's leftovers (an unclosed block's final answer) go through the same steps first.
+        var late = _think.Flush();
+        var lead = late.Length > 0 ? PushVisible(late) : "";
+        return lead + FlushVisible();
+    }
+
+    private string FlushVisible()
     {
         if (!_decided)
         {

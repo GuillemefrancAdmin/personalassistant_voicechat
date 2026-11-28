@@ -163,6 +163,9 @@ public sealed class AnswerPipeline(
     /// disposes the reader anyway (a transport that ignores cancellation would otherwise stop the answer).</summary>
     public static readonly TimeSpan DrainTimeout = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>Reasoning held back (characters) after which the continuation stops being read.</summary>
+    public const int MaxThinkingChars = 4000;
+
     /// <summary>Memories reported by a continuation stream, handed to the main loop, and the Mem0 headers answer
     /// streams send (null for audio: the proxy gives no memories to audio).</summary>
     private sealed class MemorySink(bool textAnswer, bool cite)
@@ -655,10 +658,12 @@ public sealed class AnswerPipeline(
             readCts.Dispose();
         }
 
-        if (cut || pendingQuery.Length > 0 || answer.Trim().Length == 0 || stats.ConfirmReply == ConfirmReply.No)
+        // A cut opener still ends on a sentence end (RelayCutter), so the speculation stays valid: dropping it
+        // made the serial continuation wait behind the dropped generation on the relay model (11-17 s measured).
+        if (pendingQuery.Length > 0 || answer.Trim().Length == 0 || stats.ConfirmReply == ConfirmReply.No)
         {
-            // No continuation will run from the speculation (the opener was cut, a search is proposed,
-            // nothing was said, or the search was declined): cancel it without reading its text.
+            // No continuation will run from the speculation (a search is proposed, nothing was said, or the
+            // search was declined): cancel it without reading its text.
             await TakeSpeculationAsync(use: false).ConfigureAwait(false); // cancel without reading its text
         }
         // The opener is final: the continuation reads the speculation (waiting for it to open if needed).
@@ -746,6 +751,9 @@ public sealed class AnswerPipeline(
                     if (memories.Take() is { } used) yield return used;
                     var output = filter.Push(delta);
                     if (output.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(output));
+                    // A model reasoning in its answer (despite reasoning_effort none) can run for minutes: stop
+                    // reading; Flush keeps a final answer it already gave, else the answer ends with the opener.
+                    if (filter.Thinking && filter.ThinkingChars > MaxThinkingChars) break;
                 }
                 if (memories.Take() is { } usedLate) yield return usedLate; // a continuation that wrote nothing
                 var tail = filter.Flush();

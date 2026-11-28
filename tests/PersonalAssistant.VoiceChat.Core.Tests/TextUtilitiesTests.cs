@@ -172,6 +172,49 @@ public class ContinuationFilterTests
     }
 }
 
+public class ThinkFilterTests
+{
+    private static string Run(ContinuationFilter f, params string[] deltas) =>
+        string.Concat(deltas.Select(f.Push)) + f.Flush();
+
+    [Fact]
+    public void A_closed_reasoning_block_is_never_said()
+    {
+        var f = new ContinuationFilter();
+        Assert.Equal(" C'est le mont Logan.", Run(f, "<think>The user asks", " about Canada.</think>", "C'est le mont Logan."));
+        Assert.True(f.ThinkingChars > 0);
+    }
+
+    [Fact]
+    public void Tags_split_across_deltas_are_found()
+    {
+        Assert.Equal(" Huit pattes.", Run(new ContinuationFilter(), "<th", "ink>hmm", " ok</thi", "nk>Huit pattes."));
+    }
+
+    [Fact]
+    public void An_unclosed_block_keeps_only_its_final_answer()
+    {
+        var f = new ContinuationFilter();
+        var text = Run(f, "<think>: The user is asking for the highest mountain. ",
+            "Draft: \"C'est le mont Logan.\" Check the rules. Final content: ", "La plus haute montagne du Canada est le mont Logan.");
+        Assert.Equal(" La plus haute montagne du Canada est le mont Logan.", text);
+    }
+
+    [Fact]
+    public void An_unclosed_block_without_a_final_answer_says_nothing()
+    {
+        var f = new ContinuationFilter();
+        Assert.Equal("", Run(f, "<think>I should think about", " this for a long time"));
+        Assert.False(f.Continued);
+    }
+
+    [Fact]
+    public void Text_without_tags_and_a_lone_angle_bracket_pass_through()
+    {
+        Assert.Equal(" 3 < 5 et 7 > 2.", Run(new ContinuationFilter(), "3 <", " 5 et 7 > 2."));
+    }
+}
+
 public class SseLineParserTests
 {
     [Fact]

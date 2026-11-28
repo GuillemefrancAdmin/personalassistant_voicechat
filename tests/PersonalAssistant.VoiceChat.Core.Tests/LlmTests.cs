@@ -463,21 +463,43 @@ public class AnswerPipelineTests
     }
 
     [Fact]
-    public async Task Cut_opener_discards_the_speculation()
+    public async Task Reasoning_in_the_continuation_is_not_said_and_a_runaway_stops()
     {
+        // A closed block: only the answer after it.
+        var h = RelayHandler([DeltaLine("Bonne question."), DoneLine],
+            _ => Stream(new ScriptedStream(Sse(["<think>Let me think.</think>", "Il est quatre heures."]))));
+        var events = await Run(Pipeline(h, Settings()), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+        Assert.Equal("Bonne question. Il est quatre heures.", Text(events));
+
+        // A runaway block (never closed, endless): reading stops past MaxThinkingChars and the opener stands.
+        var chunk = new string('x', 500);
+        var endless = new ScriptedStream([DeltaLine("<think>"), .. Enumerable.Repeat<object>(DeltaLine(chunk), 20)]) { HangAtEnd = true };
+        h = RelayHandler([DeltaLine("Bonne question."), DoneLine], _ => Stream(endless));
+        events = await Run(Pipeline(h, Settings()), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+        Assert.Equal("Bonne question.", Text(events));
+        Assert.False(Stats(events).Continued);
+    }
+
+    [Fact]
+    public async Task Cut_opener_keeps_the_speculation()
+    {
+        // The cut lands on a sentence end, so the speculation continues it: no second relay request.
         var words = string.Join(' ', Enumerable.Range(1, 27).Select(i => "mot" + i));
-        // The speculation must be readable while the opener is cut: no HangAtEnd on either stream.
         var opener = new ScriptedStream(DeltaLine(words), DeltaLine(". Et encore"), DoneLine);
-        var cont = new ScriptedStream(DeltaLine("jamais lu"), DoneLine);
+        var cont = new ScriptedStream(DeltaLine(" La suite."), DoneLine);
         var h = new FakeHandler((req, _) => Task.FromResult(
             !req.IsStream ? Completion("Q ?")
             : req.Model == "big" ? Stream(cont)
             : Stream(opener)));
         var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Rapide), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
 
-        Assert.Equal(words + ".", Text(events)); // the speculation's text never reaches the output
+        Assert.Equal(words + ". La suite.", Text(events));
+        var s = Stats(events);
+        Assert.True(s.OpenerCut);
+        Assert.True(s.Continued);
+        Assert.NotNull(s.ContinueOpenMs);
+        Assert.Single(h.Requests, r => r.Model == "big");
         Assert.True(cont.Disposed);
-        Assert.False(Stats(events).Continued);
     }
 
     [Fact]
