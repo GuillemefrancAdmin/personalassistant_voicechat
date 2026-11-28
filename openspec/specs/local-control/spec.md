@@ -190,7 +190,10 @@ An agent SHALL be able to start a new conversation, with the same effect as the 
 - **THEN** the conversation list shows a new conversation holding that question, and the earlier one is still listed
 
 ### Requirement: Control coverage
-Every action a user can take in the window SHALL also be available through the control point, as a tool or an option of `set_options`, with the same effect and the same refusals. The only exceptions SHALL be listed with their reason: copying to the clipboard, dragging a divider or resizing the window, and keyboard focus. A new window action SHALL be added to the control point in the same change that adds it to the window.
+Every action a user can take in the window SHALL also be available through the control point, as a tool or an option of
+`set_options`, with the same effect and the same refusals. The only exceptions SHALL be listed with their reason: copying to
+the clipboard, dragging a divider or resizing the window, and keyboard focus. A new window action SHALL be added to the
+control point in the same change that adds it to the window.
 
 #### Scenario: New window action without a tool
 - **WHEN** a developer adds a button to the window and gives it no control tool, option or listed exception
@@ -203,6 +206,10 @@ Every action a user can take in the window SHALL also be available through the c
 #### Scenario: Every action covered
 - **WHEN** the test suite runs on a build where every window action has a tool, an option or a listed exception
 - **THEN** the coverage test passes
+
+#### Scenario: Log copy button
+- **WHEN** the coverage test meets the log view's « Copier » button
+- **THEN** it accepts it as a clipboard exception and does not ask for a tool
 
 ### Requirement: Open a saved conversation
 An agent SHALL be able to open a saved conversation by its id, with the same effect as clicking it in the list: it becomes the current one, with its entries and turns, and later questions go to it. As in the window, the request SHALL be refused while a recording or an answer is in progress. An unknown id SHALL be refused with a message naming it.
@@ -432,3 +439,74 @@ The tool `train_command` SHALL train one command from two WAV recordings (paths 
 #### Scenario: Unknown engine
 - **WHEN** an agent calls `set_options` with `transcription: "vosk"`
 - **THEN** the call fails and no option changes
+
+### Requirement: Run the checks and read the log
+An agent SHALL be able to run the « Vérifications » checks and read their results, with the same wording and summary as the
+window, and SHALL be able to read the app log. The log content SHALL NOT contain a key value. Running checks while another
+run is in progress SHALL return the run in progress rather than starting a second one.
+
+#### Scenario: Agent runs the checks
+- **WHEN** an agent asks for the checks on a machine where the speaker model file is missing
+- **THEN** the reply lists that check as failed with the path looked for, the other results, and the summary counts
+
+#### Scenario: Agent reads the log tail
+- **WHEN** an agent asks for the log without saying how many lines
+- **THEN** it receives the most recent lines, newest first, and can ask for a given number of them
+
+#### Scenario: Agent reads failed lines only
+- **WHEN** an agent asks for the log with failures only
+- **THEN** it receives only the lines the window would draw in red, newest first
+
+#### Scenario: Run started by an agent shows in the window
+- **WHEN** an agent runs the checks
+- **THEN** the « Vérifications » view shows that run as if the user had clicked the button
+
+#### Scenario: Run already going
+- **WHEN** an agent asks for the checks while the user's run is still going
+- **THEN** no second run starts and the reply says a run is in progress
+
+### Requirement: Check results in the state
+The state SHALL report that a check run is in progress, when the last run finished, how many of its checks failed, and which
+ones, so an agent can follow a diagnosis without reading the log. A failed check SHALL also be an event.
+
+#### Scenario: Follow a failing check
+- **WHEN** a check run fails on Whisper
+- **THEN** an agent reading the events after the last number it saw receives that failure with its reason
+
+### Requirement: Reactivity setting reachable by an agent
+The « Réactivité » choice SHALL be a remembered setting readable in `get_state` and changeable with `set_options` (values `rapide`, `equilibre`, `qualite`). An unknown or empty value SHALL be refused, naming the option. The window's control SHALL change on the same code path as the agent's.
+
+#### Scenario: Agent sets Rapide
+- **WHEN** an agent calls `set_options` with `reactivity: "rapide"`
+- **THEN** the window's « Réactivité » shows Rapide, `get_state` reports `"reactivity": "rapide"`, and the next answer uses the fast pause and speculative continuation
+
+#### Scenario: Agent sees whether the relay speculates
+- **WHEN** an agent calls `get_state`
+- **THEN** it reports `relayStartMs` (the relay model's recent median time to first token, null before its first answer) and `speculating` (whether the next relay answer opens its continuation early)
+
+#### Scenario: Bad value refused
+- **WHEN** an agent calls `set_options` with `reactivity: "turbo"`
+- **THEN** the call fails naming `reactivity`, and the setting is unchanged
+
+### Requirement: Voice list address option
+An agent SHALL be able to read and change the address the voice list is read from, as an option of `set_options`,
+with the same effect as editing that setting in `.env`: it takes effect for the next voice-list load and is remembered.
+An empty or malformed address SHALL be rejected with a message naming it, changing nothing.
+
+#### Scenario: Point the voice list somewhere else
+- **WHEN** an agent sets the voice-list address to `http://100.105.126.85:3900` and reloads the voices
+- **THEN** the voices come from that address, and it is still that address after a restart
+
+#### Scenario: Empty address
+- **WHEN** an agent sets the voice-list address to an empty value
+- **THEN** the request is rejected with a message naming the option, and the address does not change
+
+### Requirement: Speech failure through the proxy
+The « Voix » checks an agent sees SHALL exercise the same path the app speaks with. When speech goes through the
+LiteLLM proxy, a failed check SHALL name the proxy's answer, and `get_state` SHALL still report it in
+`checksFailed` and `checksFailedNames`.
+
+#### Scenario: Proxy up, synthesis service down
+- **WHEN** an agent runs the checks while the proxy answers but cannot reach the synthesis service
+- **THEN** the voice check fails with the proxy's message, `checksFailed` counts it, and its name is in
+  `checksFailedNames`

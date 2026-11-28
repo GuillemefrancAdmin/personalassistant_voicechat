@@ -24,7 +24,8 @@
 
 ## 5. Window and configuration files
 
-- [ ] 5.1 Update the Serveur view line to show the address speech is requested from (the LiteLLM endpoint) instead of the Voice Studio URL, with no key shown; verify by running the app
+- [x] 5.1 Update the Serveur view line to show the address speech is requested from (the LiteLLM endpoint) instead of the Voice Studio URL, with no key shown; verify by running the app
+  - Verified 2026-11-28 (screenshot of the Serveur view): « Voix (synthèse) : http://localaitools:4000/v1/audio/speech », « Liste des voix : http://localaitools:3900 », no key shown.
 - [x] 5.2 Update `.env`, `.env.example`, `publish/.env.example`: drop `VOICE_STUDIO_URL` / `VOICE_STUDIO_API_KEY`, add `VOICE_STUDIO_VOICES_URL`, set `VOICE_STUDIO_MODEL=voicestudio-tts`; verify `.env` is not committed and the example files match what the app reads
 
 ## 6. Docs
@@ -34,8 +35,10 @@
 ## 7. Integration check
 
 - [x] 7.1 Run the full suite (`dotnet test -c Release`) with the app closed
-- [ ] 7.2 Live pass from this machine with the app running: ask a question in Répondre mode and hear the answer; run `run_checks` through the control MCP and confirm every « Voix » line is ok; then stop the Voice Studio container and confirm the voice checks fail naming the proxy while the text answer still appears
-- [ ] 7.3 Measure first-audio latency again through the proxy (three requests, same sentence) and record the numbers next to the direct ones in this change, so the cost of the decision stays visible
+- [x] 7.2 Live pass from this machine with the app running: ask a question in Répondre mode and hear the answer; run `run_checks` through the control MCP and confirm every « Voix » line is ok; then stop the Voice Studio container and confirm the voice checks fail naming the proxy while the text answer still appears
+  - Verified 2026-11-28: answers heard all day through the proxy; `run_checks` 12 ok including « Voix ». With `omnivoice-studio-gpu` stopped: the « Voix » check failed (`[Voice Studio 500] litellm.APIConnectionError …`, and the window error names the LiteLLM model group `voicestudio-tts`), while `ask_text` still returned the text answer. Container started again afterwards.
+- [x] 7.3 Measure first-audio latency again through the proxy (three requests, same sentence) and record the numbers next to the direct ones in this change, so the cost of the decision stays visible
+  - Measured 2026-11-28, same sentence, three runs each: proxy first byte 23.5 s (cold, Voice Studio just restarted), then 0.43 and 0.42 s; direct 0.30, 0.22, 0.20 s. Warm cost of the proxy ≈ 0.2 s per chunk (was 0.38–0.64 s at decision time).
 
 ## Workflow follow-up
 

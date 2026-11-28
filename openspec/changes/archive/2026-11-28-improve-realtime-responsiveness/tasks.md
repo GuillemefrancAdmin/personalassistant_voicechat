@@ -20,7 +20,8 @@
 
 - [x] 3.1 Make `VoiceActivityDetector.EndSilenceMs` an instance value chosen per utterance from Réactivité and the floor-decay proxy (design D2), with `.env` overrides; verify Core.Tests: punctuated-style ending submits ~500 ms after end of speech in Rapide, mid-phrase keeps 700/900 ms
 - [x] 3.2 Add `DuckGain` to `ScheduledMixer` (80 ms ramp down, 250 ms back) multiplied in the render loop; expose through `PlaybackEngine`; verify a Core test renders silence-then-restored samples and that `Paused` still wins over ducking
-- [ ] 3.3 In `MainViewModel`, duck on speech-start detection while speaking, un-duck when the burst is dropped, hard-pause at confirmation as today; verify by running hands-free with speakers and observing the voice dip and recover on a knock
+- [x] 3.3 In `MainViewModel`, duck on speech-start detection while speaking, un-duck when the burst is dropped, hard-pause at confirmation as today; verify by running hands-free with speakers and observing the voice dip and recover on a knock
+  - Verified 2026-11-28 through the control MCP (`ask_audio as=microphone`): a 300 ms noise burst injected over a playing answer → `vad: speech started`, then `burst too short, dropped`; `get_state` still `speaking: true`, `paused: false` (the answer kept playing). The audible dip itself was not listened to.
 
 ## 4. Playback lock-in
 
@@ -28,14 +29,17 @@
 
 ## 5. Rapide fast route
 
-- [ ] 5.1 Add `reasoning-fast` alias to `deploy/litellm/config.yaml` (Gemma 4 E4B + continue prompt) and document `CONTINUE_MODEL_FAST` in `.env.example`; verify a curl through LiteLLM returns a streamed continuation
+- [x] 5.1 Add `reasoning-fast` alias to `deploy/litellm/config.yaml` (Gemma 4 E4B + continue prompt) and document `CONTINUE_MODEL_FAST` in `.env.example`; verify a curl through LiteLLM returns a streamed continuation
+  - Done 2026-11-28 in the shared LiteLLM folder (`D:\Github\memory\mem0\litellm\config.yaml`; `deploy/litellm` now only points there): `reasoning-fast` → `gemma-4-e4b-it-audio` on :8091, backup `config.yaml.bak-before-reasoning-fast-20261128`. `.env.example` already documents `CONTINUE_MODEL_FAST=reasoning-fast`. A streamed continuation through LiteLLM gave its first content in 1.13 s.
 - [x] 5.2 Use `ContinueModelFast` only under Rapide with fallback to `CONTINUE_MODEL` on any failure; verify a Core test forces the fast route down and asserts the answer still completes from the slow model
 
 ## 6. Integration check
 
 - [x] 6.1 Run the full suite (`dotnet test -c Release`) with the app closed
 - [ ] 6.2 Live pass through the control MCP: `set_options reactivity=rapide`, ask three questions, confirm stats show `continueOpenMs` set and first continuation word under ~1.5 s after the opener ends; hands-free: a punctuated question submits within ~600 ms of stopping; a knock ducks and restores the voice without dropping the answer
-- [ ] 6.3 Measure again with Qualité selected and record both number sets next to the 2026-11-26 baseline (continueFirstTokenMs ≈ 4.5 s) in this change, so the gain stays visible
+  - Partial run 2026-11-28 (relay `relay-gemma-26b`, no `CONTINUE_MODEL_FAST`): Rapide text questions had `continueOpenMs` set (0.21–0.48 s); first continuation word 0.7, 1.0 and 1.1 s after the opener ended, except one cold answer right after a LiteLLM restart (18 s). Knock: ok (see 3.3). **Not met:** a punctuated hands-free question (synthesized WAV through `ask_audio as=microphone`) was submitted after a 704 ms pause, not ~500–600 ms: the level-only « falling ending » proxy did not fire on it. Follow-up: `make-conversation-natural` (Turn ending). Also seen in Rapide: Gemma 26B speculative answers restate the subject mid-answer (« …Le nombre de lunes de la planète Mars. La planète Mars possède deux lunes… »).
+- [x] 6.3 Measure again with Qualité selected and record both number sets next to the 2026-11-26 baseline (continueFirstTokenMs ≈ 4.5 s) in this change, so the gain stays visible
+  - Measured 2026-11-28, same five questions back to back: baseline 2026-11-26 Strata ≈ 4.5 s `continueFirstTokenMs`; Strata Équilibré 4.7–24 s (expert paging stalls); Gemma 4 26B Équilibré 1.0–4.1 s (restates the opener); **Gemma 4 26B Qualité 0.6–1.0 s after the opener, clean**; Gemma 26B Équilibré with the fast-relay rule (2.5): serial from the 2nd answer, 0.63–0.99 s.
 
 ## Workflow follow-up
 

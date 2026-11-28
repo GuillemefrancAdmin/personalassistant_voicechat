@@ -13,7 +13,11 @@ In Répondre mode, a "Lire la réponse à voix haute" option (on by default) SHA
 - **THEN** the voice stops at once
 
 ### Requirement: Voice list
-The app SHALL load the voices from Voice Studio's `/v1/audio/voices`. Saved profiles SHALL be listed first under "Profils Voice Studio", and the others under "Alias OpenAI", each group sorted by name, with the language shown when it is known. A refresh button (↻) SHALL reload the list. If loading fails, the app SHALL show "Voix indisponibles : <reason>" and keep using the saved voice, or `VOICE_STUDIO_VOICE` when none is saved.
+The app SHALL load the voices from `/v1/audio/voices` on the voice-list address, which the LiteLLM endpoint does not
+serve. Saved profiles SHALL be listed first under "Profils Voice Studio", and the others under "Alias OpenAI", each
+group sorted by name, with the language shown when it is known. A refresh button (↻) SHALL reload the list. If loading
+fails, the app SHALL show "Voix indisponibles : <reason>" and keep using the saved voice, or `VOICE_STUDIO_VOICE` when
+none is saved.
 
 #### Scenario: Profiles first
 - **WHEN** Voice Studio returns the alias "alloy" and the profile "Narrateur" (French)
@@ -39,11 +43,18 @@ When `VOICE_STUDIO_VOICES` is set, the app SHALL list only those voices, matched
 - **THEN** every voice is listed, as when the setting is empty
 
 ### Requirement: Synthesis request
-Each chunk SHALL be synthesized by POSTing to `VOICE_STUDIO_URL/v1/audio/speech` with model, voice, input, `response_format` `pcm` and `stream_format` `audio`, plus `language`, `num_step` and `seed` when they are configured. A bearer token SHALL be sent only when `VOICE_STUDIO_API_KEY` is set. The response SHALL be read as 24 kHz 16-bit mono PCM.
+Each chunk SHALL be synthesized by POSTing to the LiteLLM endpoint's `/v1/audio/speech` with model, voice, input,
+`response_format` `pcm` and `stream_format` `audio`, plus `language`, `num_step` and `seed` when they are configured.
+The request SHALL carry the LiteLLM key as its bearer token. The response SHALL be read as 24 kHz 16-bit mono PCM.
 
 #### Scenario: Default payload
 - **WHEN** a chunk "Bonjour." is synthesized with the default settings
-- **THEN** the request has model `omnivoice`, `language` `fr`, `seed` 42, `response_format` `pcm`, and no `num_step`
+- **THEN** the request goes to the LiteLLM endpoint with model `voicestudio-tts`, `language` `fr`, `seed` 42,
+  `response_format` `pcm`, and no `num_step`
+
+#### Scenario: Proxy key used
+- **WHEN** `LITELLM_API_KEY` is set and the answer is read aloud
+- **THEN** the synthesis request is authorised with that key
 
 ### Requirement: Busy retry
 When Voice Studio answers 429, the app SHALL retry the request every 200 ms for up to 20 seconds. After that it SHALL report the error.
@@ -53,11 +64,20 @@ When Voice Studio answers 429, the app SHALL retry the request every 200 ms for 
 - **THEN** the chunk is played and no error is shown
 
 ### Requirement: Synthesis errors
-Voice Studio errors SHALL be shown as "TTS: Voice Studio <status>: <message>" or "TTS: Voice Studio unreachable: <reason>". The text answer SHALL stay unaffected.
+Speech failures SHALL be shown as "TTS: Voice Studio <status>: <message>" or "TTS: Voice Studio unreachable: <reason>",
+whether they come from the proxy or from the synthesis service behind it. The text answer SHALL stay unaffected.
 
 #### Scenario: Voice Studio error
 - **WHEN** a synthesis request returns 500 with `{"detail": "model not loaded"}`
 - **THEN** the app shows "TTS: Voice Studio 500: model not loaded" and the answer text is still shown
+
+#### Scenario: Proxy error
+- **WHEN** a synthesis request returns 400 with `{"error": {"message": "Invalid model name passed in model=x"}}`
+- **THEN** the app shows that message as a TTS error and the answer text is still shown
+
+#### Scenario: Synthesis service down behind the proxy
+- **WHEN** the proxy cannot reach the synthesis service and answers 500
+- **THEN** the app shows a TTS error naming that status and the answer text is still shown
 
 ### Requirement: Sound-tag normalization before synthesis
 Before synthesis, known sound tags SHALL be lowercased and trimmed of inner spaces (`[ Surprise-oh ]` becomes `[surprise-oh]`). Any other bracketed text of 1 to 30 characters SHALL be removed. A chunk that is empty after this SHALL NOT be synthesized.
@@ -114,3 +134,14 @@ Stopping the voice SHALL cancel every in-flight synthesis request (closing the c
 #### Scenario: Stop mid-answer
 - **WHEN** the voice is stopped while two chunks are being synthesized and the answer is still streaming
 - **THEN** both requests are cancelled and no further chunk of that answer is played, though its text keeps streaming on screen if it was not cancelled
+
+### Requirement: First audio plays as soon as it arrives
+With a chunking strategy that sends the first chunk early ("Phrase par phrase" or "1re phrase + reste"), the app SHALL schedule and start playing the first chunk's audio as soon as it arrives, while later chunks of the same answer are still being synthesized. The app SHALL NOT wait for a second request to complete before starting playback.
+
+#### Scenario: Playback starts on one chunk
+- **WHEN** the first sentence's audio has arrived and the second synthesis request is still in flight
+- **THEN** the first sentence is already audible, and the second plays after it when its audio arrives
+
+#### Scenario: Relay gap covered by queued audio
+- **WHEN** the relay continuation stalls for 2 s while the opener's chunks are still playing
+- **THEN** the voice keeps playing the queued opener chunks through the stall without restarting the output

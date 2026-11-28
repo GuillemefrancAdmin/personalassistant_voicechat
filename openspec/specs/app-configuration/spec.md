@@ -42,11 +42,20 @@ The app SHALL support `WEB_SEARCH_TOOL` (empty = web search off), `WEB_SEARCH_MA
 - **THEN** confirmed searches are sent to `<LITELLM_BASE_URL>/search/web-search`
 
 ### Requirement: Voice Studio settings
-The app SHALL support `VOICE_STUDIO_URL` (default `http://localaitools:3900`, trailing slash removed), `VOICE_STUDIO_API_KEY` (empty), `VOICE_STUDIO_MODEL` (`omnivoice`), `VOICE_STUDIO_VOICE` (`default`), `VOICE_STUDIO_LANGUAGE` (`fr`), `VOICE_STUDIO_NUM_STEP` (empty), `VOICE_STUDIO_SEED` (42) and `VOICE_STUDIO_VOICES` (empty = every voice; otherwise a comma-separated list of voice names or ids the user may pick).
+The app SHALL request speech synthesis from the LiteLLM endpoint (`LITELLM_URL`) with the LiteLLM key
+(`LITELLM_API_KEY`), not from a separate Voice Studio address or key. It SHALL support `VOICE_STUDIO_MODEL`
+(`voicestudio-tts`, the name the proxy routes to speech synthesis), `VOICE_STUDIO_VOICE` (`default`),
+`VOICE_STUDIO_LANGUAGE` (`fr`), `VOICE_STUDIO_NUM_STEP` (empty), `VOICE_STUDIO_SEED` (42) and `VOICE_STUDIO_VOICES`
+(empty = every voice; otherwise a comma-separated list of voice names or ids the user may pick).
 
 #### Scenario: Voice Studio defaults
 - **WHEN** the app starts with no `.env` and no related environment variables
-- **THEN** speech is requested from `http://localaitools:3900` with model `omnivoice`, voice `default`, language `fr` and seed 42
+- **THEN** speech is requested from the LiteLLM endpoint with model `voicestudio-tts`, voice `default`, language `fr`
+  and seed 42
+
+#### Scenario: Old settings ignored
+- **WHEN** `.env` still sets `VOICE_STUDIO_URL` or `VOICE_STUDIO_API_KEY`
+- **THEN** speech is still requested from the LiteLLM endpoint with the LiteLLM key, and neither value is used
 
 ### Requirement: Boolean and empty values
 `ANSWER_FROM_TEXT` SHALL be off when its value is `0`, `false`, `no` or empty, in any case, and on otherwise. An empty `CONTINUE_MODEL` SHALL disable relay. Empty `CONTINUE_REASONING_EFFORT`, `VOICE_STUDIO_LANGUAGE`, `VOICE_STUDIO_NUM_STEP` or `VOICE_STUDIO_SEED` SHALL leave that field out of requests.
@@ -63,14 +72,19 @@ If a numeric setting (`RELAY_MAX_WORDS`, `VOICE_STUDIO_NUM_STEP`, `VOICE_STUDIO_
 - **THEN** the app shows an error that mentions `VOICE_STUDIO_SEED`
 
 ### Requirement: Active configuration shown
-The Serveur view of the side bar SHALL show the LiteLLM URL, the model, the continuation model, the web search tool (or that web search is off), and the Voice Studio URL in use. It SHALL never show API keys.
+The Serveur view of the side bar SHALL show the LiteLLM URL, the model, the continuation model, the web search tool
+(or that web search is off), and the address speech synthesis is requested from. It SHALL never show API keys.
 
 #### Scenario: Keys hidden
 - **WHEN** the user opens the Serveur view with `LITELLM_API_KEY` set
 - **THEN** the key's value is not displayed
 
 ### Requirement: Models loaded at startup
-At startup the app SHALL load, in the background with small requests whose results are discarded: the relay model (when `CONTINUE_MODEL` is set), then Gemma with text and with a short silent recording, and alongside them the web search (when `WEB_SEARCH_TOOL` is set) and each allowed voice, or the selected voice. The window SHALL be usable at once, and failures SHALL only be logged.
+At startup the app SHALL load, in the background with small requests whose results are discarded: the relay model (when
+`CONTINUE_MODEL` is set), then Gemma with text and with a short silent recording, and alongside them Whisper (when it is
+configured), the web search (when `WEB_SEARCH_TOOL` is set) and each allowed voice, or the selected voice. The window SHALL be
+usable at once, and failures SHALL only be logged. Each step's result SHALL also be kept as the result of a check run, so the
+« Vérifications » view can show what startup found without running the checks again.
 
 #### Scenario: Startup
 - **WHEN** the app starts with LiteLLM, the relay model, the search tool and Voice Studio available
@@ -79,6 +93,10 @@ At startup the app SHALL load, in the background with small requests whose resul
 #### Scenario: Service down
 - **WHEN** the app starts while Voice Studio is stopped
 - **THEN** the voice step is logged as failed, no error banner is shown, and the app stays usable
+
+#### Scenario: Startup result kept
+- **WHEN** the user opens the « Vérifications » view after a startup where one step failed
+- **THEN** that step is shown as failed with the reason startup recorded, next to its date
 
 ### Requirement: Remembered preferences
 The app SHALL save the selected voice, the Découpage choice, the expressions option (default on), the relay option (default on), the "Recherche web" option (default on), and the hands-free option (default off) in a per-user settings file, and restore them at the next start. A saved Découpage value that is not recognized SHALL fall back to "Phrase par phrase". A missing or unreadable preferences file SHALL fall back to the defaults.
@@ -90,3 +108,21 @@ The app SHALL save the selected voice, the Découpage choice, the expressions op
 #### Scenario: Corrupt preferences
 - **WHEN** the preferences file contains invalid JSON
 - **THEN** the app starts with the default preferences
+
+### Requirement: Voice list address
+The app SHALL read the list of voices from `VOICE_STUDIO_VOICES_URL` (default `http://localaitools:3900`, trailing
+slash removed), which the proxy does not serve, sending `VOICE_STUDIO_VOICES_API_KEY` (empty = none; Voice Studio's
+`OMNIVOICE_API_KEY`) as the bearer token of that request only. An unreachable voice-list address SHALL NOT stop synthesis: the app
+SHALL speak with `VOICE_STUDIO_VOICE`.
+
+#### Scenario: Voice list down, speech works
+- **WHEN** the voice-list address refuses connections and the proxy answers
+- **THEN** the voice picker shows `VOICE_STUDIO_VOICE`, and answering aloud still works
+
+#### Scenario: Voice list key
+- **WHEN** `VOICE_STUDIO_VOICES_API_KEY` is set
+- **THEN** the voice list request carries it as its bearer token, and speech still carries the LiteLLM key
+
+#### Scenario: Voice list from another port
+- **WHEN** `.env` sets `VOICE_STUDIO_VOICES_URL=http://100.105.126.85:3900`
+- **THEN** the voices are read from that address
