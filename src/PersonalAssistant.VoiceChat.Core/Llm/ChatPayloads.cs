@@ -19,7 +19,6 @@ public static class ChatPayloads
     public const int TextMaxTokens = 2000; // room for a long story
     public const int OpenerMaxTokens = 100; // the opener is one or two sentences
     public const int ContinuationMaxTokens = 3000; // thinking + a possibly long answer
-    public const string ContinueUserMessage = "Continue ta réponse là où elle s'arrête.";
 
     /// <summary>Inserts the conversation's turns (oldest first) as user/assistant message pairs
     /// at <paramref name="index"/>. No history leaves the messages untouched.</summary>
@@ -90,15 +89,19 @@ public static class ChatPayloads
     public static JsonObject SpeculativeContinuation(string model, string system, string question, string reasoningEffort,
         IReadOnlyList<ConversationTurn>? history = null)
     {
-        // Just the question: the system prompt says an introduction is spoken first. An empty assistant turn
-        // followed by « Continue ta réponse » read as "no question was asked" (seen on the fallback route).
-        var core = ContinuationCore(model, system, question, "", reasoningEffort);
-        var messages = core["messages"]!.AsArray();
-        messages.RemoveAt(3); // « Continue ta réponse là où elle s'arrête. »
-        messages.RemoveAt(2); // the empty assistant turn
-        return WithTurns(core, 1, history);
+        // Just the question: the system prompt says an introduction is spoken first.
+        return WithTurns(ContinuationCore(model, system, question, "", reasoningEffort), 1, history);
     }
 
+    /// <summary>What the continuation's system prompt says about the opener already spoken.</summary>
+    public static string SpokenOpener(string opener) =>
+        $"The introduction already spoken aloud is: « {opener.Trim()} ». Write only what comes after it, without repeating " +
+        "or commenting on it, and never say that you are resuming, continuing or where you stopped.";
+
+    /// <summary>The system prompt (with the spoken opener, when there is one), the conversation's turns, then the question
+    /// last. The opener used to be an earlier assistant turn followed by a user message « Continue ta réponse là où elle
+    /// s'arrête. »: Gemma 4 26B took it literally and said « Je m'arrêtais sur… » / « je reprends » (2026-11-28), most
+    /// after « Merci. », then copied that from the conversation history into every later answer.</summary>
     private static JsonObject ContinuationCore(string model, string system, string question, string opener, string reasoningEffort)
     {
         var p = new JsonObject
@@ -107,10 +110,8 @@ public static class ChatPayloads
             ["stream"] = true,
             ["max_tokens"] = ContinuationMaxTokens,
             ["messages"] = new JsonArray(
-                new JsonObject { ["role"] = "system", ["content"] = system },
-                new JsonObject { ["role"] = "user", ["content"] = question },
-                new JsonObject { ["role"] = "assistant", ["content"] = opener },
-                new JsonObject { ["role"] = "user", ["content"] = ContinueUserMessage }),
+                new JsonObject { ["role"] = "system", ["content"] = opener.Trim().Length > 0 ? $"{system} {SpokenOpener(opener)}" : system },
+                new JsonObject { ["role"] = "user", ["content"] = question }),
         };
         if (reasoningEffort.Length > 0) p["reasoning_effort"] = reasoningEffort;
         return p;
