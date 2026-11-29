@@ -12,6 +12,8 @@ public sealed partial class ServerSettingViewModel(ServerSetting setting, MainVi
     public string Label { get; } = setting.Info.Label;
     public string Group { get; } = setting.Info.Group;
     public SettingKind Kind { get; } = setting.Info.Kind;
+    /// <summary>The tooltip: what it does, what value it takes, its default.</summary>
+    public string Help { get; } = setting.Info.Help;
     /// <summary>The value saved for the next start (environment &lt; .env &lt; the user's overrides).</summary>
     public string Saved { get; } = setting.Value;
     /// <summary>The user changed it in this view before: « Rétablir » brings back .env's value or the default.</summary>

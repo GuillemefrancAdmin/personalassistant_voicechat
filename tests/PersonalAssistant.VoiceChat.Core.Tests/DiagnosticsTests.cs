@@ -530,4 +530,12 @@ public class AppLogReaderTests
         Assert.DoesNotContain("opq-55667788", red);
         Assert.Contains("WHISPER_API_KEY=…", red); // the name stays, its value does not
     }
+
+    [Fact]
+    public void Every_check_has_a_description()
+    {
+        var ids = typeof(CheckIds).GetFields().Select(f => (string)f.GetValue(null)!)
+            .Concat([CheckIds.SpeakerModel + " file", CheckIds.CommandModel + " file", CheckIds.Voice + " b55cfbdd"]);
+        Assert.DoesNotContain(ids, id => DiagnosticsLabels.Help(id).Length < 20);
+    }
 }

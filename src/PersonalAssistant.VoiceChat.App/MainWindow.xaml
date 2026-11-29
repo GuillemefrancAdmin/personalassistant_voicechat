@@ -536,10 +536,12 @@
                                 <Border Style="{StaticResource SettingsGroup}">
                                     <StackPanel>
                                     <CheckBox Content="Lire la réponse à voix haute" IsChecked="{Binding SpeakAnswers}" Style="{StaticResource SideCheck}"
+                                                  ToolTip="L'assistant lit sa réponse avec la voix choisie ci-dessous (Voice Studio). Décoché : la réponse est seulement écrite."
                                               Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}" />
                                     <DockPanel HorizontalAlignment="Stretch" Margin="0,6,0,2" LastChildFill="True"
                                                 Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}">
-                                        <TextBlock Text="Voix" Style="{StaticResource MonoLabel}" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,6,8,0" />
+                                        <TextBlock Text="Voix" Style="{StaticResource MonoLabel}" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,6,8,0"
+                                               ToolTip="La voix de l'assistant, parmi celles de Voice Studio. ↻ relit la liste (après avoir ajouté une voix dans Voice Studio)." />
                                         <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="↻" Command="{Binding LoadVoicesCommand}" ToolTip="Recharger la liste des voix" Style="{StaticResource FlatButton}"
                                                 Background="Transparent" BorderThickness="0" FontSize="13" Padding="8,2" Margin="4,0,0,0" />
                                         <Grid>
@@ -799,7 +801,12 @@
                                     </ItemsControl.GroupStyle>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:ServerSettingViewModel}">
-                                            <Border CornerRadius="10" Padding="10,8" Margin="0,0,0,4" BorderThickness="1">
+                                            <Border CornerRadius="10" Padding="10,8" Margin="0,0,0,4" BorderThickness="1" ToolTipService.ShowDuration="60000">
+                                                <Border.ToolTip>
+                                                    <ToolTip MaxWidth="380">
+                                                        <TextBlock Text="{Binding Help}" TextWrapping="Wrap" />
+                                                    </ToolTip>
+                                                </Border.ToolTip>
                                                 <Border.Style>
                                                     <Style TargetType="Border">
                                                         <Setter Property="Background" Value="#08FFFFFF" />
@@ -985,7 +992,12 @@
                             <ItemsControl ItemsSource="{Binding Checks}" Margin="0,0,4,8">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border CornerRadius="10" Padding="10,7" Margin="0,0,0,4" BorderThickness="1">
+                                        <Border CornerRadius="10" Padding="10,7" Margin="0,0,0,4" BorderThickness="1" ToolTipService.ShowDuration="60000">
+                                            <Border.ToolTip>
+                                                <ToolTip MaxWidth="380">
+                                                    <TextBlock Text="{Binding Help}" TextWrapping="Wrap" />
+                                                </ToolTip>
+                                            </Border.ToolTip>
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="#08FFFFFF" />

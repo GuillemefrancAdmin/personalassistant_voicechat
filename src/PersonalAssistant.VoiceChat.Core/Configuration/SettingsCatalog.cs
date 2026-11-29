@@ -22,6 +22,9 @@ public enum SettingKind
 public sealed record SettingInfo(string Key, string Group, string Label, SettingKind Kind, Func<AppSettings, string> Read)
 {
     public bool Secret => Kind == SettingKind.Secret;
+
+    /// <summary>The tooltip: what it does, what value it takes, its default (<see cref="SettingsHelp"/>).</summary>
+    public string Help => SettingsHelp.For(Key);
 }
 
 /// <summary>Every setting <see cref="AppSettings.FromValues"/> reads, for the « Serveur » view and the control point

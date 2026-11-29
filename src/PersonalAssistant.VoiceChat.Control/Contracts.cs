@@ -268,12 +268,20 @@ public sealed record CheckResult(
 /// <summary>One server setting as an agent reads it. <see cref="Value"/> is null for a key or token (only
 /// <see cref="IsSet"/> says whether it has one); the value is the one after the next start.</summary>
 public sealed record ServerSettingInfo(string Key, string Group, string Label, string Kind, string? Value, bool IsSet,
-    bool Overridden, bool PendingRestart);
+    bool Overridden, bool PendingRestart)
+{
+    /// <summary>What the setting does, the value it takes and its default (the window's tooltip).</summary>
+    public string Help { get; init; } = "";
+}
 
 /// <summary>The server settings, whether a restart is needed to apply what was saved, and where the user's overrides are.</summary>
 public sealed record ServerSettingsResult(IReadOnlyList<ServerSettingInfo> Settings, bool RestartNeeded, string OverridesPath);
 
-public sealed record CheckLineInfo(string Id, string Label, string Status, bool Ok, bool Failed, bool Skipped, string? Detail, double ElapsedMs);
+public sealed record CheckLineInfo(string Id, string Label, string Status, bool Ok, bool Failed, bool Skipped, string? Detail, double ElapsedMs)
+{
+    /// <summary>What the check tests and what to do when it fails (the window's tooltip).</summary>
+    public string Help { get; init; } = "";
+}
 
 /// <summary>What <c>get_log</c> answers: the log lines, newest first, with key values hidden.</summary>
 public sealed record LogResult(string Path, int TotalLines, IReadOnlyList<LogLineInfo> Lines);
