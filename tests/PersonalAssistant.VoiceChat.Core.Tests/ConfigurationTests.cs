@@ -431,7 +431,7 @@ public class UserPreferencesTests
     public void Round_trip()
     {
         var path = TempPath();
-        var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true, RecognizeSpeakers = false, ListPaneWidth = 320, SideView = "server", SideBarOpen = false, HistoryPaneWidth = 512, HistoryOpen = false, Face = false, FaceModelPath = @"D:\Avatars\Aiko.vrm", FaceBuiltIn = "female", CiteMemory = false, Acknowledge = false };
+        var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true, RecognizeSpeakers = false, ListPaneWidth = 320, SideView = "server", SideBarOpen = false, HistoryPaneWidth = 512, HistoryOpen = false, Face = false, FaceModelPath = @"D:\Avatars\Aiko.vrm", FaceBuiltIn = "female", CiteMemory = false, Acknowledge = false, MinimizeToTray = false, TrayNoticeShown = true };
         p.Save(path);
         Assert.Equal(p, UserPreferences.Load(path));
     }
@@ -458,6 +458,8 @@ public class UserPreferencesTests
         Assert.Equal("male", p.FaceBuiltIn);
         Assert.True(p.CiteMemory);
         Assert.True(p.Acknowledge);
+        Assert.True(p.MinimizeToTray); // the window goes to the notification area unless told otherwise
+        Assert.False(p.TrayNoticeShown); // and says so the first time
     }
 
     [Fact]

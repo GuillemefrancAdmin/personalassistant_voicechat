@@ -73,6 +73,16 @@ public interface IAssistantController
     /// <summary>Same as the × of the web view panel: hides it for the current answer.</summary>
     Task<ControlState> HideWebViewAsync(CancellationToken ct);
 
+    /// <summary>Brings the window back in front (from the notification area, or from behind other windows).</summary>
+    Task<ControlState> ShowWindowAsync(CancellationToken ct);
+
+    /// <summary>Hides the window to the notification area, as minimizing it does with « Réduire dans la zone de notification »
+    /// (whatever that setting says). The assistant keeps running.</summary>
+    Task<ControlState> HideWindowAsync(CancellationToken ct);
+
+    /// <summary>Quits the app, as « Quitter » in the notification-area menu. Returns at once; the app ends a moment later.</summary>
+    Task QuitAsync(CancellationToken ct);
+
     /// <summary>The picture the web view panel shows now (JPEG) with its title and address; <see cref="WebViewImage.Jpeg"/> is
     /// null when no page is shown.</summary>
     Task<WebViewImage> GetWebViewAsync(CancellationToken ct);
@@ -138,6 +148,11 @@ public sealed record ControlState
     public bool Expressive { get; init; }
     /// <summary>« Citer la mémoire »: answers tag the long-term memories they rely on.</summary>
     public bool CiteMemory { get; init; }
+    /// <summary>« Réduire dans la zone de notification »: minimizing or closing the window hides it there and the assistant keeps
+    /// running; off, minimizing leaves a taskbar button and closing quits.</summary>
+    public bool MinimizeToTray { get; init; }
+    /// <summary>The window is shown (false while it is hidden in the notification area).</summary>
+    public bool WindowVisible { get; init; }
     /// <summary>« Accusé de réception »: a short spoken reaction plays when a hands-free question is submitted.</summary>
     public bool Acknowledge { get; init; }
     /// <summary>« Lire les pages web »: a confirmed search reads the result pages.</summary>
@@ -247,6 +262,7 @@ public sealed record ControlOptions
     public bool? RecognizeSpeakers { get; init; }
     public bool? Expressive { get; init; }
     public bool? CiteMemory { get; init; }
+    public bool? MinimizeToTray { get; init; }
     public bool? Acknowledge { get; init; }
     public bool? BrowsePages { get; init; }
     public bool? AutoSearch { get; init; }

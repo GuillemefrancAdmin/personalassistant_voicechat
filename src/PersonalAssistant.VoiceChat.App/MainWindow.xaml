@@ -7,7 +7,7 @@
         xmlns:controls="clr-namespace:PersonalAssistant.VoiceChat.App.Controls"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-        Title="Personal Assistant Voicechat" Width="1440" Height="940" MinWidth="1000" MinHeight="600"
+        Title="Personal Assistant Voicechat" Icon="Resources/app.ico" Width="1440" Height="940" MinWidth="1000" MinHeight="600"
         Background="{StaticResource WindowBg}" Foreground="{StaticResource Text}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
@@ -417,6 +417,8 @@
                             <CheckBox Content="Citer la mémoire" IsChecked="{Binding CiteMemory}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
                                       ToolTip="Quand LiteLLM donne au modèle des souvenirs à long terme (Mem0), la réponse marque chaque phrase qui s'en sert : [M1], [M2]… La liste « Mémoire » sous la réponse montre ces souvenirs dans tous les cas. Les repères ne sont jamais lus à voix haute." />
+                            <CheckBox Content="Réduire dans la zone de notification" IsChecked="{Binding MinimizeToTray}" Style="{StaticResource SideCheck}"
+                                      ToolTip="Réduire ou fermer la fenêtre la cache dans la zone de notification (à côté de l'horloge) : l'assistant continue d'écouter et de répondre. Pour le quitter : clic droit sur son icône › Quitter. Décoché : réduire laisse un bouton dans la barre des tâches et fermer quitte l'application." />
                             <CheckBox Content="Accusé de réception" IsChecked="{Binding AcknowledgeEnabled}" Style="{StaticResource SideCheck}"
                                       Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
                                       ToolTip="Quand tu poses une question en mains libres, l'assistant fait aussitôt un petit bruit de réaction (« Mm. », « Alors… », « Voyons. »), dans la voix choisie, avant le premier mot de la réponse. Rien n'est lu pour une commande vocale ni pour une question tapée." />

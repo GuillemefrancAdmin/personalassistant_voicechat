@@ -17,7 +17,7 @@ internal sealed class FakeController : IAssistantController
     public ControlState State = new()
     {
         Mode = "answer", Chunking = "sentences", ChunkingOptions = ["sentences", "first-rest", "whole"],
-        Reactivity = "equilibre", ReactivityOptions = ["rapide", "equilibre", "qualite"], Acknowledge = true,
+        Reactivity = "equilibre", ReactivityOptions = ["rapide", "equilibre", "qualite"], Acknowledge = true, MinimizeToTray = true, WindowVisible = true,
         Voice = "v1", Voices = [new ControlVoice("v1", "female-standard"), new ControlVoice("v2", "Male-standard")],
         Listening = "off", Relay = true, Speak = true, FaceModel = "female", SideView = "conversations", SideBar = true, HistoryPane = true,
     };
@@ -43,7 +43,7 @@ internal sealed class FakeController : IAssistantController
         if (options.Voice is { } v && State.Voices.All(x => x.Id != v && x.Name != v))
             throw new ControlException($"voice \"{v}\" is not offered.");
         LastOptions = options;
-        State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, Acknowledge = options.Acknowledge ?? State.Acknowledge, BrowsePages = options.BrowsePages ?? State.BrowsePages,
+        State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, MinimizeToTray = options.MinimizeToTray ?? State.MinimizeToTray, Acknowledge = options.Acknowledge ?? State.Acknowledge, BrowsePages = options.BrowsePages ?? State.BrowsePages,
             AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView,
             VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription,
             Reactivity = options.Reactivity ?? State.Reactivity, VoicesUrl = options.VoicesUrl ?? State.VoicesUrl };
@@ -156,6 +156,26 @@ internal sealed class FakeController : IAssistantController
     {
         Calls.Add(send ? "record-stop" : "record-cancel");
         return Task.FromResult(new QuestionTicket("r1", send ? Answer.Task : Task.FromResult(new QuestionResult { Id = "r1", Status = "stopped" })));
+    }
+
+    public Task<ControlState> ShowWindowAsync(CancellationToken ct)
+    {
+        Calls.Add("show-window");
+        State = State with { WindowVisible = true };
+        return Task.FromResult(State);
+    }
+
+    public Task<ControlState> HideWindowAsync(CancellationToken ct)
+    {
+        Calls.Add("hide-window");
+        State = State with { WindowVisible = false };
+        return Task.FromResult(State);
+    }
+
+    public Task QuitAsync(CancellationToken ct)
+    {
+        Calls.Add("quit");
+        return Task.CompletedTask;
     }
 
     public Task<ControlState> HideWebViewAsync(CancellationToken ct)
@@ -379,8 +399,8 @@ public sealed class ControlServerTests : IAsyncLifetime
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
         Assert.Equal(["ask_audio", "ask_text", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_state", "get_web_view",
-            "hide_web_view", "list_commands", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "record", "refresh_voices",
-            "rename_speaker", "replay", "run_checks", "run_command", "set_options", "stop", "train_command", "turn_head"], names);
+            "hide_web_view", "hide_window", "list_commands", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "quit", "record", "refresh_voices",
+            "rename_speaker", "replay", "run_checks", "run_command", "set_options", "show_window", "stop", "train_command", "turn_head"], names);
     }
 
     [Fact]
@@ -813,6 +833,63 @@ public sealed class ControlServerTests : IAsyncLifetime
         var state = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
         Assert.Equal(640.5, state.GetProperty("relayStartMs").GetDouble());
         Assert.False(state.GetProperty("speculating").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Show_and_hide_window_change_windowVisible_in_the_state()
+    {
+        await using var client = await Connect();
+        var state = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+        Assert.True(state.GetProperty("windowVisible").GetBoolean());
+        Assert.True(state.GetProperty("minimizeToTray").GetBoolean()); // on by default
+
+        var hidden = await client.CallToolAsync("hide_window", new Dictionary<string, object?>());
+        Assert.NotEqual(true, hidden.IsError);
+        Assert.False(Json(hidden).GetProperty("windowVisible").GetBoolean());
+        Assert.Contains("hide-window", _app.Calls);
+
+        var shown = await client.CallToolAsync("show_window", new Dictionary<string, object?>());
+        Assert.True(Json(shown).GetProperty("windowVisible").GetBoolean());
+        Assert.Contains("show-window", _app.Calls);
+    }
+
+    [Fact]
+    public async Task Quit_is_refused_without_confirm_and_answers_when_confirmed()
+    {
+        await using var client = await Connect();
+        var refused = await client.CallToolAsync("quit", new Dictionary<string, object?>());
+        Assert.True(refused.IsError);
+        Assert.Contains("confirm", Text(refused));
+        Assert.DoesNotContain("quit", _app.Calls); // the app keeps running
+
+        var no = await client.CallToolAsync("quit", new Dictionary<string, object?> { ["confirm"] = false });
+        Assert.True(no.IsError);
+        Assert.DoesNotContain("quit", _app.Calls);
+
+        var quitting = await client.CallToolAsync("quit", new Dictionary<string, object?> { ["confirm"] = true });
+        Assert.NotEqual(true, quitting.IsError);
+        Assert.Equal("quitting", Json(quitting).GetProperty("status").GetString()); // it answers, then the app ends
+        Assert.Contains("quit", _app.Calls);
+    }
+
+    [Fact]
+    public async Task Set_options_passes_minimize_to_tray_and_get_state_reports_it()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["minimize_to_tray"] = false });
+        Assert.NotEqual(true, r.IsError);
+        Assert.False(_app.LastOptions!.MinimizeToTray);
+        Assert.Null(_app.LastOptions.Acknowledge);
+        Assert.False(Json(r).GetProperty("minimizeToTray").GetBoolean());
+        Assert.Contains("minimize_to_tray", ControlTools.OptionNames);
+
+        r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["minimize_to_tray"] = true });
+        Assert.True(Json(r).GetProperty("minimizeToTray").GetBoolean());
+
+        _app.LastOptions = null;
+        var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["minimize_to_tray"] = "parfois" });
+        Assert.True(bad.IsError); // not a boolean: refused before it reaches the app
+        Assert.Null(_app.LastOptions);
     }
 
     [Fact]

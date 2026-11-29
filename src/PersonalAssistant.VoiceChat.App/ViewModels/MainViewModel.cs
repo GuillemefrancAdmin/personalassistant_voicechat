@@ -191,6 +191,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         WebView.Enabled = ShowWebView;
         CiteMemory = prefs.CiteMemory;
         AcknowledgeEnabled = prefs.Acknowledge;
+        MinimizeToTray = prefs.MinimizeToTray;
+        _trayNoticeShown = prefs.TrayNoticeShown;
         InitVoiceCommands(appDirectory ?? AppContext.BaseDirectory, prefs.VoiceCommands);
         ConversationEnabled = prefs.Conversation;
         RecognizeSpeakers = prefs.RecognizeSpeakers;
@@ -846,6 +848,42 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool AcknowledgeEnabled { get; set; } = true;
 
+    /// <summary>« Réduire dans la zone de notification »: minimizing or closing the window hides it to the notification area
+    /// and the assistant keeps running (default on). Off: minimizing leaves a taskbar button and closing quits.</summary>
+    [ObservableProperty]
+    public partial bool MinimizeToTray { get; set; } = true;
+
+    /// <summary>The window is shown (false while it is hidden in the notification area). Set by the window.</summary>
+    [ObservableProperty]
+    public partial bool WindowVisible { get; set; } = true;
+
+    private bool _trayNoticeShown;
+
+    /// <summary>True once the notice « l'assistant reste actif dans la zone de notification » was shown.</summary>
+    public bool TrayNoticeShown => _trayNoticeShown;
+
+    /// <summary>Remembers that the notice was shown, so it comes only once.</summary>
+    public void MarkTrayNoticeShown()
+    {
+        _trayNoticeShown = true;
+        QueueSave();
+    }
+
+    /// <summary>The window is to be shown / hidden to the notification area / the app to quit: raised for the App, which
+    /// owns the window, the notification-area icon and the shutdown.</summary>
+    public event Action? ShowWindowRequested;
+    public event Action? HideWindowRequested;
+    public event Action? QuitRequested;
+
+    [RelayCommand]
+    private void ShowWindow() => ShowWindowRequested?.Invoke();
+
+    [RelayCommand]
+    private void HideWindow() => HideWindowRequested?.Invoke();
+
+    [RelayCommand]
+    private void Quit() => QuitRequested?.Invoke();
+
     /// <summary>"Conversation": Répondre answers are made with the earlier turns of the current conversation.</summary>
     [ObservableProperty]
     public partial bool ConversationEnabled { get; set; }
@@ -1079,6 +1117,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnRelayChanged(bool value) => QueueSave();
     partial void OnWebSearchChanged(bool value) => QueueSave();
     partial void OnCiteMemoryChanged(bool value) => QueueSave();
+    partial void OnMinimizeToTrayChanged(bool value) => QueueSave();
     partial void OnAcknowledgeEnabledChanged(bool value)
     {
         QueueSave();
@@ -1646,6 +1685,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void ToggleLive() => LiveEnabled = !LiveEnabled;
+
+    /// <summary>The notification-area menu's « Mains libres »: stops listening when it is on; otherwise turns hands-free on
+    /// and starts listening at once (the window needs « Écouter » for that step, which a hidden app cannot offer).</summary>
+    [RelayCommand]
+    private void ToggleListening()
+    {
+        if (Listening)
+        {
+            Listening = false;
+            return;
+        }
+        HandsFree = true;
+        Listening = true;
+    }
+
+    /// <summary>What the notification-area icon says the assistant is doing, in a few words.</summary>
+    public string TrayState =>
+        Asleep ? "en veille"
+        : VadState == VadState.Speech ? "je t'écoute…"
+        : IsProcessing ? "réponse en cours…"
+        : Listening ? "à l'écoute"
+        : IsRecording ? "enregistrement…"
+        : "prêt";
 
     [RelayCommand]
     private void RecordButton()
@@ -2418,6 +2480,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 WebSearch = WebSearch,
                 CiteMemory = CiteMemory,
                 Acknowledge = AcknowledgeEnabled,
+                MinimizeToTray = MinimizeToTray,
+                TrayNoticeShown = _trayNoticeShown,
                 BrowsePages = BrowsePages,
                 VoiceCommands = VoiceCommandsEnabled,
                 AutoSearch = AutoSearch,
