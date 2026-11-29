@@ -392,4 +392,27 @@ public class SpeakerPipelineTests
 
         Assert.True(StatsOf(await Run(new Router(), Ask(relay: true) with { SettingsFor = _ => null }, id)).Relay); // no settings for them
     }
+
+    [Fact]
+    public async Task When_the_app_says_its_welcome_gemma_does_not_get_the_name()
+    {
+        var (id, _, dir) = Identifier(); // Marie
+        using var _d = dir;
+        var router = new Router();
+        await Run(router, Ask() with { SpokenWelcome = true }, id);
+        var system = router.Gemma.Single().System;
+        Assert.DoesNotContain("Marie", system);
+        Assert.DoesNotContain(GreetMark, system);
+
+        var relay = new Router();
+        await Run(relay, Ask(relay: true) with { SpokenWelcome = true }, id);
+        Assert.DoesNotContain("Marie", relay.Gemma.Single().System); // the opener
+        Assert.Contains("Marie", relay.Relay.Single().System); // the continuation keeps it as context
+        Assert.DoesNotContain(GreetMark, relay.Relay.Single().System);
+
+        var marie = id.Store!.Profiles.Single(p => p.Name == "Marie").Id;
+        var again = new Router();
+        await Run(again, Ask() with { SpokenWelcome = true, WelcomedSpeakerId = marie }, id); // already welcomed: the model greets
+        Assert.Contains(GreetMark, again.Gemma.Single().System);
+    }
 }

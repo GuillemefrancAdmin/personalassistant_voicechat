@@ -354,6 +354,25 @@ public sealed partial class MainViewModel
         Report("speakers_changed");
     }
 
+    // ---- Welcome when a voice is recognised ---------------------------------------------------------------------
+
+    /// <summary>The person welcomed last (until another person speaks or the app restarts).</summary>
+    private string? _welcomedSpeakerId;
+    private string? _lastWelcome;
+
+    /// <summary>A recognised person who was not welcomed yet: the assistant says a welcome with their name before the answer
+    /// (its first chunk, in their voice), and the window shows it.</summary>
+    private void WelcomeSpeaker(string id, string name, SpeechMessage? answer)
+    {
+        _welcomedSpeakerId = id;
+        var phrase = Core.Text.Welcome.Pick(DateTime.Now, name, _lastWelcome, Settings.AssistantName, Settings.WelcomeText);
+        _lastWelcome = phrase;
+        AppLog.Write($"welcome: \"{phrase}\"");
+        Report("welcomed", new { id, name, phrase });
+        ShowNotice(phrase, sticky: false);
+        if (answer is not null) _speech.Enqueue(phrase, answer);
+    }
+
     // ---- Greeting at launch -------------------------------------------------------------------------------------------
 
     /// <summary>The app started again by itself (« Redémarrer »): no greeting.</summary>

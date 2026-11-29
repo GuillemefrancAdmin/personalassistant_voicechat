@@ -2506,6 +2506,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 WebSearch = relay && WebSearch, Pending = pending, History = history,
                 RecognizeSpeakers = mode == PipelineMode.Answer && RecognizeSpeakers && textQuestion is null,
                 PreviousSpeakerId = _previousSpeakerId,
+                SpokenWelcome = speak,
+                WelcomedSpeakerId = _welcomedSpeakerId,
                 CiteMemory = mode == PipelineMode.Answer && CiteMemory,
                 BrowsePages = relay && WebSearch && BrowsePages && BrowserAvailable,
                 AutoSearch = AutoSearch,
@@ -2543,7 +2545,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         break;
                     case SpeakerIdentified who:
                         speaker = who.Result;
-                        if (who.Result.Id is { } speakerId && mode == PipelineMode.Answer) ApplyProfile(speakerId, "voice");
+                        if (who.Result.Id is { } speakerId && mode == PipelineMode.Answer)
+                        {
+                            ApplyProfile(speakerId, "voice");
+                            if (speakerId != request.WelcomedSpeakerId) WelcomeSpeaker(speakerId, who.Result.Name ?? "", speak ? msg : null);
+                        }
                         Report("speaker", new { id = msg.Id, name = who.Result.Known ? who.Result.Name : null, score = who.Result.Score, skipped = who.Result.Skipped, error = who.Result.Error });
                         AppLog.Write($"speaker: {(who.Result.Known ? who.Result.Name : "unknown")} score={who.Result.Score} skipped={who.Result.Skipped} error={who.Result.Error} in {who.Result.Ms} ms");
                         break;
@@ -2633,7 +2639,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 // became current while this answer was being made.
                 if (mode == PipelineMode.Answer && ask.Generation == _conversation.Generation)
                     _previousSpeakerId = SpeakerTracking.Next(_previousSpeakerId, speaker);
-                if (mode == PipelineMode.Answer && !answerState.Interrupted && ShouldOfferRegistration(speaker, request.AudioMs, textQuestion is null))
+                if (mode == PipelineMode.Answer && !answerState.Interrupted && ShouldOfferRegistration(speaker, request.AudioMs, textQuestion is null && question.Trim().Length > 0))
                     _ = OfferRegistrationWhenQuietAsync(msg.Id);
                 var entry = mode == PipelineMode.Answer
                     ? new SavedEntry

@@ -8,6 +8,7 @@ Lets a person the app does not recognise create a voice profile by talking to th
 ### Requirement: When the offer is made
 The offer SHALL be made after the answer to an unknown speaker's question has been spoken, and only when all of these hold:
 - the voice was compared with the profiles and not recognised;
+- the question was heard: its transcript has words;
 - speaker recognition is on and its model is available;
 - the « Proposer un profil aux nouvelles voix » option is on;
 - no offer was made yet in this session;
@@ -25,6 +26,10 @@ The first question SHALL always be answered first.
 
 #### Scenario: Recognition off
 - **WHEN** speaker recognition is off and someone asks a question
+- **THEN** no offer is made
+
+#### Scenario: A sound with no words
+- **WHEN** a sigh or a noise long enough to be sent has an empty transcript
 - **THEN** no offer is made
 
 ### Requirement: Offer when there is no profile yet

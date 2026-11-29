@@ -84,6 +84,8 @@ public sealed record AppSettings
     public string AssistantName { get; init; } = "Georges";
     /// <summary>The greeting phrases said at launch, separated by « | », with {bonjour} and {nom} (see <see cref="Text.StartupGreeting"/>).</summary>
     public string StartupGreetingText { get; init; } = Text.StartupGreeting.DefaultText;
+    /// <summary>What is said when a voice is recognised, before its answer: phrases separated by « | », with {prenom}, {bonjour} and {nom}.</summary>
+    public string WelcomeText { get; init; } = Text.Welcome.DefaultText;
     public string SpeakerContextPrompt { get; init; } = DefaultPrompts.SpeakerContext;
     public const string DefaultSpeakerModel = @"models\speaker\wespeaker_en_voxceleb_resnet34_LM.onnx";
 
@@ -338,6 +340,7 @@ public sealed record AppSettings
             SpeakerGreetPrompt = Str("SPEAKER_GREET_PROMPT", d.SpeakerGreetPrompt),
             AssistantName = Str("ASSISTANT_NAME", d.AssistantName).Trim() is { Length: > 0 } assistantName ? assistantName : d.AssistantName,
             StartupGreetingText = Str("STARTUP_GREETING_TEXT", d.StartupGreetingText),
+            WelcomeText = Str("WELCOME_TEXT", d.WelcomeText),
             SpeakerContextPrompt = Str("SPEAKER_CONTEXT_PROMPT", d.SpeakerContextPrompt),
             VoicesUrl = Url("VOICE_STUDIO_VOICES_URL", d.VoicesUrl),
             VoicesApiKey = Str("VOICE_STUDIO_VOICES_API_KEY", d.VoicesApiKey).Trim(),

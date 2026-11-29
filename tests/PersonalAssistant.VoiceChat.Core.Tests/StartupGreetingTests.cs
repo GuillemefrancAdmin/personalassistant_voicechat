@@ -63,3 +63,39 @@ public class StartupGreetingTests
         Assert.Equal("Coucou {nom}", AppSettings.FromValues(new Dictionary<string, string> { ["STARTUP_GREETING_TEXT"] = "Coucou {nom}" }).StartupGreetingText);
     }
 }
+
+public class WelcomeTests
+{
+    private static readonly DateTime Morning = new(2026, 11, 29, 9, 0, 0);
+
+    [Fact]
+    public void Every_default_welcome_holds_the_first_name()
+    {
+        foreach (var t in Welcome.Templates) Assert.Contains(Welcome.PersonMark, t);
+        for (var i = 0; i < 30; i++)
+        {
+            var phrase = Welcome.Pick(Morning, "François", null, "Georges", null, new Random(i));
+            Assert.Contains("François", phrase);
+            Assert.DoesNotContain("{", phrase);
+        }
+    }
+
+    [Fact]
+    public void It_never_says_the_same_welcome_twice_in_a_row()
+    {
+        foreach (var t in Welcome.Templates)
+        {
+            var last = Welcome.Pick(Morning, "Marie", null, "Georges", t);
+            for (var i = 0; i < 30; i++) Assert.NotEqual(last, Welcome.Pick(Morning, "Marie", last, "Georges", null, new Random(i)));
+        }
+    }
+
+    [Fact]
+    public void The_users_own_phrase_is_filled_in()
+    {
+        Assert.Equal("Salut François, c'est Georges.", Welcome.Pick(Morning, "François", null, "Georges", "Salut {prenom}, c'est {nom}."));
+        Assert.Equal("Bonsoir Léa", Welcome.Pick(new DateTime(2026, 11, 29, 21, 0, 0), "Léa", null, "Georges", "{bonjour} {PRENOM}"));
+        Assert.Equal(Welcome.DefaultText, AppSettings.FromValues(new Dictionary<string, string>()).WelcomeText);
+    }
+}
+
