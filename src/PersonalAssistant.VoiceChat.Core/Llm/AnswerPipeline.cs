@@ -658,7 +658,10 @@ public sealed class AnswerPipeline(
                 if (string.IsNullOrEmpty(delta)) continue;
                 tLast = Time.GetTimestamp();
                 tFirst ??= tLast;
-                if (relay && RelayCutter.FindCut(answer, answer + delta, settings.RelayMaxWords) is { } end)
+                // The plain opener is one short sentence: anything after its first sentence end starts answering in
+                // Gemma's words (« Ah, la tour Eiffel ! C'est un monument… »), so it stops there. The search opener says
+                // two sentences (no information at hand, then the question), so it keeps the RELAY_MAX_WORDS cap.
+                if (relay && RelayCutter.FindCut(answer, answer + delta, pendingQuery.Length > 0 ? settings.RelayMaxWords : 1) is { } end)
                 {
                     delta = (answer + delta)[answer.Length..end];
                     cut = true;

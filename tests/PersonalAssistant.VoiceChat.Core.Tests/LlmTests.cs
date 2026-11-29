@@ -598,6 +598,22 @@ public class AnswerPipelineTests
     }
 
     [Fact]
+    public async Task Opener_stops_after_its_first_sentence()
+    {
+        // Gemma runs on into the answer in its own words: only the reaction is spoken, the relay answers.
+        var opener = new ScriptedStream(DeltaLine("Ah, la tour Eiffel !"), DeltaLine(" C'est un monument de Paris."), DoneLine);
+        var cont = new ScriptedStream(DeltaLine(" Elle date de 1889."), DoneLine);
+        var h = new FakeHandler((req, _) => Task.FromResult(
+            !req.IsStream ? Completion("Parle-moi de la tour Eiffel.")
+            : req.Model == "big" ? Stream(cont)
+            : Stream(opener)));
+        var events = await Run(Pipeline(h, Settings()), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        Assert.Equal("Ah, la tour Eiffel ! Elle date de 1889.", Text(events));
+        Assert.True(Stats(events).OpenerCut);
+    }
+
+    [Fact]
     public async Task Cut_opener_keeps_the_speculation()
     {
         // The cut lands on a sentence end, so the speculation continues it: no second relay request.

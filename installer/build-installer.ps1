@@ -48,6 +48,10 @@ if (-not $Iscc) {
 Write-Host "== publish (self-contained, version $Version)" -ForegroundColor Cyan
 if (Test-Path $appOut) { Remove-Item $appOut -Recurse -Force }
 $ErrorActionPreference = 'Continue'
+# A test run or plain build leaves obj\project.assets.json without the win-x64 target, and the publish's WPF
+# inner build then fails with NETSDK1047: restore for the runtime first.
+dotnet restore (Join-Path $root 'src\PersonalAssistant.VoiceChat.App') -r win-x64 -p:SelfContained=true
+if ($LASTEXITCODE -ne 0) { throw 'dotnet restore failed' }
 dotnet publish (Join-Path $root 'src\PersonalAssistant.VoiceChat.App') -c Release -r win-x64 --self-contained true `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
     -p:DebugType=none -p:Version=$Version -o $appOut
