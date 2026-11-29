@@ -29,6 +29,8 @@ public static class ControlCoverage
         ["MainViewModel.ChooseFaceModelCommand"] = new Option("face_model"),
         ["MainViewModel.UseBuiltInFaceModelCommand"] = new Option("face_model"),
         ["MainViewModel.ShowSideViewCommand"] = new Option("side_view"),
+        ["MainViewModel.ToggleSideBarCommand"] = new Option("side_bar"),
+        ["MainViewModel.ToggleToolsCommand"] = new Exempt("only folds a menu on screen; side_view opens each tool directly"),
         ["MainViewModel.ToggleHistoryCommand"] = new Option("history_pane"),
         ["MainViewModel.HideWebViewCommand"] = new Tool("hide_web_view"),
         ["MainViewModel.ToggleWebViewExpandedCommand"] = new Tool("expand_web_view"),

@@ -17,6 +17,12 @@
             </CollectionViewSource.GroupDescriptions>
         </CollectionViewSource>
 
+        <CollectionViewSource x:Key="GroupedConversations" Source="{Binding Conversations}">
+            <CollectionViewSource.GroupDescriptions>
+                <PropertyGroupDescription PropertyName="Group" />
+            </CollectionViewSource.GroupDescriptions>
+        </CollectionViewSource>
+
         <!-- Stat chips of one message -->
         <DataTemplate x:Key="StatsTemplate" DataType="{x:Type vm:MessageStatsViewModel}">
             <ItemsControl ItemsSource="{Binding Groups}" Margin="0,14,0,0">
@@ -265,7 +271,7 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="48" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="{Binding SideBarWidth, Mode=TwoWay, Converter={x:Static vm:PixelGridLength.Instance}}" MinWidth="{Binding SideBarMinWidth}" MaxWidth="560" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" MinWidth="420" />
@@ -274,60 +280,128 @@
             <ColumnDefinition Width="48" />
         </Grid.ColumnDefinitions>
 
-        <!-- Activity bar: chooses what the side bar shows; the active icon hides it again (as in VS Code) -->
-        <Border Grid.Column="0" Background="#99141418" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0">
-            <DockPanel>
+        <!-- Rail: only while the side bar is hidden, to bring it back (or start a conversation, open Réglages) -->
+        <Border Grid.Column="0" Width="52" Background="#99141418" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0"
+                Visibility="{Binding SideBarOpen, Converter={x:Static vm:FalseToVisibility.Instance}}">
             <StackPanel Margin="0,10,0,0">
-                <Button Style="{StaticResource ActivityButton}" Content="&#xE8BD;" Tag="{Binding ConversationsActive}"
-                        Command="{Binding ShowSideViewCommand}" CommandParameter="conversations"
-                        AutomationProperties.Name="Conversations" ToolTip="Conversations" />
-                <Button Style="{StaticResource ActivityButton}" Content="&#xE713;" Tag="{Binding SettingsActive}"
-                        Command="{Binding ShowSideViewCommand}" CommandParameter="settings"
-                        AutomationProperties.Name="Réglages" ToolTip="Réglages : mode, options, visage, voix" />
-                <Button Style="{StaticResource ActivityButton}" Content="&#xE77B;" Tag="{Binding VoicesActive}"
-                        Command="{Binding ShowSideViewCommand}" CommandParameter="voices"
-                        AutomationProperties.Name="Voix reconnues" ToolTip="Voix reconnues" />
-                <Button Style="{StaticResource ActivityButton}" Content="&#xE968;" Tag="{Binding ServerActive}"
-                        Command="{Binding ShowSideViewCommand}" CommandParameter="server"
-                        AutomationProperties.Name="Serveur" ToolTip="Serveur : configuration active (.env) et aperçu en direct" />
-                <Button Style="{StaticResource ActivityButton}" Content="&#xE9F9;" Tag="{Binding DiagnosticsActive}"
-                        Command="{Binding ShowSideViewCommand}" CommandParameter="diagnostics"
-                        AutomationProperties.Name="Vérifications" ToolTip="Vérifications : tout ce dont l'application a besoin répond-il ?" />
-                <Button Style="{StaticResource ActivityButton}" Content="&#xE7C3;" Tag="{Binding LogActive}"
-                        Command="{Binding ShowSideViewCommand}" CommandParameter="journal"
-                        AutomationProperties.Name="Journal" ToolTip="Journal : le fichier de log, erreurs en rouge, à copier" />
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE8A0;" Command="{Binding ToggleSideBarCommand}"
+                        AutomationProperties.Name="Afficher le panneau" ToolTip="Afficher le panneau" />
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE710;" Command="{Binding NewConversationCommand}"
+                        AutomationProperties.Name="Nouvelle conversation" ToolTip="Nouvelle conversation" />
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE713;" Command="{Binding ShowSideViewCommand}" CommandParameter="settings"
+                        AutomationProperties.Name="Réglages" ToolTip="Réglages" />
             </StackPanel>
-            </DockPanel>
         </Border>
 
         <!-- Side bar: the view chosen in the activity bar -->
         <Border Grid.Column="1" Background="#661E1E24" Visibility="{Binding SideBarOpen, Converter={StaticResource Visible}}">
-            <DockPanel Margin="14,22,10,14">
-                <TextBlock DockPanel.Dock="Top" Text="Personal Assistant Voicechat" FontFamily="{StaticResource Display}" FontSize="17" FontWeight="Black"
-                           Foreground="{StaticResource TitleGradient}" TextWrapping="Wrap" Margin="4,0,0,4" />
-                <TextBlock DockPanel.Dock="Top" Text="{Binding VersionLabel}" Style="{StaticResource MonoLabel}" FontSize="9" Foreground="#99FB923C" Margin="4,0,0,18"
-                           ToolTip="{Binding VersionToolTip, Mode=OneTime}" AutomationProperties.Name="Version" />
-                <TextBlock DockPanel.Dock="Top" Text="{Binding SideViewTitle}" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#73EDE9E4" Margin="4,0,0,10" />
+            <DockPanel Margin="12,18,10,12">
+                <!-- Title, version, and the button that hides the side bar -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource NavItem}" Padding="6" Margin="0" VerticalAlignment="Top"
+                            Command="{Binding ToggleSideBarCommand}" AutomationProperties.Name="Masquer le panneau" ToolTip="Masquer le panneau">
+                        <TextBlock Style="{StaticResource NavIcon}" Margin="0" Text="&#xE89F;" />
+                    </Button>
+                    <StackPanel Margin="4,0,0,0">
+                        <TextBlock Text="Personal Assistant" FontFamily="{StaticResource Display}" FontSize="17" FontWeight="Black"
+                                   Foreground="{StaticResource TitleGradient}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding VersionLabel}" Style="{StaticResource MonoLabel}" FontSize="9" Foreground="#99FB923C" Margin="0,3,0,0"
+                                   ToolTip="{Binding VersionToolTip, Mode=OneTime}" AutomationProperties.Name="Version" />
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Bottom menu: Réglages, Voix reconnues, and the tools folded under « Outils » -->
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                    <Border Height="1" Background="#14FFFFFF" Margin="4,0,4,8" />
+                    <Button Style="{StaticResource NavItem}" Tag="{Binding SettingsActive}" Command="{Binding ShowSideViewCommand}" CommandParameter="settings"
+                            AutomationProperties.Name="Réglages" ToolTip="Réglages : écoute, réponse, voix, web, apparence">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource NavIcon}" Text="&#xE713;" /><TextBlock Text="Réglages" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource NavItem}" Tag="{Binding VoicesActive}" Command="{Binding ShowSideViewCommand}" CommandParameter="voices"
+                            AutomationProperties.Name="Voix reconnues" ToolTip="Les voix que l'assistant reconnaît, pour t'appeler par ton prénom">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource NavIcon}" Text="&#xE77B;" /><TextBlock Text="Voix reconnues" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource NavItem}" Command="{Binding ToggleToolsCommand}" AutomationProperties.Name="Outils"
+                            ToolTip="Serveur, Vérifications et Journal : pour diagnostiquer">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="&#xE76C;" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ToolsExpanded}" Value="True">
+                                                <Setter Property="Text" Value="&#xE70D;" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource NavIcon}" Text="&#xE90F;" /><TextBlock Text="Outils" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Button>
+                    <StackPanel Margin="18,0,0,0" Visibility="{Binding ToolsExpanded, Converter={StaticResource Visible}}">
+                        <Button Style="{StaticResource NavItem}" Padding="10,6" Tag="{Binding ServerActive}" Command="{Binding ShowSideViewCommand}" CommandParameter="server"
+                                AutomationProperties.Name="Serveur" ToolTip="Serveur : configuration active (.env) et aperçu en direct">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE968;" /><TextBlock Text="Serveur" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource NavItem}" Padding="10,6" Tag="{Binding DiagnosticsActive}" Command="{Binding ShowSideViewCommand}" CommandParameter="diagnostics"
+                                AutomationProperties.Name="Vérifications" ToolTip="Vérifications : tout ce dont l'application a besoin répond-il ?">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE9F9;" /><TextBlock Text="Vérifications" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource NavItem}" Padding="10,6" Tag="{Binding LogActive}" Command="{Binding ShowSideViewCommand}" CommandParameter="journal"
+                                AutomationProperties.Name="Journal" ToolTip="Journal : le fichier de log, erreurs en rouge, à copier">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE7C3;" /><TextBlock Text="Journal" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Another view than the conversations: its title, and the way back -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="{Binding ConversationsActive, Converter={x:Static vm:FalseToVisibility.Instance}}">
+                    <Button Style="{StaticResource NavItem}" Padding="6" Margin="0,0,6,0" Command="{Binding ShowSideViewCommand}" CommandParameter="conversations"
+                            AutomationProperties.Name="Retour aux conversations" ToolTip="Retour aux conversations">
+                        <TextBlock Style="{StaticResource NavIcon}" Margin="0" FontSize="13" Text="&#xE72B;" />
+                    </Button>
+                    <TextBlock Text="{Binding SideViewTitle}" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{StaticResource Text}" VerticalAlignment="Center" />
+                </DockPanel>
                 <Grid>
                     <!-- Conversations -->
                     <DockPanel Visibility="{Binding ConversationsActive, Converter={StaticResource Visible}}">
-                        <Button DockPanel.Dock="Top" Content="＋ Nouvelle conversation" Command="{Binding NewConversationCommand}" Style="{StaticResource FlatButton}"
-                                Padding="12,7" Margin="0,0,0,14"
-                                ToolTip="Commencer une nouvelle conversation : la prochaine question repart de zéro ; les autres restent dans la liste." />
+                        <Border DockPanel.Dock="Top" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="9" Margin="0,0,0,8">
+                            <Button Style="{StaticResource NavItem}" Margin="0" Command="{Binding NewConversationCommand}" AutomationProperties.Name="Nouvelle conversation"
+                                    ToolTip="Commencer une nouvelle conversation : la prochaine question repart de zéro ; les autres restent dans la liste.">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource NavIcon}" Text="&#xE710;" /><TextBlock Text="Nouvelle conversation" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </Border>
                         <TextBlock DockPanel.Dock="Top" Text="Aucune conversation enregistrée : pose une question pour commencer." FontSize="12"
                                    Foreground="#59EDE9E4" TextWrapping="Wrap" Margin="4,0,0,0"
                                    Visibility="{Binding Conversations.Count, Converter={x:Static vm:ZeroToVisibility.Instance}}" />
-                        <Button DockPanel.Dock="Bottom" Content="🗑 Tout supprimer" Command="{Binding DeleteAllConversationsCommand}" Style="{StaticResource FlatButton}"
-                                Padding="12,6" Margin="0,10,0,0" FontSize="12" Foreground="#CCF87171"
-                                Visibility="{Binding HasConversations, Converter={StaticResource Visible}}"
-                                IsEnabled="{Binding ModeEnabled}"
-                                AutomationProperties.Name="Supprimer toutes les conversations"
-                                ToolTip="Supprimer toutes les conversations et leurs enregistrements (une confirmation est demandée)" />
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl ItemsSource="{Binding Conversations}">
+                            <ItemsControl ItemsSource="{Binding Source={StaticResource GroupedConversations}}">
+                                <ItemsControl.GroupStyle>
+                                    <GroupStyle>
+                                        <GroupStyle.HeaderTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource SectionLabel}" />
+                                            </DataTemplate>
+                                        </GroupStyle.HeaderTemplate>
+                                    </GroupStyle>
+                                </ItemsControl.GroupStyle>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:ConversationItemViewModel}">
-                                        <Button Command="{Binding OpenCommand}" Cursor="Hand" Margin="0,0,0,4" AutomationProperties.Name="{Binding Title}"
+                                        <Button Command="{Binding OpenCommand}" Cursor="Hand" Margin="0,0,0,1" AutomationProperties.Name="{Binding Title}"
                                                 IsEnabled="{Binding DataContext.ModeEnabled, RelativeSource={RelativeSource AncestorType=Window}}">
                                             <Button.ContextMenu>
                                                 <ContextMenu>
@@ -336,18 +410,19 @@
                                             </Button.ContextMenu>
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Padding="10,7">
                                                         <DockPanel>
                                                             <Button x:Name="Del" DockPanel.Dock="Right" Content="✕" Command="{Binding DeleteCommand}" AutomationProperties.Name="{Binding Title, StringFormat=Supprimer {0}}" Style="{StaticResource FlatButton}"
-                                                                    Padding="6,1" FontSize="10" VerticalAlignment="Top" Margin="6,0,0,0" Opacity="0"
+                                                                    Padding="6,1" FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0" Opacity="0"
                                                                     ToolTip="Supprimer cette conversation et ses enregistrements" />
-                                                            <StackPanel>
-                                                                <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{StaticResource Text}" TextTrimming="CharacterEllipsis"
-                                                                           TextWrapping="Wrap" MaxHeight="36" ToolTip="{Binding Title}" />
-                                                                <TextBlock Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#73EDE9E4" Margin="0,3,0,0">
-                                                                    <Run Text="{Binding LastUsedText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CountText, Mode=OneWay}" />
-                                                                </TextBlock>
-                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding Title}" FontFamily="{StaticResource Display}" FontSize="13" Foreground="#E6EDE9E4"
+                                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                                                <TextBlock.ToolTip>
+                                                                    <TextBlock>
+                                                                        <Run Text="{Binding Title, Mode=OneWay}" /><LineBreak /><Run Text="{Binding LastUsedText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CountText, Mode=OneWay}" />
+                                                                    </TextBlock>
+                                                                </TextBlock.ToolTip>
+                                                            </TextBlock>
                                                         </DockPanel>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
@@ -378,167 +453,213 @@
 
                     <!-- Réglages: the options (the mode is chosen at the top of the centre pane) -->
                     <ScrollViewer Visibility="{Binding SettingsActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Margin="4,0,6,12">
-                            <!-- Options -->
-                            <CheckBox Content="Mains libres (détection de la voix)" IsChecked="{Binding HandsFree}" Style="{StaticResource SideCheck}"
-                                      ToolTip="Le micro reste ouvert : quand tu parles, la voix s'arrête et l'enregistrement commence ; quand tu fais une pause, ta question est envoyée. Avec des haut-parleurs, la voix de l'assistant peut déclencher l'écoute : un casque évite ce problème." />
-                            <CheckBox Content="Visage animé" IsChecked="{Binding FaceEnabled}" Style="{StaticResource SideCheck}"
-                                      ToolTip="Une tête en 3D, dont les lèvres suivent la voix de l'assistant, prend la place de la forme d'onde. Décoché : la forme d'onde habituelle. Elle est dessinée par le processeur de cet ordinateur, sans carte graphique ni réseau." />
-                            <StackPanel Margin="26,0,0,8" Visibility="{Binding FaceEnabled, Converter={StaticResource Visible}}">
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <TextBlock Text="Modèle" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                    <TextBlock Text="{Binding FaceModelLabel}" FontSize="12" Foreground="{StaticResource Text}" VerticalAlignment="Center"
-                                               MaxWidth="200" TextTrimming="CharacterEllipsis" ToolTip="{Binding FaceModelLabel}" />
-                                </StackPanel>
-                                <WrapPanel>
-                                    <Button Content="Femme" Command="{Binding UseBuiltInFaceModelCommand}" CommandParameter="female" Style="{StaticResource FlatButton}"
-                                            Padding="10,3" FontSize="11" Margin="0,0,6,6" ToolTip="La tête intégrée de femme." />
-                                    <Button Content="Homme" Command="{Binding UseBuiltInFaceModelCommand}" CommandParameter="male" Style="{StaticResource FlatButton}"
-                                            Padding="10,3" FontSize="11" Margin="0,0,6,6" ToolTip="La tête intégrée d'homme." />
-                                    <Button Content="Choisir un fichier VRM…" Command="{Binding ChooseFaceModelCommand}" Style="{StaticResource FlatButton}"
-                                            Padding="10,3" FontSize="11" Margin="0,0,6,6"
-                                            ToolTip="Un avatar VRM (0.x ou 1.0) avec les expressions de bouche aa, ih, ou, ee, oh. Le fichier reste sur cet ordinateur." />
-                                </WrapPanel>
-                            </StackPanel>
-                            <CheckBox Content="Transcription Whisper" IsChecked="{Binding UseWhisper}" Style="{StaticResource SideCheck}"
-                                      IsEnabled="{Binding WhisperAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding WhisperTooltip}" />
-                            <CheckBox Content="Lire la réponse à voix haute" IsChecked="{Binding SpeakAnswers}" Style="{StaticResource SideCheck}"
-                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}" />
-                            <CheckBox Content="Relais modèle avancé" IsChecked="{Binding Relay}" Style="{StaticResource SideCheck}"
-                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                                      ToolTip="Gemma écrit le début de la réponse (premier mot très rapide). Pendant qu'il est lu, un modèle plus intelligent (CONTINUE_MODEL dans .env) écrit la suite. Une réponse courte reste entièrement à Gemma." />
-                            <CheckBox Content="Recherche web" IsChecked="{Binding WebSearch}" Style="{StaticResource SideCheck}"
-                                      Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
-                                      ToolTip="Quand la question demande une information récente (actualités, météo, prix…), l'assistant cherche sur le web (ou te le propose, selon « Recherche automatique »). Une recherche ajoute 1 à 3 s. Nécessite WEB_SEARCH_TOOL dans .env." />
-                            <CheckBox Content="Recherche automatique" IsChecked="{Binding AutoSearch}" Style="{StaticResource SideCheck}" Margin="22,3,0,3"
-                                      IsEnabled="{Binding WebSearch}"
-                                      Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
-                                      ToolTip="Quand une recherche est nécessaire, l'assistant la lance tout de suite (« Je regarde sur le web ») au lieu de demander « oui » ou « non ». Décoché : il te la propose et attend ta réponse. Ta question part au moteur de recherche sans confirmation." />
-                            <CheckBox Content="Lire les pages web" IsChecked="{Binding BrowsePages}" Style="{StaticResource SideCheck}" Margin="22,3,0,3"
-                                      IsEnabled="{Binding BrowserAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding BrowseTooltip}"
-                                      Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}" />
-                            <CheckBox Content="Afficher la page web" IsChecked="{Binding ShowWebView}" Style="{StaticResource SideCheck}" Margin="44,3,0,3"
-                                      IsEnabled="{Binding BrowserAvailable}"
-                                      Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
-                                      ToolTip="Une petite fenêtre en bas à gauche montre la page que l'assistant est en train de lire, en direct. Rien n'est enregistré." />
-                            <CheckBox Content="Citer la mémoire" IsChecked="{Binding CiteMemory}" Style="{StaticResource SideCheck}"
-                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                                      ToolTip="Quand LiteLLM donne au modèle des souvenirs à long terme (Mem0), la réponse marque chaque phrase qui s'en sert : [M1], [M2]… La liste « Mémoire » sous la réponse montre ces souvenirs dans tous les cas. Les repères ne sont jamais lus à voix haute." />
-                            <CheckBox Content="Réduire dans la zone de notification" IsChecked="{Binding MinimizeToTray}" Style="{StaticResource SideCheck}"
-                                      ToolTip="Réduire ou fermer la fenêtre la cache dans la zone de notification (à côté de l'horloge) : l'assistant continue d'écouter et de répondre. Pour le quitter : clic droit sur son icône › Quitter. Décoché : réduire laisse un bouton dans la barre des tâches et fermer quitte l'application." />
-                            <CheckBox Content="Accusé de réception" IsChecked="{Binding AcknowledgeEnabled}" Style="{StaticResource SideCheck}"
-                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                                      ToolTip="Quand tu poses une question en mains libres, l'assistant fait aussitôt un petit bruit de réaction (« Mm. », « Alors… », « Voyons. »), dans la voix choisie, avant le premier mot de la réponse. Rien n'est lu pour une commande vocale ni pour une question tapée." />
-                            <CheckBox Content="Conversation" IsChecked="{Binding ConversationEnabled}" Style="{StaticResource SideCheck}"
-                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                                      ToolTip="L'assistant se souvient des questions et réponses précédentes de la conversation choisie à gauche, comme ChatGPT, Gemini ou Claude : tu peux poser des questions de suivi (« Et pourquoi ? »), même après un redémarrage. Décoché : chaque question est traitée seule, mais elle est quand même ajoutée à la conversation." />
-                            <CheckBox Content="Reconnaître les voix" IsChecked="{Binding RecognizeSpeakers}" Style="{StaticResource SideCheck}"
-                                      Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                                      ToolTip="L'assistant reconnaît ta voix (parmi celles enregistrées dans les réglages, « Voix reconnues ») et t'appelle par ton prénom : en début de conversation et quand la personne change. Une voix inconnue reçoit quand même une réponse, sans prénom. Les empreintes vocales restent sur cet ordinateur." />
-                            <CheckBox Content="Commandes vocales" IsChecked="{Binding VoiceCommandsEnabled}" Style="{StaticResource SideCheck}"
-                                      ToolTipService.ShowOnDisabled="True" ToolTip="{Binding VoiceCommandsTooltip}" />
-                            <StackPanel Margin="22,2,0,4" Visibility="{Binding VoiceCommandsEnabled, Converter={StaticResource Visible}}">
-                                <WrapPanel Visibility="{Binding IsTrainingCommands, Converter={x:Static vm:FalseToVisibility.Instance}}">
-                                    <Button Content="Entraîner les commandes" Command="{Binding StartCommandTrainingCommand}" Style="{StaticResource FlatButton}"
-                                            Padding="10,3" FontSize="11" Margin="0,0,6,4" IsEnabled="{Binding CommandModelAvailable}" ToolTipService.ShowOnDisabled="True"
-                                            ToolTip="Dis chaque commande deux fois : l'assistant ajuste sa reconnaissance à ta voix. Aucun enregistrement n'est gardé." />
-                                    <Button Content="Liste" Command="{Binding RunHelpCommand}" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="11" Margin="0,0,6,4"
-                                            ToolTip="Afficher toutes les commandes (« quelles sont les commandes »)" />
-                                </WrapPanel>
-                                <!-- Training: each command twice -->
-                                <Border Visibility="{Binding IsTrainingCommands, Converter={StaticResource Visible}}" Background="#0AFFFFFF" BorderBrush="{StaticResource Hairline}"
-                                        BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,4,0,4">
+                        <StackPanel Margin="0,0,4,12">
+                            <StackPanel Margin="0,0,0,6">
+                                <TextBlock Text="Écoute" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding TrainingCounter}" Style="{StaticResource MonoLabel}" Foreground="{StaticResource BlueSoft}" FontSize="10" Margin="0,0,0,4" />
-                                        <TextBlock Text="{Binding TrainingCommandText}" FontFamily="{StaticResource Serif}" FontSize="17" TextWrapping="Wrap"
-                                                   Foreground="{StaticResource Text}" Margin="0,0,0,8" />
-                                        <TextBlock Text="{Binding TrainingMessage}" FontSize="12" Foreground="#D9FB923C" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                    <CheckBox Content="Mains libres (détection de la voix)" IsChecked="{Binding HandsFree}" Style="{StaticResource SideCheck}"
+                                              ToolTip="Le micro reste ouvert : quand tu parles, la voix s'arrête et l'enregistrement commence ; quand tu fais une pause, ta question est envoyée. Avec des haut-parleurs, la voix de l'assistant peut déclencher l'écoute : un casque évite ce problème." />
+                                    <CheckBox Content="Commandes vocales" IsChecked="{Binding VoiceCommandsEnabled}" Style="{StaticResource SideCheck}"
+                                              ToolTipService.ShowOnDisabled="True" ToolTip="{Binding VoiceCommandsTooltip}" />
+                                    <StackPanel Margin="22,2,0,4" Visibility="{Binding VoiceCommandsEnabled, Converter={StaticResource Visible}}">
+                                        <WrapPanel Visibility="{Binding IsTrainingCommands, Converter={x:Static vm:FalseToVisibility.Instance}}">
+                                            <Button Content="Entraîner les commandes" Command="{Binding StartCommandTrainingCommand}" Style="{StaticResource FlatButton}"
+                                                    Padding="10,3" FontSize="11" Margin="0,0,6,4" IsEnabled="{Binding CommandModelAvailable}" ToolTipService.ShowOnDisabled="True"
+                                                    ToolTip="Dis chaque commande deux fois : l'assistant ajuste sa reconnaissance à ta voix. Aucun enregistrement n'est gardé." />
+                                            <Button Content="Liste" Command="{Binding RunHelpCommand}" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="11" Margin="0,0,6,4"
+                                                    ToolTip="Afficher toutes les commandes (« quelles sont les commandes »)" />
+                                        </WrapPanel>
+                                        <!-- Training: each command twice -->
+                                        <Border Visibility="{Binding IsTrainingCommands, Converter={StaticResource Visible}}" Background="#0AFFFFFF" BorderBrush="{StaticResource Hairline}"
+                                                BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,4,0,4">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding TrainingCounter}" Style="{StaticResource MonoLabel}" Foreground="{StaticResource BlueSoft}" FontSize="10" Margin="0,0,0,4" />
+                                                <TextBlock Text="{Binding TrainingCommandText}" FontFamily="{StaticResource Serif}" FontSize="17" TextWrapping="Wrap"
+                                                           Foreground="{StaticResource Text}" Margin="0,0,0,8" />
+                                                <TextBlock Text="{Binding TrainingMessage}" FontSize="12" Foreground="#D9FB923C" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                                <WrapPanel>
+                                                    <Button Content="{Binding TrainingRecordLabel}" Command="{Binding RecordCommandSampleCommand}" Style="{StaticResource FlatButton}"
+                                                            Padding="12,4" FontSize="12" Margin="0,0,6,4" />
+                                                    <Button Content="Passer" Command="{Binding SkipCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4" />
+                                                    <Button Content="Terminer" Command="{Binding CancelCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4" />
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                    <CheckBox Content="Accusé de réception" IsChecked="{Binding AcknowledgeEnabled}" Style="{StaticResource SideCheck}"
+                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                              ToolTip="Quand tu poses une question en mains libres, l'assistant fait aussitôt un petit bruit de réaction (« Mm. », « Alors… », « Voyons. »), dans la voix choisie, avant le premier mot de la réponse. Rien n'est lu pour une commande vocale ni pour une question tapée." />
+                                    <CheckBox Content="Reconnaître les voix" IsChecked="{Binding RecognizeSpeakers}" Style="{StaticResource SideCheck}"
+                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                              ToolTip="L'assistant reconnaît ta voix (parmi celles enregistrées dans les réglages, « Voix reconnues ») et t'appelle par ton prénom : en début de conversation et quand la personne change. Une voix inconnue reçoit quand même une réponse, sans prénom. Les empreintes vocales restent sur cet ordinateur." />
+                                    <CheckBox Content="Transcription Whisper" IsChecked="{Binding UseWhisper}" Style="{StaticResource SideCheck}"
+                                              IsEnabled="{Binding WhisperAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding WhisperTooltip}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,6" Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}">
+                                <TextBlock Text="Réponse" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}">
+                                    <StackPanel>
+                                    <CheckBox Content="Conversation" IsChecked="{Binding ConversationEnabled}" Style="{StaticResource SideCheck}"
+                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                              ToolTip="L'assistant se souvient des questions et réponses précédentes de la conversation choisie à gauche, comme ChatGPT, Gemini ou Claude : tu peux poser des questions de suivi (« Et pourquoi ? »), même après un redémarrage. Décoché : chaque question est traitée seule, mais elle est quand même ajoutée à la conversation." />
+                                    <CheckBox Content="Relais modèle avancé" IsChecked="{Binding Relay}" Style="{StaticResource SideCheck}"
+                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                              ToolTip="Gemma écrit le début de la réponse (premier mot très rapide). Pendant qu'il est lu, un modèle plus intelligent (CONTINUE_MODEL dans .env) écrit la suite. Une réponse courte reste entièrement à Gemma." />
+                                    <CheckBox Content="Citer la mémoire" IsChecked="{Binding CiteMemory}" Style="{StaticResource SideCheck}"
+                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                              ToolTip="Quand LiteLLM donne au modèle des souvenirs à long terme (Mem0), la réponse marque chaque phrase qui s'en sert : [M1], [M2]… La liste « Mémoire » sous la réponse montre ces souvenirs dans tous les cas. Les repères ne sont jamais lus à voix haute." />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
+                                                Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ReactivityHelp}">
+                                        <TextBlock Text="Réactivité" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <Border Background="#0AFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="10" Padding="4">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton Content="Rapide" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsRapide}" />
+                                                <RadioButton Content="Équilibré" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsEquilibre}" />
+                                                <RadioButton Content="Qualité" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsQualite}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,6" Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}">
+                                <TextBlock Text="Voix" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}">
+                                    <StackPanel>
+                                    <CheckBox Content="Lire la réponse à voix haute" IsChecked="{Binding SpeakAnswers}" Style="{StaticResource SideCheck}"
+                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}" />
+                                    <DockPanel HorizontalAlignment="Stretch" Margin="0,6,0,2" LastChildFill="True"
+                                                Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}">
+                                        <TextBlock Text="Voix" Style="{StaticResource MonoLabel}" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,6,8,0" />
+                                        <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="↻" Command="{Binding LoadVoicesCommand}" ToolTip="Recharger la liste des voix" Style="{StaticResource FlatButton}"
+                                                Background="Transparent" BorderThickness="0" FontSize="13" Padding="8,2" Margin="4,0,0,0" />
+                                        <Grid>
+                                            <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding Source={StaticResource GroupedVoices}}"
+                                                      DisplayMemberPath="Display" SelectedValuePath="Id" SelectedValue="{Binding Voice}"
+                                                      IsEnabled="{Binding VoicesEnabled}" MinWidth="170" MaxWidth="220"
+                                                      Visibility="{Binding ShowVoiceRadios, Converter={x:Static vm:FalseToVisibility.Instance}}">
+                                                <ComboBox.GroupStyle>
+                                                    <GroupStyle>
+                                                        <GroupStyle.HeaderTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Mono}" FontSize="10" FontWeight="SemiBold"
+                                                                           Foreground="{StaticResource OrangeSoft}" Margin="6,6,0,2" />
+                                                            </DataTemplate>
+                                                        </GroupStyle.HeaderTemplate>
+                                                    </GroupStyle>
+                                                </ComboBox.GroupStyle>
+                                            </ComboBox>
+                                            <!-- Few voices (VOICE_STUDIO_VOICES): radio buttons -->
+                                            <ListBox ItemsSource="{Binding Voices}" SelectedValuePath="Id" SelectedValue="{Binding Voice}"
+                                                     Background="Transparent" BorderThickness="0" IsEnabled="{Binding VoicesEnabled}"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     Visibility="{Binding ShowVoiceRadios, Converter={StaticResource Visible}}">
+                                                <ListBox.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ListBox.ItemsPanel>
+                                                <ListBox.ItemContainerStyle>
+                                                    <Style TargetType="ListBoxItem">
+                                                        <Setter Property="Template">
+                                                            <Setter.Value>
+                                                                <ControlTemplate TargetType="ListBoxItem">
+                                                                    <RadioButton Content="{Binding Display}" GroupName="VoiceRadios" Focusable="False"
+                                                                                 FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{StaticResource TextMuted}"
+                                                                                 Margin="0,0,14,0" VerticalContentAlignment="Center"
+                                                                                 IsChecked="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
+                                                                </ControlTemplate>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                    </Style>
+                                                </ListBox.ItemContainerStyle>
+                                            </ListBox>
+                                        </Grid>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding VoicesError}" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#CCF87171" TextWrapping="Wrap"
+                                               TextAlignment="Left" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                        <TextBlock.Visibility>
+                                            <MultiBinding Converter="{x:Static vm:AllTrueToVisibility.Instance}">
+                                                <Binding Path="ShowSpeakOptions" />
+                                                <Binding Path="HasVoicesError" />
+                                            </MultiBinding>
+                                        </TextBlock.Visibility>
+                                    </TextBlock>
+                                    <CheckBox Content="Expressions (rires, soupirs…)" IsChecked="{Binding Expressive}" Style="{StaticResource SideCheck}"
+                                              Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}"
+                                              ToolTip="Gemma ajoute dans sa réponse des balises que Voice Studio transforme en sons : rire, soupir, surprise, hésitation. Elles sont masquées dans le texte affiché." />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
+                                                Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ChunkingHelp}">
+                                        <TextBlock Text="Découpage" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding ChunkingOptions}" DisplayMemberPath="Label"
+                                                  SelectedValuePath="Id" SelectedValue="{Binding TtsChunkingId}" MinWidth="160" />
+                                    </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,6" Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}">
+                                <TextBlock Text="Web" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}">
+                                    <StackPanel>
+                                    <CheckBox Content="Recherche web" IsChecked="{Binding WebSearch}" Style="{StaticResource SideCheck}"
+                                              Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
+                                              ToolTip="Quand la question demande une information récente (actualités, météo, prix…), l'assistant cherche sur le web (ou te le propose, selon « Recherche automatique »). Une recherche ajoute 1 à 3 s. Nécessite WEB_SEARCH_TOOL dans .env." />
+                                    <CheckBox Content="Recherche automatique" IsChecked="{Binding AutoSearch}" Style="{StaticResource SideCheck}" Margin="22,3,0,3"
+                                              IsEnabled="{Binding WebSearch}"
+                                              Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
+                                              ToolTip="Quand une recherche est nécessaire, l'assistant la lance tout de suite (« Je regarde sur le web ») au lieu de demander « oui » ou « non ». Décoché : il te la propose et attend ta réponse. Ta question part au moteur de recherche sans confirmation." />
+                                    <CheckBox Content="Lire les pages web" IsChecked="{Binding BrowsePages}" Style="{StaticResource SideCheck}" Margin="22,3,0,3"
+                                              IsEnabled="{Binding BrowserAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding BrowseTooltip}"
+                                              Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}" />
+                                    <CheckBox Content="Afficher la page web" IsChecked="{Binding ShowWebView}" Style="{StaticResource SideCheck}" Margin="44,3,0,3"
+                                              IsEnabled="{Binding BrowserAvailable}"
+                                              Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
+                                              ToolTip="Une petite fenêtre en bas à gauche montre la page que l'assistant est en train de lire, en direct. Rien n'est enregistré." />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,6">
+                                <TextBlock Text="Apparence" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}">
+                                    <StackPanel>
+                                    <CheckBox Content="Visage animé" IsChecked="{Binding FaceEnabled}" Style="{StaticResource SideCheck}"
+                                              ToolTip="Une tête en 3D, dont les lèvres suivent la voix de l'assistant, prend la place de la forme d'onde. Décoché : la forme d'onde habituelle. Elle est dessinée par le processeur de cet ordinateur, sans carte graphique ni réseau." />
+                                    <StackPanel Margin="26,0,0,8" Visibility="{Binding FaceEnabled, Converter={StaticResource Visible}}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <TextBlock Text="Modèle" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock Text="{Binding FaceModelLabel}" FontSize="12" Foreground="{StaticResource Text}" VerticalAlignment="Center"
+                                                       MaxWidth="200" TextTrimming="CharacterEllipsis" ToolTip="{Binding FaceModelLabel}" />
+                                        </StackPanel>
                                         <WrapPanel>
-                                            <Button Content="{Binding TrainingRecordLabel}" Command="{Binding RecordCommandSampleCommand}" Style="{StaticResource FlatButton}"
-                                                    Padding="12,4" FontSize="12" Margin="0,0,6,4" />
-                                            <Button Content="Passer" Command="{Binding SkipCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4" />
-                                            <Button Content="Terminer" Command="{Binding CancelCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4" />
+                                            <Button Content="Femme" Command="{Binding UseBuiltInFaceModelCommand}" CommandParameter="female" Style="{StaticResource FlatButton}"
+                                                    Padding="10,3" FontSize="11" Margin="0,0,6,6" ToolTip="La tête intégrée de femme." />
+                                            <Button Content="Homme" Command="{Binding UseBuiltInFaceModelCommand}" CommandParameter="male" Style="{StaticResource FlatButton}"
+                                                    Padding="10,3" FontSize="11" Margin="0,0,6,6" ToolTip="La tête intégrée d'homme." />
+                                            <Button Content="Choisir un fichier VRM…" Command="{Binding ChooseFaceModelCommand}" Style="{StaticResource FlatButton}"
+                                                    Padding="10,3" FontSize="11" Margin="0,0,6,6"
+                                                    ToolTip="Un avatar VRM (0.x ou 1.0) avec les expressions de bouche aa, ih, ou, ee, oh. Le fichier reste sur cet ordinateur." />
                                         </WrapPanel>
                                     </StackPanel>
-                                </Border>
-                            </StackPanel>
-                            <CheckBox Content="Expressions (rires, soupirs…)" IsChecked="{Binding Expressive}" Style="{StaticResource SideCheck}"
-                                      Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}"
-                                      ToolTip="Gemma ajoute dans sa réponse des balises que Voice Studio transforme en sons : rire, soupir, surprise, hésitation. Elles sont masquées dans le texte affiché." />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
-                                        Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ChunkingHelp}">
-                                <TextBlock Text="Découpage" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding ChunkingOptions}" DisplayMemberPath="Label"
-                                          SelectedValuePath="Id" SelectedValue="{Binding TtsChunkingId}" MinWidth="160" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
-                                        Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ReactivityHelp}">
-                                <TextBlock Text="Réactivité" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <Border Background="#0AFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="10" Padding="4">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton Content="Rapide" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsRapide}" />
-                                        <RadioButton Content="Équilibré" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsEquilibre}" />
-                                        <RadioButton Content="Qualité" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsQualite}" />
+                                    <CheckBox Content="Réduire dans la zone de notification" IsChecked="{Binding MinimizeToTray}" Style="{StaticResource SideCheck}"
+                                              ToolTip="Réduire ou fermer la fenêtre la cache dans la zone de notification (à côté de l'horloge) : l'assistant continue d'écouter et de répondre. Pour le quitter : clic droit sur son icône › Quitter. Décoché : réduire laisse un bouton dans la barre des tâches et fermer quitte l'application." />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
-                            <DockPanel HorizontalAlignment="Stretch" Margin="0,6,0,2" LastChildFill="True"
-                                        Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}">
-                                <TextBlock Text="Voix" Style="{StaticResource MonoLabel}" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,6,8,0" />
-                                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="↻" Command="{Binding LoadVoicesCommand}" ToolTip="Recharger la liste des voix" Style="{StaticResource FlatButton}"
-                                        Background="Transparent" BorderThickness="0" FontSize="13" Padding="8,2" Margin="4,0,0,0" />
-                                <Grid>
-                                    <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding Source={StaticResource GroupedVoices}}"
-                                              DisplayMemberPath="Display" SelectedValuePath="Id" SelectedValue="{Binding Voice}"
-                                              IsEnabled="{Binding VoicesEnabled}" MinWidth="170" MaxWidth="220"
-                                              Visibility="{Binding ShowVoiceRadios, Converter={x:Static vm:FalseToVisibility.Instance}}">
-                                        <ComboBox.GroupStyle>
-                                            <GroupStyle>
-                                                <GroupStyle.HeaderTemplate>
-                                                    <DataTemplate>
-                                                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Mono}" FontSize="10" FontWeight="SemiBold"
-                                                                   Foreground="{StaticResource OrangeSoft}" Margin="6,6,0,2" />
-                                                    </DataTemplate>
-                                                </GroupStyle.HeaderTemplate>
-                                            </GroupStyle>
-                                        </ComboBox.GroupStyle>
-                                    </ComboBox>
-                                    <!-- Few voices (VOICE_STUDIO_VOICES): radio buttons -->
-                                    <ListBox ItemsSource="{Binding Voices}" SelectedValuePath="Id" SelectedValue="{Binding Voice}"
-                                             Background="Transparent" BorderThickness="0" IsEnabled="{Binding VoicesEnabled}"
-                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                             Visibility="{Binding ShowVoiceRadios, Converter={StaticResource Visible}}">
-                                        <ListBox.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel />
-                                            </ItemsPanelTemplate>
-                                        </ListBox.ItemsPanel>
-                                        <ListBox.ItemContainerStyle>
-                                            <Style TargetType="ListBoxItem">
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="ListBoxItem">
-                                                            <RadioButton Content="{Binding Display}" GroupName="VoiceRadios" Focusable="False"
-                                                                         FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{StaticResource TextMuted}"
-                                                                         Margin="0,0,14,0" VerticalContentAlignment="Center"
-                                                                         IsChecked="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </ListBox.ItemContainerStyle>
-                                    </ListBox>
-                                </Grid>
-                            </DockPanel>
-                            <TextBlock Text="{Binding VoicesError}" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#CCF87171" TextWrapping="Wrap"
-                                       TextAlignment="Left" HorizontalAlignment="Left" Margin="0,2,0,0">
-                                <TextBlock.Visibility>
-                                    <MultiBinding Converter="{x:Static vm:AllTrueToVisibility.Instance}">
-                                        <Binding Path="ShowSpeakOptions" />
-                                        <Binding Path="HasVoicesError" />
-                                    </MultiBinding>
-                                </TextBlock.Visibility>
-                            </TextBlock>
+                            <StackPanel Margin="0,0,0,6" Visibility="{Binding HasConversations, Converter={StaticResource Visible}}">
+                                <TextBlock Text="Conversations" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}">
+                                    <StackPanel>
+                                    <Button Content="Tout supprimer" Command="{Binding DeleteAllConversationsCommand}" Style="{StaticResource FlatButton}"
+                                            HorizontalAlignment="Left" Padding="12,6" Margin="0,6,0,6" FontSize="12" Foreground="#CCF87171"
+                                            IsEnabled="{Binding ModeEnabled}"
+                                            AutomationProperties.Name="Supprimer toutes les conversations"
+                                            ToolTip="Supprimer toutes les conversations et leurs enregistrements (une confirmation est demandée)" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
 
