@@ -318,7 +318,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnHistoryPaneWidthChanged(double value) => QueueSave();
     partial void OnHistoryOpenChanged(bool value) => QueueSave();
 
-    // ---- Side bar: the activity bar on the far left chooses what it shows, as in VS Code ----
+    // ---- Side bar: conversations, with Réglages, Voix reconnues and the tools in its bottom menu ----
 
     public const string ConversationsView = "conversations";
     public const string SettingsView = "settings";
@@ -332,13 +332,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>What the side bar shows: conversations, Réglages, Voix reconnues, Serveur or Vérifications (remembered).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
-        nameof(DiagnosticsActive), nameof(LogActive), nameof(SideViewTitle))]
+        nameof(DiagnosticsActive), nameof(LogActive), nameof(SideViewTitle), nameof(ToolViewActive))]
     public partial string SideView { get; set; } = ConversationsView;
 
     /// <summary>The side bar is shown (clicking the active icon hides it; remembered).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
-        nameof(DiagnosticsActive), nameof(LogActive), nameof(SideBarWidth), nameof(SideBarMinWidth))]
+        nameof(DiagnosticsActive), nameof(LogActive), nameof(SideBarWidth), nameof(SideBarMinWidth), nameof(ToolViewActive))]
     public partial bool SideBarOpen { get; set; } = true;
 
     public bool ConversationsActive => SideBarOpen && SideView == ConversationsView;
@@ -367,29 +367,49 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string SideViewTitle => SideView switch
     {
-        SettingsView => "RÉGLAGES",
-        VoicesView => "VOIX RECONNUES",
-        ServerView => "SERVEUR",
-        DiagnosticsView => "VÉRIFICATIONS",
-        LogView => "JOURNAL",
-        _ => "CONVERSATIONS",
+        SettingsView => "Réglages",
+        VoicesView => "Voix reconnues",
+        ServerView => "Serveur",
+        DiagnosticsView => "Vérifications",
+        LogView => "Journal",
+        _ => "Conversations",
     };
 
-    /// <summary>An activity bar icon: shows that view, or hides the side bar when it is the one already shown.</summary>
+    /// <summary>An item of the side bar's menu: shows that view, or goes back to the conversations when it is the one
+    /// already shown (the side bar is hidden with <see cref="ToggleSideBarCommand"/>).</summary>
     [RelayCommand]
     private void ShowSideView(string? view)
     {
         view = SideViews.Contains(view) ? view! : ConversationsView;
-        if (SideBarOpen && SideView == view) SideBarOpen = false;
-        else
-        {
-            SideView = view;
-            SideBarOpen = true;
-        }
+        SideView = SideBarOpen && SideView == view ? ConversationsView : view;
+        SideBarOpen = true;
     }
+
+    /// <summary>Shows that view in the side bar, opening it, whatever is shown now (a check run shows its progress).</summary>
+    private void OpenSideView(string view)
+    {
+        SideView = view;
+        SideBarOpen = true;
+    }
+
+    /// <summary>The side bar's collapse button, and the button that brings it back.</summary>
+    [RelayCommand]
+    private void ToggleSideBar() => SideBarOpen = !SideBarOpen;
+
+    /// <summary>« Outils » in the side bar's menu is unfolded (Serveur, Vérifications, Journal); it unfolds by itself
+    /// when one of them is shown.</summary>
+    [ObservableProperty]
+    public partial bool ToolsExpanded { get; set; }
+
+    /// <summary>« Outils » in the side bar's menu: folds or unfolds Serveur, Vérifications and Journal.</summary>
+    [RelayCommand]
+    private void ToggleTools() => ToolsExpanded = !ToolsExpanded;
+
+    public bool ToolViewActive => SideBarOpen && SideView is ServerView or DiagnosticsView or LogView;
 
     partial void OnSideViewChanged(string value)
     {
+        if (value is ServerView or DiagnosticsView or LogView) ToolsExpanded = true;
         QueueSave();
         // Opening « Journal » reads the file: the view must show something before the first « Rafraîchir ».
         if (value == LogView) RefreshLog();
@@ -434,7 +454,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public Task<DiagnosticsRun> RunChecksAsync()
     {
         if (_checksTask is { } running) return running;
-        ShowSideView(DiagnosticsView); // the user sees the run going, whoever started it
+        OpenSideView(DiagnosticsView); // the user sees the run going, whoever started it
         ChecksAreRunning = true;
         // On demand: only the voice in use (synthesising every allowed voice is slow and noisy); startup checks them all.
         IReadOnlyList<string> voices = [SynthesisVoice()];

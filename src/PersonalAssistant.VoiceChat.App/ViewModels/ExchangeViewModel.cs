@@ -85,6 +85,16 @@ public sealed partial class ConversationItemViewModel(ConversationSummary summar
     public string LastUsedText { get; } = FormatTime(summary.LastUsed.ToLocalTime());
     public string CountText { get; } = summary.ExchangeCount == 1 ? "1 échange" : $"{summary.ExchangeCount} échanges";
     public bool IsCurrent { get; } = isCurrent;
+    /// <summary>The date heading it is listed under in the side bar.</summary>
+    public string Group { get; } = GroupOf(summary.LastUsed.ToLocalTime());
+
+    /// <summary>« Aujourd'hui », « Hier », « 7 derniers jours », « 30 derniers jours », then « Plus ancien ».</summary>
+    public static string GroupOf(DateTimeOffset t)
+    {
+        var days = (DateTime.Today - t.Date).TotalDays;
+        return days <= 0 ? "Aujourd'hui" : days <= 1 ? "Hier" : days <= 7 ? "7 derniers jours"
+            : days <= 30 ? "30 derniers jours" : "Plus ancien";
+    }
 
     [RelayCommand]
     private void Open() => owner.OpenConversation(this);
