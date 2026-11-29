@@ -31,8 +31,21 @@ Check: `curl -i -H "Authorization: Bearer <key>" -H "X-Mem0-Cite: 1" http://127.
 
 ### Memory relevance and age
 
-The hook gives the model only memories scoring at least `MEM0_THRESHOLD` (default `0.66`) and no more than
-`MEM0_RELATIVE_GAP` (default `0.08`) below the best one, at most `MEM0_TOP_K` (5). With `nomic-embed-text` v1.5 the
+The hook gives the model only memories scoring at least `MEM0_THRESHOLD` (default `0.66`; this stack's
+`docker-compose.yml` sets `0.28`) and no more than `MEM0_RELATIVE_GAP` (default `0.08`; set to `0.06`) below the best
+one, at most `MEM0_TOP_K` (5).
+
+**Identity facts come with every answer.** Two more searches run with fixed questions, « What is the assistant's name? »
+and « What is the user's name? » (`MEM0_IDENTITY_QUERIES`, separated by `|`, empty = off), and their best 2 facts each
+(`MEM0_IDENTITY_TOP_K`, scoring at least `MEM0_IDENTITY_THRESHOLD`, 0.5) are given first. The user's own question cannot
+find them reliably: « Quel est ton nom ? » matches every memory about a name, and « the user's name is Félix » outranked
+« the assistant is called Georges » (0.42 against 0.33, 2026-11-28), so the name given to the assistant never reached it.
+
+**What is stored.** The extraction keeps lasting facts only (`custom_instructions`, overridden by
+`MEM0_CUSTOM_INSTRUCTIONS`): a name given to the assistant is written as a fact about it, and a note that only says the user
+asked, greeted or counted aloud is deleted right after it is stored. Such notes used to take every recall slot.
+
+With `nomic-embed-text` v1.5 the
 scores are compressed: on this store, unrelated memories scored 0.58–0.64 and relevant ones 0.70–0.79 (probe of
 2026-11-22). After changing the embedding model, probe again: in the LiteLLM container, search a few questions with
 `threshold=0` through `AsyncMemory.from_config(build_mem0_config())` and look where related and unrelated hits fall.
@@ -41,4 +54,5 @@ Each memory is given with the date it was stored (`[M1] (2026-11-20) …`), unde
 from past conversations: use one only when it directly concerns the question, never as current weather, times,
 prices or availability, and ignore one that conflicts with the question or search results. New memories are
 extracted from the user's message only, never from the assistant's answer. `X-Mem0-Readonly: 1` gives memories but
-stores nothing (used by `tools/answer-eval`).
+stores nothing (used by `tools/answer-eval` and by the app's startup checks, whose « Dis bonjour. » was stored as « the
+user greeted the assistant » at every launch).

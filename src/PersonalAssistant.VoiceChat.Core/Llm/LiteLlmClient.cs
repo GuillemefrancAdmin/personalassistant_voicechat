@@ -31,11 +31,11 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
         return request;
     }
 
-    /// <summary>Non-streaming completion. Throws <see cref="ModelException"/> on failure.</summary>
-    public async Task<CompletionResult> CompleteAsync(JsonObject payload, CancellationToken ct)
+    /// <summary>Non-streaming completion, with optional extra request headers. Throws <see cref="ModelException"/> on failure.</summary>
+    public async Task<CompletionResult> CompleteAsync(JsonObject payload, CancellationToken ct, IReadOnlyDictionary<string, string>? headers = null)
     {
         var t0 = Stopwatch.GetTimestamp();
-        using var response = await SendAsync(payload, HttpCompletionOption.ResponseContentRead, null, ct).ConfigureAwait(false);
+        using var response = await SendAsync(payload, HttpCompletionOption.ResponseContentRead, headers, ct).ConfigureAwait(false);
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         try
         {
