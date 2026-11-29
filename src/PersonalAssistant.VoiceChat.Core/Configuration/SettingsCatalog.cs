@@ -115,6 +115,7 @@ public static class SettingsCatalog
         new("SEARCH_DECIDE_PROMPT", Prompts, "Décider s'il faut chercher", SettingKind.Prompt, s => s.SearchDecidePrompt),
         new("SEARCH_REPLY_PROMPT", Prompts, "Comprendre « oui / non »", SettingKind.Prompt, s => s.SearchReplyPrompt),
         new("STARTUP_GREETING_TEXT", Prompts, "Phrases d'accueil au démarrage", SettingKind.Prompt, s => s.StartupGreetingText),
+        new("WELCOME_TEXT", Prompts, "Bienvenue quand une voix est reconnue", SettingKind.Prompt, s => s.WelcomeText),
         new("REGISTRATION_REPLY_PROMPT", Prompts, "Comprendre les réponses d'inscription", SettingKind.Prompt, s => s.RegistrationReplyPrompt),
         new("REGISTRATION_NAME_PROMPT", Prompts, "Trouver le prénom dit", SettingKind.Prompt, s => s.RegistrationNamePrompt),
         new("WEB_SEARCH_PROMPT", Prompts, "Réponse avec les résultats", SettingKind.Prompt, s => s.WebSearchPrompt),

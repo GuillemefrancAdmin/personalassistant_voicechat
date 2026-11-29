@@ -44,12 +44,16 @@ public static class Transcribers
 /// <param name="SettingsFor">The settings of a recognised voice (its id): when the speaker is known, this answer uses that
 /// person's expressions, relay, web search, page reading, automatic search and memory citation instead of the request's.
 /// Null, or null for a voice, keeps the request's values.</param>
+/// <param name="SpokenWelcome">The app says its own welcome (« Content de te revoir, … ! ») to a recognised person who is not
+/// <paramref name="WelcomedSpeakerId"/>: the prompts then give the name as context only, so it is not said twice.</param>
+/// <param name="WelcomedSpeakerId">The person welcomed last (null: nobody yet).</param>
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
     bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null,
     bool CiteMemory = false, bool BrowsePages = false, bool AutoSearch = false, bool WebView = false,
-    bool Whisper = false, Task<CompletionResult>? Transcript = null, Func<string, PersonalSettings?>? SettingsFor = null);
+    bool Whisper = false, Task<CompletionResult>? Transcript = null, Func<string, PersonalSettings?>? SettingsFor = null,
+    bool SpokenWelcome = false, string? WelcomedSpeakerId = null);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -408,7 +412,10 @@ public sealed class AnswerPipeline(
         // previous answer.
         var known = speaker is { Known: true } ? speaker : null;
         var speakerName = known?.Name;
-        var greet = known is not null && known.Id != req.PreviousSpeakerId;
+        var welcomed = req.SpokenWelcome && known is not null && known.Id != req.WelcomedSpeakerId;
+        var greet = known is not null && known.Id != req.PreviousSpeakerId && !welcomed;
+        // Gemma says the name anyway when told not to: after the app's own welcome it does not get it at all.
+        var gemmaSpeakerName = welcomed ? null : speakerName;
         // Another person's settings apply to their own answer, as soon as their voice is known.
         if (known?.Id is { } knownId && req.SettingsFor?.Invoke(knownId) is { } mine)
         {
@@ -498,7 +505,7 @@ public sealed class AnswerPipeline(
                 : settings.AnswerTextPrompt;
             if (relay) baseSystem = ChatPayloads.AvoidOpeners(baseSystem, RecentOpeners);
             var system = expressive ? $"{baseSystem} {settings.ExpressivePrompt}" : baseSystem;
-            system = SpeakerPrompts.Apply(system, speakerName, greet, settings);
+            system = SpeakerPrompts.Apply(system, gemmaSpeakerName, greet, settings);
             payload = ChatPayloads.Text(settings.LiteLlmModel, system, question, stream: true,
                 relay ? ChatPayloads.OpenerMaxTokens : ChatPayloads.TextMaxTokens, history);
             stats.AnswerFrom = "text";
@@ -506,7 +513,7 @@ public sealed class AnswerPipeline(
         else
         {
             // Transcrire mode is a transcription; answering from the audio is not.
-            if (answerMode) prompt = SpeakerPrompts.Apply(prompt, speakerName, greet, settings);
+            if (answerMode) prompt = SpeakerPrompts.Apply(prompt, gemmaSpeakerName, greet, settings);
             payload = ChatPayloads.Audio(settings.LiteLlmModel, wavB64, prompt, stream: true,
                 answerMode ? null : settings.TranscribeTemperature, history);
             if (answerMode) stats.AnswerFrom = "audio";

@@ -637,3 +637,10 @@ Options changed with `set_options` that are per-person settings SHALL change the
 #### Scenario: Agent follows a registration
 - **WHEN** an unknown voice asked through `ask_audio` gets the offer, and the agent answers « oui », a first name, « oui », and three recordings through `ask_audio`
 - **THEN** the agent receives `registration_offered`, a `registration_step` for each step, and `registration_ended` with outcome created, and `list_speakers` shows the new voice
+
+### Requirement: Welcome reported to an agent
+A `welcomed` event SHALL report each spoken welcome, with the person's id, first name and the phrase.
+
+#### Scenario: Agent follows a welcome
+- **WHEN** an enrolled voice is recognised on a question asked through `ask_audio`
+- **THEN** a `welcomed` event with that name and phrase comes before the question's `completed` event
