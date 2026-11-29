@@ -12,7 +12,7 @@ public sealed class SingleInstance : IDisposable
     private Thread? _listener;
 
     /// <summary>True when no other copy was running: this one owns the name.</summary>
-    public bool IsFirst { get; }
+    public bool IsFirst { get; private set; }
 
     /// <param name="name">Identifies the app; without a prefix it is local to the user's session, which is what Inno Setup's
     /// <c>AppMutex</c> checks too.</param>
@@ -22,6 +22,16 @@ public sealed class SingleInstance : IDisposable
         IsFirst = first;
         // Created by whoever comes first, opened by the others: no gap between the mutex and the event.
         _show = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".Show");
+    }
+
+    /// <summary>« Redémarrer »: the copy being replaced is quitting. Waits up to <paramref name="timeout"/> for it to
+    /// release the name, then owns it as the first copy. False when it is still running after that.</summary>
+    public bool WaitForFirst(TimeSpan timeout)
+    {
+        if (IsFirst) return true;
+        try { IsFirst = _mutex.WaitOne(timeout); }
+        catch (AbandonedMutexException) { IsFirst = true; } // the old copy ended without releasing it: ours now
+        return IsFirst;
     }
 
     /// <summary>Asks the running copy to show its window (what a second launch does before it ends).</summary>

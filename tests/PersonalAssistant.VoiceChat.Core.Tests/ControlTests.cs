@@ -185,6 +185,32 @@ internal sealed class FakeController : IAssistantController
         return Task.CompletedTask;
     }
 
+    public ServerSettingsResult Server = new([
+        new ServerSettingInfo("CONTINUE_MODEL", "Modèles", "Modèle avancé", "text", "a", true, false, false),
+        new ServerSettingInfo("LITELLM_API_KEY", "Connexions", "Clé LiteLLM", "secret", null, true, false, false),
+    ], false, @"C:\data\settings.env");
+
+    public Task<ServerSettingsResult> GetServerSettingsAsync(CancellationToken ct)
+    {
+        Calls.Add("server-settings");
+        return Task.FromResult(Server);
+    }
+
+    public Task<ServerSettingsResult> SetServerSettingsAsync(IReadOnlyDictionary<string, string?> values, CancellationToken ct)
+    {
+        Calls.Add("set-server:" + string.Join(",", values.Select(kv => $"{kv.Key}={kv.Value ?? "null"}")));
+        if (values.TryGetValue("RELAY_MAX_WORDS", out var v) && v == "many")
+            throw new ControlException("Nothing was saved: RELAY_MAX_WORDS must be an integer (got \"many\").");
+        Server = Server with { RestartNeeded = true };
+        return Task.FromResult(Server);
+    }
+
+    public Task RestartAsync(CancellationToken ct)
+    {
+        Calls.Add("restart");
+        return Task.CompletedTask;
+    }
+
     public Task<ControlState> HideWebViewAsync(CancellationToken ct)
     {
         Calls.Add("hide-web-view");
@@ -405,9 +431,9 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_state", "get_web_view",
+        Assert.Equal(["ask_audio", "ask_text", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
             "hide_web_view", "hide_window", "list_commands", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "quit", "record", "refresh_voices",
-            "rename_speaker", "replay", "run_checks", "run_command", "set_options", "show_window", "stop", "train_command", "turn_head"], names);
+            "rename_speaker", "replay", "restart", "run_checks", "run_command", "set_options", "set_server_settings", "show_window", "stop", "train_command", "turn_head"], names);
     }
 
     [Fact]
@@ -886,6 +912,52 @@ public sealed class ControlServerTests : IAsyncLifetime
         var shown = await client.CallToolAsync("show_window", new Dictionary<string, object?>());
         Assert.True(Json(shown).GetProperty("windowVisible").GetBoolean());
         Assert.Contains("show-window", _app.Calls);
+    }
+
+    [Fact]
+    public async Task Server_settings_are_listed_by_group_without_secret_values()
+    {
+        await using var client = await Connect();
+        var all = await client.CallToolAsync("get_server_settings", new Dictionary<string, object?>());
+        Assert.NotEqual(true, all.IsError);
+        Assert.Contains("CONTINUE_MODEL", Text(all));
+        Assert.Contains("LITELLM_API_KEY", Text(all));
+        var models = await client.CallToolAsync("get_server_settings", new Dictionary<string, object?> { ["group"] = "modèles" });
+        Assert.Contains("CONTINUE_MODEL", Text(models));
+        Assert.DoesNotContain("LITELLM_API_KEY", Text(models));
+    }
+
+    [Fact]
+    public async Task Server_settings_are_saved_reset_or_refused_with_the_window_rules()
+    {
+        await using var client = await Connect();
+        var saved = await client.CallToolAsync("set_server_settings", new Dictionary<string, object?>
+        {
+            ["values"] = new Dictionary<string, object?> { ["CONTINUE_MODEL"] = "other", ["WHISPER_URL"] = null },
+        });
+        Assert.NotEqual(true, saved.IsError);
+        Assert.Contains("set-server:CONTINUE_MODEL=other,WHISPER_URL=null", _app.Calls);
+        Assert.Contains("\"restartNeeded\":true", Text(saved).Replace(" ", ""));
+
+        var refused = await client.CallToolAsync("set_server_settings", new Dictionary<string, object?>
+        {
+            ["values"] = new Dictionary<string, object?> { ["RELAY_MAX_WORDS"] = "many" },
+        });
+        Assert.True(refused.IsError);
+        Assert.Contains("RELAY_MAX_WORDS must be an integer", Text(refused));
+    }
+
+    [Fact]
+    public async Task Restart_is_refused_without_confirm()
+    {
+        await using var client = await Connect();
+        var refused = await client.CallToolAsync("restart", new Dictionary<string, object?>());
+        Assert.True(refused.IsError);
+        Assert.DoesNotContain("restart", _app.Calls);
+        var ok = await client.CallToolAsync("restart", new Dictionary<string, object?> { ["confirm"] = true });
+        Assert.NotEqual(true, ok.IsError);
+        Assert.Contains("restarting", Text(ok));
+        Assert.Contains("restart", _app.Calls);
     }
 
     [Fact]

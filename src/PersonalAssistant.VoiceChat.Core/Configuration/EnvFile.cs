@@ -26,4 +26,18 @@ public static class EnvFile
         }
         return values;
     }
+
+    /// <summary>Writes <paramref name="values"/> as <c>KEY="VALUE"</c> lines, sorted, under a comment. Every value is
+    /// quoted: <see cref="Parse"/> strips one pair of surrounding quotes and keeps any inside, so any one-line value
+    /// (with spaces, quotes or <c>#</c>) reads back unchanged.</summary>
+    public static void Write(string path, IReadOnlyDictionary<string, string> values, string? comment = null)
+    {
+        var lines = new List<string>();
+        if (comment is not null) lines.Add("# " + comment);
+        lines.AddRange(values.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}=\"{kv.Value}\""));
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var temp = path + ".tmp";
+        File.WriteAllLines(temp, lines, new System.Text.UTF8Encoding(false));
+        File.Move(temp, path, overwrite: true);
+    }
 }

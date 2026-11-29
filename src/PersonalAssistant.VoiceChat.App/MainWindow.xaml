@@ -23,6 +23,12 @@
             </CollectionViewSource.GroupDescriptions>
         </CollectionViewSource>
 
+        <CollectionViewSource x:Key="GroupedServerSettings" Source="{Binding ServerSettings}">
+            <CollectionViewSource.GroupDescriptions>
+                <PropertyGroupDescription PropertyName="Group" />
+            </CollectionViewSource.GroupDescriptions>
+        </CollectionViewSource>
+
         <!-- Stat chips of one message -->
         <DataTemplate x:Key="StatsTemplate" DataType="{x:Type vm:MessageStatsViewModel}">
             <ItemsControl ItemsSource="{Binding Groups}" Margin="0,14,0,0">
@@ -738,18 +744,150 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- Serveur: active configuration (.env) and live preview -->
-                    <ScrollViewer Visibility="{Binding ServerActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Margin="4,0,6,12">
-                            <TextBlock Text="CONFIGURATION ACTIVE (.ENV)" Style="{StaticResource MonoLabel}" Foreground="#73EDE9E4" Margin="0,0,0,8" />
-                            <TextBlock Text="{Binding ConfigSummary, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Text}"
-                                       TextWrapping="Wrap" LineHeight="20" />
-                            <TextBlock Text="Modifie .env à côté de l'application puis redémarre-la." FontSize="12" Foreground="#59EDE9E4" Margin="0,10,0,0" TextWrapping="Wrap" />
-                            <CheckBox Content="{Binding LiveLabel, Mode=OneWay}" IsChecked="{Binding LiveEnabled}" Style="{StaticResource OptionCheck}"
-                                      HorizontalAlignment="Left" Margin="0,16,0,0" />
+                    <!-- Serveur: every .env setting, editable; saved to settings.env (wins over .env, survives a reinstall),
+                         applied after « Redémarrer » -->
+                    <DockPanel Visibility="{Binding ServerActive, Converter={StaticResource Visible}}">
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,4,8">
+                            <!-- Saved changes wait for a restart -->
+                            <Border Background="#1FF59E0B" BorderBrush="#66F59E0B" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
+                                    Visibility="{Binding RestartNeeded, Converter={StaticResource Visible}}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Command="{Binding RestartCommand}" Style="{StaticResource FlatButton}" Padding="12,5" Margin="8,0,0,0"
+                                            VerticalAlignment="Center" AutomationProperties.Name="Redémarrer" ToolTip="Redémarre l'application pour appliquer les réglages enregistrés">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE777;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="Redémarrer" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="Réglages enregistrés : redémarre l'application pour les appliquer." FontFamily="{StaticResource Display}" FontSize="12.5"
+                                               Foreground="#FCD34D" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <!-- Why « Enregistrer » was refused -->
+                            <Border Background="#1AEF4444" BorderBrush="#59EF4444" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
+                                    Visibility="{Binding HasServerSettingsErrors, Converter={StaticResource Visible}}">
+                                <StackPanel>
+                                    <TextBlock Text="Rien n'a été enregistré :" FontFamily="{StaticResource Display}" FontSize="12.5" FontWeight="SemiBold" Foreground="#F87171" />
+                                    <TextBlock Text="{Binding ServerSettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="11" Foreground="#F87171" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <DockPanel LastChildFill="False">
+                                <Button DockPanel.Dock="Left" Command="{Binding SaveServerEditsCommand}" IsEnabled="{Binding HasServerEdits}" Style="{StaticResource FlatButton}"
+                                        Padding="14,6" Foreground="{StaticResource Orange}" BorderBrush="#66FB923C" AutomationProperties.Name="Enregistrer"
+                                        ToolTip="Vérifie et enregistre les réglages modifiés (ils s'appliquent au prochain démarrage)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE74E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock Text="Enregistrer" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button DockPanel.Dock="Left" Content="Annuler" Command="{Binding CancelServerEditsCommand}" IsEnabled="{Binding HasServerEdits}"
+                                        Style="{StaticResource FlatButton}" Padding="12,6" Margin="8,0,0,0" ToolTip="Oublier les modifications non enregistrées" />
+                            </DockPanel>
                         </StackPanel>
-                    </ScrollViewer>
-                
+
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="0,0,4,12">
+                                <ItemsControl ItemsSource="{Binding Source={StaticResource GroupedServerSettings}}">
+                                    <ItemsControl.GroupStyle>
+                                        <GroupStyle>
+                                            <GroupStyle.HeaderTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
+                                                </DataTemplate>
+                                            </GroupStyle.HeaderTemplate>
+                                        </GroupStyle>
+                                    </ItemsControl.GroupStyle>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:ServerSettingViewModel}">
+                                            <Border CornerRadius="10" Padding="10,8" Margin="0,0,0,4" BorderThickness="1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="#08FFFFFF" />
+                                                        <Setter Property="BorderBrush" Value="#10FFFFFF" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsModified}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="#99FB923C" />
+                                                                <Setter Property="Background" Value="#14FB923C" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Content="Rétablir" Command="{Binding ResetCommand}" Style="{StaticResource FlatButton}"
+                                                                Padding="8,1" FontSize="10" VerticalAlignment="Top" Margin="6,0,0,0"
+                                                                Visibility="{Binding Overridden, Converter={StaticResource Visible}}"
+                                                                ToolTip="Revenir à la valeur de .env (ou à celle par défaut)" />
+                                                        <CheckBox DockPanel.Dock="Right" IsChecked="{Binding BoolValue}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                                                  Visibility="{Binding IsBool, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Label}" />
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Label}" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+                                                            <TextBlock Style="{StaticResource MonoLabel}" FontSize="9.5" Foreground="{StaticResource TextFaint}" Margin="0,2,0,0">
+                                                                <Run Text="{Binding Key, Mode=OneWay}" />
+                                                                <Run>
+                                                                    <Run.Style>
+                                                                        <Style TargetType="Run">
+                                                                            <Setter Property="Text" Value="" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding Overridden}" Value="True">
+                                                                                    <Setter Property="Text" Value="· personnalisé" />
+                                                                                    <Setter Property="Foreground" Value="#B3FB923C" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding PendingRestart}" Value="True">
+                                                                                    <Setter Property="Text" Value="· au prochain démarrage" />
+                                                                                    <Setter Property="Foreground" Value="#FCD34D" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Run.Style>
+                                                                </Run>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                    <!-- One line: text, number, a key once shown -->
+                                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Mono}" FontSize="11.5" Margin="0,6,0,0"
+                                                             Visibility="{Binding IsLine, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Label}" />
+                                                    <!-- A prompt or a sentence: wraps -->
+                                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Display}" FontSize="12" Margin="0,6,0,0"
+                                                             TextWrapping="Wrap" MinHeight="54" MaxHeight="160" VerticalScrollBarVisibility="Auto"
+                                                             Visibility="{Binding IsPrompt, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Label}" />
+                                                    <!-- A key not shown -->
+                                                    <DockPanel Margin="0,6,0,0" Visibility="{Binding IsMasked, Converter={StaticResource Visible}}">
+                                                        <Button DockPanel.Dock="Right" Content="Afficher" Command="{Binding ToggleRevealCommand}" Style="{StaticResource FlatButton}"
+                                                                Padding="8,2" FontSize="10" ToolTip="Afficher la clé pour la lire ou la modifier" />
+                                                        <TextBlock Text="{Binding MaskedText}" FontFamily="{StaticResource Mono}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <Button Content="Masquer" Command="{Binding ToggleRevealCommand}" Style="{StaticResource FlatButton}" HorizontalAlignment="Right"
+                                                            Padding="8,2" FontSize="10" Margin="0,4,0,0">
+                                                        <Button.Visibility>
+                                                            <MultiBinding Converter="{x:Static vm:AllTrueToVisibility.Instance}">
+                                                                <Binding Path="IsSecret" />
+                                                                <Binding Path="Revealed" />
+                                                            </MultiBinding>
+                                                        </Button.Visibility>
+                                                    </Button>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="État" Style="{StaticResource SectionLabel}" Margin="6,16,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}">
+                                    <StackPanel>
+                                        <TextBlock FontFamily="{StaticResource Display}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap">
+                                            <Run Text="Contrôle IA : " /><Run Text="{Binding ControlStatus, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock FontFamily="{StaticResource Mono}" FontSize="10" Foreground="{StaticResource TextFaint}" TextWrapping="Wrap" Margin="0,6,0,0">
+                                            <Run Text="Réglages personnalisés : " /><Run Text="{Binding ServerOverridesPath, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <CheckBox Content="{Binding LiveLabel, Mode=OneWay}" IsChecked="{Binding LiveEnabled}" Style="{StaticResource SideCheck}" Margin="0,8,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+
                     <!-- Vérifications: does everything the app needs answer? A verdict at a glance, then one card per check -->
                     <DockPanel Visibility="{Binding DiagnosticsActive, Converter={StaticResource Visible}}">
                         <StackPanel DockPanel.Dock="Top" Margin="0,0,4,8">

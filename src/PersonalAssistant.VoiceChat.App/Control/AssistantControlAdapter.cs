@@ -339,6 +339,29 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
+    public Task<ServerSettingsResult> GetServerSettingsAsync(CancellationToken ct) => OnUi(ServerSettings);
+
+    public Task<ServerSettingsResult> SetServerSettingsAsync(IReadOnlyDictionary<string, string?> values, CancellationToken ct) => OnUi(() =>
+    {
+        if (values.Count == 0) throw new ControlException("Give at least one setting: {\"KEY\": \"value\"}, or null to reset it.");
+        var errors = _vm.SaveServerSettings(values);
+        if (errors.Count > 0) throw new ControlException("Nothing was saved: " + string.Join(" ", errors));
+        return ServerSettings();
+    });
+
+    private ServerSettingsResult ServerSettings() => new(
+        [.. _vm.ListServerSettings().Select(s => new ServerSettingInfo(s.Info.Key, s.Info.Group, s.Info.Label,
+            s.Info.Kind.ToString().ToLowerInvariant(), s.Info.Secret ? null : s.Value, s.Value.Length > 0, s.Overridden, s.PendingRestart))],
+        _vm.RestartNeeded, _vm.ServerOverridesPath);
+
+    public Task RestartAsync(CancellationToken ct)
+    {
+        // The call answers first: the app restarts a moment later, so the agent receives its reply.
+        _ = Task.Delay(TimeSpan.FromMilliseconds(250), CancellationToken.None)
+            .ContinueWith(_ => _dispatcher.InvokeAsync(() => _vm.RestartCommand.Execute(null)), TaskScheduler.Default);
+        return Task.CompletedTask;
+    }
+
     public Task QuitAsync(CancellationToken ct)
     {
         // The call answers first: the app ends a moment later, so the agent receives its reply.
@@ -426,6 +449,7 @@ public sealed class AssistantControlAdapter : IAssistantController
     {
         Mode = _vm.Mode == PipelineMode.Answer ? "answer" : "transcribe",
         Version = MainViewModel.AppVersion,
+        RestartNeeded = _vm.RestartNeeded,
         Speak = _vm.SpeakAnswers,
         Relay = _vm.Relay,
         WebSearch = _vm.WebSearch,
