@@ -43,7 +43,7 @@ public class TextQuestionPipelineTests
             }
             Others.Add(req.Json.ToJsonString());
             if (!req.IsStream) return Completion(req.System == DefaultPrompts.SearchReply ? "OUI" : decision);
-            return Stream(new ScriptedStream(Sse([req.Model == "big" ? "Il neige." : "Bonne question."])));
+            return Stream(new ScriptedStream(Sse([req.Model == "big" ? "Il neige." : "Avec plaisir."])));
         }
     }
 

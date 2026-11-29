@@ -88,7 +88,7 @@ public class MemorySourcesTests
         {
             if (!r.IsStream) return Task.FromResult(Completion("Où est-ce que j'habite ?"));
             var big = r.Model == "big";
-            var body = Stream(new ScriptedStream(Sse([big ? "Au Saguenay [M1]." : "Bonne question."])));
+            var body = Stream(new ScriptedStream(Sse([big ? "Au Saguenay [M1]." : "Avec plaisir."])));
             return Task.FromResult(WithMemories(body, big || openerMemories ? Encoded : null));
         });
         var pipeline = new AnswerPipeline(new LiteLlmClient(new HttpClient(h), s.LiteLlmBaseUrl, ""), s, new FakeTimeProvider());

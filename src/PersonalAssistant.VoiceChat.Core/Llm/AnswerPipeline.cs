@@ -89,6 +89,8 @@ public sealed class AnswerStats
     public bool Relay { get; set; }
     public int? OpenerChars { get; set; }
     public bool? OpenerCut { get; set; }
+    /// <summary>Gemma's opener and why it was replaced (OpenerGuard: « Le Louvre, je vois ! (je vois) »); null when kept.</summary>
+    public string? OpenerReplaced { get; set; }
     public bool? Continued { get; set; }
     public double? ContinueFirstTokenMs { get; set; }
     public double? ContinueMs { get; set; }
@@ -574,6 +576,7 @@ public sealed class AnswerPipeline(
         TokenUsage usage = new(null, null);
         var answer = ""; // Gemma's text sent so far
         var cut = false;
+        int? heldFrom = null; // where the held plain opener starts in answer (not yet sent)
         if (speaker is not null) yield return new SpeakerIdentified(speaker);
         if (searchTask is not null && siteUrl is null) yield return new SearchStarted(TextNormalizer.OneLine(searchQuery));
         if (answerMode && upstream is { Memories.Count: > 0 }) yield return new MemoriesUsed(upstream.Memories);
@@ -666,8 +669,11 @@ public sealed class AnswerPipeline(
                     delta = (answer + delta)[answer.Length..end];
                     cut = true;
                 }
+                // The plain opener is held until it is whole, then checked (OpenerGuard) before it is shown or spoken:
+                // it is one short sentence, and the voice waits for its end anyway, so holding it costs nothing.
+                heldFrom ??= relay && pendingQuery.Length == 0 && fixedText is null ? answer.Length : null;
                 answer += delta;
-                if (delta.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(delta));
+                if (delta.Length > 0 && heldFrom is null) yield return new TextDelta(TextNormalizer.OneLine(delta));
                 if (cut) break;
                 }
             }
@@ -734,6 +740,18 @@ public sealed class AnswerPipeline(
             }
             if (upstream is not null) await upstream.DisposeAsync().ConfigureAwait(false);
             readCts.Dispose();
+        }
+
+        if (heldFrom is { } from && !ct.IsCancellationRequested)
+        {
+            // A whole opener that breaks the rules (a question, « je vois »…) is replaced; one the question
+            // landing mid-stream made a relay opener was partly sent already, so it is sent as is.
+            if (from == 0 && OpenerGuard.Problem(answer) is { } problem)
+            {
+                stats.OpenerReplaced = $"{answer.Trim()} ({problem})";
+                answer = OpenerGuard.Fallback(RecentOpeners);
+            }
+            if (answer.Length > from) yield return new TextDelta(TextNormalizer.OneLine(answer[from..]));
         }
 
         // A cut opener still ends on a sentence end (RelayCutter), so the speculation stays valid: dropping it
