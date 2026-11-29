@@ -415,4 +415,22 @@ public class SpeakerPipelineTests
         await Run(again, Ask() with { SpokenWelcome = true, WelcomedSpeakerId = marie }, id); // already welcomed: the model greets
         Assert.Contains(GreetMark, again.Gemma.Single().System);
     }
+
+    [Fact]
+    public async Task Every_answer_prompt_tells_the_model_the_assistants_name()
+    {
+        var gemma = new Router();
+        await Run(gemma, Ask(), null);
+        Assert.Contains("Your name is Georges", gemma.Gemma.Single().System);
+
+        var relay = new Router();
+        await Run(relay, Ask(relay: true), null, Settings(v => v["ASSISTANT_NAME"] = "Albert"));
+        Assert.Contains("Your name is Albert", relay.Gemma.Single().System); // the opener
+        Assert.Contains("Your name is Albert", relay.Relay.Single().System); // the continuation
+        Assert.DoesNotContain("Georges", relay.Relay.Single().System);
+
+        var none = new Router();
+        await Run(none, Ask(), null, Settings(v => v["ASSISTANT_IDENTITY_PROMPT"] = " "));
+        Assert.DoesNotContain("Your name is", none.Gemma.Single().System);
+    }
 }

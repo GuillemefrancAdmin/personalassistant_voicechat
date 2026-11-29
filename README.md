@@ -268,6 +268,7 @@ A line is red when it failed, and says why: a missing file names the path looked
 | `SPEAKER_THRESHOLD` | `0.5` | Lowest cosine similarity (0 to 1) at which a voice is taken for an enrolled one. Too low names the wrong person, too high loses the name |
 | `SPEAKER_MIN_AUDIO_MS` | `1000` | Recordings with less speech than this are not identified |
 | `SPEAKER_GREET_PROMPT` | Greeting prompt | Added to the system prompt when a known speaker is greeted; `{name}` is the first name |
+| `ASSISTANT_IDENTITY_PROMPT` | Assistant-name prompt | Added to every answer prompt so the models know their name (`{nom}` = `ASSISTANT_NAME`); empty: none |
 | `SPEAKER_CONTEXT_PROMPT` | Name-as-context prompt | Added when the speaker is known but not greeted |
 | `VOICE_STUDIO_VOICES_URL` | `http://localaitools:3900` | Where the voice list is read from: Voice Studio itself, because LiteLLM does not serve it (port 3900 stays on loopback; use this PC's Tailscale address from another machine). Speech itself goes through `LITELLM_BASE_URL` with `LITELLM_API_KEY`. `set_options voices_url` changes it |
 | `VOICE_STUDIO_MODEL` | `voicestudio-tts` | The proxy's name for speech; LiteLLM rejects any other. The engine (OmniVoice, …) is chosen on the server (`POST /engines/select`), not here. `VOICE_STUDIO_URL` and `VOICE_STUDIO_API_KEY` are no longer read |

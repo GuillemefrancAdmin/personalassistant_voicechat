@@ -190,6 +190,11 @@ public static class DefaultPrompts
         "The person speaking is named {name}. Address them by their first name once, naturally, near the " +
         "start of your reply (for example \"Bonne question, {name} !\"), and not again.";
 
+    // The assistant's own name: {nom} is ASSISTANT_NAME. Added to every answer prompt.
+    public const string AssistantIdentity =
+        "Your name is {nom}: you are {nom}, the user's personal voice assistant. When asked your name or who you " +
+        "are, say that you are {nom}. Never say you have no name, and never name the company or model behind you.";
+
     public const string SpeakerContext =
         "The person speaking is named {name}. Don't use their name unless the question is about it or " +
         "calls for it.";

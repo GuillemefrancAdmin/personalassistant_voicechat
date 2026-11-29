@@ -120,6 +120,7 @@ public static class SettingsCatalog
         new("REGISTRATION_NAME_PROMPT", Prompts, "Trouver le prénom dit", SettingKind.Prompt, s => s.RegistrationNamePrompt),
         new("WEB_SEARCH_PROMPT", Prompts, "Réponse avec les résultats", SettingKind.Prompt, s => s.WebSearchPrompt),
         new("SPEAKER_GREET_PROMPT", Prompts, "Saluer la personne reconnue", SettingKind.Prompt, s => s.SpeakerGreetPrompt),
+        new("ASSISTANT_IDENTITY_PROMPT", Prompts, "Nom de l'assistant pour le modèle", SettingKind.Prompt, s => s.AssistantIdentityPrompt),
         new("SPEAKER_CONTEXT_PROMPT", Prompts, "Nommer la personne reconnue", SettingKind.Prompt, s => s.SpeakerContextPrompt),
         new("SEARCH_ACCEPTED_TEXT", Prompts, "Dit quand la recherche est acceptée", SettingKind.Prompt, s => s.SearchAcceptedText),
         new("SEARCH_DECLINED_TEXT", Prompts, "Dit quand elle est refusée", SettingKind.Prompt, s => s.SearchDeclinedText),
