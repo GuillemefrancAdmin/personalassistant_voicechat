@@ -425,6 +425,7 @@ public sealed class AssistantControlAdapter : IAssistantController
     private ControlState State() => new()
     {
         Mode = _vm.Mode == PipelineMode.Answer ? "answer" : "transcribe",
+        Version = MainViewModel.AppVersion,
         Speak = _vm.SpeakAnswers,
         Relay = _vm.Relay,
         WebSearch = _vm.WebSearch,

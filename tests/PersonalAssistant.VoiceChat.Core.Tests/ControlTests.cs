@@ -738,6 +738,14 @@ public sealed class ControlServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Get_state_reports_the_app_version()
+    {
+        _app.State = _app.State with { Version = "0.1.2" };
+        await using var client = await Connect();
+        Assert.Equal("0.1.2", Json(await client.CallToolAsync("get_state")).GetProperty("version").GetString());
+    }
+
+    [Fact]
     public async Task Set_options_passes_cite_memory_and_get_state_reports_it()
     {
         await using var client = await Connect();

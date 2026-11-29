@@ -14,11 +14,11 @@
 # there. -ServerHost picks another host; -KeepServerHost keeps the addresses unchanged.
 #
 #   .\installer\build-installer.ps1
-#   .\installer\build-installer.ps1 -Version 0.2.0
+#   .\installer\build-installer.ps1 -Version 0.2.0   # default: <Version> in Directory.Build.props
 #   .\installer\build-installer.ps1 -ServerHost guillemeai
 #   ... -OptionalModels                    # build even when those models were not downloaded
 param(
-    [string]$Version = '0.1.0',
+    [string]$Version = '',
     [switch]$OptionalModels,
     [string]$Iscc = '',
     [string]$ServerHost = '',
@@ -29,6 +29,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $appOut = Join-Path $root 'publish\installer-app'
+if (-not $Version) {
+    $Version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+    if (-not $Version) { throw 'No <Version> in Directory.Build.props: pass -Version' }
+}
 
 if (-not $Iscc) {
     $candidates = @(
