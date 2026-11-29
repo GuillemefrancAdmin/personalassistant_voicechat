@@ -1,3 +1,5 @@
+<img src="assets/icon/app.png" alt="The app's icon: a white microphone with sound arcs on an orange, pink and blue square" width="96" align="right" />
+
 # Personal Assistant Voicechat
 
 A Windows desktop app (.NET 10, WPF) that uses **Gemma 4's native audio understanding** to either transcribe what you say or answer your spoken question out loud. The app records the microphone, sends the audio to Gemma 4 through an OpenAI-compatible **[LiteLLM](https://github.com/BerriAI/litellm) proxy**, streams the result back, and reads answers aloud with [Voice Studio](https://github.com/debpalash/VoiceStudio).
@@ -349,7 +351,9 @@ Up to the port, this was a Python web app: `server.py` (FastAPI) served a React 
 │   └── PersonalAssistant.VoiceChat.App/    # WPF: window, view models, WASAPI capture and playback
 ├── tests/PersonalAssistant.VoiceChat.Core.Tests/   # xUnit tests for Core
 ├── assets/face/                   # The built-in 3D heads (head-female.glb, head-male.glb, CC0) and credits
+├── assets/icon/                   # The app's icon (app.ico, every size; app.png), drawn by tools/make-icon
 ├── tools/head-asset/              # Rebuilds the head with Blender + MPFB; HeadStills renders review stills
+├── tools/make-icon/               # Draws the icon: uv run --with pillow python tools/make-icon/make_icon.py
 ├── tools/answer-eval/             # Reliability check of answers against the live models (see below)
 ├── installer/                     # Inno Setup installer
 ├── deploy/                        # Services: gemma-audio, voicestudio, litellm, searxng, lm-studio, speaker and command models

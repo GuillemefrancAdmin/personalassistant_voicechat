@@ -85,6 +85,12 @@ public sealed record UserPreferences
     public bool CiteMemory { get; init; } = true;
     /// <summary>« Accusé de réception »: a short spoken reaction plays when a hands-free question is submitted (default on).</summary>
     public bool Acknowledge { get; init; } = true;
+    /// <summary>« Réduire dans la zone de notification »: minimizing or closing the window hides it to the notification area
+    /// and the assistant keeps running (default on); off, minimizing leaves a taskbar button and closing quits.</summary>
+    public bool MinimizeToTray { get; init; } = true;
+    /// <summary>The notice « l'assistant reste actif dans la zone de notification » was shown once: an internal flag, not a
+    /// setting the user chooses.</summary>
+    public bool TrayNoticeShown { get; init; }
     /// <summary>« Transcription »: who turns a recording into text, "whisper" (default; Whisper, when
     /// WHISPER_URL is set) or "gemma".</summary>
     public string Transcriber { get; init; } = "whisper";

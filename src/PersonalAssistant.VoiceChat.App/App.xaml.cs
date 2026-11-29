@@ -10,12 +10,23 @@ namespace PersonalAssistant.VoiceChat.App;
 
 public partial class App : Application
 {
+    public const string AppName = "Personal Assistant Voicechat";
+
     private MainViewModel? _viewModel;
     private ControlServer? _control;
+    private TrayIcon? _tray;
+    private bool _quitting;
+
+    /// <summary>What changes the notification-area icon's tooltip or its « Mains libres » check.</summary>
+    private static readonly HashSet<string> TrayProperties =
+        [nameof(MainViewModel.TrayState), nameof(MainViewModel.StatusText), nameof(MainViewModel.Asleep), nameof(MainViewModel.Listening),
+         nameof(MainViewModel.VadState), nameof(MainViewModel.IsProcessing), nameof(MainViewModel.IsRecording)];
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Closing the window hides it to the notification area (unless the setting is off): the app ends only on Quitter.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
         AppLog.Initialize();
         var settingsDir = SettingsDirectory();
         var settings = AppSettings.Load(settingsDir);
@@ -39,8 +50,69 @@ public partial class App : Application
         var window = new MainWindow { DataContext = _viewModel };
         MainWindow = window;
         window.Show();
+        StartTray(_viewModel, window);
         _ = _viewModel.InitializeAsync();
         _ = StartControlAsync(settings, _viewModel);
+    }
+
+    /// <summary>The icon in the notification area: it shows the window, listens or stops listening, and quits.</summary>
+    private void StartTray(MainViewModel vm, Window window)
+    {
+        _tray = new TrayIcon(AppName);
+        _tray.ShowRequested += () => ShowMainWindow(window);
+        _tray.ToggleListeningRequested += () => vm.ToggleListeningCommand.Execute(null);
+        _tray.QuitRequested += () => vm.QuitCommand.Execute(null);
+        vm.ShowWindowRequested += () => ShowMainWindow(window);
+        vm.HideWindowRequested += () => HideToTray(vm, window);
+        vm.QuitRequested += QuitApp;
+        // ✕ and Alt+F4 hide the window while the setting is on; off, they close it as before, which ends the app.
+        window.Closing += (_, e) =>
+        {
+            if (_quitting || !vm.MinimizeToTray) return;
+            e.Cancel = true;
+            HideToTray(vm, window);
+        };
+        window.Closed += (_, _) => Shutdown();
+        window.StateChanged += (_, _) =>
+        {
+            if (window.WindowState == WindowState.Minimized && vm.MinimizeToTray) HideToTray(vm, window);
+        };
+        window.IsVisibleChanged += (_, _) => vm.WindowVisible = window.IsVisible;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is { } name && TrayProperties.Contains(name)) RefreshTray(vm);
+        };
+        RefreshTray(vm);
+    }
+
+    private void RefreshTray(MainViewModel vm) => _tray?.SetState(vm.TrayState, vm.Listening);
+
+    /// <summary>Brings the window back in front, from the notification area or from behind other windows.</summary>
+    private static void ShowMainWindow(Window window)
+    {
+        if (!window.IsVisible) window.Show();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
+        window.Topmost = true; // Windows only lets a window that was hidden come to the front this way
+        window.Topmost = false;
+        window.Focus();
+    }
+
+    /// <summary>Hides the window (and its taskbar button): the assistant goes on listening and speaking. The first time, the
+    /// icon says so.</summary>
+    private void HideToTray(MainViewModel vm, Window window)
+    {
+        window.Hide();
+        if (vm.TrayNoticeShown) return;
+        _tray?.Notify(AppName, "L'assistant reste actif ici, dans la zone de notification. Clic droit sur l'icône › Quitter pour le fermer.");
+        vm.MarkTrayNoticeShown();
+    }
+
+    /// <summary>Quitter: the way out now that closing the window only hides it.</summary>
+    private void QuitApp()
+    {
+        _quitting = true;
+        Shutdown();
     }
 
     /// <summary>The local control point for an AI agent (CONTROL_MCP_ENABLED). A failure is shown in the
@@ -71,6 +143,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _tray?.Dispose();
         if (_control is not null)
         {
             try { _control.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); }

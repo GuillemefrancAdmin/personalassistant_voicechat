@@ -21,9 +21,24 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- Windows Forms only for the notification-area icon (NotifyIcon, which WPF has no equivalent of): kept to one class. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- The app's icon (assets/icon, drawn by tools/make-icon): the exe, the Start menu shortcut and the taskbar. -->
+    <ApplicationIcon>..\..\assets\icon\app.ico</ApplicationIcon>
     <!-- ThemeMode (Fluent dark theme) is marked experimental in WPF. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- UseWindowsForms adds these global usings, which make WPF's Application, MessageBox, Color… ambiguous. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The same icon inside the exe, for the window's title bar and the notification-area icon. -->
+    <Resource Include="..\..\assets\icon\app.ico" Link="Resources\app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Configuration template, placed next to the exe (copy it to .env). -->

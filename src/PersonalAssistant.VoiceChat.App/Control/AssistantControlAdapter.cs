@@ -99,6 +99,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.WebSearch is { } search) _vm.WebSearch = search;
         if (o.CiteMemory is { } cite) _vm.CiteMemory = cite;
         if (o.Acknowledge is { } acknowledge) _vm.AcknowledgeEnabled = acknowledge;
+        if (o.MinimizeToTray is { } minimize) _vm.MinimizeToTray = minimize;
         if (o.BrowsePages is { } browse) _vm.BrowsePages = browse;
         if (o.AutoSearch is { } auto) _vm.AutoSearch = auto;
         if (o.ShowWebView is { } showView) _vm.ShowWebView = showView;
@@ -313,6 +314,26 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
+    public Task<ControlState> ShowWindowAsync(CancellationToken ct) => OnUi(() =>
+    {
+        _vm.ShowWindowCommand.Execute(null);
+        return State();
+    });
+
+    public Task<ControlState> HideWindowAsync(CancellationToken ct) => OnUi(() =>
+    {
+        _vm.HideWindowCommand.Execute(null);
+        return State();
+    });
+
+    public Task QuitAsync(CancellationToken ct)
+    {
+        // The call answers first: the app ends a moment later, so the agent receives its reply.
+        _ = Task.Delay(TimeSpan.FromMilliseconds(250), CancellationToken.None)
+            .ContinueWith(_ => _dispatcher.InvokeAsync(() => _vm.QuitCommand.Execute(null)), TaskScheduler.Default);
+        return Task.CompletedTask;
+    }
+
     public Task<ControlState> SetWebViewExpandedAsync(bool expanded, CancellationToken ct) => OnUi(() =>
     {
         if (!_vm.SetWebViewExpanded(expanded)) throw new ControlException("No page is shown in the web view.");
@@ -396,6 +417,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         WebSearch = _vm.WebSearch,
         CiteMemory = _vm.CiteMemory,
         Acknowledge = _vm.AcknowledgeEnabled,
+        MinimizeToTray = _vm.MinimizeToTray,
+        WindowVisible = _vm.WindowVisible,
         BrowsePages = _vm.BrowsePages,
         AutoSearch = _vm.AutoSearch,
         ShowWebView = _vm.ShowWebView,

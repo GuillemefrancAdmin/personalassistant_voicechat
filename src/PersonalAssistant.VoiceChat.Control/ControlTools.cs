@@ -21,7 +21,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     [
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
-        "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription", "voices_url", "acknowledge",
+        "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription", "voices_url", "acknowledge", "minimize_to_tray",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -60,6 +60,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Afficher la page web »: show the web view panel (bottom of the right pane) with the page the headless browser is reading, live. Needs « Lire les pages web ».")] bool? show_web_view = null,
         [Description("« Commandes vocales »: short spoken French commands (« pause », « continue », « stop », « voix suivante »…) recognized on the PC and run at once, without Gemma. Off: every recording goes to Gemma.")] bool? voice_commands = null,
         [Description("« Citer la mémoire »: ask the LiteLLM proxy to tag the long-term memories (Mem0) it gives the model, and the model to end each sentence relying on one with its tag ([M1]). Off: memories are still listed, untagged.")] bool? cite_memory = null,
+        [Description("« Réduire dans la zone de notification »: minimizing or closing the window hides it to the notification area (next to the clock) and the assistant keeps listening and answering; the app then ends only with `quit` or the icon's « Quitter ». Off: minimizing leaves a taskbar button and closing quits. Remembered; on by default.")] bool? minimize_to_tray = null,
         [Description("« Accusé de réception »: when a hands-free question is submitted, a short spoken reaction (« Mm. », « Alors… », « Voyons. »…, in the selected voice, never the same twice in a row) plays at once, before the answer's first word. Not played for voice commands, push-to-record or text questions. Needs reading aloud and Répondre mode. Remembered; on by default.")] bool? acknowledge = null,
         [Description("« Transcription »: who turns recordings into text, \"whisper\" (Whisper large-v3-turbo through faster-whisper: the transcript in Transcrire, the question in Répondre; Gemma still writes the answer) or \"gemma\" (Gemma 4 E4B, as before). Whisper needs WHISPER_URL (state's whisper_available); without it Gemma transcribes.")] string? transcription = null,
         [Description("The address the voice list is read from (Voice Studio's own address, which the LiteLLM proxy does not serve), e.g. \"http://100.105.126.85:3900\": an absolute http(s) URL. Remembered; takes effect at the next refresh_voices. An empty or malformed value is refused.")] string? voices_url = null,
@@ -97,7 +98,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             RecognizeSpeakers = recognize_speakers, Expressive = expressive, Chunking = chunking, Reactivity = reactivityId, Voice = voice,
             Live = live, HandsFree = hands_free, Face = face, Listening = listening,
             FaceModel = face_model?.Trim(), SideView = view, SideBar = side_bar, HistoryPane = history_pane,
-            CiteMemory = cite_memory, Acknowledge = acknowledge, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
+            CiteMemory = cite_memory, MinimizeToTray = minimize_to_tray, Acknowledge = acknowledge, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
             VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
@@ -290,6 +291,27 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     [Description("Close the web view panel (bottom of the right pane) exactly as its × button: it stays hidden for the current answer and shows again the next time pages are read. Returns the new state.")]
     public Task<ControlState> HideWebView(CancellationToken ct = default) =>
         Run("hide_web_view", () => app.HideWebViewAsync(ct));
+
+    [McpServerTool(Name = "show_window")]
+    [Description("Bring the window back in front, from the notification area (where it hides when minimized or closed) or from behind other windows, as a click on the notification-area icon. Returns the new state (windowVisible).")]
+    public Task<ControlState> ShowWindow(CancellationToken ct = default) =>
+        Run("show_window", () => app.ShowWindowAsync(ct));
+
+    [McpServerTool(Name = "hide_window")]
+    [Description("Hide the window to the notification area (next to the clock), whatever « Réduire dans la zone de notification » says. The assistant keeps listening and answering; show_window or a click on its icon brings the window back. Returns the new state (windowVisible).")]
+    public Task<ControlState> HideWindow(CancellationToken ct = default) =>
+        Run("hide_window", () => app.HideWindowAsync(ct));
+
+    [McpServerTool(Name = "quit")]
+    [Description("Quit the app, as « Quitter » in the notification-area menu: the voice, an answer in progress, listening and this control point stop, and the window and its icon go. Needs confirm=true. It answers first, then the app ends a moment later, so nothing can be asked afterwards until it is started again.")]
+    public async Task<object> Quit(
+        [Description("Must be true: the control point goes away with the app.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        if (!confirm) throw new McpException("Quitting ends the app and this control point: call again with confirm=true.");
+        await Run("quit", async () => { await app.QuitAsync(ct); return true; });
+        return new { status = "quitting" };
+    }
 
     [McpServerTool(Name = "expand_web_view")]
     [Description("Enlarge the web view to fill the window (expanded=true) or put it back under the chat messages of the right pane (expanded=false), exactly as its ⛶ button. Refused when no page is shown. Returns the new state.")]
