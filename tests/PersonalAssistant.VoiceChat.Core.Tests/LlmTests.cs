@@ -593,7 +593,7 @@ public class AnswerPipelineTests
         var endless = new ScriptedStream([DeltaLine("<think>"), .. Enumerable.Repeat<object>(DeltaLine(chunk), 20)]) { HangAtEnd = true };
         h = RelayHandler([DeltaLine("Bonne question."), DoneLine], _ => Stream(endless));
         events = await Run(Pipeline(h, Settings()), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
-        Assert.Equal("Bonne question.", Text(events));
+        Assert.Equal("Bonne question. ", Text(events)); // the space that releases the final opener to the voice
         Assert.False(Stats(events).Continued);
     }
 
@@ -611,6 +611,8 @@ public class AnswerPipelineTests
 
         Assert.Equal("Ah, la tour Eiffel ! Elle date de 1889.", Text(events));
         Assert.True(Stats(events).OpenerCut);
+        // The final opener ends with a space before the relay model's first word, so the voice speaks it at once.
+        Assert.Equal(["Ah, la tour Eiffel !", " ", "Elle date de 1889."], events.OfType<TextDelta>().Select(d => d.Text));
     }
 
     [Fact]
@@ -728,7 +730,7 @@ public class AnswerPipelineTests
     {
         var h = RelayHandler(Sse(["Bonne question."]), _ => PlainText(HttpStatusCode.InternalServerError, "nope"));
         var events = await Run(Pipeline(h, Settings()), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
-        Assert.Equal("Bonne question.", Text(events));
+        Assert.Equal("Bonne question. ", Text(events)); // the space that releases the final opener to the voice
         Assert.False(Stats(events).Continued);
     }
 
