@@ -45,6 +45,7 @@ public partial class App : Application
         // Closing the window hides it to the notification area (unless the setting is off): the app ends only on Quitter.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         AppLog.Initialize();
+        WatchForUnexpectedExit();
         var settingsDir = SettingsDirectory();
         // The « Serveur » view's edits (settings.env, next to the preferences) override .env and survive a reinstall.
         var overridesPath = Path.Combine(Path.GetDirectoryName(UserPreferences.DefaultPath)!, ServerSettingsEditor.OverridesFileName);
@@ -97,7 +98,11 @@ public partial class App : Application
             e.Cancel = true;
             HideToTray(vm, window);
         };
-        window.Closed += (_, _) => Shutdown();
+        window.Closed += (_, _) =>
+        {
+            AppLog.Write("exit: window closed");
+            Shutdown();
+        };
         window.StateChanged += (_, _) =>
         {
             if (window.WindowState == WindowState.Minimized && vm.MinimizeToTray) HideToTray(vm, window);
@@ -136,6 +141,7 @@ public partial class App : Application
     /// <summary>Quitter: the way out now that closing the window only hides it.</summary>
     private void QuitApp()
     {
+        AppLog.Write("exit: Quitter");
         _quitting = true;
         Shutdown();
     }
@@ -188,8 +194,22 @@ public partial class App : Application
         }
     }
 
+    /// <summary>The app sometimes ended with nothing in the log or in Windows' event log (2026-11-29): every way out now
+    /// leaves a line, so the next one shows whether it was a clean shutdown and from where, an unhandled error, or a kill
+    /// from outside (no « exit » line at all).</summary>
+    private void WatchForUnexpectedExit()
+    {
+        DispatcherUnhandledException += (_, e) => AppLog.Write($"exit? unhandled UI error: {e.Exception}");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            AppLog.Write($"exit: unhandled error (terminating={e.IsTerminating}): {e.ExceptionObject}");
+        TaskScheduler.UnobservedTaskException += (_, e) => AppLog.Write($"unobserved task error: {e.Exception.GetBaseException()}");
+        SessionEnding += (_, e) => AppLog.Write($"exit: Windows session ending ({e.ReasonSessionEnding})");
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => AppLog.Write($"exit: process exit (code {Environment.ExitCode})");
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        AppLog.Write($"exit: OnExit (code {e.ApplicationExitCode}, quitting={_quitting})");
         _tray?.Dispose();
         if (_control is not null)
         {
