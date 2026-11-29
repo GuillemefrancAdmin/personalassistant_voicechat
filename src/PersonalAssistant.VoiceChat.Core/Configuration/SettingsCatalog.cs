@@ -49,9 +49,9 @@ public static class SettingsCatalog
     [
         new("LITELLM_BASE_URL", Connections, "Adresse du proxy LiteLLM", SettingKind.Text, s => s.LiteLlmBaseUrl),
         new("LITELLM_API_KEY", Connections, "Clé LiteLLM", SettingKind.Secret, s => s.LiteLlmApiKey),
-        new("WHISPER_URL", Connections, "Adresse de Whisper (vide : Gemma transcrit)", SettingKind.Text, s => s.WhisperUrl),
+        new("WHISPER_URL", Connections, "Autre adresse de Whisper (vide : via LiteLLM)", SettingKind.Text, s => s.WhisperUrl),
         new("WHISPER_API_KEY", Connections, "Clé Whisper (vide : celle de LiteLLM)", SettingKind.Secret, s => s.WhisperApiKey),
-        new("VOICE_STUDIO_VOICES_URL", Connections, "Adresse de Voice Studio (liste des voix)", SettingKind.Text, s => s.VoicesUrl),
+        new("VOICE_STUDIO_VOICES_URL", Connections, "Autre adresse de la liste des voix (vide : via LiteLLM)", SettingKind.Text, s => s.VoicesUrl),
         new("VOICE_STUDIO_VOICES_API_KEY", Connections, "Clé de Voice Studio", SettingKind.Secret, s => s.VoicesApiKey),
 
         new("LITELLM_MODEL", Models, "Modèle rapide (Gemma)", SettingKind.Text, s => s.LiteLlmModel),

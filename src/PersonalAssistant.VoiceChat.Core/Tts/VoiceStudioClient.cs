@@ -77,9 +77,9 @@ public sealed class VoiceStudioClient(
     private readonly TimeSpan _busyWait = busyWait ?? TimeSpan.FromSeconds(20);
     private readonly TimeSpan _busyRetryDelay = busyRetryDelay ?? TimeSpan.FromMilliseconds(200);
 
-    /// <summary>Where the voice list is read from (the proxy does not serve it). Starts as
-    /// <c>VOICE_STUDIO_VOICES_URL</c>; changing it applies from the next load.</summary>
-    public string VoicesUrl { get; set; } = settings.VoicesUrl;
+    /// <summary>Where the voice list is read from: the LiteLLM proxy unless <c>VOICE_STUDIO_VOICES_URL</c> names another
+    /// address; changing it applies from the next load.</summary>
+    public string VoicesUrl { get; set; } = settings.VoicesEndpoint;
 
     /// <summary>Speech goes through the LiteLLM proxy with the LiteLLM key.</summary>
     private void Authorize(HttpRequestMessage r)
@@ -94,10 +94,12 @@ public sealed class VoiceStudioClient(
     {
         HttpRequestMessage NewRequest()
         {
-            // Voice Studio itself: the proxy has no voice list, and the LiteLLM key is not Voice Studio's.
+            // Through the proxy: the LiteLLM key. Elsewhere (Voice Studio itself): its own key, never the LiteLLM one.
             var r = new HttpRequestMessage(HttpMethod.Get, $"{VoicesUrl}/v1/audio/voices");
-            if (settings.VoicesApiKey.Length > 0)
-                r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.VoicesApiKey);
+            var viaProxy = string.Equals(VoicesUrl.TrimEnd('/'), settings.LiteLlmRoot, StringComparison.OrdinalIgnoreCase);
+            var key = viaProxy ? settings.LiteLlmApiKey : settings.VoicesApiKey;
+            if (key.Length > 0)
+                r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             return r;
         }
         using var response = await SendAsync(NewRequest, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);

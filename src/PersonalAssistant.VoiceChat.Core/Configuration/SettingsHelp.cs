@@ -10,12 +10,12 @@ public static class SettingsHelp
         ["LITELLM_BASE_URL"] = "Adresse du proxy LiteLLM qui donne accès aux modèles (Gemma, modèle avancé, Whisper, voix). " +
             "Une adresse http(s) complète se terminant d'habitude par /v1, par exemple http://100.105.126.85:4000/v1. Défaut : http://localaitools:4000/v1.",
         ["LITELLM_API_KEY"] = "Clé envoyée au proxy LiteLLM avec chaque demande (sa « master key » ou une clé virtuelle). Vide : aucune clé envoyée.",
-        ["WHISPER_URL"] = "Adresse qui transcrit l'audio avec Whisper (/audio/transcriptions), normalement la même que LiteLLM. " +
-            "Vide : Whisper indisponible, Gemma transcrit (moins précis).",
+        ["WHISPER_URL"] = "Laisser vide : Whisper passe par le proxy LiteLLM (son modèle « whisper »). " +
+            "À remplir seulement pour un autre serveur /audio/transcriptions. Pour que Gemma transcrive, choisir Transcription : Gemma.",
         ["WHISPER_API_KEY"] = "Clé pour l'adresse de Whisper. Vide : la clé LiteLLM quand l'adresse est celle de LiteLLM, sinon aucune.",
-        ["VOICE_STUDIO_VOICES_URL"] = "Adresse de Voice Studio lui-même (pas LiteLLM), d'où la liste des voix est lue. " +
-            "Exemple : http://100.105.126.85:3900. La synthèse, elle, passe par LiteLLM. Défaut : http://localaitools:3900.",
-        ["VOICE_STUDIO_VOICES_API_KEY"] = "Clé propre à Voice Studio (son OMNIVOICE_API_KEY), envoyée seulement pour lire la liste des voix. Vide : aucune.",
+        ["VOICE_STUDIO_VOICES_URL"] = "Laisser vide : la liste des voix est lue par le proxy LiteLLM, comme la synthèse. " +
+            "À remplir seulement pour la lire ailleurs, par exemple Voice Studio lui-même (http://100.105.126.85:3900).",
+        ["VOICE_STUDIO_VOICES_API_KEY"] = "Clé propre à Voice Studio (son OMNIVOICE_API_KEY), envoyée seulement quand la liste des voix est lue directement chez lui (VOICE_STUDIO_VOICES_URL rempli). Vide : aucune.",
 
         // Modèles
         ["LITELLM_MODEL"] = "Nom, dans LiteLLM, du petit modèle rapide (Gemma 4 E4B) qui transcrit au besoin et dit la première phrase. Défaut : fast-local.",

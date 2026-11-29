@@ -28,9 +28,9 @@ public sealed record AppSettings
     /// server's default); null = not sent. 0 stops Gemma from carrying out a spoken
     /// request instead of transcribing it.</summary>
     public double? TranscribeTemperature { get; init; } = 0;
-    /// <summary>« Transcription Whisper »: OpenAI-compatible <c>/audio/transcriptions</c> endpoint, normally the
-    /// LiteLLM proxy (same value as <c>LITELLM_BASE_URL</c>; LiteLLM forwards to faster-whisper / speaches);
-    /// empty = Whisper unavailable (Gemma transcribes).</summary>
+    /// <summary>« Transcription Whisper »: an OpenAI-compatible <c>/audio/transcriptions</c> endpoint other than the
+    /// LiteLLM proxy. Empty (the default) = through the proxy (<see cref="WhisperEndpoint"/>), which forwards to
+    /// faster-whisper / speaches.</summary>
     public string WhisperUrl { get; init; } = "";
     /// <summary>Bearer token for <see cref="WhisperUrl"/>. Empty: the LiteLLM key when the URL is LiteLLM's, else none.</summary>
     public string WhisperApiKey { get; init; } = "";
@@ -95,12 +95,12 @@ public sealed record AppSettings
     public string CommandModel { get; init; } = DefaultCommandModel;
     public const string DefaultCommandModel = @"models\commands\vosk-model-small-fr-0.22";
 
-    /// <summary>Where the voice list (<c>/v1/audio/voices</c>) is read from: Voice Studio itself, because the
-    /// LiteLLM proxy does not serve it. Speech goes to <see cref="LiteLlmBaseUrl"/>.</summary>
-    public string VoicesUrl { get; init; } = DefaultVoicesUrl;
-    public const string DefaultVoicesUrl = "http://localaitools:3900";
-    /// <summary>Voice Studio's own key (its <c>OMNIVOICE_API_KEY</c>), sent only with the voice list request;
-    /// empty = no key. Speech uses the LiteLLM key.</summary>
+    /// <summary>Another address to read the voice list (<c>/v1/audio/voices</c>) from, such as Voice Studio itself.
+    /// Empty (the default) = through the LiteLLM proxy (<see cref="VoicesEndpoint"/>), whose callback serves the list.
+    /// Speech always goes to <see cref="LiteLlmBaseUrl"/>.</summary>
+    public string VoicesUrl { get; init; } = "";
+    /// <summary>Voice Studio's own key (its <c>OMNIVOICE_API_KEY</c>), sent only with a voice list read from
+    /// <see cref="VoicesUrl"/> when it is not the proxy; empty = no key. Through the proxy: the LiteLLM key.</summary>
     public string VoicesApiKey { get; init; } = "";
     /// <summary>The proxy's own name for speech synthesis; it rejects any other model name.</summary>
     public string VoiceStudioModel { get; init; } = "voicestudio-tts";
@@ -301,7 +301,7 @@ public sealed record AppSettings
         var whisperUrl = Str("WHISPER_URL", d.WhisperUrl).Trim().Length > 0 ? Url("WHISPER_URL", d.WhisperUrl) : "";
         var liteLlmUrl = Url("LITELLM_BASE_URL", d.LiteLlmBaseUrl);
         var whisperKey = Str("WHISPER_API_KEY", d.WhisperApiKey).Trim();
-        if (whisperKey.Length == 0 && whisperUrl.Length > 0 && string.Equals(whisperUrl, liteLlmUrl, StringComparison.OrdinalIgnoreCase))
+        if (whisperKey.Length == 0 && (whisperUrl.Length == 0 || string.Equals(whisperUrl, liteLlmUrl, StringComparison.OrdinalIgnoreCase)))
             whisperKey = Str("LITELLM_API_KEY", d.LiteLlmApiKey); // through LiteLLM: its key
 
         return new AppSettings
@@ -345,7 +345,7 @@ public sealed record AppSettings
             WelcomeText = Str("WELCOME_TEXT", d.WelcomeText),
             SpeakerContextPrompt = Str("SPEAKER_CONTEXT_PROMPT", d.SpeakerContextPrompt),
             AssistantIdentityPrompt = Str("ASSISTANT_IDENTITY_PROMPT", d.AssistantIdentityPrompt),
-            VoicesUrl = Url("VOICE_STUDIO_VOICES_URL", d.VoicesUrl),
+            VoicesUrl = Str("VOICE_STUDIO_VOICES_URL", d.VoicesUrl).Trim().Length > 0 ? Url("VOICE_STUDIO_VOICES_URL", d.VoicesUrl) : "",
             VoicesApiKey = Str("VOICE_STUDIO_VOICES_API_KEY", d.VoicesApiKey).Trim(),
             VoiceStudioModel = Str("VOICE_STUDIO_MODEL", d.VoiceStudioModel).Trim() is { Length: > 0 } vm ? vm : d.VoiceStudioModel,
             VoiceStudioVoice = Str("VOICE_STUDIO_VOICE", d.VoiceStudioVoice),
@@ -398,7 +398,16 @@ public sealed record AppSettings
 
     public bool WebSearchConfigured => WebSearchTool.Length > 0;
 
-    public bool WhisperConfigured => WhisperUrl.Length > 0;
+    /// <summary>The LiteLLM proxy's root (<see cref="LiteLlmBaseUrl"/> without its « /v1 »).</summary>
+    public string LiteLlmRoot => LiteLlmBaseUrl.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? LiteLlmBaseUrl[..^3] : LiteLlmBaseUrl;
+
+    /// <summary>Where transcriptions go: <see cref="WhisperUrl"/>, or the LiteLLM proxy when it is empty.</summary>
+    public string WhisperEndpoint => WhisperUrl.Length > 0 ? WhisperUrl : LiteLlmBaseUrl;
+
+    /// <summary>Where the voice list is read from: <see cref="VoicesUrl"/>, or the LiteLLM proxy's root when it is empty.</summary>
+    public string VoicesEndpoint => VoicesUrl.Length > 0 ? VoicesUrl : LiteLlmRoot;
+
+    public bool WhisperConfigured => WhisperEndpoint.Length > 0;
 
     /// <summary>Speech goes through the LiteLLM endpoint, so it is configured when that endpoint is set.</summary>
     public bool VoiceStudioConfigured => LiteLlmBaseUrl.Length > 0;

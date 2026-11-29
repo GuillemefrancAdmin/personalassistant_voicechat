@@ -185,7 +185,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Voice = prefs.Voice ?? "";
         TtsChunkingId = prefs.Chunking;
         ReactivityId = prefs.Reactivity;
-        VoicesUrl = prefs.VoicesUrl ?? settings.VoicesUrl;
+        VoicesUrl = prefs.VoicesUrl ?? settings.VoicesEndpoint;
         Expressive = prefs.Expressive;
         Relay = prefs.Relay;
         WebSearch = prefs.WebSearch;
@@ -1048,7 +1048,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Where the voice list is read from: <c>VOICE_STUDIO_VOICES_URL</c>, or what an agent set with
     /// <c>voices_url</c>. Speech itself goes through the LiteLLM endpoint.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ConfigSummary))]
-    public partial string VoicesUrl { get; set; } = AppSettings.DefaultVoicesUrl;
+    public partial string VoicesUrl { get; set; } = "";
 
     /// <summary>The segmented « Réactivité » control: each button sets the id, and reading it keeps them exclusive.</summary>
     public bool IsRapide
@@ -2748,7 +2748,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             StorePersonal().ApplyTo(new UserPreferences
             {
-                VoicesUrl = VoicesUrl == Settings.VoicesUrl ? null : VoicesUrl, // only a change is remembered
+                VoicesUrl = VoicesUrl == Settings.VoicesEndpoint ? null : VoicesUrl, // only a change is remembered
                 MinimizeToTray = MinimizeToTray,
                 TrayNoticeShown = _trayNoticeShown,
                 VoiceCommands = VoiceCommandsEnabled,
