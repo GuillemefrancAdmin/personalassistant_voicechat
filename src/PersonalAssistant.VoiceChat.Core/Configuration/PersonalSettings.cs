@@ -1,0 +1,167 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace PersonalAssistant.VoiceChat.Core.Configuration;
+
+/// <summary>The remembered settings that belong to each person: the assistant's behaviour, not the window's layout.
+/// The guest's copy lives in <see cref="UserPreferences"/>; each recognised voice has its own in
+/// <see cref="ProfileSettingsStore"/>.</summary>
+public sealed record PersonalSettings
+{
+    public string? Voice { get; init; }
+    public string Chunking { get; init; } = TtsChunking.Sentences;
+    public string Reactivity { get; init; } = Reactif.Equilibre;
+    public bool Expressive { get; init; } = true;
+    public bool Relay { get; init; } = true;
+    public bool WebSearch { get; init; } = true;
+    public bool BrowsePages { get; init; } = true;
+    public bool AutoSearch { get; init; } = true;
+    public bool CiteMemory { get; init; } = true;
+    public bool Conversation { get; init; }
+    public bool Acknowledge { get; init; } = true;
+    public string Transcriber { get; init; } = "whisper";
+    public bool Face { get; init; } = true;
+    public string? FaceModelPath { get; init; }
+    public string FaceBuiltIn { get; init; } = "male";
+
+    public static PersonalSettings From(UserPreferences p) => new()
+    {
+        Voice = p.Voice, Chunking = p.Chunking, Reactivity = p.Reactivity, Expressive = p.Expressive, Relay = p.Relay,
+        WebSearch = p.WebSearch, BrowsePages = p.BrowsePages, AutoSearch = p.AutoSearch, CiteMemory = p.CiteMemory,
+        Conversation = p.Conversation, Acknowledge = p.Acknowledge, Transcriber = p.Transcriber, Face = p.Face,
+        FaceModelPath = p.FaceModelPath, FaceBuiltIn = p.FaceBuiltIn,
+    };
+
+    /// <summary>The preferences with these values in place of their per-person part.</summary>
+    public UserPreferences ApplyTo(UserPreferences p) => p with
+    {
+        Voice = Voice, Chunking = Chunking, Reactivity = Reactivity, Expressive = Expressive, Relay = Relay,
+        WebSearch = WebSearch, BrowsePages = BrowsePages, AutoSearch = AutoSearch, CiteMemory = CiteMemory,
+        Conversation = Conversation, Acknowledge = Acknowledge, Transcriber = Transcriber, Face = Face,
+        FaceModelPath = FaceModelPath, FaceBuiltIn = FaceBuiltIn,
+    };
+
+    /// <summary>Unknown chunking or reactivity values fall back to their defaults, as <see cref="UserPreferences.Load"/> does.</summary>
+    public PersonalSettings Sanitized() => this with
+    {
+        Chunking = TtsChunking.IsKnown(Chunking) ? Chunking : TtsChunking.Sentences,
+        Reactivity = Reactif.IsKnown(Reactivity) ? Reactivity : Reactif.Equilibre,
+    };
+}
+
+/// <summary>Each recognised voice's <see cref="PersonalSettings"/>, in <c>profiles.json</c> next to the preferences, keyed
+/// by the voice profile's id (never its name, so a rename keeps them). Writes are atomic; a file that cannot be read is
+/// set aside and every profile starts from a copy of the guest's settings. Safe to call from several threads.</summary>
+public sealed class ProfileSettingsStore
+{
+    public const string FileName = "profiles.json";
+    private const int FileVersion = 1;
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private readonly string _path;
+    private readonly object _lock = new();
+    private Dictionary<string, PersonalSettings> _byId = new(StringComparer.Ordinal);
+
+    public ProfileSettingsStore(string path)
+    {
+        _path = path;
+        Load();
+    }
+
+    /// <summary>The store that sits next to the preferences file.</summary>
+    public static string PathNextTo(string preferencesPath) =>
+        Path.Combine(Path.GetDirectoryName(preferencesPath) ?? "", FileName);
+
+    /// <summary>Set when the file could not be read and was set aside.</summary>
+    public string? BrokenFileMovedTo { get; private set; }
+
+    private sealed class FileModel
+    {
+        public int Version { get; set; } = FileVersion;
+        public Dictionary<string, PersonalSettings> Profiles { get; set; } = [];
+    }
+
+    private void Load()
+    {
+        if (!File.Exists(_path)) return;
+        try
+        {
+            var file = JsonSerializer.Deserialize<FileModel>(File.ReadAllText(_path), Json);
+            if (file?.Profiles is null) throw new JsonException("not a profile settings file");
+            _byId = file.Profiles
+                .Where(kv => kv.Value is not null)
+                .ToDictionary(kv => kv.Key, kv => kv.Value.Sanitized(), StringComparer.Ordinal);
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            try
+            {
+                var moved = $"{_path}.broken-{DateTime.Now:yyyyMMdd-HHmmss}";
+                File.Move(_path, moved, overwrite: true);
+                BrokenFileMovedTo = moved;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    public bool Has(string id)
+    {
+        lock (_lock) return _byId.ContainsKey(id);
+    }
+
+    public PersonalSettings? Get(string id)
+    {
+        lock (_lock) return _byId.GetValueOrDefault(id);
+    }
+
+    /// <summary>The person's settings; a person who has none yet gets a copy of <paramref name="guest"/>, saved at once.</summary>
+    public PersonalSettings GetOrCopy(string id, PersonalSettings guest)
+    {
+        lock (_lock)
+        {
+            if (_byId.TryGetValue(id, out var found)) return found;
+            _byId[id] = guest;
+            Save();
+            return guest;
+        }
+    }
+
+    public void Set(string id, PersonalSettings settings)
+    {
+        lock (_lock)
+        {
+            if (_byId.TryGetValue(id, out var old) && old == settings) return;
+            _byId[id] = settings;
+            Save();
+        }
+    }
+
+    public void Remove(string id)
+    {
+        lock (_lock)
+        {
+            if (_byId.Remove(id)) Save();
+        }
+    }
+
+    private void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            var tmp = _path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new FileModel { Profiles = _byId }, Json));
+            File.Move(tmp, _path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.WriteLine($"[profiles] {e.Message}");
+        }
+    }
+}

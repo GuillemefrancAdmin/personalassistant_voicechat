@@ -113,6 +113,8 @@ public static class SettingsCatalog
         new("OPENER_SEARCH_PROMPT", Prompts, "Introduction d'une recherche proposée", SettingKind.Prompt, s => s.OpenerSearchPrompt),
         new("SEARCH_DECIDE_PROMPT", Prompts, "Décider s'il faut chercher", SettingKind.Prompt, s => s.SearchDecidePrompt),
         new("SEARCH_REPLY_PROMPT", Prompts, "Comprendre « oui / non »", SettingKind.Prompt, s => s.SearchReplyPrompt),
+        new("REGISTRATION_REPLY_PROMPT", Prompts, "Comprendre les réponses d'inscription", SettingKind.Prompt, s => s.RegistrationReplyPrompt),
+        new("REGISTRATION_NAME_PROMPT", Prompts, "Trouver le prénom dit", SettingKind.Prompt, s => s.RegistrationNamePrompt),
         new("WEB_SEARCH_PROMPT", Prompts, "Réponse avec les résultats", SettingKind.Prompt, s => s.WebSearchPrompt),
         new("SPEAKER_GREET_PROMPT", Prompts, "Saluer la personne reconnue", SettingKind.Prompt, s => s.SpeakerGreetPrompt),
         new("SPEAKER_CONTEXT_PROMPT", Prompts, "Nommer la personne reconnue", SettingKind.Prompt, s => s.SpeakerContextPrompt),

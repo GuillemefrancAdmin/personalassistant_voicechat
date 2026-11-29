@@ -55,6 +55,10 @@ public interface IAssistantController
     /// <summary>Same as « Supprimer » on a voice, without the window's confirmation dialog.</summary>
     Task<IReadOnlyList<SpeakerInfo>> DeleteSpeakerAsync(string id, CancellationToken ct);
 
+    /// <summary>Makes a recognised voice the active profile (its settings come into force), or the guest when
+    /// <paramref name="id"/> is null or empty; refused for an unknown id.</summary>
+    Task<ControlState> SetActiveProfileAsync(string? id, CancellationToken ct);
+
     /// <summary>Adds a recognised voice from a first name and the three WAV recordings the window would record.</summary>
     Task<SpeakerInfo> EnrollSpeakerAsync(string name, IReadOnlyList<byte[]> wavs, CancellationToken ct);
 
@@ -154,6 +158,10 @@ public enum AudioInjection { Recording, Microphone }
 
 public sealed record ControlVoice(string Id, string Name);
 
+/// <summary>The registration open now: <see cref="Step"/> is "offer", "name", "confirm_name" or "sentence"; the name once
+/// heard, and the sentence to read at the "sentence" step (with its number out of three).</summary>
+public sealed record ControlRegistration(string Step, string? Name, string? Sentence, int? SentenceNumber);
+
 public sealed record ControlState
 {
     /// <summary>"transcribe" or "answer".</summary>
@@ -249,6 +257,15 @@ public sealed record ControlState
     public bool Enrolling { get; init; }
     /// <summary>Number of recognised voices.</summary>
     public int Speakers { get; init; }
+    /// <summary>The recognised voice whose settings are in force (its id and first name); both null for the guest.</summary>
+    public string? ActiveProfileId { get; init; }
+    public string? ActiveProfileName { get; init; }
+    /// <summary>« Proposer un profil aux nouvelles voix »: an unrecognised voice is offered a profile once per session.</summary>
+    public bool OfferProfiles { get; init; }
+    /// <summary>« Saluer au démarrage »: the assistant says a short introduction when the app has started.</summary>
+    public bool StartupGreeting { get; init; }
+    /// <summary>The registration offer or spoken enrolment that is open now; null when none is.</summary>
+    public ControlRegistration? Registration { get; init; }
     /// <summary>A « Vérifications » run is going (started by the window or by an agent).</summary>
     public bool ChecksRunning { get; init; }
     /// <summary>When the last check run finished, when there was one.</summary>
@@ -298,6 +315,8 @@ public sealed record ControlOptions
     public bool? WebSearch { get; init; }
     public bool? Conversation { get; init; }
     public bool? RecognizeSpeakers { get; init; }
+    public bool? OfferProfiles { get; init; }
+    public bool? StartupGreeting { get; init; }
     public bool? Expressive { get; init; }
     public bool? CiteMemory { get; init; }
     public bool? MinimizeToTray { get; init; }
@@ -336,8 +355,9 @@ public sealed record QuestionResult
 {
     public required string Id { get; init; }
     /// <summary>"completed", "failed", "replaced" (by a newer question), "stopped", "empty" (nothing
-    /// came back), "dropped" (microphone audio too short to be a question) or "echo" (the assistant's own voice,
-    /// heard over its answer).</summary>
+    /// came back), "dropped" (microphone audio too short to be a question), "echo" (the assistant's own voice,
+    /// heard over its answer) or "registration" (it was the reply to a voice registration that is open: <c>Answer</c> is what
+    /// the assistant said next, <c>Error</c> why a text reply was refused where the voice is needed).</summary>
     public required string Status { get; init; }
     public string? Question { get; init; }
     public string? Answer { get; init; }

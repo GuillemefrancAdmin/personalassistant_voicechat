@@ -396,6 +396,27 @@ public class SpeechQueueTests
     }
 
     [Fact]
+    public async Task A_voice_change_between_messages_never_changes_a_message_already_started()
+    {
+        var synth = new FakeSynth();
+        var voice = "male";
+        var q = new SpeechQueue(synth, new FakeScheduler(), () => voice);
+        var first = Msg("a");
+        q.Enqueue("Premier.", first);
+        await WaitUntil(() => synth.Calls.Count == 1);
+        voice = "female"; // another person is recognised: the next answer is theirs
+        q.Enqueue("Suite du premier.", first);
+        var second = Msg("b");
+        q.Enqueue("Pour Marie.", second);
+        await WaitUntil(() => synth.Calls.Count == 2);
+        synth.Get(0).Result.SetResult(Tone(100));
+        await WaitUntil(() => synth.Calls.Count == 3);
+        Assert.Equal("male", ByText(synth, "Premier.").Voice);
+        Assert.Equal("male", ByText(synth, "Suite du premier.").Voice);
+        Assert.Equal("female", ByText(synth, "Pour Marie.").Voice);
+    }
+
+    [Fact]
     public async Task Warm_up_ignores_errors_and_counts_nothing()
     {
         var synth = new FakeSynth();

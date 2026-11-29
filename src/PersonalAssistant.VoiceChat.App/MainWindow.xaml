@@ -313,6 +313,35 @@
                                    Foreground="{StaticResource TitleGradient}" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding VersionLabel}" Style="{StaticResource MonoLabel}" FontSize="9" Foreground="#99FB923C" Margin="0,3,0,0"
                                    ToolTip="{Binding VersionToolTip, Mode=OneTime}" AutomationProperties.Name="Version" />
+                        <!-- Whose settings are in force: the recognised voice, or « Invité » -->
+                        <Button Style="{StaticResource FlatButton}" HorizontalAlignment="Left" Padding="8,3" FontSize="11" Margin="0,8,0,0"
+                                Command="{Binding ToggleProfileMenuCommand}" AutomationProperties.Name="Profil actif"
+                                ToolTip="Qui parle : les réglages de cette personne sont utilisés (voix, réactivité, relais…). L'assistant change de profil tout seul quand il reconnaît une voix ; clique pour choisir sans parler.">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource NavIcon}" Width="18" Margin="0,0,6,0" FontSize="12" Text="&#xE77B;" />
+                                <TextBlock Text="{Binding ActiveProfileLabel}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Border Visibility="{Binding ProfileMenuOpen, Converter={StaticResource Visible}}" Background="#0AFFFFFF" BorderBrush="{StaticResource Hairline}"
+                                BorderThickness="1" CornerRadius="9" Padding="4" Margin="0,6,0,0">
+                            <StackPanel>
+                                <Button Style="{StaticResource NavItem}" Padding="8,5" Margin="0" Command="{Binding SetActiveProfileCommand}" CommandParameter=""
+                                        AutomationProperties.Name="Invité" ToolTip="Sans profil : les réglages de l'ordinateur">
+                                    <TextBlock Text="Invité" FontSize="12" />
+                                </Button>
+                                <ItemsControl ItemsSource="{Binding ProfileChoices}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:SpeakerProfileViewModel}">
+                                            <Button Style="{StaticResource NavItem}" Padding="8,5" Margin="0" AutomationProperties.Name="{Binding Name}"
+                                                    Command="{Binding DataContext.SetActiveProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding Id}">
+                                                <TextBlock Text="{Binding Name}" FontSize="12" />
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </DockPanel>
 
@@ -460,6 +489,8 @@
                     <!-- Réglages: the options (the mode is chosen at the top of the centre pane) -->
                     <ScrollViewer Visibility="{Binding SettingsActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="0,0,4,12">
+                            <TextBlock Text="{Binding SettingsOwnerLabel}" FontSize="12" Foreground="{StaticResource BlueSoft}" Margin="6,6,0,0" TextWrapping="Wrap"
+                                       ToolTip="Ces réglages sont ceux de la personne active : la voix, la réactivité, le relais, la recherche web, la conversation, l'accusé, la transcription et le visage lui sont propres. Les autres (mains libres, panneaux, commandes vocales, serveur…) sont communs à l'ordinateur." />
                             <StackPanel Margin="0,0,0,6">
                                 <TextBlock Text="Écoute" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
                                 <Border Style="{StaticResource SettingsGroup}">
@@ -499,6 +530,11 @@
                                     <CheckBox Content="Reconnaître les voix" IsChecked="{Binding RecognizeSpeakers}" Style="{StaticResource SideCheck}"
                                               Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
                                               ToolTip="L'assistant reconnaît ta voix (parmi celles enregistrées dans les réglages, « Voix reconnues ») et t'appelle par ton prénom : en début de conversation et quand la personne change. Une voix inconnue reçoit quand même une réponse, sans prénom. Les empreintes vocales restent sur cet ordinateur." />
+                                    <CheckBox Content="Proposer un profil aux nouvelles voix" IsChecked="{Binding OfferProfiles}" Style="{StaticResource SideCheck}"
+                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
+                                              ToolTip="Quand une voix que l'assistant ne reconnaît pas pose une question, il y répond puis propose (à voix haute) de créer un profil : il demande le prénom, puis la personne lit trois phrases. Une fois par session ; « non » arrête jusqu'au prochain démarrage. Les réglages sont ensuite mémorisés pour cette personne. Commun à l'ordinateur." />
+                                    <CheckBox Content="Saluer au démarrage" IsChecked="{Binding StartupGreeting}" Style="{StaticResource SideCheck}"
+                                              ToolTip="Au démarrage, l'assistant dit une courte phrase d'introduction (« Bonsoir, je suis là. Dis-moi ce que je peux faire pour toi. ») : ta première réponse permet de te reconnaître. Rien n'est dit après un redémarrage depuis Serveur ni si la voix est indisponible. Commun à l'ordinateur." />
                                     <CheckBox Content="Transcription Whisper" IsChecked="{Binding UseWhisper}" Style="{StaticResource SideCheck}"
                                               IsEnabled="{Binding WhisperAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding WhisperTooltip}" />
                                     </StackPanel>
@@ -1142,6 +1178,37 @@
             </Border>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel VerticalAlignment="Center" MaxWidth="580" Margin="28">
+                    <!-- Spoken registration of a new voice: the offer, the name, the sentences to read -->
+                    <Border Visibility="{Binding RegistrationOpen, Converter={StaticResource Visible}}" Background="#1A2563EB" BorderBrush="#402563EB"
+                            BorderThickness="1" CornerRadius="14" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Création d'un profil">
+                        <StackPanel>
+                            <TextBlock Text="{Binding RegistrationTitle}" FontFamily="{StaticResource Display}" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding RegistrationSentence}" FontFamily="{StaticResource Serif}" FontSize="18" TextWrapping="Wrap"
+                                       Foreground="{StaticResource Text}" Margin="0,10,0,0"
+                                       Visibility="{Binding RegistrationIsReading, Converter={StaticResource Visible}}" />
+                            <TextBlock Text="{Binding RegistrationSaid}" FontSize="12" Foreground="#99EDE9E4" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Visibility="{Binding HasRegistrationSaid, Converter={StaticResource Visible}}" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Créer un profil" Command="{Binding AcceptRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding RegistrationIsOffer, Converter={StaticResource Visible}}"
+                                        ToolTip="Même chose que dire « oui » : l'assistant te demande ton prénom, puis tu lis trois phrases" />
+                                <Button Content="Plus tard" Command="{Binding DeclineRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding RegistrationIsOffer, Converter={StaticResource Visible}}"
+                                        ToolTip="Ne plus proposer jusqu'au prochain démarrage de l'application" />
+                                <Button Content="Ne plus demander" Command="{Binding NeverRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding RegistrationIsOffer, Converter={StaticResource Visible}}"
+                                        ToolTip="Ne plus jamais proposer de créer un profil (réglable dans Réglages, « Proposer un profil aux nouvelles voix »)" />
+                                <Button Content="Oui" Command="{Binding AcceptRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding RegistrationIsConfirm, Converter={StaticResource Visible}}" />
+                                <Button Content="Non" Command="{Binding DeclineRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding RegistrationIsConfirm, Converter={StaticResource Visible}}" />
+                                <Button Content="Annuler" Command="{Binding CancelRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding RegistrationCanCancel, Converter={StaticResource Visible}}"
+                                        ToolTip="Abandonner la création du profil : rien n'est enregistré" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                     <!-- Configuration errors -->
                     <Border Visibility="{Binding HasSettingsErrors, Converter={StaticResource Visible}}" Background="#1AEF4444" BorderBrush="#40EF4444"
                             BorderThickness="1" CornerRadius="10" Padding="18,12" Margin="0,0,0,24">

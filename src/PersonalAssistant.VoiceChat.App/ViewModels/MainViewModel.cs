@@ -181,6 +181,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         WebView = new WebViewViewModel(Post, (type, data) => Report(type, data));
         WebView.PropertyChanged += OnWebViewPropertyChanged;
         var prefs = UserPreferences.Load(preferencesPath);
+        InitProfiles(prefs, preferencesPath);
         Voice = prefs.Voice ?? "";
         TtsChunkingId = prefs.Chunking;
         ReactivityId = prefs.Reactivity;
@@ -1630,6 +1631,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // The model and the profile file are loaded now: show the voices.
         _speakersLoaded = true;
         Post(RefreshSpeakerProfiles);
+        var voiceReady = run.Steps.Any(s => s.Id.StartsWith(CheckIds.Voice, StringComparison.Ordinal) && s.Ok);
+        Post(() => GreetAtStartup(voiceReady));
     }
 
     // ---- Voix reconnues -----------------------------------------------------------------
@@ -1643,6 +1646,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SpeakerProfiles.Clear();
         foreach (var p in _speakers.Store?.Profiles ?? [])
             SpeakerProfiles.Add(new SpeakerProfileViewModel(p.Id, p.Name, this));
+        OnPropertyChanged(nameof(ActiveProfileName));
+        OnPropertyChanged(nameof(ActiveProfileLabel));
+        OnPropertyChanged(nameof(SettingsOwnerLabel));
     }
 
     /// <summary>"Ajouter une voix": first name, then three sentences. Hands-free listening is paused meanwhile.</summary>
@@ -1737,8 +1743,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 EnrollMessage = "Un enregistrement était trop court : recommence les trois phrases.";
                 return;
             }
-            AppLog.Write($"voice profile added: {result.Profile!.Name}");
-            RefreshSpeakerProfiles();
+            AddEnrolledVoice(result.Profile!, "window");
             EndEnrollment();
         }
         catch (SpeakerProfileException e)
@@ -1792,6 +1797,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _speakers.Store!.Delete(id);
             if (_previousSpeakerId == id) _previousSpeakerId = null;
+            ForgetProfileSettings(id);
             Report("speakers_changed");
         }
         catch (SpeakerProfileException e)
@@ -1823,9 +1829,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var result = await Task.Run(() => _speakers.Enroll(clean, wavs));
             if (result.TooShort.Count > 0 || result.Profile is null)
                 return (null, $"Recording(s) {string.Join(", ", result.TooShort.Select(i => i + 1))} too short.");
-            AppLog.Write($"voice profile added (control): {result.Profile.Name}");
-            RefreshSpeakerProfiles();
-            Report("speakers_changed");
+            AddEnrolledVoice(result.Profile, "control");
             return (result.Profile.Id, null);
         }
         catch (SpeakerProfileException e)
@@ -2424,6 +2428,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task ProcessAsync(List<float[]>? frames, int sampleRate, string? textQuestion, long stopTimestamp, ControlQuestion? control,
         Task<CompletionResult>? transcript = null)
     {
+        // While a voice registration is open the next question is the person's reply to it (an ordinary question goes on).
+        if (_registration.IsOpen && Mode == PipelineMode.Answer)
+        {
+            var (taken, started) = await HandleRegistrationInputAsync(frames, sampleRate, textQuestion, control, transcript);
+            if (taken) return;
+            transcript = started;
+        }
         // A newer question while the last answer is still being read aloud (or paused): the conversation keeps what was
         // heard of it. Before this question takes its history; once only (a barge-in already did it before stopping).
         if (_speech.IsSpeaking || AnswerPaused || _pausedByBargeIn)
@@ -2493,6 +2504,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 WebView = ShowWebView,
                 Whisper = UseWhisper,
                 Transcript = transcript,
+                // A recognised person other than the active profile answers with their own settings.
+                SettingsFor = who => ProfileSettingsFor(who) is { } s
+                    ? s with { Expressive = speak && s.Expressive, BrowsePages = s.BrowsePages && BrowserAvailable }
+                    : null,
             };
             if (textQuestion is null)
             {
@@ -2520,6 +2535,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         break;
                     case SpeakerIdentified who:
                         speaker = who.Result;
+                        if (who.Result.Id is { } speakerId && mode == PipelineMode.Answer) ApplyProfile(speakerId, "voice");
                         Report("speaker", new { id = msg.Id, name = who.Result.Known ? who.Result.Name : null, score = who.Result.Score, skipped = who.Result.Skipped, error = who.Result.Error });
                         AppLog.Write($"speaker: {(who.Result.Known ? who.Result.Name : "unknown")} score={who.Result.Score} skipped={who.Result.Skipped} error={who.Result.Error} in {who.Result.Ms} ms");
                         break;
@@ -2609,6 +2625,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 // became current while this answer was being made.
                 if (mode == PipelineMode.Answer && ask.Generation == _conversation.Generation)
                     _previousSpeakerId = SpeakerTracking.Next(_previousSpeakerId, speaker);
+                if (mode == PipelineMode.Answer && !answerState.Interrupted && ShouldOfferRegistration(speaker, request.AudioMs, textQuestion is null))
+                    _ = OfferRegistrationWhenQuietAsync(msg.Id);
                 var entry = mode == PipelineMode.Answer
                     ? new SavedEntry
                     {
@@ -2714,38 +2732,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _saveTimer.Stop();
         try
         {
-            new UserPreferences
+            StorePersonal().ApplyTo(new UserPreferences
             {
-                Voice = string.IsNullOrEmpty(Voice) ? null : Voice,
-                Chunking = TtsChunkingId,
-                Reactivity = ReactivityId,
                 VoicesUrl = VoicesUrl == Settings.VoicesUrl ? null : VoicesUrl, // only a change is remembered
-                Expressive = Expressive,
-                Relay = Relay,
-                WebSearch = WebSearch,
-                CiteMemory = CiteMemory,
-                Acknowledge = AcknowledgeEnabled,
                 MinimizeToTray = MinimizeToTray,
                 TrayNoticeShown = _trayNoticeShown,
-                BrowsePages = BrowsePages,
                 VoiceCommands = VoiceCommandsEnabled,
-                AutoSearch = AutoSearch,
-                Transcriber = UseWhisper ? Transcribers.Whisper : Transcribers.Gemma,
                 ShowWebView = ShowWebView,
-                Conversation = ConversationEnabled,
                 RecognizeSpeakers = RecognizeSpeakers,
+                OfferProfiles = OfferProfiles,
+                StartupGreeting = StartupGreeting,
+                LastGreeting = _lastGreeting,
                 HandsFree = HandsFree,
                 LiveEnabled = LiveEnabled,
-                Face = FaceEnabled,
-                FaceModelPath = _faceModelPath,
-                FaceBuiltIn = _builtInHead,
                 ListPaneWidth = Math.Round(ListPaneWidth),
                 WebViewHeight = Math.Round(WebViewHeight),
                 SideView = SideView,
                 SideBarOpen = SideBarOpen,
                 HistoryPaneWidth = Math.Round(HistoryPaneWidth),
                 HistoryOpen = HistoryOpen,
-            }.Save(_preferencesPath);
+            }).Save(_preferencesPath);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

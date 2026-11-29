@@ -1,0 +1,134 @@
+# Spec Delta
+
+## Purpose
+
+Gives each person whose voice the app recognises their own assistant settings, remembered between runs, and switches to them when that person speaks, while the window and the computer's own choices stay shared.
+
+## ADDED Requirements
+
+### Requirement: Per-person settings
+These remembered settings SHALL belong to each person:
+- voice, Découpage, Réactivité, expressions;
+- relay, web search, page reading, automatic search, memory citations;
+- conversation mode, acknowledgement, transcription;
+- the face, its avatar file and its built-in head.
+
+#### Scenario: Each person's voice
+- **WHEN** François has chosen a male voice and Marie a female voice, and Marie asks a question right after François
+- **THEN** François's answer is read with the male voice and Marie's with the female voice
+
+### Requirement: Shared settings
+All other remembered settings SHALL stay shared by the computer: window layout, hands-free, live preview, notification area, voice list address, voice commands, speaker recognition, the registration offer, and the server settings.
+
+#### Scenario: Layout is shared
+- **WHEN** François widens the side bar and then Marie becomes the active profile
+- **THEN** the side bar keeps the width François gave it
+
+### Requirement: Active profile
+At any time the app SHALL have one active profile: a recognised person, or the guest. The window SHALL show the active profile's first name, or « Invité », and the settings it shows SHALL be the active profile's settings.
+
+#### Scenario: Shown in the window
+- **WHEN** Marie's profile is active
+- **THEN** the window shows « Marie » as the active profile, and Réglages shows Marie's settings
+
+### Requirement: Guest settings
+The guest SHALL use the computer's own settings, which are the settings remembered before this capability existed. At start the active profile SHALL be the guest. When no voice profile exists, or speaker recognition is off, the app SHALL behave exactly as before this capability.
+
+#### Scenario: First start after the update
+- **WHEN** the app starts for the first time after the update, with preferences remembered from before
+- **THEN** the guest is active and every setting is as it was before the update
+
+#### Scenario: No voice profile
+- **WHEN** no voice profile exists and the user changes the voice
+- **THEN** the change is remembered for the guest, as before this capability
+
+### Requirement: Switch on a recognised voice
+When the speaker of a Répondre recording is recognised as a person other than the active profile, that person SHALL become the active profile before their answer is produced. Their answer SHALL then use their settings. An unknown speaker, a recording too short to identify, or a recognition that failed or timed out SHALL leave the active profile unchanged.
+
+#### Scenario: First question after launch
+- **WHEN** the app has just started with the guest active, and François, who has a voice profile, asks a question
+- **THEN** François becomes the active profile, and the answer uses his voice and his relay and web search choices
+
+#### Scenario: Speaker changes
+- **WHEN** François is active and Marie asks a question
+- **THEN** Marie becomes the active profile and her answer uses her settings
+
+#### Scenario: Short reply keeps the profile
+- **WHEN** Marie is active and someone answers « Oui » to a search confirmation
+- **THEN** Marie stays the active profile
+
+#### Scenario: Unknown visitor
+- **WHEN** François is active and a visitor without a profile asks a question
+- **THEN** François stays the active profile and the answer uses his settings
+
+### Requirement: Settings in use at a switch
+A switch SHALL NOT change an answer already being produced or spoken. If a per-person setting cannot change while busy, the new profile's value SHALL apply as soon as it can.
+
+#### Scenario: Switch while the previous answer is spoken
+- **WHEN** François's answer is still being read aloud and Marie's next question switches the profile
+- **THEN** the rest of François's answer keeps his voice, and Marie's answer uses hers
+
+### Requirement: Changes go to the active profile
+Changing a per-person setting, in the window or through the control point, SHALL change it for the active profile only, and it SHALL be remembered for that profile between runs. Changing a shared setting SHALL change it for everyone.
+
+#### Scenario: Marie turns relay off
+- **WHEN** Marie is active and turns relay off, then François becomes active
+- **THEN** relay is on for François, and when Marie becomes active again relay is off
+
+### Requirement: New profile settings
+A newly enrolled voice SHALL start with a copy of the settings in force when it is created. A voice profile that has no settings yet, such as one enrolled before this capability or by the other app, SHALL get a copy of the guest settings the first time it becomes active.
+
+#### Scenario: Enrolled earlier
+- **WHEN** François's voice was enrolled before the update and he is recognised for the first time after it
+- **THEN** François becomes active with a copy of the guest settings, and later changes he makes stay his own
+
+### Requirement: Choose the profile by hand
+The user SHALL be able to choose the active profile in the window, from the recognised voices and « Invité », without speaking. It SHALL take effect as a switch on a recognised voice does.
+
+#### Scenario: Pick Marie
+- **WHEN** the user picks « Marie » in the active profile menu
+- **THEN** Marie becomes the active profile and Réglages shows her settings
+
+### Requirement: Spoken greeting at launch
+When the app has started and its voice is ready, the assistant SHALL say one short introduction sentence in the guest's voice, once per launch. It SHALL greet by the time of day (« Bonjour » before 18 h, « Bonsoir » after), invite the person to speak, and vary between launches, never repeating the previous phrase. It SHALL NOT be said after a restart the app made itself, nor when speech is unavailable.
+
+#### Scenario: Evening launch
+- **WHEN** the user starts the app at 20 h and the voice is ready
+- **THEN** the assistant says a sentence such as « Bonsoir, je suis là. Dis-moi ce que je peux faire pour toi. », and nothing is added to the history
+
+#### Scenario: First reply identifies the speaker
+- **WHEN** François answers the greeting with a question
+- **THEN** François becomes the active profile and his answer greets him by name
+
+#### Scenario: Restart from Serveur
+- **WHEN** the user clicks « Redémarrer » in Serveur
+- **THEN** the new copy of the app starts without saying the greeting
+
+#### Scenario: Voice server down
+- **WHEN** Voice Studio cannot be reached at launch
+- **THEN** no greeting is said, the app starts normally, and the log notes that the greeting was skipped
+
+### Requirement: Greeting option
+Réglages SHALL have a « Saluer au démarrage » option, on by default, shared by the computer and remembered between runs. When it is off, nothing is said at launch.
+
+#### Scenario: Turned off
+- **WHEN** the user turns « Saluer au démarrage » off and restarts the app
+- **THEN** the app starts silently
+
+### Requirement: Greeting does not block listening
+With Mains libres on, listening SHALL start at launch as before. The assistant's own greeting SHALL NOT be taken as a question, and speaking over it SHALL stop it, as speaking over an answer does.
+
+#### Scenario: User talks over the greeting
+- **WHEN** the user starts asking a question while the greeting is being said
+- **THEN** the greeting stops and the question is answered
+
+### Requirement: Profile settings storage
+Each profile's settings SHALL be stored locally, next to the computer's preferences, keyed by the voice profile's id, never by first name, so a rename keeps them. They SHALL NOT be sent to any service. An unreadable settings file SHALL fall back to the guest settings without stopping the app.
+
+#### Scenario: Rename keeps the settings
+- **WHEN** « François » is renamed « Frank »
+- **THEN** Frank keeps François's settings
+
+#### Scenario: Remembered between runs
+- **WHEN** Marie set the reactivity to « Rapide », the app restarts, and Marie asks a question
+- **THEN** her answer is produced with « Rapide »

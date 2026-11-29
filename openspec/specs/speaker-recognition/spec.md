@@ -32,7 +32,7 @@ The app SHALL keep any number of profiles. A first name SHALL be 1 to 40 charact
 - **THEN** the app refuses it and says that the name is already used
 
 ### Requirement: Profile management
-The user SHALL be able to rename a profile and to delete it. Deleting SHALL ask for confirmation and SHALL remove the profile's voice print from storage.
+The user SHALL be able to rename a profile and to delete it. Deleting SHALL ask for confirmation and SHALL remove the profile's voice print from storage, together with that person's remembered settings. If the deleted profile was the active profile, the guest SHALL become active.
 
 #### Scenario: Rename
 - **WHEN** the user renames « François » to « Frank »
@@ -41,6 +41,10 @@ The user SHALL be able to rename a profile and to delete it. Deleting SHALL ask 
 #### Scenario: Delete
 - **WHEN** the user deletes « Marie » and confirms
 - **THEN** her profile is gone from the list and from the profile file, and her voice is no longer recognised
+
+#### Scenario: Delete the active profile
+- **WHEN** Marie is the active profile and the user deletes her voice and confirms
+- **THEN** her remembered settings are removed and the guest becomes the active profile
 
 ### Requirement: Local storage of voice prints
 Voice profiles SHALL be stored in one local file that holds, for each profile, its first name and voice print, and no audio. Recordings, voice prints and scores SHALL NOT be sent to LiteLLM, Voice Studio, the web search or any other service. Only the recognised first name SHALL reach the models. Both apps SHALL read and write the same file format.
@@ -125,3 +129,10 @@ An answer whose speaker is known SHALL show the first name next to its question 
 #### Scenario: Card shows the speaker
 - **WHEN** Marie's question has been answered
 - **THEN** the history card shows « Marie » next to the question and the stats show her score and the recognition time
+
+### Requirement: Identification chooses the active profile
+A recognised speaker SHALL become the active profile, as described by the user-profiles capability. How the name is said, and when the greeting happens, SHALL NOT change.
+
+#### Scenario: Recognised and greeted
+- **WHEN** François asks his first question after the app starts
+- **THEN** François becomes the active profile, and the answer greets him by name as before

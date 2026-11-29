@@ -46,7 +46,16 @@ internal sealed class FakeController : IAssistantController
         State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, MinimizeToTray = options.MinimizeToTray ?? State.MinimizeToTray, Acknowledge = options.Acknowledge ?? State.Acknowledge, BrowsePages = options.BrowsePages ?? State.BrowsePages,
             AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView,
             VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription,
-            Reactivity = options.Reactivity ?? State.Reactivity, VoicesUrl = options.VoicesUrl ?? State.VoicesUrl };
+            Reactivity = options.Reactivity ?? State.Reactivity, VoicesUrl = options.VoicesUrl ?? State.VoicesUrl,
+            OfferProfiles = options.OfferProfiles ?? State.OfferProfiles, StartupGreeting = options.StartupGreeting ?? State.StartupGreeting };
+        return Task.FromResult(State);
+    }
+
+    public Task<ControlState> SetActiveProfileAsync(string? id, CancellationToken ct)
+    {
+        Calls.Add("profile:" + (id ?? "guest"));
+        if (id is not null && SpeakerList.All(x => x.Id != id)) throw new ControlException($"No voice has the id \"{id}\".");
+        State = State with { ActiveProfileId = id, ActiveProfileName = id is null ? null : SpeakerList.First(x => x.Id == id).Name };
         return Task.FromResult(State);
     }
 
@@ -433,7 +442,7 @@ public sealed class ControlServerTests : IAsyncLifetime
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
         Assert.Equal(["ask_audio", "ask_text", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
             "hide_web_view", "hide_window", "list_commands", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "quit", "record", "refresh_voices",
-            "rename_speaker", "replay", "restart", "run_checks", "run_command", "set_options", "set_server_settings", "show_window", "stop", "train_command", "turn_head"], names);
+            "rename_speaker", "replay", "restart", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "show_window", "stop", "train_command", "turn_head"], names);
     }
 
     [Fact]
@@ -688,6 +697,58 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.DoesNotContain("delete-speaker:s2", _app.Calls);
         await client.CallToolAsync("delete_speaker", new Dictionary<string, object?> { ["id"] = "s2", ["confirm"] = true });
         Assert.Contains("delete-speaker:s2", _app.Calls);
+    }
+
+    [Fact]
+    public async Task The_active_profile_is_chosen_by_id_or_back_to_the_guest()
+    {
+        await using var client = await Connect();
+        var set = Json(await client.CallToolAsync("set_active_profile", new Dictionary<string, object?> { ["id"] = "s1" }));
+        Assert.Equal("s1", set.GetProperty("activeProfileId").GetString());
+        Assert.Equal("Marie", set.GetProperty("activeProfileName").GetString());
+        Assert.Contains("profile:s1", _app.Calls);
+
+        var state = Json(await client.CallToolAsync("get_state"));
+        Assert.Equal("s1", state.GetProperty("activeProfileId").GetString());
+
+        var guest = Json(await client.CallToolAsync("set_active_profile"));
+        Assert.False(guest.TryGetProperty("activeProfileId", out var none) && none.ValueKind != JsonValueKind.Null); // a null is left out
+        Assert.Contains("profile:guest", _app.Calls);
+    }
+
+    [Fact]
+    public async Task The_open_registration_is_in_the_state()
+    {
+        await using var client = await Connect();
+        Assert.False(Json(await client.CallToolAsync("get_state")).TryGetProperty("registration", out var closed) && closed.ValueKind != JsonValueKind.Null);
+        _app.State = _app.State with { Registration = new ControlRegistration("sentence", "Marie", "Un.", 1) };
+        var registration = Json(await client.CallToolAsync("get_state")).GetProperty("registration");
+        Assert.Equal("sentence", registration.GetProperty("step").GetString());
+        Assert.Equal("Marie", registration.GetProperty("name").GetString());
+        Assert.Equal("Un.", registration.GetProperty("sentence").GetString());
+        Assert.Equal(1, registration.GetProperty("sentenceNumber").GetInt32());
+    }
+
+    [Fact]
+    public async Task An_unknown_profile_id_is_refused_naming_it()
+    {
+        await using var client = await Connect();
+        var bad = await client.CallToolAsync("set_active_profile", new Dictionary<string, object?> { ["id"] = "nope" });
+        Assert.True(bad.IsError);
+        Assert.Contains("nope", Text(bad));
+    }
+
+    [Fact]
+    public async Task The_registration_offer_and_the_startup_greeting_are_options()
+    {
+        Assert.Contains("offer_profiles", ControlTools.OptionNames);
+        Assert.Contains("startup_greeting", ControlTools.OptionNames);
+        await using var client = await Connect();
+        var state = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["offer_profiles"] = false, ["startup_greeting"] = false }));
+        Assert.False(_app.LastOptions!.OfferProfiles);
+        Assert.False(_app.LastOptions.StartupGreeting);
+        Assert.False(state.GetProperty("offerProfiles").GetBoolean());
+        Assert.False(state.GetProperty("startupGreeting").GetBoolean());
     }
 
     [Fact]
