@@ -510,3 +510,47 @@ LiteLLM proxy, a failed check SHALL name the proxy's answer, and `get_state` SHA
 - **WHEN** an agent runs the checks while the proxy answers but cannot reach the synthesis service
 - **THEN** the voice check fails with the proxy's message, `checksFailed` counts it, and its name is in
   `checksFailedNames`
+
+### Requirement: Acknowledgement setting reachable by an agent
+« Accusé de réception » SHALL be readable in `get_state` as `acknowledge` (true/false) and changeable with `set_options acknowledge`, on the same code path as the window's toggle, and remembered the same way.
+
+#### Scenario: Agent turns it off
+- **WHEN** an agent calls `set_options` with `acknowledge: false`
+- **THEN** the window's toggle is off, `get_state` reports `"acknowledge": false`, and the next hands-free question plays no acknowledgement
+
+#### Scenario: Bad value refused
+- **WHEN** an agent calls `set_options` with `acknowledge: "souvent"`
+- **THEN** the call fails (not a boolean) and the setting is unchanged
+
+### Requirement: Turn-taking reported to an agent
+`get_state` SHALL report `echoGainDb` (the learned echo estimate, absent when unknown). The event stream SHALL send `speech_rejected_echo` (with the heard text) when a recording is dropped as echo, `pause_adjusted` (with `reason` `finished` or `continues` and the pause in ms) when an early transcript changes the pause, and `acknowledged` (with the phrase) when an acknowledgement plays.
+
+#### Scenario: Agent follows an echo rejection
+- **WHEN** the assistant hears its own voice and drops the recording
+- **THEN** an agent following events receives `speech_rejected_echo` with the transcript, and no `question` event
+
+#### Scenario: Agent follows a shortened pause
+- **WHEN** an early transcript ends in a finished sentence
+- **THEN** an agent receives `pause_adjusted` with `reason: "finished"` before `speech_ended`
+
+### Requirement: Show, hide and quit the window
+An agent SHALL be able to show and activate the window (`show_window`), hide it to the notification area (`hide_window`, even when the setting is off), and quit the app (`quit`), on the same code paths as the notification-area menu. `quit` SHALL be refused unless it is called with `confirm: true`.
+
+#### Scenario: Agent brings the window back
+- **WHEN** the window is hidden and an agent calls `show_window`
+- **THEN** the window comes back in front and `get_state` reports `"windowVisible": true`
+
+#### Scenario: Quit without confirmation refused
+- **WHEN** an agent calls `quit` without `confirm: true`
+- **THEN** the call fails naming `confirm`, and the app keeps running
+
+#### Scenario: Quit confirmed
+- **WHEN** an agent calls `quit` with `confirm: true`
+- **THEN** the call answers first, then the app ends as with « Quitter »
+
+### Requirement: Notification-area option and window state
+`get_state` SHALL report `windowVisible` and `minimizeToTray`. `set_options minimize_to_tray` SHALL change « Réduire dans la zone de notification » on the same code path as the window, remembered the same way.
+
+#### Scenario: Agent turns the setting off
+- **WHEN** an agent calls `set_options` with `minimize_to_tray: false`
+- **THEN** `get_state` reports `"minimizeToTray": false`, the Réglages option is off, and closing the window quits the app
