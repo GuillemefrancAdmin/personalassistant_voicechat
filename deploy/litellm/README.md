@@ -22,6 +22,17 @@ still says `voicestudio_params: forwarding Voice Studio fields` and that `test_s
 « receives language and seed » check. If the internal moved, the callback stays out of the way and speech works
 without those fields.
 
+## Voice list (`GET /v1/audio/voices`)
+
+LiteLLM has no route for Voice Studio's voice list, so the same callback adds a read-only `GET /v1/audio/voices`
+(and `/audio/voices`) to the proxy (2026-11-29). It checks the LiteLLM key like any route, then forwards to Voice Studio
+(`VOICESTUDIO_API_BASE`, default `http://host.docker.internal:3900`) with `VOICESTUDIO_API_KEY`. The app then talks
+only to LiteLLM: `VOICE_STUDIO_VOICES_URL` and `WHISPER_URL` stay empty. A virtual key needs the route in its
+`allowed_routes` (the app's key: `["llm_api_routes", "/v1/audio/voices", "/audio/voices"]`, set with `/key/update`);
+otherwise the proxy answers 403. `pass_through_endpoints` with `auth: true` was not used: giving a key access to a
+pass-through route needs LiteLLM Enterprise. Check after a LiteLLM upgrade: the proxy log says
+`voicestudio_params: voice list at GET /v1/audio/voices`.
+
 ## Mem0 memory sources (headers)
 
 `mem0_guard_callback.py` in that folder reports the long-term memories it gave the model, so the app can show them

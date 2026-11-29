@@ -52,14 +52,14 @@ The settings panel SHALL let the user turn live transcription on or off. The tog
 - **THEN** no preview requests are made during that recording
 
 ### Requirement: Choice of transcriber
-The « Transcription Whisper » option (remembered, on by default) SHALL send each recording through the LiteLLM proxy at `WHISPER_URL` (`/audio/transcriptions`, with `WHISPER_MODEL`, default the LiteLLM model `whisper`, `WHISPER_LANGUAGE` and temperature 0), which forwards it to faster-whisper, instead of Gemma: the transcript in Transcrire, live preview included, and the question in Répondre. With no `WHISPER_API_KEY`, the request SHALL carry the LiteLLM key when `WHISPER_URL` is `LITELLM_BASE_URL`, and no key otherwise. Gemma SHALL still write answers. When the option is off, or `WHISPER_URL` is empty, Gemma SHALL transcribe as before. A transcript that is only one of Whisper's stock sentences for silence SHALL be treated as empty. The stats SHALL name the engine that transcribed.
+The « Transcription Whisper » option (remembered, on by default) SHALL send each recording to `/audio/transcriptions` instead of Gemma: through `LITELLM_BASE_URL` when `WHISPER_URL` is empty (the default), or at `WHISPER_URL`. It carries `WHISPER_MODEL`, `WHISPER_LANGUAGE` and temperature 0. With no `WHISPER_API_KEY`, the LiteLLM key SHALL go only to the proxy. Gemma SHALL still answer, and SHALL transcribe when the option is off. Whisper's stock silence sentences SHALL count as empty.
 
 #### Scenario: Dictation with Whisper
-- **WHEN** the option is on, `WHISPER_URL` is set and the user records in Transcrire
+- **WHEN** the option is on, `WHISPER_URL` is empty and the user records in Transcrire
 - **THEN** the transcript comes from Whisper through LiteLLM, Gemma receives no request, and the stats show « Moteur : Whisper »
 
 #### Scenario: LiteLLM key reused
-- **WHEN** `WHISPER_URL` equals `LITELLM_BASE_URL` and `WHISPER_API_KEY` is empty
+- **WHEN** `WHISPER_URL` is empty or equals `LITELLM_BASE_URL`, and `WHISPER_API_KEY` is empty
 - **THEN** the transcription request carries the LiteLLM key
 
 #### Scenario: No key to another server
@@ -71,7 +71,7 @@ The « Transcription Whisper » option (remembered, on by default) SHALL send ea
 - **THEN** the question shown is Whisper's transcript and Gemma answers it from that text
 
 #### Scenario: Gemma kept
-- **WHEN** the option is off, or `WHISPER_URL` is empty
+- **WHEN** the option is off
 - **THEN** Gemma transcribes the recording, as before
 
 #### Scenario: Invented sentence on silence

@@ -20,7 +20,7 @@ public interface ISpeechToText
 /// (faster-whisper behind speaches, see deploy/whisper).</summary>
 public sealed class WhisperClient(HttpClient http, AppSettings settings) : ISpeechToText
 {
-    private Uri Endpoint => new($"{settings.WhisperUrl.TrimEnd('/')}/audio/transcriptions");
+    private Uri Endpoint => new($"{settings.WhisperEndpoint.TrimEnd('/')}/audio/transcriptions");
 
     public async Task<CompletionResult> TranscribeAsync(byte[] wav, CancellationToken ct)
     {

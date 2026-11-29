@@ -42,7 +42,7 @@ public class VoiceStudioClientTests
         Assert.Equal("Narrateur (French)", list.Voices[0].Display);
         Assert.Equal("echo", list.Voices[3].Name);
         Assert.Equal("default", list.Default);
-        Assert.Equal("http://localaitools:3900/v1/audio/voices", h.Requests[0].Uri.ToString());
+        Assert.Equal("http://localaitools:4000/v1/audio/voices", h.Requests[0].Uri.ToString()); // through the proxy
         Assert.Null(h.Requests[0].Authorization);
     }
 
@@ -132,10 +132,16 @@ public class VoiceStudioClientTests
         await c.ListVoicesAsync(default);
         Assert.Equal("http://other:3900/v1/audio/voices", h.Requests[1].Uri.ToString());
 
-        // Voice Studio's own key, when set, goes with the voice list only.
-        var keyed = Client(h, Settings(v => { v["LITELLM_API_KEY"] = "proxy-key"; v["VOICE_STUDIO_VOICES_API_KEY"] = "vs-key"; }));
+        // Voice Studio's own key, when set, goes with a voice list read from Voice Studio only.
+        var keyed = Client(h, Settings(v => { v["LITELLM_API_KEY"] = "proxy-key"; v["VOICE_STUDIO_VOICES_API_KEY"] = "vs-key"; v["VOICE_STUDIO_VOICES_URL"] = "http://100.1.2.3:3900"; }));
         await keyed.ListVoicesAsync(default);
         Assert.Equal("Bearer vs-key", h.Requests[2].Authorization);
+
+        // Through the proxy (no VOICE_STUDIO_VOICES_URL): the LiteLLM key, never Voice Studio's.
+        var proxied = Client(h, Settings(v => { v["LITELLM_API_KEY"] = "proxy-key"; v["VOICE_STUDIO_VOICES_API_KEY"] = "vs-key"; }));
+        await proxied.ListVoicesAsync(default);
+        Assert.Equal("http://localaitools:4000/v1/audio/voices", h.Requests[^1].Uri.ToString());
+        Assert.Equal("Bearer proxy-key", h.Requests[^1].Authorization);
         await keyed.SynthesizeAsync("Bonjour.", null, default);
         Assert.Equal("Bearer proxy-key", h.Requests[^1].Authorization);
     }

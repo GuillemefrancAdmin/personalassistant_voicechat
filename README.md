@@ -183,7 +183,7 @@ Copy the contents of `src\PersonalAssistant.VoiceChat.App\bin\Release\net10.0-wi
 
 ### Startup warm-up
 
-When the app starts (in Répondre mode with reading aloud), it loads every model once in the background so the first question isn't slow: the relay model, Gemma (text, then 0.5 s of silence as audio), Whisper (when `WHISPER_URL` is set), the web search, one synthesis per voice offered, and the speaker model. Each step and its duration goes to `app.log`; a failed step is only logged. After the backends restart, run `.\deploy\warm-up.ps1` to do the same without the app (`deploy\start-all.ps1` runs it at the end, unless `-NoWarmUp`).
+When the app starts (in Répondre mode with reading aloud), it loads every model once in the background so the first question isn't slow: the relay model, Gemma (text, then 0.5 s of silence as audio), Whisper, the web search, one synthesis per voice offered, and the speaker model. Each step and its duration goes to `app.log`; a failed step is only logged. After the backends restart, run `.\deploy\warm-up.ps1` to do the same without the app (`deploy\start-all.ps1` runs it at the end, unless `-NoWarmUp`).
 
 ### Check everything the app needs
 
@@ -195,7 +195,7 @@ When the app starts (in Répondre mode with reading aloud), it loads every model
 | Modèle de relais | `CONTINUE_MODEL` answering on its server | `CONTINUE_MODEL` empty |
 | Réponses (Gemma) | `LITELLM_BASE_URL` + `LITELLM_MODEL`, text only | never |
 | Transcription Gemma | the same, accepting an audio part | never |
-| Transcription Whisper | `WHISPER_URL` (a recording of silence is sent) | `WHISPER_URL` empty |
+| Transcription Whisper | Whisper through LiteLLM, or `WHISPER_URL` when set (a recording of silence is sent) | `LITELLM_BASE_URL` invalid |
 | Reconnaissance des voix / (fichier) | the ONNX model at `SPEAKER_MODEL`, and its profile file | « Reconnaître les voix » off |
 | Commandes vocales (fichier) | the Vosk folder at `COMMAND_MODEL` (it must contain `am\`) | « Commandes vocales » off |
 | Recherche web | `WEB_SEARCH_TOOL` on the LiteLLM proxy | `WEB_SEARCH_TOOL` empty |
@@ -219,8 +219,8 @@ A line is red when it failed, and says why: a missing file names the path looked
 | `LITELLM_MODEL` | `fast-local` | Model group with audio input, e.g. `gemma-audio` |
 | `TRANSCRIBE_PROMPT` | French transcription prompt | Instruction sent with the audio to transcribe |
 | `TRANSCRIBE_TEMPERATURE` | `0` | Temperature of transcription requests only; answers keep the server default. Empty = not sent. At llama.cpp's default (0.8), Gemma E4B sometimes carried out a spoken request instead of transcribing it |
-| `WHISPER_URL` | *(empty)* | « Transcription Whisper »: the LiteLLM proxy, same value as `LITELLM_BASE_URL`. LiteLLM's `whisper` model forwards to faster-whisper (speaches, see [deploy/whisper](deploy/whisper/docker-compose.yml)). With the option on, Whisper writes the transcript in Transcrire and the question in Répondre; Gemma still answers. Empty = Gemma transcribes |
-| `WHISPER_API_KEY` | *(empty)* | Bearer token for `WHISPER_URL`. Empty: the `LITELLM_API_KEY` when `WHISPER_URL` is LiteLLM's, otherwise none |
+| `WHISPER_URL` | *(empty)* | « Transcription Whisper » goes through the LiteLLM proxy (`LITELLM_BASE_URL`) when empty: LiteLLM's `whisper` model forwards to faster-whisper (speaches, see [deploy/whisper](deploy/whisper/docker-compose.yml)). Set it only for another `/audio/transcriptions` server. With the option on, Whisper writes the transcript in Transcrire and the question in Répondre; Gemma still answers. For Gemma to transcribe, choose Transcription: Gemma |
+| `WHISPER_API_KEY` | *(empty)* | Bearer token for `WHISPER_URL`. Empty: the `LITELLM_API_KEY` when Whisper goes through LiteLLM, otherwise none |
 | `WHISPER_MODEL` | `whisper` | LiteLLM model group. Behind it, large-v3-turbo in int8 takes about 0.6 s per spoken question on an RTX 5060 Ti, against 1.9 s for large-v3, with nearly the same accuracy |
 | `WHISPER_LANGUAGE` | `fr` | Spoken language given to Whisper (empty = detected) |
 | `VAD_MIN_VOICE_DB` | `-42` | Hands-free: a recording is sent only if it spends 250 ms at this level (dBFS) or louder; fainter ones (a breath, a click, a distant noise) are dropped, because Gemma makes up a sentence for them. Lower it (e.g. `-48`) for a microphone without gain control where your voice stays faint; `app.log` shows `vad: too quiet, dropped` for each one, and the last one is saved as `last-dropped.wav` |
@@ -270,7 +270,7 @@ A line is red when it failed, and says why: a missing file names the path looked
 | `SPEAKER_GREET_PROMPT` | Greeting prompt | Added to the system prompt when a known speaker is greeted; `{name}` is the first name |
 | `ASSISTANT_IDENTITY_PROMPT` | Assistant-name prompt | Added to every answer prompt so the models know their name (`{nom}` = `ASSISTANT_NAME`); empty: none |
 | `SPEAKER_CONTEXT_PROMPT` | Name-as-context prompt | Added when the speaker is known but not greeted |
-| `VOICE_STUDIO_VOICES_URL` | `http://localaitools:3900` | Where the voice list is read from: Voice Studio itself, because LiteLLM does not serve it (port 3900 stays on loopback; use this PC's Tailscale address from another machine). Speech itself goes through `LITELLM_BASE_URL` with `LITELLM_API_KEY`. `set_options voices_url` changes it |
+| `VOICE_STUDIO_VOICES_URL` | *(empty)* | Where the voice list is read from. Empty: the LiteLLM proxy (`GET /v1/audio/voices` at the root of `LITELLM_BASE_URL`, with `LITELLM_API_KEY`), served by its `voicestudio_params_callback.py`; the key needs that route in its `allowed_routes`. Set it only to read the list from Voice Studio itself (e.g. `http://localaitools:3900`). Speech always goes through `LITELLM_BASE_URL`. `set_options voices_url` changes it |
 | `VOICE_STUDIO_MODEL` | `voicestudio-tts` | The proxy's name for speech; LiteLLM rejects any other. The engine (OmniVoice, …) is chosen on the server (`POST /engines/select`), not here. `VOICE_STUDIO_URL` and `VOICE_STUDIO_API_KEY` are no longer read |
 | `VOICE_STUDIO_VOICE` | `default` | Voice used until one is picked |
 | `VOICE_STUDIO_VOICES` | *(empty)* | Voices offered (names or ids, comma-separated). Empty = every Voice Studio voice |

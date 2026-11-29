@@ -150,12 +150,12 @@ public class WhisperTests
     }
 
     [Fact]
-    public async Task Without_whisper_url_the_option_falls_back_to_gemma()
+    public async Task Without_whisper_url_whisper_goes_through_the_litellm_proxy()
     {
         var (r, events) = await Run(new AnswerRequest(Wav, PipelineMode.Transcribe, Whisper: true), settings: Settings(url: ""));
-        Assert.Empty(r.Whisper);
-        Assert.Single(r.GemmaAudio);
-        Assert.Equal(Transcribers.Gemma, Stats(events).Transcriber);
+        Assert.Equal("http://localaitools:4000/v1/audio/transcriptions", r.Whisper.Single().Uri.ToString());
+        Assert.Empty(r.GemmaAudio);
+        Assert.Equal(Transcribers.Whisper, Stats(events).Transcriber);
     }
 
     [Fact]
@@ -188,10 +188,14 @@ public class WhisperTests
         Assert.True(s.WhisperConfigured);
         Assert.Equal("x/y", s.WhisperModel);
         Assert.Equal("", s.WhisperLanguage);
-        Assert.False(AppSettings.FromValues(new Dictionary<string, string>()).WhisperConfigured);
+        Assert.Equal("http://localhost:8093/v1", s.WhisperEndpoint);
+        var none = AppSettings.FromValues(new Dictionary<string, string>());
+        Assert.Equal("", none.WhisperUrl); // shown empty in Serveur
+        Assert.Equal("http://localaitools:4000/v1", none.WhisperEndpoint); // through the proxy
+        Assert.True(none.WhisperConfigured);
         var bad = AppSettings.FromValues(new Dictionary<string, string> { ["WHISPER_URL"] = "localhost:8093" });
         Assert.Contains(bad.Errors, e => e.StartsWith("WHISPER_URL"));
-        Assert.False(bad.WhisperConfigured);
+        Assert.Equal("http://localaitools:4000/v1", bad.WhisperEndpoint);
     }
 
     [Fact]
@@ -213,6 +217,8 @@ public class WhisperTests
             ["LITELLM_BASE_URL"] = "http://llm:4000/v1", ["LITELLM_API_KEY"] = "sk-llm", ["WHISPER_URL"] = "http://other:8093/v1",
         });
         Assert.Equal("", direct.WhisperApiKey); // never sent to another server
+        var empty = AppSettings.FromValues(new Dictionary<string, string> { ["LITELLM_API_KEY"] = "sk-llm" });
+        Assert.Equal("sk-llm", empty.WhisperApiKey); // no WHISPER_URL: through LiteLLM
     }
 
     [Fact]

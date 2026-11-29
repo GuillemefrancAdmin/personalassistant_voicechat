@@ -110,7 +110,8 @@ public class AppSettingsTests
         Assert.Equal((int)VoiceActivityDetector.EndSilenceMs, s.VadPauseEquilibreMs);
         Assert.Equal(500, s.VadPauseRapideMs);
         Assert.Equal(700, s.VadPauseNormalMs);
-        Assert.Equal("http://localaitools:3900", s.VoicesUrl);
+        Assert.Equal("", s.VoicesUrl);
+        Assert.Equal("http://localaitools:4000", s.VoicesEndpoint); // the voice list comes through the proxy
         Assert.Equal("voicestudio-tts", s.VoiceStudioModel);
         Assert.True(s.VoiceStudioConfigured);
         Assert.Equal("default", s.VoiceStudioVoice);
@@ -142,7 +143,7 @@ public class AppSettingsTests
             ["VOICE_STUDIO_URL"] = "http://elsewhere:1",
             ["VOICE_STUDIO_API_KEY"] = "old-key",
         });
-        Assert.Equal("http://localaitools:3900", s.VoicesUrl);
+        Assert.Equal("http://localaitools:4000", s.VoicesEndpoint);
         Assert.Empty(s.Validate());
     }
 
