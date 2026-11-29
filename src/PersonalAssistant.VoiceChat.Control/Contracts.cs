@@ -100,7 +100,8 @@ public interface IAssistantController
     Task<ServerSettingsResult> SetServerSettingsAsync(IReadOnlyDictionary<string, string?> values, CancellationToken ct);
 
     /// <summary>Same as « Redémarrer »: a new copy starts and this one quits. Returns at once.</summary>
-    Task RestartAsync(CancellationToken ct);
+    /// <param name="greet">Start over as opening the app does (the greeting is said); false as « Redémarrer » in Serveur.</param>
+    Task RestartAsync(bool greet, CancellationToken ct);
 
     /// <summary>The picture the web view panel shows now (JPEG) with its title and address; <see cref="WebViewImage.Jpeg"/> is
     /// null when no page is shown.</summary>

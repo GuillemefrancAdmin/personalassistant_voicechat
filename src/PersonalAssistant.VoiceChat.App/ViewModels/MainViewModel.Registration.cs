@@ -369,7 +369,7 @@ public sealed partial class MainViewModel
             Report("greeted", new { phrase = (string?)null, skipped });
             return;
         }
-        var phrase = GreetingPhrases.Pick(DateTime.Now, _lastGreeting);
+        var phrase = GreetingPhrases.Pick(DateTime.Now, _lastGreeting, Settings.AssistantName, Settings.StartupGreetingText);
         _lastGreeting = phrase;
         QueueSave();
         AppLog.Write($"greeting: \"{phrase}\"");

@@ -66,7 +66,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Transcription »: who turns recordings into text, \"whisper\" (Whisper large-v3-turbo through faster-whisper: the transcript in Transcrire, the question in Répondre; Gemma still writes the answer) or \"gemma\" (Gemma 4 E4B, as before). Whisper needs WHISPER_URL (state's whisper_available); without it Gemma transcribes.")] string? transcription = null,
         [Description("The address the voice list is read from (Voice Studio's own address, which the LiteLLM proxy does not serve), e.g. \"http://100.105.126.85:3900\": an absolute http(s) URL. Remembered; takes effect at the next refresh_voices. An empty or malformed value is refused.")] string? voices_url = null,
         [Description("« Proposer un profil aux nouvelles voix »: after answering the first question a voice that is not recognised asks in a session, the assistant offers (aloud) to create a profile for that person, who can then register by voice. Off: never offered. Shared by the whole computer, remembered; on by default.")] bool? offer_profiles = null,
-        [Description("« Saluer au démarrage »: when the app has started, the assistant says a short introduction (« Bonsoir, je suis là. Dis-moi ce que je peux faire pour toi. ») that invites the person to talk, so the first reply identifies them. Not said after a restart. Shared by the whole computer, remembered; on by default.")] bool? startup_greeting = null,
+        [Description("« Saluer au démarrage »: when the app has started, the assistant says a short introduction (« Bonsoir, je suis Georges. J'attends tes questions. ») that invites the person to talk, so the first reply identifies them. Not said after a restart. Shared by the whole computer, remembered; on by default.")] bool? startup_greeting = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
@@ -354,13 +354,14 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run($"set_server_settings {string.Join(",", values?.Keys.AsEnumerable() ?? [])}", () => app.SetServerSettingsAsync(values ?? [], ct));
 
     [McpServerTool(Name = "restart")]
-    [Description("Restart the app, as « Redémarrer » in the « Serveur » view, so saved server settings apply. Needs confirm=true. It answers first; the control point goes away and comes back with the new copy after a few seconds (with the new port or token if those changed).")]
+    [Description("Restart the app, as « Redémarrer » in the « Serveur » view, so saved server settings apply; with greet=true, as « Redémarrer l'application » in Outils: a fresh start, with « Invité » active and the greeting said (`greeted` event). Needs confirm=true. It answers first; the control point goes away and comes back with the new copy after a few seconds (with the new port or token if those changed).")]
     public async Task<object> Restart(
         [Description("Must be true: the control point goes away while the app restarts.")] bool confirm = false,
+        [Description("Start over as opening the app does, with the greeting (default false: no greeting, as after saving server settings).")] bool greet = false,
         CancellationToken ct = default)
     {
         if (!confirm) throw new McpException("Restarting ends this copy of the app and its control point for a few seconds: call again with confirm=true.");
-        await Run("restart", async () => { await app.RestartAsync(ct); return true; });
+        await Run(greet ? "restart greet" : "restart", async () => { await app.RestartAsync(greet, ct); return true; });
         return new { status = "restarting" };
     }
 

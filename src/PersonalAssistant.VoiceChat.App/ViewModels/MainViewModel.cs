@@ -966,7 +966,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public event Action? HideWindowRequested;
     public event Action? QuitRequested;
     /// <summary>« Redémarrer » (Serveur): the app starts a new copy and quits, so saved settings apply.</summary>
-    public event Action? RestartRequested;
+    /// <summary>A restart: true to start over as opening the app does (with the greeting).</summary>
+    public event Action<bool>? RestartRequested;
 
     [RelayCommand]
     private void ShowWindow() => ShowWindowRequested?.Invoke();
@@ -1224,10 +1225,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>« Redémarrer »: a new copy starts and this one quits, so the saved settings apply.</summary>
     [RelayCommand]
-    private void Restart()
+    private void Restart() => RequestRestart(greet: false);
+
+    /// <summary>« Redémarrer l'application » (Outils): starts over as opening the app does: « Invité », the greeting, and
+    /// the first spoken question recognises the speaker again.</summary>
+    [RelayCommand]
+    private void RestartFresh() => RequestRestart(greet: true);
+
+    internal void RequestRestart(bool greet)
     {
-        AppLog.Write("restart requested");
-        RestartRequested?.Invoke();
+        AppLog.Write(greet ? "restart requested (fresh start)" : "restart requested");
+        RestartRequested?.Invoke(greet);
     }
 
     /// <summary>The local control point: its address, or why it is not running.</summary>

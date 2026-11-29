@@ -581,12 +581,15 @@ a save SHALL be an event.
 - **THEN** the call is refused with `RELAY_MAX_WORDS must be an integer` and nothing is saved
 
 ### Requirement: Restart the app
-An agent SHALL be able to restart the app with `confirm: true`, as « Redémarrer » does; the control point goes away and comes
-back with the new copy.
+An agent SHALL be able to restart the app with `confirm: true`. Without `greet` it restarts as « Redémarrer » in Serveur does, with no greeting; with `greet: true` it restarts as « Redémarrer l'application » does, and the greeting is said. The control point goes away and comes back with the new copy.
 
 #### Scenario: Restart without confirm
 - **WHEN** an agent calls restart without `confirm: true`
 - **THEN** it is refused and the app keeps running
+
+#### Scenario: Restart with the greeting
+- **WHEN** an agent calls restart with `confirm: true` and `greet: true`
+- **THEN** the new copy of the app says the greeting, and its `greeted` event carries the phrase
 
 ### Requirement: Active profile reachable by an agent
 `get_state` SHALL report the active profile (its id and first name, or the guest) and whether a registration offer or spoken enrolment is open, with its step. An agent SHALL be able to choose the active profile with `set_active_profile`, giving a voice id from `list_speakers`, or nothing for the guest. An unknown id SHALL be refused with a message naming it. A `profile_changed` event SHALL report every switch and its cause: voice, window, control or deletion.

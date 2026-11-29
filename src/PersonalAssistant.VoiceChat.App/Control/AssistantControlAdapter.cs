@@ -363,11 +363,11 @@ public sealed class AssistantControlAdapter : IAssistantController
             { Help = s.Info.Help })],
         _vm.RestartNeeded, _vm.ServerOverridesPath);
 
-    public Task RestartAsync(CancellationToken ct)
+    public Task RestartAsync(bool greet, CancellationToken ct)
     {
         // The call answers first: the app restarts a moment later, so the agent receives its reply.
         _ = Task.Delay(TimeSpan.FromMilliseconds(250), CancellationToken.None)
-            .ContinueWith(_ => _dispatcher.InvokeAsync(() => _vm.RestartCommand.Execute(null)), TaskScheduler.Default);
+            .ContinueWith(_ => _dispatcher.InvokeAsync(() => _vm.RequestRestart(greet)), TaskScheduler.Default);
         return Task.CompletedTask;
     }
 

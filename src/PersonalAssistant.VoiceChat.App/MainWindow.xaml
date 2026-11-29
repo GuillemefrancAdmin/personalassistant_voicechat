@@ -397,6 +397,13 @@
                                 <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE7C3;" /><TextBlock Text="Journal" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <Button Style="{StaticResource NavItem}" Padding="10,6" Command="{Binding RestartFreshCommand}"
+                                AutomationProperties.Name="Redémarrer l'application"
+                                ToolTip="Ferme et relance l'application, comme si tu l'ouvrais : elle repart sur « Invité », dit sa phrase d'accueil, et ta première question à voix haute te fait reconnaître.">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE72C;" /><TextBlock Text="Redémarrer l'application" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
 
@@ -534,7 +541,7 @@
                                               Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
                                               ToolTip="Quand une voix que l'assistant ne reconnaît pas pose une question, il y répond puis propose (à voix haute) de créer un profil : il demande le prénom, puis la personne lit trois phrases. Une fois par session ; « non » arrête jusqu'au prochain démarrage. Les réglages sont ensuite mémorisés pour cette personne. Commun à l'ordinateur." />
                                     <CheckBox Content="Saluer au démarrage" IsChecked="{Binding StartupGreeting}" Style="{StaticResource SideCheck}"
-                                              ToolTip="Au démarrage, l'assistant dit une courte phrase d'introduction (« Bonsoir, je suis là. Dis-moi ce que je peux faire pour toi. ») : ta première réponse permet de te reconnaître. Rien n'est dit après un redémarrage depuis Serveur ni si la voix est indisponible. Commun à l'ordinateur." />
+                                              ToolTip="Au démarrage, l'assistant dit une courte phrase d'introduction (« Bonsoir, je suis Georges. J'attends tes questions. ») : ta première réponse permet de te reconnaître. Rien n'est dit après un redémarrage depuis Serveur ni si la voix est indisponible. Commun à l'ordinateur." />
                                     <CheckBox Content="Transcription Whisper" IsChecked="{Binding UseWhisper}" Style="{StaticResource SideCheck}"
                                               IsEnabled="{Binding WhisperAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding WhisperTooltip}" />
                                     </StackPanel>
