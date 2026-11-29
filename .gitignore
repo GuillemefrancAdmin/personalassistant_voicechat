@@ -17,3 +17,7 @@ deploy/server-service/logs/
 # Speaker recognition: downloaded model and local voice profiles
 models/
 speakers.json
+
+# Copilot-generated files, kept locally
+.github/copilot-instructions.md
+.github/copilot-toolbox-mcp-skills-awareness.md
