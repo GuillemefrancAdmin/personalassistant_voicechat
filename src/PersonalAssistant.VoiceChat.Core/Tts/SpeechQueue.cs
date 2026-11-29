@@ -59,6 +59,9 @@ public sealed partial class SpeechQueue
     private readonly object _lock = new();
     private readonly List<(string Text, SpeechMessage? Msg)> _pending = [];
     private readonly Dictionary<string, TtsStats> _stats = [];
+    // The voice each message started speaking with: a person switch (another profile's voice) never changes the rest of an
+    // answer already being made.
+    private readonly Dictionary<string, string?> _messageVoices = [];
     private readonly List<PlayedChunk> _played = [];
     private int _generation;
     private CancellationTokenSource _cts = new();
@@ -132,6 +135,13 @@ public sealed partial class SpeechQueue
         lock (_lock)
         {
             if (msg is not null && msg.Id == _mutedMessageId) return; // the user stopped this answer
+            if (msg is not null && !_messageVoices.ContainsKey(msg.Id))
+            {
+                if (_messageVoices.Count >= 64) _messageVoices.Clear();
+                var voice = _voice();
+                _messageVoices[msg.Id] = voice;
+                UpdateStats(msg.Id, s => s with { Voice = voice });
+            }
             _pending.Add((text, msg));
             Pump();
         }
@@ -217,17 +227,16 @@ public sealed partial class SpeechQueue
             var ct = _cts.Token;
             _inFlight++;
             _outstanding++;
-            var audio = SynthesizeAsync(text, msg, ct);
+            var audio = SynthesizeAsync(text, msg, msg is not null && _messageVoices.TryGetValue(msg.Id, out var mv) ? mv : _voice(), ct);
             _chain = PlayAfterAsync(_chain, audio, text, msg, generation);
         }
     }
 
-    private async Task<float[]> SynthesizeAsync(string text, SpeechMessage? msg, CancellationToken ct)
+    private async Task<float[]> SynthesizeAsync(string text, SpeechMessage? msg, string? voice, CancellationToken ct)
     {
         try
         {
             var t0 = _time.GetTimestamp();
-            var voice = _voice();
             var samples = await Task.Run(() => _synth.SynthesizeAsync(text, voice, ct), ct).ConfigureAwait(false);
             if (msg is not null)
             {

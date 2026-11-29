@@ -67,6 +67,7 @@ public partial class App : Application
             Timeout = TimeSpan.FromSeconds(120),
         };
         _viewModel = new MainViewModel(settings, llmHttp, voiceHttp, UserPreferences.DefaultPath, settingsDir);
+        _viewModel.LaunchedByRestart = e.Args.Contains(RestartArgument);
         var window = new MainWindow { DataContext = _viewModel };
         MainWindow = window;
         window.Show();

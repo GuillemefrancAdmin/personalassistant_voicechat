@@ -41,12 +41,15 @@ public static class Transcribers
 /// <param name="Transcript">A transcription of <see cref="Wav"/> already started with
 /// <see cref="AnswerPipeline.TranscribeQuestionAsync"/> (a barge-in checked for echo, an early transcript of a
 /// hands-free pause): the question is read from it instead of transcribing again.</param>
+/// <param name="SettingsFor">The settings of a recognised voice (its id): when the speaker is known, this answer uses that
+/// person's expressions, relay, web search, page reading, automatic search and memory citation instead of the request's.
+/// Null, or null for a voice, keeps the request's values.</param>
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
     bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null,
     bool CiteMemory = false, bool BrowsePages = false, bool AutoSearch = false, bool WebView = false,
-    bool Whisper = false, Task<CompletionResult>? Transcript = null);
+    bool Whisper = false, Task<CompletionResult>? Transcript = null, Func<string, PersonalSettings?>? SettingsFor = null);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -406,6 +409,19 @@ public sealed class AnswerPipeline(
         var known = speaker is { Known: true } ? speaker : null;
         var speakerName = known?.Name;
         var greet = known is not null && known.Id != req.PreviousSpeakerId;
+        // Another person's settings apply to their own answer, as soon as their voice is known.
+        if (known?.Id is { } knownId && req.SettingsFor?.Invoke(knownId) is { } mine)
+        {
+            req = req with
+            {
+                Expressive = mine.Expressive, Relay = mine.Relay, WebSearch = mine.WebSearch, BrowsePages = mine.BrowsePages,
+                AutoSearch = mine.AutoSearch, CiteMemory = mine.CiteMemory,
+            };
+            expressive = req.Expressive && answerMode;
+            prompt = answerMode ? settings.AnswerPrompt : settings.TranscribePrompt;
+            if (expressive) prompt = $"{prompt} {settings.ExpressivePrompt}";
+            stats.Expressive = expressive;
+        }
 
         var relay = req.Relay && question.Length > 0 && settings.RelayAvailable;
         stats.Relay = relay;
@@ -969,6 +985,40 @@ public sealed class AnswerPipeline(
         catch (ModelException)
         {
             return ConfirmReply.Other;
+        }
+    }
+
+    /// <summary>A spoken reply during voice registration: the common short words by themselves, the rest by Gemma
+    /// (<c>REGISTRATION_REPLY_PROMPT</c>); an error counts as « autre ».</summary>
+    public async Task<RegistrationReply> ClassifyRegistrationReplyAsync(string reply, CancellationToken ct)
+    {
+        if (RegistrationReplies.Quick(reply) is { } quick) return quick;
+        try
+        {
+            var word = await GemmaLineAsync(settings.RegistrationReplyPrompt, reply, ChatPayloads.SearchReplyMaxTokens, ct)
+                .ConfigureAwait(false);
+            return RegistrationReplies.Parse(word);
+        }
+        catch (ModelException)
+        {
+            return RegistrationReply.Other;
+        }
+    }
+
+    /// <summary>The first name in a spoken reply: plain cases by themselves, the rest by Gemma
+    /// (<c>REGISTRATION_NAME_PROMPT</c>); null when none was heard or the model failed.</summary>
+    public async Task<string?> ExtractFirstNameAsync(string reply, CancellationToken ct)
+    {
+        if (NameExtraction.Quick(reply) is { } quick) return quick;
+        try
+        {
+            var line = await GemmaLineAsync(settings.RegistrationNamePrompt, reply, ChatPayloads.SearchReplyMaxTokens, ct)
+                .ConfigureAwait(false);
+            return NameExtraction.Parse(line);
+        }
+        catch (ModelException)
+        {
+            return null;
         }
     }
 

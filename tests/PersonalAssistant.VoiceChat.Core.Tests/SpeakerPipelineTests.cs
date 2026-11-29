@@ -347,4 +347,49 @@ public class SpeakerPipelineTests
         await Run(yes, Ask(Short, relay: true, webSearch: true, pending: pending), id);
         Assert.DoesNotContain("The person speaking", yes.Relay.Single().System);
     }
+
+    // ---- Per-person settings of a recognised voice
+
+    private static readonly PersonalSettings NoRelay = new() { Relay = false, WebSearch = false };
+
+    [Fact]
+    public async Task A_recognised_voice_answers_with_its_own_relay_choice()
+    {
+        var (id, _, dir) = Identifier(); // Marie
+        using var _d = dir;
+        var router = new Router();
+        var req = Ask(relay: true) with { SettingsFor = who => who == id.Store!.Profiles.Single(p => p.Name == "Marie").Id ? NoRelay : null };
+        var events = await Run(router, req, id);
+        Assert.False(StatsOf(events).Relay); // the request asked for relay; Marie turned it off
+        Assert.Empty(router.Relay);
+    }
+
+    [Fact]
+    public async Task A_recognised_voice_can_turn_relay_on_when_the_request_has_it_off()
+    {
+        var (id, _, dir) = Identifier();
+        using var _d = dir;
+        var router = new Router();
+        var req = Ask(relay: false) with { SettingsFor = _ => new PersonalSettings { Relay = true } };
+        var events = await Run(router, req, id);
+        Assert.True(StatsOf(events).Relay);
+        Assert.NotEmpty(router.Relay);
+    }
+
+    [Fact]
+    public async Task Without_a_callback_or_a_known_voice_the_requests_values_are_kept()
+    {
+        var (id, _, dir) = Identifier();
+        using var _d = dir;
+        Assert.True(StatsOf(await Run(new Router(), Ask(relay: true), id)).Relay); // no callback
+
+        var (unknownVoice, _, dir2) = Identifier([0, 0, 1]); // nobody enrolled
+        using var _d2 = dir2;
+        var asked = new List<string>();
+        var req = Ask(relay: true) with { SettingsFor = who => { asked.Add(who); return NoRelay; } };
+        Assert.True(StatsOf(await Run(new Router(), req, unknownVoice)).Relay);
+        Assert.Empty(asked);
+
+        Assert.True(StatsOf(await Run(new Router(), Ask(relay: true) with { SettingsFor = _ => null }, id)).Relay); // no settings for them
+    }
 }

@@ -96,6 +96,13 @@ public sealed record UserPreferences
     public string Transcriber { get; init; } = "whisper";
     /// <summary>The built-in head used when there is no avatar: "male" (default) or "female".</summary>
     public string FaceBuiltIn { get; init; } = "male";
+    /// <summary>« Proposer un profil aux nouvelles voix »: an unrecognised voice is offered a profile once per session
+    /// (default on, shared by the computer).</summary>
+    public bool OfferProfiles { get; init; } = true;
+    /// <summary>« Saluer au démarrage »: the assistant says a short introduction when the app has started (default on).</summary>
+    public bool StartupGreeting { get; init; } = true;
+    /// <summary>The last phrase said at launch, so two launches in a row differ: an internal value, not a setting.</summary>
+    public string? LastGreeting { get; init; }
     /// <summary>Width of the side bar in pixels (the divider's position).</summary>
     public double ListPaneWidth { get; init; } = 300;
     /// <summary>Height of the web view docked under the chat messages (right pane), in pixels (the divider's position).</summary>
@@ -108,6 +115,9 @@ public sealed record UserPreferences
     public double HistoryPaneWidth { get; init; } = 420;
     /// <summary>The conversation history pane on the right is shown.</summary>
     public bool HistoryOpen { get; init; } = true;
+
+    /// <summary>The per-person part of these preferences (what the guest uses).</summary>
+    public PersonalSettings ToPersonal() => PersonalSettings.From(this);
 
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),

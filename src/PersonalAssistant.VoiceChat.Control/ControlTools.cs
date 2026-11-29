@@ -22,6 +22,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
         "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription", "voices_url", "acknowledge", "minimize_to_tray",
+        "offer_profiles", "startup_greeting",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -35,7 +36,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public Task<ControlState> GetState(CancellationToken ct) => Run("get_state", () => app.GetStateAsync(ct));
 
     [McpServerTool(Name = "set_options")]
-    [Description("Change options exactly as in the window (remembered between runs). Give only those to change. All are checked first: on an invalid value nothing changes. Returns the new state.")]
+    [Description("Change options exactly as in the window (remembered between runs). Give only those to change. All are checked first: on an invalid value nothing changes. Returns the new state. Options that belong to each person (voice, chunking, reactivity, expressive, relay, web_search, browse_pages, auto_search, cite_memory, conversation, acknowledge, transcription, face, face_model) change the active profile's settings only (see get_state's active_profile_id and set_active_profile); the others are shared by the computer.")]
     public Task<ControlState> SetOptions(
         [Description("\"transcribe\" (Transcrire) or \"answer\" (Répondre). Refused while an answer is in progress.")] string? mode = null,
         [Description("Read answers aloud.")] bool? speak = null,
@@ -64,6 +65,8 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Accusé de réception »: when a hands-free question is submitted, a short spoken reaction (« Mm. », « Alors… », « Voyons. »…, in the selected voice, never the same twice in a row) plays at once, before the answer's first word. Not played for voice commands, push-to-record or text questions. Needs reading aloud and Répondre mode. Remembered; on by default.")] bool? acknowledge = null,
         [Description("« Transcription »: who turns recordings into text, \"whisper\" (Whisper large-v3-turbo through faster-whisper: the transcript in Transcrire, the question in Répondre; Gemma still writes the answer) or \"gemma\" (Gemma 4 E4B, as before). Whisper needs WHISPER_URL (state's whisper_available); without it Gemma transcribes.")] string? transcription = null,
         [Description("The address the voice list is read from (Voice Studio's own address, which the LiteLLM proxy does not serve), e.g. \"http://100.105.126.85:3900\": an absolute http(s) URL. Remembered; takes effect at the next refresh_voices. An empty or malformed value is refused.")] string? voices_url = null,
+        [Description("« Proposer un profil aux nouvelles voix »: after answering the first question a voice that is not recognised asks in a session, the assistant offers (aloud) to create a profile for that person, who can then register by voice. Off: never offered. Shared by the whole computer, remembered; on by default.")] bool? offer_profiles = null,
+        [Description("« Saluer au démarrage »: when the app has started, the assistant says a short introduction (« Bonsoir, je suis là. Dis-moi ce que je peux faire pour toi. ») that invites the person to talk, so the first reply identifies them. Not said after a restart. Shared by the whole computer, remembered; on by default.")] bool? startup_greeting = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
@@ -100,12 +103,13 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             FaceModel = face_model?.Trim(), SideView = view, SideBar = side_bar, HistoryPane = history_pane,
             CiteMemory = cite_memory, MinimizeToTray = minimize_to_tray, Acknowledge = acknowledge, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
             VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
+            OfferProfiles = offer_profiles, StartupGreeting = startup_greeting,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }
 
     [McpServerTool(Name = "ask_text")]
-    [Description("Ask a question as text (Répondre mode). It is answered like a spoken question (relay, web search and its « oui » / « non » confirmation, conversation, reading aloud, history), without transcription. Replaces a question in progress. With wait=true, returns once the answer is done, with the answer, its stats, its long-term memories and the web pages read.")]
+    [Description("Ask a question as text (Répondre mode). While a voice registration is open (get_state's registration), the text is the reply to it instead: « oui », « non », « ne plus demander », « annuler », or the first name (the sentences to read need ask_audio). Otherwise it is answered like a spoken question (relay, web search and its « oui » / « non » confirmation, conversation, reading aloud, history), without transcription. Replaces a question in progress. With wait=true, returns once the answer is done, with the answer, its stats, its long-term memories and the web pages read.")]
     public async Task<object> AskText(
         [Description("The question, or a reply such as « oui » to a proposed search.")] string question,
         [Description("Wait for the answer to finish.")] bool wait = false,
@@ -158,7 +162,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run("list_conversations", () => app.ListConversationsAsync(ct));
 
     [McpServerTool(Name = "get_events", ReadOnly = true)]
-    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), acknowledged (the phrase that played when a hands-free question was submitted), speech_rejected_echo (a recording made over the assistant's voice was its own voice: the heard text), pause_adjusted (the early transcript of a hands-free pause changed how long the app waits: reason finished or continues, pause_ms, text), replay_started, replay_stopped, conversation_opened, conversation_deleted, conversations_deleted (« Tout supprimer »: count), speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
+    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), acknowledged (the phrase that played when a hands-free question was submitted), speech_rejected_echo (a recording made over the assistant's voice was its own voice: the heard text), pause_adjusted (the early transcript of a hands-free pause changed how long the app waits: reason finished or continues, pause_ms, text), replay_started, replay_stopped, conversation_opened, conversation_deleted, conversations_deleted (« Tout supprimer »: count), speakers_changed, profile_changed (id, name, cause: voice, window, control or deletion: the active profile switched), greeted (the phrase said when the app started, or skipped with its reason: option_off, restart or speech_unavailable), registration_offered, registration_step (step, name, sentence), registration_ended (outcome: created, declined, never, cancelled or timeout; id and name when created), error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
     public async Task<EventPage> GetEvents(
         [Description("Return events after this number (0 = the oldest kept).")] long after_seq = 0,
         [Description("Wait this long for a new event when there is none (ms, at most 30000).")] int wait_ms = 0,
@@ -217,6 +221,13 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     [McpServerTool(Name = "list_speakers", ReadOnly = true)]
     [Description("The recognised voices (Voix reconnues): id and first name.")]
     public Task<IReadOnlyList<SpeakerInfo>> ListSpeakers(CancellationToken ct) => Run("list_speakers", () => app.ListSpeakersAsync(ct));
+
+    [McpServerTool(Name = "set_active_profile")]
+    [Description("Choose whose settings are in force: a recognised voice's id from list_speakers, or nothing for the guest (« Invité », the computer's own settings). The app does this by itself when it recognises a voice; this is the window's active-profile menu. Per-person options set with set_options then change that person's settings. An unknown id is refused, naming it. Returns the new state (active_profile_id, active_profile_name, and the options now in force).")]
+    public Task<ControlState> SetActiveProfile(
+        [Description("A voice id from list_speakers; empty or omitted for the guest.")] string? id = null,
+        CancellationToken ct = default) =>
+        Run($"set_active_profile {id ?? "guest"}", () => app.SetActiveProfileAsync(string.IsNullOrWhiteSpace(id) ? null : id.Trim(), ct));
 
     [McpServerTool(Name = "rename_speaker")]
     [Description("Rename a recognised voice. Refused as in the window when the name is empty, invalid or already used. Returns the voices.")]

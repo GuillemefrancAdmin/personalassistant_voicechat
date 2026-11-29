@@ -413,7 +413,7 @@ public sealed partial class MainViewModel
     /// ready.</summary>
     private void PlayAcknowledgement(Task<CompletionResult>? transcript)
     {
-        if (!AcknowledgeEnabled || !SpeakAnswers || Mode != PipelineMode.Answer || Asleep) return;
+        if (!AcknowledgeEnabled || !SpeakAnswers || Mode != PipelineMode.Answer || Asleep || _registration.IsOpen) return;
         if (transcript is { IsCompletedSuccessfully: true } done && IsTranscriptCommand(done.Result.Text, out _)) return;
         if (_ack.Next(SynthesisVoice()) is not { } clip) return;
         _speech.PlayClip(clip.Samples);

@@ -170,6 +170,20 @@ public static class DefaultPrompts
         "terminée ?', 'Et pour les films ?'); OUI only if they accept the search (for example 'D'accord', " +
         "'Vas-y'); NON only if they clearly refuse it (for example 'Non merci', 'Pas besoin'). When unsure, AUTRE.";
 
+    public const string RegistrationReply =
+        "The assistant just asked the user a yes/no question in French: whether to create a voice profile for them, " +
+        "or whether it got their first name right. The user's message is their spoken reply, transcribed from French " +
+        "speech. Reply with only one word: OUI if they accept or confirm (for example 'Oui', 'D'accord', 'C'est ça'); " +
+        "NON if they refuse or say it is wrong (for example 'Non merci', 'Pas du tout'); JAMAIS if they ask not to be " +
+        "asked again (for example 'Ne me le demande plus'); ANNULER if they want to stop altogether (for example " +
+        "'Laisse tomber', 'Annule'); AUTRE if they ask a question, make a request or say anything else. When unsure, AUTRE.";
+
+    public const string RegistrationName =
+        "The user was asked in French for their first name and answered by voice; the message is their reply, " +
+        "transcribed from French speech. Reply with only the first name they gave, written with its usual capitals " +
+        "and accents (for example Marie or Jean-Pierre), and nothing else. If they did not give a first name, reply " +
+        "with only the word AUCUN.";
+
     // Speaker recognition: {name} is the recognised speaker's first name. Greet asks for the name
     // once, near the start of the reply; Context gives it without asking to say it.
     public const string SpeakerGreet =

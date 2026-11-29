@@ -114,6 +114,10 @@ public sealed record AppSettings
     public string OpenerSearchPrompt { get; init; } = DefaultPrompts.OpenerSearch;
     public string SearchDecidePrompt { get; init; } = DefaultPrompts.SearchDecide;
     public string SearchReplyPrompt { get; init; } = DefaultPrompts.SearchReply;
+    /// <summary>Prompt that classifies a spoken reply during voice registration (oui, non, jamais, annuler, autre).</summary>
+    public string RegistrationReplyPrompt { get; init; } = DefaultPrompts.RegistrationReply;
+    /// <summary>Prompt that finds the first name in a spoken reply during voice registration.</summary>
+    public string RegistrationNamePrompt { get; init; } = DefaultPrompts.RegistrationName;
     public string SearchAcceptedText { get; init; } = "D'accord, je lance la recherche.";
     public string SearchDeclinedText { get; init; } = "D'accord.";
     /// <summary>Said instead of the opener when « Recherche automatique » runs a search without asking.</summary>
@@ -345,6 +349,8 @@ public sealed record AppSettings
             OpenerSearchPrompt = Str("OPENER_SEARCH_PROMPT", d.OpenerSearchPrompt),
             SearchDecidePrompt = Str("SEARCH_DECIDE_PROMPT", d.SearchDecidePrompt),
             SearchReplyPrompt = Str("SEARCH_REPLY_PROMPT", d.SearchReplyPrompt),
+            RegistrationReplyPrompt = Str("REGISTRATION_REPLY_PROMPT", d.RegistrationReplyPrompt),
+            RegistrationNamePrompt = Str("REGISTRATION_NAME_PROMPT", d.RegistrationNamePrompt),
             SearchAcceptedText = Str("SEARCH_ACCEPTED_TEXT", d.SearchAcceptedText),
             SearchDeclinedText = Str("SEARCH_DECLINED_TEXT", d.SearchDeclinedText),
             SearchAutoText = Str("SEARCH_AUTO_TEXT", d.SearchAutoText),

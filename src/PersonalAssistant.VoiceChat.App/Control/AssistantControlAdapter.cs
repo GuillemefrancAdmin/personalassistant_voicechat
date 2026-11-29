@@ -107,6 +107,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.Transcription is { } transcription) _vm.UseWhisper = transcription == Transcribers.Whisper;
         if (o.Conversation is { } conversation) _vm.ConversationEnabled = conversation;
         if (o.RecognizeSpeakers is { } recognize) _vm.RecognizeSpeakers = recognize;
+        if (o.OfferProfiles is { } offer) _vm.OfferProfiles = offer;
+        if (o.StartupGreeting is { } greeting) _vm.StartupGreeting = greeting;
         if (o.Expressive is { } expressive) _vm.Expressive = expressive;
         if (o.Chunking is { } c) _vm.TtsChunkingId = c;
         if (o.Reactivity is { } reactivity) _vm.ReactivityId = reactivity;
@@ -261,6 +263,12 @@ public sealed class AssistantControlAdapter : IAssistantController
     }
 
     public Task<IReadOnlyList<SpeakerInfo>> ListSpeakersAsync(CancellationToken ct) => OnUi(Speakers);
+
+    public Task<ControlState> SetActiveProfileAsync(string? id, CancellationToken ct) => OnUi(() =>
+    {
+        if (_vm.SetActiveProfileById(id, "control") is { } problem) throw new ControlException(problem);
+        return State();
+    });
 
     public Task<IReadOnlyList<SpeakerInfo>> RenameSpeakerAsync(string id, string name, CancellationToken ct) => OnUi(() =>
     {
@@ -505,6 +513,11 @@ public sealed class AssistantControlAdapter : IAssistantController
         ReplayingEntry = _vm.ReplayingEntry,
         Enrolling = _vm.IsEnrolling,
         Speakers = _vm.SpeakerList.Count,
+        ActiveProfileId = _vm.ActiveProfileId,
+        ActiveProfileName = _vm.ActiveProfileName,
+        OfferProfiles = _vm.OfferProfiles,
+        StartupGreeting = _vm.StartupGreeting,
+        Registration = _vm.ControlRegistrationInfo,
         ChecksRunning = _vm.ChecksAreRunning,
         ChecksAt = _vm.ChecksRun?.At,
         ChecksFailed = _vm.ChecksRun?.FailedCount ?? 0,
