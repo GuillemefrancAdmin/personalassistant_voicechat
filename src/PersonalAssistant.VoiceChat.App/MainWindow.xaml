@@ -750,33 +750,183 @@
                         </StackPanel>
                     </ScrollViewer>
                 
-                    <!-- Vérifications: does everything the app needs answer? -->
+                    <!-- Vérifications: does everything the app needs answer? A verdict at a glance, then one card per check -->
                     <DockPanel Visibility="{Binding DiagnosticsActive, Converter={StaticResource Visible}}">
-                        <StackPanel DockPanel.Dock="Top">
-                            <Button Content="Vérifier maintenant" Command="{Binding RunChecksCommand}" Style="{StaticResource FlatButton}"
-                                    HorizontalAlignment="Left" Margin="4,0,0,10"
-                                    ToolTip="Relance toutes les vérifications ; n'interrompt pas une question en cours" />
-                            <TextBlock Text="en cours…" FontSize="12" Foreground="{StaticResource Blue}" Margin="4,0,0,8"
-                                       Visibility="{Binding ChecksRunning, Converter={StaticResource Visible}}" />
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,4,8">
+                            <!-- Verdict: green, amber, red, blue while running, grey before the first run -->
+                            <Border CornerRadius="12" Padding="14,12" BorderThickness="1">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="#0FFFFFFF" />
+                                        <Setter Property="BorderBrush" Value="#1AFFFFFF" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ChecksVerdict}" Value="ok">
+                                                <Setter Property="Background" Value="#1F22C55E" />
+                                                <Setter Property="BorderBrush" Value="#6622C55E" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ChecksVerdict}" Value="partial">
+                                                <Setter Property="Background" Value="#1FF59E0B" />
+                                                <Setter Property="BorderBrush" Value="#66F59E0B" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ChecksVerdict}" Value="fail">
+                                                <Setter Property="Background" Value="#24EF4444" />
+                                                <Setter Property="BorderBrush" Value="#80EF4444" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ChecksVerdict}" Value="running">
+                                                <Setter Property="Background" Value="#1A38BDF8" />
+                                                <Setter Property="BorderBrush" Value="#5538BDF8" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" VerticalAlignment="Top" Margin="0,0,12,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#33FFFFFF" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="ok"><Setter Property="Background" Value="#22C55E" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="partial"><Setter Property="Background" Value="#F59E0B" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="fail"><Setter Property="Background" Value="#EF4444" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="running"><Setter Property="Background" Value="#38BDF8" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding ChecksVerdictGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18"
+                                                   Foreground="#0F0F13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding ChecksHeadline}" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource Text}" TextWrapping="Wrap" AutomationProperties.Name="Résultat des vérifications" />
+                                        <TextBlock Text="{Binding ChecksSubline}" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="#BFEDE9E4"
+                                                   TextWrapping="Wrap" Margin="0,3,0,0" />
+                                        <TextBlock Text="{Binding ChecksAtLabel, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="9.5"
+                                                   Foreground="{StaticResource TextFaint}" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- Counters and the run button -->
+                            <DockPanel Margin="0,10,0,0" LastChildFill="False">
+                                <Button DockPanel.Dock="Right" Command="{Binding RunChecksCommand}" Style="{StaticResource FlatButton}" Padding="12,6"
+                                        ToolTip="Relance toutes les vérifications ; n'interrompt pas une question en cours" AutomationProperties.Name="Vérifier maintenant">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Vérifier maintenant" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding ChecksSummary}">
+                                    <Border Background="#2622C55E" CornerRadius="10" Padding="8,2" Margin="0,0,6,0" ToolTip="Fonctionnent">
+                                        <TextBlock Foreground="#4ADE80" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
+                                            <Run Text="✓ " /><Run Text="{Binding ChecksOkCount, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </Border>
+                                    <Border Background="#26EF4444" CornerRadius="10" Padding="8,2" Margin="0,0,6,0" ToolTip="En échec">
+                                        <TextBlock Foreground="#F87171" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
+                                            <Run Text="✕ " /><Run Text="{Binding ChecksFailedCount, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </Border>
+                                    <Border Background="#14FFFFFF" CornerRadius="10" Padding="8,2" ToolTip="Non configurées (option désactivée ou vide dans .env)">
+                                        <TextBlock Foreground="#99EDE9E4" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
+                                            <Run Text="– " /><Run Text="{Binding ChecksSkippedCount, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </Border>
+                                </StackPanel>
+                            </DockPanel>
                         </StackPanel>
-                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding ChecksSummary, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="11.5"
-                                   Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="4,8,6,0" />
-                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding ChecksAtLabel, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="9.5"
-                                   Foreground="{StaticResource TextFaint}" Margin="4,4,6,0" />
+
+                        <!-- One card per check: problems first -->
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl ItemsSource="{Binding Checks}">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ChecksRunning}" Value="True"><Setter Property="Opacity" Value="0.45" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
+                            <ItemsControl ItemsSource="{Binding Checks}" Margin="0,0,4,8">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock FontFamily="{StaticResource Mono}" FontSize="11.5" TextWrapping="Wrap" Margin="4,0,6,5"><TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                                        <Border CornerRadius="10" Padding="10,7" Margin="0,0,0,4" BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#08FFFFFF" />
+                                                    <Setter Property="BorderBrush" Value="#10FFFFFF" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding Failed}" Value="True">
-                                                            <Setter Property="Foreground" Value="{StaticResource Red}" />
+                                                            <Setter Property="Background" Value="#1AEF4444" />
+                                                            <Setter Property="BorderBrush" Value="#59EF4444" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
-                                            </TextBlock.Style><Run Text="{Binding Label, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" · " /><Run Text="{Binding Status, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Duration, Mode=OneWay}" Foreground="{StaticResource TextFaint}" /><LineBreak /><Run Text="{Binding Detail, Mode=OneWay}" FontSize="10.5" Foreground="{StaticResource TextFaint}" /></TextBlock>
+                                            </Border.Style>
+                                            <DockPanel>
+                                                <!-- ✓ works, ✕ fails, – not configured -->
+                                                <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="11" VerticalAlignment="Top" Margin="0,0,10,0">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="#22C55E" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Background" Value="#EF4444" /></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Skipped}" Value="True"><Setter Property="Background" Value="#33FFFFFF" /></DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="#0F0F13"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="&#xE73E;" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Text" Value="&#xE711;" /></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Skipped}" Value="True"><Setter Property="Text" Value="&#xE738;" /></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Duration, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="10"
+                                                           Foreground="{StaticResource TextFaint}" VerticalAlignment="Top" Margin="8,3,0,0" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Label, Mode=OneWay}" FontFamily="{StaticResource Display}" FontSize="13" FontWeight="SemiBold"
+                                                               TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{StaticResource Text}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Skipped}" Value="True"><Setter Property="Foreground" Value="#8CEDE9E4" /></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <!-- « ok » repeats the green check: the status shows only for a failure or a check left out -->
+                                                    <TextBlock Text="{Binding Status, Mode=OneWay}" FontFamily="{StaticResource Display}" FontSize="11.5"
+                                                               Foreground="#8CEDE9E4" TextWrapping="Wrap" Margin="0,1,0,0">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Skipped}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <!-- Why it failed, or the setting that leaves it out -->
+                                                    <TextBlock Text="{Binding Detail, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{StaticResource TextFaint}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Detail}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Foreground" Value="#F87171" /></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
