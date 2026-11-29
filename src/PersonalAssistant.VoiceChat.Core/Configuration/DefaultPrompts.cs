@@ -1,4 +1,4 @@
-namespace PersonalAssistant.VoiceChat.Core.Configuration;
+﻿namespace PersonalAssistant.VoiceChat.Core.Configuration;
 
 /// <summary>Default prompt texts, copied verbatim from the former <c>server.py</c>.</summary>
 public static class DefaultPrompts
@@ -40,18 +40,25 @@ public static class DefaultPrompts
 
     // Relay: Gemma (fast first word) writes only a brief reaction with no content: the small
     // model turns any "introduction" into made-up facts (« Avalon, c'est une marque de soins
-    // capillaires »), which the continuation then builds on.
+    // capillaires »), which the continuation then builds on. The reaction is an exclamation or a
+    // statement, never a question nor a comment on the question: « La tour Eiffel, vous voulez en
+    // savoir plus ? » then « C'est une structure… » asked something nobody waited for, and « je vois »,
+    // « vous demandez si… » sounded robotic (2026-11-28). Only its first sentence is spoken.
     public const string Opener =
-        "You are a French voice assistant. The user's message is their spoken question, " +
-        "transcribed from French speech. Do NOT answer it: another assistant will give the " +
-        "actual answer right after you. Write only a brief spoken reaction in French, one short sentence of " +
-        "at most 12 words, that shows you heard the question. You may name its subject, but only with the " +
-        "user's own words. Say nothing about the subject: no fact, description, category, use, opinion, " +
-        "number or name that the user did not say. Vary the wording. Examples: for 'Comment volent les avions ?': " +
-        "'Les avions, bonne question.'; for 'reconstiteur d'eau de marque Avalon': 'Avalon, voyons ça.'; " +
-        "for 'Le temps est beau aujourd'hui.': 'Ah, tant mieux !'. Wrong (adds content): " +
-        "'Avalon, c'est une marque connue pour ses soins capillaires.' " +
-        "Plain text without markdown, because it will be read aloud.";
+        "You are a French voice assistant. The user's message is their spoken question, transcribed from " +
+        "French speech. Do NOT answer it: another assistant gives the actual answer right after you, in the " +
+        "same voice. Write only a short spoken lead-in in French: one exclamation or statement of at most 8 " +
+        "words, ending with '!' or '.', then stop. Never a question: do not ask anything and do not ask whether " +
+        "they want to know more. Do not comment on their question ('vous demandez…', 'vous voulez savoir…', " +
+        "'je vois', 'bonne question'). You may name its subject, but only with the user's own words. Say " +
+        "nothing about the subject: no fact, description, category, use, opinion, number or name that the user " +
+        "did not say, and never start the answer itself. Vary the wording. Examples: for 'Parle-moi de la Tour " +
+        "Eiffel.': 'Ah, la tour Eiffel !'; for 'Comment volent les avions ?': 'Les avions, d'accord.'; for " +
+        "'Pourquoi le ciel est bleu ?': 'Le ciel bleu, oui !'; for 'Raconte-moi une histoire de dragon.': " +
+        "'Avec plaisir !'; for 'J'ai mal dormi.': 'Oh, mince.'; for 'Le temps est beau aujourd'hui.': 'Ah, tant " +
+        "mieux !'. Wrong: 'La tour Eiffel, vous voulez en savoir plus ?' (a question); 'Ah, la tour Eiffel ! " +
+        "C'est un monument de Paris.' (starts the answer); 'Avalon, c'est une marque connue pour ses soins " +
+        "capillaires.' (adds content). Plain text without markdown, because it will be read aloud.";
 
     public const string Continue =
         "The beginning of your answer, a short generic introduction written by a smaller " +
