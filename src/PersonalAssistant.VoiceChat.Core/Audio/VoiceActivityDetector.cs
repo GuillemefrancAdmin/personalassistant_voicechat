@@ -154,6 +154,16 @@ public sealed class VoiceActivityDetector
 
     public bool InSpeech { get; private set; }
 
+    private volatile bool _endRequested;
+
+    /// <summary>Ends the speech in progress at the next frame, as if its pause were over (the « Envoyer » button: the
+    /// user is done and does not want to wait for the pause). The usual rules still apply: a burst too short or too
+    /// quiet is dropped. Safe to call from another thread than the one feeding frames; nothing happens outside speech.</summary>
+    public void RequestEnd()
+    {
+        if (InSpeech) _endRequested = true;
+    }
+
     /// <summary>Length of the current pause while in speech (ms).</summary>
     public double SilenceMs => _silenceMs;
 
@@ -255,6 +265,7 @@ public sealed class VoiceActivityDetector
                 _lastVoicedDb = _levelDb;
                 _fallingEnd = false;
                 _pauseSignaled = false;
+                _endRequested = false;
                 ClearPauseOverride();
                 return new VadResult(VadEvent.SpeechStarted);
             }
@@ -285,9 +296,10 @@ public sealed class VoiceActivityDetector
             else if (_silenceMs > 0) _silenceMs += frameMs;
         }
         var required = RequiredPauseMs;
-        if ((_silenceMs >= required && !(PauseHeld && _silenceMs < required + MaxHoldMs)) || _speechMs >= MaxSpeechMs)
+        if (_endRequested || (_silenceMs >= required && !(PauseHeld && _silenceMs < required + MaxHoldMs)) || _speechMs >= MaxSpeechMs)
         {
             InSpeech = false;
+            _endRequested = false;
             _speechPeakDb = FloorMinDb;
             var frames = _frames;
             _frames = [];
@@ -320,6 +332,7 @@ public sealed class VoiceActivityDetector
     {
         InSpeech = false;
         _pauseSignaled = false;
+        _endRequested = false;
         ClearPauseOverride();
         _preroll.Clear();
         _prerollMs = 0;
