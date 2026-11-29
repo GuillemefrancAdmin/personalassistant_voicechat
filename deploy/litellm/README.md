@@ -9,6 +9,19 @@ cd D:\Github\memory\mem0\litellm; docker compose up -d
 .\deploy\start-all.ps1 -WithLiteLLM   # still works: -LiteLLMDir defaults to that folder
 ```
 
+## Voice Studio fields (`voicestudio_params_callback.py`)
+
+The `voicestudio-tts` route goes through LiteLLM's OpenAI speech adapter, which keeps only `response_format`, `speed`
+and `instructions`: the app's `language` (`fr`), `seed` and `num_step` were dropped, so OmniVoice guessed the
+language of each sentence (French read with the accent of an English reference clip, 2026-11-28).
+`voicestudio_params_callback.py` in that folder (registered in `litellm_settings.callbacks`, mounted read-only like
+`mem0_guard_callback.py`) moves Voice Studio's extension fields (`language`, `seed`, `num_step`, `stream_format`,
+`instruct`, `guidance_scale`, `duration`…) into the request's `extra_body`, so they reach Voice Studio. It wraps a
+LiteLLM 1.110 internal (`OpenAIChatCompletion.async_audio_speech`): after a LiteLLM upgrade, check that the proxy log
+still says `voicestudio_params: forwarding Voice Studio fields` and that `test_stack.py --only audio` passes its
+« receives language and seed » check. If the internal moved, the callback stays out of the way and speech works
+without those fields.
+
 ## Mem0 memory sources (headers)
 
 `mem0_guard_callback.py` in that folder reports the long-term memories it gave the model, so the app can show them
