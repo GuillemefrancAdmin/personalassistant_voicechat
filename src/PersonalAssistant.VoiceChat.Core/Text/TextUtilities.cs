@@ -73,6 +73,34 @@ public static partial class RelayCutter
     }
 }
 
+/// <summary>Checks the relay opener against the rules of <c>OPENER_PROMPT</c> that Gemma E4B still breaks now and then
+/// (seen 2026-11-28: « Le Louvre, je vois ! », « Vous voulez savoir quoi maintenant ? »): never a question, never a
+/// comment on the question. A broken opener is replaced by a short neutral one before anything of it is spoken.</summary>
+public static class OpenerGuard
+{
+    /// <summary>Said instead of a broken opener, the first one not among the recent openers.</summary>
+    public static readonly IReadOnlyList<string> Fallbacks = ["D'accord.", "Avec plaisir !", "Bien sûr.", "Alors."];
+
+    private static readonly string[] Forbidden =
+    [
+        "je vois", "vous demandez", "vous voulez savoir", "tu demandes", "tu veux savoir", "bonne question",
+        "belle question", "excellente question", "quelle question",
+    ];
+
+    /// <summary>Why <paramref name="opener"/> breaks the rules (« question », or the forbidden phrase), or null.</summary>
+    public static string? Problem(string opener)
+    {
+        var text = opener.Trim();
+        if (text.Contains('?')) return "question";
+        var lower = text.Replace('’', '\'').ToLowerInvariant();
+        return Forbidden.FirstOrDefault(lower.Contains);
+    }
+
+    /// <summary>The fallback to say: the first one not said recently.</summary>
+    public static string Fallback(IReadOnlyList<string> recent) =>
+        Fallbacks.FirstOrDefault(f => !recent.Contains(f)) ?? Fallbacks[0];
+}
+
 /// <summary>Keeps a model's reasoning out of the answer: everything between <c>&lt;think&gt;</c> and
 /// <c>&lt;/think&gt;</c> is held back, even with the tags split across deltas. The relay model sometimes reasons in
 /// its content despite <c>reasoning_effort: none</c> (seen 2026-11-28: an unclosed block of 8,000 characters ending

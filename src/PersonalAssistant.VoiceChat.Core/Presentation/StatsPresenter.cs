@@ -99,6 +99,8 @@ public static class StatsPresenter
                     [
                         ("Suite", s.Continued == true ? "oui" : s.OpenerChars is > 0 ? "rien à ajouter" : "réponse courte",
                             "Le modèle avancé a-t-il écrit la suite ? « réponse courte » : Gemma a tout dit avant la coupure"),
+                        ("Intro remplacée", s.OpenerReplaced,
+                            "L'introduction de Gemma enfreignait ses règles (une question, « je vois »…) : une intro neutre a été dite à la place"),
                         ("1er token", FormatMs(s.ContinueFirstTokenMs), "Demande au modèle avancé → premier mot de la suite"),
                         ("Durée", FormatMs(s.ContinueMs), "Demande au modèle avancé → fin de la suite"),
                         ("Recherche web", !s.WebSearch ? "désactivée"

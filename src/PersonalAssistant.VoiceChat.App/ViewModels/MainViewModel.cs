@@ -1438,6 +1438,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasSettingsErrors));
         await LoadVoicesAsync();
+        // « Mains libres » is remembered: listening resumes with it, instead of the app opening checked but deaf
+        // until « Écouter » is pressed (2026-11-29). A missing microphone shows its error and leaves it off.
+        if (HandsFree && !Listening && !IsEnrolling) Listening = true;
         _ = WarmUpModelsAsync();
     }
 

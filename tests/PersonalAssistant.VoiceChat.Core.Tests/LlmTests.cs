@@ -2,6 +2,7 @@ using System.Net;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Search;
+using PersonalAssistant.VoiceChat.Core.Text;
 using PersonalAssistant.VoiceChat.Core.Tests.Fakes;
 using Microsoft.Extensions.Time.Testing;
 using static PersonalAssistant.VoiceChat.Core.Tests.Fakes.Responses;
@@ -299,16 +300,16 @@ public class AnswerPipelineTests
     public async Task Relay_streams_opener_then_filtered_continuation()
     {
         var h = RelayHandler(
-            Sse(["Les avions,", " voilà une belle question."]),
+            Sse(["Les avions,", " d'accord."]),
             _ => Stream(new ScriptedStream(Sse(["**Ils** volent grâce", " à la portance.[FI", "N]"]))));
         var events = await Run(Pipeline(h, Settings()), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
 
-        Assert.Equal("Les avions, voilà une belle question. Ils volent grâce à la portance.", Text(events));
+        Assert.Equal("Les avions, d'accord. Ils volent grâce à la portance.", Text(events));
         var s = Stats(events);
         Assert.True(s.Relay);
         Assert.True(s.Continued);
         Assert.False(s.OpenerCut);
-        Assert.Equal("Les avions, voilà une belle question.".Length, s.OpenerChars);
+        Assert.Equal("Les avions, d'accord.".Length, s.OpenerChars);
         Assert.NotNull(s.ContinueFirstTokenMs);
         Assert.NotNull(s.ContinueMs);
 
@@ -323,7 +324,7 @@ public class AnswerPipelineTests
         // to answer « je m'arrêtais sur… ».
         Assert.Equal(2, messages.Count);
         Assert.Equal("Comment volent les avions ?", messages[1]!["content"]!.GetValue<string>());
-        Assert.Contains("« Les avions, voilà une belle question. »", cont.System);
+        Assert.Contains("« Les avions, d'accord. »", cont.System);
         Assert.Contains("never say that you are resuming", cont.System);
         Assert.DoesNotContain(messages, m => m!["role"]!.GetValue<string>() == "assistant");
     }
@@ -332,11 +333,11 @@ public class AnswerPipelineTests
     public async Task Speculative_continuation_opens_before_the_opener_ends()
     {
         var h = RelayHandler(
-            [DeltaLine("Les avions,"), (Func<Task>)(async () => await Task.Delay(150)), DeltaLine(" bonne question."), DoneLine],
+            [DeltaLine("Les avions,"), (Func<Task>)(async () => await Task.Delay(150)), DeltaLine(" d'accord."), DoneLine],
             _ => Stream(new ScriptedStream(Sse([" Elles volent."]))));
         var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Equilibre), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
 
-        Assert.Equal("Les avions, bonne question. Elles volent.", Text(events));
+        Assert.Equal("Les avions, d'accord. Elles volent.", Text(events));
         var s = Stats(events);
         Assert.True(s.Continued);
         Assert.NotNull(s.ContinueOpenMs);
@@ -358,7 +359,7 @@ public class AnswerPipelineTests
     public async Task Speculation_opens_when_the_question_arrives_mid_opener()
     {
         // The opener is still streaming when the transcription lands (150 ms), and ends after it.
-        var opener = new ScriptedStream(DeltaLine("Bonne question."), (Func<Task>)(async () => await Task.Delay(300)), DoneLine);
+        var opener = new ScriptedStream(DeltaLine("Avec plaisir."), (Func<Task>)(async () => await Task.Delay(300)), DoneLine);
         var h = new FakeHandler(async (req, ct) =>
         {
             if (!req.IsStream)
@@ -373,7 +374,7 @@ public class AnswerPipelineTests
         var events = await Run(Pipeline(h, Settings(v => v["ANSWER_FROM_TEXT"] = "0"), reactivity: Reactif.Equilibre),
             new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
 
-        Assert.Equal("Bonne question. Il est quatre heures.", Text(events));
+        Assert.Equal("Avec plaisir. Il est quatre heures.", Text(events));
         var s = Stats(events);
         Assert.NotNull(s.ContinueOpenMs);
         Assert.True(s.ContinueOpenMs >= 100, $"continueOpenMs {s.ContinueOpenMs}"); // opened with the transcription
@@ -386,15 +387,15 @@ public class AnswerPipelineTests
     {
         // The serial path reads the opener to its end, so the stream must finish (no HangAtEnd).
         var h = RelayHandler(
-            [DeltaLine("Bonne question."), (Func<Task>)(async () => await Task.Delay(150)), DoneLine],
+            [DeltaLine("Avec plaisir."), (Func<Task>)(async () => await Task.Delay(150)), DoneLine],
             _ => Stream(new ScriptedStream(Sse([" Quatre heures."]))));
         var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Qualite), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
 
-        Assert.Equal("Bonne question. Quatre heures.", Text(events));
+        Assert.Equal("Avec plaisir. Quatre heures.", Text(events));
         var cont = h.Requests.Single(r => r.Model == "big");
         Assert.Contains("The beginning of your answer", cont.System);
         var messages = cont.Json["messages"]!.AsArray();
-        Assert.Contains("« Bonne question. »", cont.System); // the real opener, said in the system prompt
+        Assert.Contains("« Avec plaisir. »", cont.System); // the real opener, said in the system prompt
         Assert.Equal("user", messages[^1]!["role"]!.GetValue<string>());
         Assert.Equal(2, messages.Count);
     }
@@ -404,25 +405,25 @@ public class AnswerPipelineTests
     {
         // The « relais spéculatif » check failed: Équilibré answers exactly as Qualité does.
         var h = RelayHandler(
-            [DeltaLine("Bonne question."), (Func<Task>)(async () => await Task.Delay(100)), DoneLine],
+            [DeltaLine("Avec plaisir."), (Func<Task>)(async () => await Task.Delay(100)), DoneLine],
             _ => Stream(new ScriptedStream(Sse([" Quatre heures."]))));
         var p = Pipeline(h, Settings(), reactivity: Reactif.Equilibre);
         p.SpeculativeSupported = false;
         var events = await Run(p, new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
 
-        Assert.Equal("Bonne question. Quatre heures.", Text(events));
+        Assert.Equal("Avec plaisir. Quatre heures.", Text(events));
         Assert.Null(Stats(events).ContinueOpenMs);
         var cont = h.Requests.Single(r => r.Model == "big");
         Assert.Equal(2, cont.Json["messages"]!.AsArray().Count);
         Assert.Contains("The beginning of your answer", cont.System);
-        Assert.Contains("« Bonne question. »", cont.System);
+        Assert.Contains("« Avec plaisir. »", cont.System);
     }
 
     [Fact]
     public async Task The_opener_is_told_the_last_three_openings_so_it_varies_its_wording()
     {
-        var openers = new Queue<string>(["Les avions, bonne question.", "Les oiseaux, bonne question.",
-            "Les ballons, bonne question.", "Les fusées, voyons ça.", "Les cerfs-volants, tiens."]);
+        var openers = new Queue<string>(["Les avions, d'accord.", "Les oiseaux, d'accord.",
+            "Les ballons, d'accord.", "Les fusées, voyons ça.", "Les cerfs-volants, tiens."]);
         var h = new FakeHandler((req, _) => Task.FromResult(
             !req.IsStream ? Completion("Q ?")
             : req.Model == "big" ? Stream(new ScriptedStream(Sse([" La suite."])))
@@ -436,17 +437,17 @@ public class AnswerPipelineTests
         var asked = h.Requests.Where(r => r.IsStream && r.Model != "big").Select(r => r.System).ToList();
         Assert.Equal(5, asked.Count);
         Assert.DoesNotContain("Your last openings", asked[0]); // nothing said yet
-        Assert.Contains("« Les avions, bonne question. »", asked[1]);
+        Assert.Contains("« Les avions, d'accord. »", asked[1]);
         Assert.DoesNotContain("oiseaux", asked[1]);
-        Assert.Contains("« Les avions, bonne question. »", asked[2]);
-        Assert.Contains("« Les oiseaux, bonne question. »", asked[2]);
+        Assert.Contains("« Les avions, d'accord. »", asked[2]);
+        Assert.Contains("« Les oiseaux, d'accord. »", asked[2]);
         // Only the last three: the fifth request no longer lists the first opening.
-        Assert.DoesNotContain("« Les avions, bonne question. »", asked[4]); // (the prompt's own example uses plain quotes)
-        Assert.Contains("« Les oiseaux, bonne question. »", asked[4]);
-        Assert.Contains("« Les ballons, bonne question. »", asked[4]);
+        Assert.DoesNotContain("« Les avions, d'accord. »", asked[4]); // (the prompt's own example uses plain quotes)
+        Assert.Contains("« Les oiseaux, d'accord. »", asked[4]);
+        Assert.Contains("« Les ballons, d'accord. »", asked[4]);
         Assert.Contains("« Les fusées, voyons ça. »", asked[4]);
         Assert.Contains("Do not reuse their wording", asked[4]);
-        Assert.Equal(["Les ballons, bonne question.", "Les fusées, voyons ça.", "Les cerfs-volants, tiens."], p.RecentOpeners);
+        Assert.Equal(["Les ballons, d'accord.", "Les fusées, voyons ça.", "Les cerfs-volants, tiens."], p.RecentOpeners);
 
         // A new pipeline (a new session) starts with none, and the continuation never sees them.
         Assert.Empty(Pipeline(h, Settings()).RecentOpeners);
@@ -473,7 +474,7 @@ public class AnswerPipelineTests
     }
 
     private static FakeHandler ContinuingHandler(int firstTokenDelayMs) => RelayHandler(
-        Sse(["Bonne question."]),
+        Sse(["Avec plaisir."]),
         _ => Stream(new ScriptedStream(
             (Func<Task>)(async () => await Task.Delay(firstTokenDelayMs)), DeltaLine(" Quatre heures."), DoneLine)));
 
@@ -534,12 +535,12 @@ public class AnswerPipelineTests
         Func<FakeRequest, HttpResponseMessage> fast(bool up) => r => r.Model == "quick"
             ? up ? Stream(new ScriptedStream(Sse([" Vite."]))) : PlainText(HttpStatusCode.ServiceUnavailable, "down")
             : Stream(new ScriptedStream(Sse([" Lent."])));
-        foreach (var (up, expected, models) in new[] { (true, "Bonne question. Vite.", new[] { "quick" }), (false, "Bonne question. Lent.", new[] { "quick", "big" }) })
+        foreach (var (up, expected, models) in new[] { (true, "Avec plaisir. Vite.", new[] { "quick" }), (false, "Avec plaisir. Lent.", new[] { "quick", "big" }) })
         {
             var h = new FakeHandler((req, _) => Task.FromResult(
                 !req.IsStream ? Completion("Q ?")
                 : req.Model is "quick" or "big" ? fast(up)(req)
-                : Stream(new ScriptedStream(DeltaLine("Bonne question."), DoneLine))));
+                : Stream(new ScriptedStream(DeltaLine("Avec plaisir."), DoneLine))));
             var s = Settings(v => v["CONTINUE_MODEL_FAST"] = "quick");
             var events = await Run(Pipeline(h, s, reactivity: Reactif.Rapide), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
             Assert.Equal(expected, Text(events));
@@ -550,10 +551,10 @@ public class AnswerPipelineTests
     [Fact]
     public async Task Equilibre_ignores_the_fast_route()
     {
-        var h = RelayHandler([DeltaLine("Bonne question."), DoneLine], _ => Stream(new ScriptedStream(Sse([" Suite."]))));
+        var h = RelayHandler([DeltaLine("Avec plaisir."), DoneLine], _ => Stream(new ScriptedStream(Sse([" Suite."]))));
         var events = await Run(Pipeline(h, Settings(v => v["CONTINUE_MODEL_FAST"] = "quick"), reactivity: Reactif.Equilibre),
             new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
-        Assert.Equal("Bonne question. Suite.", Text(events));
+        Assert.Equal("Avec plaisir. Suite.", Text(events));
         Assert.DoesNotContain(h.Requests, r => r.Model == "quick");
     }
 
@@ -569,11 +570,11 @@ public class AnswerPipelineTests
                 await Task.Delay(500, ct);
                 return Stream(new ScriptedStream(Sse([" Suite."])));
             }
-            return Stream(new ScriptedStream(DeltaLine("Bonne question."), DoneLine));
+            return Stream(new ScriptedStream(DeltaLine("Avec plaisir."), DoneLine));
         });
         var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Equilibre), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
 
-        Assert.Equal("Bonne question. Suite.", Text(events));
+        Assert.Equal("Avec plaisir. Suite.", Text(events));
         var s = Stats(events);
         Assert.True(s.FirstTokenMs < 300, $"firstTokenMs {s.FirstTokenMs}"); // the opener did not wait for the speculation
         Assert.True(s.ContinueOpenMs < 300, $"continueOpenMs {s.ContinueOpenMs}");
@@ -583,17 +584,17 @@ public class AnswerPipelineTests
     public async Task Reasoning_in_the_continuation_is_not_said_and_a_runaway_stops()
     {
         // A closed block: only the answer after it.
-        var h = RelayHandler([DeltaLine("Bonne question."), DoneLine],
+        var h = RelayHandler([DeltaLine("Avec plaisir."), DoneLine],
             _ => Stream(new ScriptedStream(Sse(["<think>Let me think.</think>", "Il est quatre heures."]))));
         var events = await Run(Pipeline(h, Settings()), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
-        Assert.Equal("Bonne question. Il est quatre heures.", Text(events));
+        Assert.Equal("Avec plaisir. Il est quatre heures.", Text(events));
 
         // A runaway block (never closed, endless): reading stops past MaxThinkingChars and the opener stands.
         var chunk = new string('x', 500);
         var endless = new ScriptedStream([DeltaLine("<think>"), .. Enumerable.Repeat<object>(DeltaLine(chunk), 20)]) { HangAtEnd = true };
-        h = RelayHandler([DeltaLine("Bonne question."), DoneLine], _ => Stream(endless));
+        h = RelayHandler([DeltaLine("Avec plaisir."), DoneLine], _ => Stream(endless));
         events = await Run(Pipeline(h, Settings()), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
-        Assert.Equal("Bonne question. ", Text(events)); // the space that releases the final opener to the voice
+        Assert.Equal("Avec plaisir. ", Text(events)); // the space that releases the final opener to the voice
         Assert.False(Stats(events).Continued);
     }
 
@@ -613,6 +614,35 @@ public class AnswerPipelineTests
         Assert.True(Stats(events).OpenerCut);
         // The final opener ends with a space before the relay model's first word, so the voice speaks it at once.
         Assert.Equal(["Ah, la tour Eiffel !", " ", "Elle date de 1889."], events.OfType<TextDelta>().Select(d => d.Text));
+    }
+
+    [Theory]
+    [InlineData("Le Louvre, je vois !", "je vois")]
+    [InlineData("Vous voulez savoir quoi maintenant ?", "question")]
+    public async Task An_opener_that_breaks_its_rules_is_replaced_before_it_is_said(string said, string problem)
+    {
+        // Gemma E4B still comments on the question or asks one now and then: none of it is shown or spoken.
+        var opener = new ScriptedStream(DeltaLine(said[..6]), DeltaLine(said[6..]), DoneLine);
+        var cont = new ScriptedStream(DeltaLine(" C'est un musée de Paris."), DoneLine);
+        var h = new FakeHandler((req, _) => Task.FromResult(
+            !req.IsStream ? Completion("Parle-moi du Louvre.")
+            : req.Model == "big" ? Stream(cont)
+            : Stream(opener)));
+        var events = await Run(Pipeline(h, Settings()), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
+
+        Assert.Equal(["D'accord.", " ", "C'est un musée de Paris."], events.OfType<TextDelta>().Select(d => d.Text));
+        Assert.Equal($"{said} ({problem})", Stats(events).OpenerReplaced);
+    }
+
+    [Fact]
+    public void Opener_guard_keeps_a_reaction_and_varies_its_fallback()
+    {
+        Assert.Null(OpenerGuard.Problem("Ah, la tour Eiffel !"));
+        Assert.Null(OpenerGuard.Problem("Les avions, d'accord."));
+        Assert.Equal("bonne question", OpenerGuard.Problem("Bonne question."));
+        Assert.Equal("je vois", OpenerGuard.Problem("Je vois."));
+        Assert.Equal("Avec plaisir !", OpenerGuard.Fallback(["D'accord."]));
+        Assert.Equal("D'accord.", OpenerGuard.Fallback(OpenerGuard.Fallbacks));
     }
 
     [Fact]
@@ -657,7 +687,8 @@ public class AnswerPipelineTests
     {
         using var cts = new CancellationTokenSource();
         // The answer is cancelled mid-opener: the speculation must drain to its end, not hang.
-        var opener = new ScriptedStream(DeltaLine("Début"), DoneLine);
+        // The plain opener is held until it is whole, so the cancel comes with the question, while it streams.
+        var opener = new ScriptedStream(DeltaLine("Début"), (Func<Task>)(async () => await Task.Delay(200)), DoneLine);
         var cont = new ScriptedStream(DeltaLine("jamais lu"), DoneLine);
         var h = new FakeHandler((req, _) => Task.FromResult(
             !req.IsStream ? Completion("Q ?")
@@ -668,7 +699,7 @@ public class AnswerPipelineTests
         {
             await foreach (var e in p.RunAsync(new AnswerRequest(Wav, PipelineMode.Answer, Relay: true), cts.Token))
             {
-                if (e is TextDelta) cts.Cancel();
+                if (e is TextDelta or QuestionReady) cts.Cancel();
             }
         });
         Assert.True(cont.Disposed);
@@ -700,11 +731,11 @@ public class AnswerPipelineTests
     public async Task Speculative_model_repeating_the_opener_is_deduplicated()
     {
         // A route that ignores the partial turn and restates the opener: ContinuationFilter drops the repeat.
-        var h = RelayHandler(Sse(["Les avions, bonne question."]),
-            _ => Stream(new ScriptedStream(Sse(["Les avions, bonne question! Elles volent."]))));
+        var h = RelayHandler(Sse(["Les avions, d'accord."]),
+            _ => Stream(new ScriptedStream(Sse(["Les avions, d'accord! Elles volent."]))));
         var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Equilibre), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
 
-        Assert.Equal("Les avions, bonne question. Elles volent.", Text(events));
+        Assert.Equal("Les avions, d'accord. Elles volent.", Text(events));
     }
 
     [Fact]
@@ -728,9 +759,9 @@ public class AnswerPipelineTests
     [Fact]
     public async Task Relay_continuation_failure_keeps_the_opener()
     {
-        var h = RelayHandler(Sse(["Bonne question."]), _ => PlainText(HttpStatusCode.InternalServerError, "nope"));
+        var h = RelayHandler(Sse(["Avec plaisir."]), _ => PlainText(HttpStatusCode.InternalServerError, "nope"));
         var events = await Run(Pipeline(h, Settings()), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
-        Assert.Equal("Bonne question. ", Text(events)); // the space that releases the final opener to the voice
+        Assert.Equal("Avec plaisir. ", Text(events)); // the space that releases the final opener to the voice
         Assert.False(Stats(events).Continued);
     }
 
@@ -769,7 +800,7 @@ public class AnswerPipelineTests
         await Run(Pipeline(h, Settings(v => v["EXPRESSIVE_PROMPT"] = "EXPRESSIF")), new AnswerRequest(Wav, PipelineMode.Answer, Expressive: true));
         Assert.Contains("aloud. EXPRESSIF", h.Requests.Single(r => r.IsStream).Body);
 
-        var r2 = RelayHandler(Sse(["Bonne question."]), _ => Stream(new ScriptedStream(Sse(["Oui."]))));
+        var r2 = RelayHandler(Sse(["Avec plaisir."]), _ => Stream(new ScriptedStream(Sse(["Oui."]))));
         await Run(Pipeline(r2, Settings(v => v["EXPRESSIVE_PROMPT"] = "EXPRESSIF")), new AnswerRequest(Wav, PipelineMode.Answer, Expressive: true, Relay: true));
         Assert.Contains("EXPRESSIF The beginning of your answer", r2.Requests.Single(r => r.Model == "big").System);
         Assert.EndsWith(" EXPRESSIF", r2.Requests.Single(r => r.IsStream && r.Model == "gemma").System);
