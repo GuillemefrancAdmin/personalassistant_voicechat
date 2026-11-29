@@ -759,6 +759,15 @@ public sealed class AnswerPipeline(
             stats.OpenerChars = answer.Length;
             stats.OpenerCut = cut;
             if (fixedText is null) RememberOpener(answer); // only what Gemma worded: not a fixed text
+            // The opener is final: a trailing space marks its last sentence as complete, so it is spoken now. The
+            // voice's chunker waits for what follows a sentence end, and a one-sentence opener (« Le Louvre, je
+            // vois ! ») otherwise waited for the relay model's first word, then left merged with it, 4.5-6.5 s
+            // after the user stopped (2026-11-28).
+            if (!answer.EndsWith(' '))
+            {
+                answer += " ";
+                yield return new TextDelta(" ");
+            }
             if (fastRelaySerial) stats.SpeculationSkipped = true;
             SearchOutcome? outcome = null;
             var browsed = BrowseResult.None;

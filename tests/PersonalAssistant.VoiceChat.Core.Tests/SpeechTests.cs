@@ -17,6 +17,17 @@ public class SpeechChunkerTests
     }
 
     [Fact]
+    public void A_short_opener_is_spoken_once_a_space_follows_it()
+    {
+        // The relay opener is one short sentence; the pipeline adds a space when it is final, so it does not wait
+        // for the relay model's first word (it used to leave 4.5-6.5 s late, merged with it).
+        var c = new SpeechChunker(TtsChunking.Sentences);
+        Assert.Empty(c.Feed("Le Louvre, je vois !", false));
+        Assert.Equal(["Le Louvre, je vois !"], c.Feed("Le Louvre, je vois ! ", false));
+        Assert.Equal(["C'est un musée."], c.Feed("Le Louvre, je vois ! C'est un musée. ", false));
+    }
+
+    [Fact]
     public void Sentences_first_clause_needs_five_words()
     {
         var c = new SpeechChunker(TtsChunking.Sentences);
