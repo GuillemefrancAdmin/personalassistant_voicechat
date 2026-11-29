@@ -12,6 +12,16 @@ public static class SpeakerPrompts
         return clean.Length > SpeakerProfileStore.MaxNameLength ? clean[..SpeakerProfileStore.MaxNameLength].TrimEnd() : clean;
     }
 
+    /// <summary>The prompt with the assistant's name added (<c>ASSISTANT_IDENTITY_PROMPT</c>, {nom} = <c>ASSISTANT_NAME</c>).
+    /// An empty identity prompt leaves it unchanged.</summary>
+    public static string WithAssistantName(string system, AppSettings settings)
+    {
+        var identity = settings.AssistantIdentityPrompt.Trim();
+        if (identity.Length == 0) return system;
+        var name = Sanitize(settings.AssistantName);
+        return $"{system} {identity.Replace("{nom}", name.Length > 0 ? name : "Georges", StringComparison.OrdinalIgnoreCase)}";
+    }
+
     /// <summary>The prompt with the greet text (the name is to be said) or the context text (the name is
     /// known, not to be said unless the question calls for it) added after it. No name leaves it unchanged.</summary>
     public static string Apply(string system, string? name, bool greet, AppSettings settings)

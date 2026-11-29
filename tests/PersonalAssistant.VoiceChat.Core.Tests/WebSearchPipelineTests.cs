@@ -215,7 +215,8 @@ public class WebSearchPipelineTests
         await Run(fake, Ask(pending: Pending()));
         var s = Settings();
         var opener = "D'accord, je lance la recherche. ";
-        var system = $"{s.AnswerTextPrompt} {s.ContinuePrompt} {s.WebSearchPrompt} Nous sommes le mercredi 18 novembre 2026. " +
+        var identity = s.AssistantIdentityPrompt.Replace("{nom}", "Georges");
+        var system = $"{s.AnswerTextPrompt} {identity} {s.ContinuePrompt} {s.WebSearchPrompt} Nous sommes le mercredi 18 novembre 2026. " +
                      $"L'introduction déjà dite à voix haute est : « {opener} » Écris seulement la suite.";
         var toolResult = "Résultats de recherche pour « " + Query + " » :\n" +
                          "- Météo Montréal — Neige légère, -3 °C. [meteomedia.com]\n" +

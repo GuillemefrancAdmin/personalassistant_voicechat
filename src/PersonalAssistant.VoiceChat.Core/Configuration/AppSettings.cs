@@ -87,6 +87,8 @@ public sealed record AppSettings
     /// <summary>What is said when a voice is recognised, before its answer: phrases separated by « | », with {prenom}, {bonjour} and {nom}.</summary>
     public string WelcomeText { get; init; } = Text.Welcome.DefaultText;
     public string SpeakerContextPrompt { get; init; } = DefaultPrompts.SpeakerContext;
+    /// <summary>Tells the models the assistant's name; {nom} becomes <see cref="AssistantName"/>.</summary>
+    public string AssistantIdentityPrompt { get; init; } = DefaultPrompts.AssistantIdentity;
     public const string DefaultSpeakerModel = @"models\speaker\wespeaker_en_voxceleb_resnet34_LM.onnx";
 
     /// <summary>« Commandes vocales »: the Vosk French model folder (relative paths start at the folder holding .env).</summary>
@@ -342,6 +344,7 @@ public sealed record AppSettings
             StartupGreetingText = Str("STARTUP_GREETING_TEXT", d.StartupGreetingText),
             WelcomeText = Str("WELCOME_TEXT", d.WelcomeText),
             SpeakerContextPrompt = Str("SPEAKER_CONTEXT_PROMPT", d.SpeakerContextPrompt),
+            AssistantIdentityPrompt = Str("ASSISTANT_IDENTITY_PROMPT", d.AssistantIdentityPrompt),
             VoicesUrl = Url("VOICE_STUDIO_VOICES_URL", d.VoicesUrl),
             VoicesApiKey = Str("VOICE_STUDIO_VOICES_API_KEY", d.VoicesApiKey).Trim(),
             VoiceStudioModel = Str("VOICE_STUDIO_MODEL", d.VoiceStudioModel).Trim() is { Length: > 0 } vm ? vm : d.VoiceStudioModel,
