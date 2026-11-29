@@ -957,7 +957,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(RecordButtonLabel), nameof(RecordButtonActive), nameof(RecordButtonTooltip))]
     public partial bool Listening { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(WaveformActive), nameof(IsSpeechDetected), nameof(IsListeningIdle), nameof(ShowSmallWaveform))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(WaveformActive), nameof(IsSpeechDetected), nameof(IsListeningIdle), nameof(ShowSmallWaveform),
+        nameof(RecordButtonLabel), nameof(RecordButtonTooltip))]
     public partial VadState VadState { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ChunkingHelp), nameof(ReactivityHelp))]
@@ -1031,9 +1032,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsListeningIdle => VadState == VadState.Listening;
     public bool RecordButtonEnabled => !(IsProcessing && !HandsFree);
     public bool RecordButtonActive => IsRecording || Listening;
-    public string RecordButtonLabel => IsRecording || Listening ? "Arrêter" : HandsFree ? "Écouter" : "Enregistrer";
+    /// <summary>Hands-free listening while speech is detected: the round button sends what was said now (« Envoyer »)
+    /// instead of stopping the listening, which discarded it (2026-11-29).</summary>
+    public bool CanEndTurnNow => HandsFree && Listening && VadState == VadState.Speech;
+    public string RecordButtonLabel => CanEndTurnNow ? "Envoyer" : IsRecording || Listening ? "Arrêter" : HandsFree ? "Écouter" : "Enregistrer";
     public string RecordButtonTooltip => HandsFree
-        ? Listening ? "Arrêter l'écoute" : "Écouter : commencer l'écoute mains libres"
+        ? CanEndTurnNow ? "Envoyer maintenant ce que tu viens de dire, sans attendre la pause"
+        : Listening ? "Arrêter l'écoute" : "Écouter : commencer l'écoute mains libres"
         : IsRecording ? "Arrêter et envoyer" : "Enregistrer";
     public string DurationText => $"{Duration / 60:00}:{Duration % 60:00}";
     public string ChunkingHelp => TtsChunking.All.FirstOrDefault(c => c.Id == TtsChunkingId).Help ?? "";
@@ -1779,7 +1784,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             else if (!EnrollBusy) StartEnrollmentRecording();
             return;
         }
-        if (HandsFree) Listening = !Listening;
+        if (CanEndTurnNow && _vad is { } vad) vad.RequestEnd(); // sent like a pause: listening goes on
+        else if (HandsFree) Listening = !Listening;
         else if (IsRecording) StopRecording();
         else StartRecording();
     }
@@ -1847,7 +1853,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>The control point's record stop (send) or cancel (discard): null, or why it is refused.</summary>
     internal string? StopRecordingFromControl(bool send, ControlQuestion control)
     {
-        if (!IsRecording || HandsFree) return "Nothing is being recorded with push-to-record.";
+        if (CanEndTurnNow && _vad is { } vad)
+        {
+            // Hands-free: « Envoyer », the speech in progress is sent now; listening goes on.
+            if (!send) return "Hands-free speech cannot be cancelled: turn listening off to drop it.";
+            Interlocked.Exchange(ref _endTurnControl, control)?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "replaced" });
+            vad.RequestEnd();
+            return null;
+        }
+        if (HandsFree) return "Hands-free is on and no speech is in progress: stop sends only while speech is detected.";
+        if (!IsRecording) return "Nothing is being recorded with push-to-record.";
         if (IsEnrolling) return "The window's voice enrolment is recording: use its buttons.";
         if (send) Interlocked.Exchange(ref _recordControl, control)?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "replaced" });
         else _cancelRecording = true;
@@ -1966,6 +1981,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private volatile bool _injecting;
     // The question an agent's microphone audio belongs to, until speech ends (or the audio ends).
     private ControlQuestion? _injectedQuestion;
+    // The question of an agent's record stop in hands-free (« Envoyer »), until that speech ends.
+    private ControlQuestion? _endTurnControl;
     private readonly SemaphoreSlim _injectLock = new(1, 1);
 
     /// <summary>Plays an agent's audio into the voice detection in real time, in place of the
@@ -2069,7 +2086,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (earlyTranscript is null) _early.Cancel();
                 _bargeInPending = false;
                 var silenceMs = result.SilenceMs;
-                var control = _injecting ? Interlocked.Exchange(ref _injectedQuestion, null) : null;
+                // « Envoyer » from an agent owns the speech it cut; injected audio then owns the next one.
+                var control = Interlocked.Exchange(ref _endTurnControl, null)
+                    ?? (_injecting ? Interlocked.Exchange(ref _injectedQuestion, null) : null);
                 Report("speech_ended", new { ms = Math.Round(frames.Sum(f => f.Length) * 1000.0 / rate), pause_ms = Math.Round(result.SilenceMs) });
                 Post(() =>
                 {
@@ -2084,6 +2103,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 break;
             case VadEvent.SpeechDropped:
                 _early.Cancel();
+                if (Interlocked.Exchange(ref _endTurnControl, null) is { } ended)
+                    ended.Done.TrySetResult(new QuestionResult { Id = ended.Id, Status = "dropped" });
                 _bargeInPending = false; // the answer keeps playing
                 AppLog.Write(result.TooQuiet
                     ? $"vad: too quiet, dropped ({result.VoiceMs:0} ms at {vad.MinVoiceDb:0} dB or more, {VoiceActivityDetector.MinVoiceMs:0} needed; " +

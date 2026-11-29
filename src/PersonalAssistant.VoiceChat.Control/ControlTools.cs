@@ -261,7 +261,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     }
 
     [McpServerTool(Name = "record")]
-    [Description("Push-to-record with the real microphone, like Enregistrer: action=\"start\" starts recording; \"stop\" sends it (transcribed or answered in the current mode, as a second press); \"cancel\" discards it (as Escape). Start is refused while hands-free is on or a recording is in progress. With wait=true, stop returns once the answer (or transcript) is done.")]
+    [Description("Push-to-record with the real microphone, like Enregistrer: action=\"start\" starts recording; \"stop\" sends it (transcribed or answered in the current mode, as a second press); \"cancel\" discards it (as Escape). Start is refused while hands-free is on or a recording is in progress. With hands-free on, \"stop\" while speech is detected sends that speech at once, like the window's « Envoyer » (no wait for the pause; listening goes on; status \"dropped\" when it was too short or too quiet). With wait=true, stop returns once the answer (or transcript) is done.")]
     public async Task<object> Record(
         [Description("\"start\", \"stop\" or \"cancel\".")] string action,
         [Description("With stop: wait for the answer to finish.")] bool wait = false,

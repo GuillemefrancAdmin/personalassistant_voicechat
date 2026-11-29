@@ -260,6 +260,27 @@ public class VoiceActivityDetectorTests
     }
 
     [Fact]
+    public void Requested_end_sends_the_speech_at_the_next_frame()
+    {
+        // « Envoyer »: the user is done mid-speech; what was said goes out without waiting for the pause.
+        var vad = Settled();
+        vad.RequestEnd(); // outside speech: nothing to end, and nothing is carried over to the next speech
+        Feed(vad, _ => Loud(), 1500);
+        Assert.True(vad.InSpeech);
+        vad.RequestEnd();
+        var r = vad.Process(Loud(), Rate, false);
+        Assert.Equal(VadEvent.SpeechEnded, r.Event);
+        Assert.Equal(0, r.SilenceMs);
+        Assert.InRange(r.Frames!.Sum(f => f.Length) * 1000.0 / Rate, 1500, 1500 + 400 + FrameMs);
+        Assert.False(vad.InSpeech);
+
+        // A burst too short to be a question is still dropped.
+        Feed(vad, _ => Loud(), 300);
+        vad.RequestEnd();
+        Assert.Equal(VadEvent.SpeechDropped, vad.Process(Loud(), Rate, false).Event);
+    }
+
+    [Fact]
     public void Short_blips_do_not_keep_speech_open()
     {
         // Gated headset mic: digital silence with a 43 ms click every 300 ms after speaking.
