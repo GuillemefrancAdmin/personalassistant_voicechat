@@ -78,6 +78,7 @@ public static class SettingsCatalog
         new("VAD_PAUSE_NORMAL_MS", Listening, "Pause ambiguë, Rapide (ms)", SettingKind.Number, s => N(s.VadPauseNormalMs)),
         new("VAD_PAUSE_EQUILIBRE_MS", Listening, "Pause en fin de phrase, Équilibré (ms)", SettingKind.Number, s => N(s.VadPauseEquilibreMs)),
 
+        new("ASSISTANT_NAME", Answer, "Prénom de l'assistant", SettingKind.Text, s => s.AssistantName),
         new("RELAY_MAX_WORDS", Answer, "Mots au plus dans l'introduction de recherche", SettingKind.Number, s => N(s.RelayMaxWords)),
         new("RELAY_FAST_MS", Answer, "Modèle avancé jugé rapide sous (ms)", SettingKind.Number, s => N(s.RelayFastMs)),
         new("CONVERSATION_MAX_CHARS", Answer, "Caractères de conversation envoyés au plus", SettingKind.Number, s => N(s.ConversationMaxChars)),
@@ -113,6 +114,7 @@ public static class SettingsCatalog
         new("OPENER_SEARCH_PROMPT", Prompts, "Introduction d'une recherche proposée", SettingKind.Prompt, s => s.OpenerSearchPrompt),
         new("SEARCH_DECIDE_PROMPT", Prompts, "Décider s'il faut chercher", SettingKind.Prompt, s => s.SearchDecidePrompt),
         new("SEARCH_REPLY_PROMPT", Prompts, "Comprendre « oui / non »", SettingKind.Prompt, s => s.SearchReplyPrompt),
+        new("STARTUP_GREETING_TEXT", Prompts, "Phrases d'accueil au démarrage", SettingKind.Prompt, s => s.StartupGreetingText),
         new("REGISTRATION_REPLY_PROMPT", Prompts, "Comprendre les réponses d'inscription", SettingKind.Prompt, s => s.RegistrationReplyPrompt),
         new("REGISTRATION_NAME_PROMPT", Prompts, "Trouver le prénom dit", SettingKind.Prompt, s => s.RegistrationNamePrompt),
         new("WEB_SEARCH_PROMPT", Prompts, "Réponse avec les résultats", SettingKind.Prompt, s => s.WebSearchPrompt),

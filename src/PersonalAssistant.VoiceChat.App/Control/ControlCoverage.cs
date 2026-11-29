@@ -41,6 +41,7 @@ public static class ControlCoverage
         ["MainViewModel.SaveServerEditsCommand"] = new Tool("set_server_settings"),
         ["MainViewModel.CancelServerEditsCommand"] = new Exempt("only drops edits typed in the window and not saved"),
         ["MainViewModel.RestartCommand"] = new Tool("restart"),
+        ["MainViewModel.RestartFreshCommand"] = new Tool("restart"), // with greet: true
         ["ServerSettingViewModel.ResetCommand"] = new Tool("set_server_settings"), // the key with a null value
         ["ServerSettingViewModel.ToggleRevealCommand"] = new Exempt("only shows a key on screen; agents never receive key values"),
         ["MainViewModel.ToggleToolsCommand"] = new Exempt("only folds a menu on screen; side_view opens each tool directly"),

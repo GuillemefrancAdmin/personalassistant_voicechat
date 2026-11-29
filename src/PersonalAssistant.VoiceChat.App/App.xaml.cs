@@ -67,7 +67,7 @@ public partial class App : Application
             Timeout = TimeSpan.FromSeconds(120),
         };
         _viewModel = new MainViewModel(settings, llmHttp, voiceHttp, UserPreferences.DefaultPath, settingsDir);
-        _viewModel.LaunchedByRestart = e.Args.Contains(RestartArgument);
+        _viewModel.LaunchedByRestart = e.Args.Contains(RestartArgument) && !e.Args.Contains(GreetArgument);
         var window = new MainWindow { DataContext = _viewModel };
         MainWindow = window;
         window.Show();
@@ -149,13 +149,15 @@ public partial class App : Application
 
     /// <summary>Started by « Redémarrer »: wait for the quitting copy's single-instance name.</summary>
     public const string RestartArgument = "--restart";
+    /// <summary>With <see cref="RestartArgument"/>: a fresh start, so the greeting is said.</summary>
+    public const string GreetArgument = "--greet";
 
     /// <summary>« Redémarrer »: starts a new copy, which waits for this one to end, then quits.</summary>
-    private void RestartApp()
+    private void RestartApp(bool greet)
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, RestartArgument)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, greet ? $"{RestartArgument} {GreetArgument}" : RestartArgument)
             {
                 UseShellExecute = false,
                 WorkingDirectory = AppContext.BaseDirectory,

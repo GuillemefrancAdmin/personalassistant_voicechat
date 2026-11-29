@@ -214,9 +214,9 @@ internal sealed class FakeController : IAssistantController
         return Task.FromResult(Server);
     }
 
-    public Task RestartAsync(CancellationToken ct)
+    public Task RestartAsync(bool greet, CancellationToken ct)
     {
-        Calls.Add("restart");
+        Calls.Add(greet ? "restart-greet" : "restart");
         return Task.CompletedTask;
     }
 
@@ -1019,6 +1019,16 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.NotEqual(true, ok.IsError);
         Assert.Contains("restarting", Text(ok));
         Assert.Contains("restart", _app.Calls);
+    }
+
+    [Fact]
+    public async Task Restart_with_greet_starts_over_as_opening_the_app()
+    {
+        await using var client = await Connect();
+        var ok = await client.CallToolAsync("restart", new Dictionary<string, object?> { ["confirm"] = true, ["greet"] = true });
+        Assert.NotEqual(true, ok.IsError);
+        Assert.Contains("restart-greet", _app.Calls);
+        Assert.DoesNotContain("restart", _app.Calls);
     }
 
     [Fact]

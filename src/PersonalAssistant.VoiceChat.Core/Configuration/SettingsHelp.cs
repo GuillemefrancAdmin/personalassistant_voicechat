@@ -96,6 +96,8 @@ public static class SettingsHelp
         ["EXPRESSIVE_PROMPT"] = "Consigne ajoutée avec « Expressions » : comment placer les balises de rire, soupir, surprise que Voice Studio transforme en sons.",
         ["OPENER_SEARCH_PROMPT"] = "Consigne de l'introduction quand une recherche web est proposée : dire qu'il faut chercher et demander « oui ou non ».",
         ["SEARCH_DECIDE_PROMPT"] = "Consigne pour décider si la question demande une recherche web (actualité, météo, prix…) et avec quels mots.",
+        ["ASSISTANT_NAME"] = "Le prénom de l'assistant, qu'il dit dans sa phrase d'accueil au démarrage (« Bonsoir, je suis Georges. J'attends tes questions. »). Vide : Georges. Défaut : Georges.",
+        ["STARTUP_GREETING_TEXT"] = "Ce que l'assistant dit au démarrage (option « Saluer au démarrage »). Plusieurs phrases séparées par « | » : il en choisit une, jamais la même deux fois de suite. {bonjour} devient « Bonjour » ou « Bonsoir » (après 18 h), {nom} le prénom de l'assistant (ASSISTANT_NAME). Vide : les phrases d'origine.",
         ["REGISTRATION_REPLY_PROMPT"] = "Consigne pour comprendre ta réponse pendant la création d'un profil par la voix : oui, non, « ne plus demander », annuler, ou autre chose.",
         ["REGISTRATION_NAME_PROMPT"] = "Consigne pour trouver ton prénom dans ce que tu dis quand l'assistant te le demande (les cas simples comme « je m'appelle Marie » sont compris sans modèle).",
         ["SEARCH_REPLY_PROMPT"] = "Consigne pour comprendre ta réponse à une recherche proposée : oui, non, ou une autre question.",
