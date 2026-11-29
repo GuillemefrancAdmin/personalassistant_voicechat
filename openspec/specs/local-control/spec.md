@@ -241,6 +241,17 @@ An agent SHALL be able to delete a saved conversation by its id, with its entrie
 - **WHEN** an agent deletes the conversation whose answer is being generated
 - **THEN** the request is refused and the conversation stays
 
+### Requirement: Delete every saved conversation
+An agent SHALL be able to delete every saved conversation with `delete_all_conversations`, on the same path as « Tout supprimer », only when it confirms explicitly. The response SHALL give how many were deleted and the state, and a `conversations_deleted` event SHALL report the count. It SHALL be refused while a recording, an answer or a replay is in progress.
+
+#### Scenario: Confirmed delete all
+- **WHEN** an agent calls `delete_all_conversations` with confirmation
+- **THEN** `list_conversations` is empty, the files are removed from disk, and the response gives the count
+
+#### Scenario: Delete all without confirmation
+- **WHEN** an agent calls `delete_all_conversations` without confirming
+- **THEN** the request is refused with a message saying confirmation is required, and nothing is deleted
+
 ### Requirement: Replay saved audio
 An agent SHALL be able to replay the saved audio of one entry of the current conversation, given by its number, or of all its entries oldest first, as « Tout lire » does. It SHALL also be able to stop the replay. As in the window, a replay SHALL be refused while an answer is being made or read aloud or a recording is in progress, and refused for an entry with no saved audio.
 

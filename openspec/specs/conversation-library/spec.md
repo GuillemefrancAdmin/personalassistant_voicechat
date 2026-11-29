@@ -83,6 +83,17 @@ Each conversation in the list SHALL offer "Supprimer", which asks for confirmati
 - **WHEN** the user chooses "Supprimer" and cancels the confirmation
 - **THEN** nothing is deleted
 
+### Requirement: Delete every conversation
+Under the list, "Tout supprimer" SHALL ask for confirmation and then remove every conversation, its entries and its audio from disk, and make a new empty conversation the current one. Long-term memories SHALL be kept. It SHALL be refused while a recording, an answer or a replay is in progress, and SHALL NOT be shown when the list is empty.
+
+#### Scenario: Delete all
+- **WHEN** the user chooses "Tout supprimer" and confirms
+- **THEN** the list is empty, every conversation folder is removed from disk, and a new empty conversation is current
+
+#### Scenario: Answer in progress
+- **WHEN** an answer is being generated and the user chooses "Tout supprimer"
+- **THEN** nothing is deleted and an error says to wait
+
 ### Requirement: Saved between runs
 Each conversation SHALL be saved in the user's local application data as soon as an exchange is added or changed, and the list SHALL be restored at the next start. A conversation whose file cannot be read SHALL be left out of the list and logged, without stopping the app. A failure to save SHALL be shown as an error and logged, and the app SHALL keep working.
 

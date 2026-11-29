@@ -179,6 +179,24 @@ public sealed class ConversationLibrary
         return _store?.DeleteAsync(id) ?? Task.FromResult(true);
     }
 
+    /// <summary>An answer is in progress in some conversation (the current one or another).</summary>
+    public bool AnyAnswerInProgress => _inFlight.Count > 0;
+
+    /// <summary>« Tout supprimer »: removes every saved conversation and its files, and starts a new one. Gives how
+    /// many were removed, and false when some files could not be erased.</summary>
+    public async Task<(int Count, bool Ok)> DeleteAllAsync()
+    {
+        var ids = _saved.Select(c => c.Id).ToList();
+        if (Current.Entries.Count > 0 && !ids.Contains(Current.Id)) ids.Add(Current.Id);
+        _saved.Clear();
+        foreach (var id in ids) _deleted.Add(id);
+        StartNew();
+        var ok = true;
+        if (_store is not null)
+            foreach (var id in ids) ok &= await _store.DeleteAsync(id).ConfigureAwait(false);
+        return (ids.Count, ok);
+    }
+
     /// <summary>A conversation by id: a saved one, or the current one.</summary>
     public SavedConversation? Find(string id) =>
         _saved.FirstOrDefault(c => c.Id == id) ?? (Current.Id == id && Current.Entries.Count > 0 ? Current : null);

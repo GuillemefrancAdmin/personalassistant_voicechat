@@ -37,6 +37,10 @@ public interface IAssistantController
     /// <summary>Same as « Supprimer » on a conversation, without the window's confirmation dialog.</summary>
     Task<ControlState> DeleteConversationAsync(string id, CancellationToken ct);
 
+    /// <summary>Same as « Tout supprimer » under the conversation list, without the window's confirmation dialog. Gives how
+    /// many conversations were removed.</summary>
+    Task<DeleteAllResult> DeleteAllConversationsAsync(CancellationToken ct);
+
     /// <summary>Replays one entry of the current conversation (its number), all of them (« Tout lire »), or stops the replay.</summary>
     Task<ControlState> ReplayAsync(ReplayRequest request, CancellationToken ct);
 
@@ -125,6 +129,9 @@ public sealed record WebViewState(bool Visible, string? Title, string? Url, bool
 
 /// <summary>What <c>replay</c> plays: one entry, all of them, or nothing (stop).</summary>
 public sealed record ReplayRequest(int? Entry, bool All, bool Stop);
+
+/// <summary>What « Tout supprimer » did: how many conversations were removed, and the state after it.</summary>
+public sealed record DeleteAllResult(int Deleted, ControlState State);
 
 /// <summary>A recognised voice.</summary>
 public sealed record SpeakerInfo(string Id, string Name);
