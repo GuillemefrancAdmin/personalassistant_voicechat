@@ -179,7 +179,7 @@ When the app starts (in Répondre mode with reading aloud), it loads every model
 
 ### Check everything the app needs
 
-**Vérifications** (side bar › Outils) answers, in one click, whether everything the app needs is present and reachable — the same checks startup already runs in the background, asked again on demand:
+**Vérifications** (side bar › Outils) answers, in one click, whether everything the app needs is present and reachable — the same checks startup already runs in the background, asked again on demand. A banner at the top gives the verdict at a glance: green « Tout fonctionne », amber when something failed but the assistant can still listen and answer, red when it cannot, blue while a run is going. Under it, counters (✓ working, ✕ failed, – not configured) and one card per check, failures first with their reason in red. The checks:
 
 | Line | What it needs | When it says « non configuré » |
 | --- | --- | --- |

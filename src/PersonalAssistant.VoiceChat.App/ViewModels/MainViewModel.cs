@@ -429,8 +429,48 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>The lines of the last check run (the startup warm-up until a manual run is made).</summary>
     public IReadOnlyList<CheckLine> Checks { get; private set; } = [];
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ChecksSummary), nameof(ChecksAtLabel), nameof(ChecksRunning))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ChecksSummary), nameof(ChecksAtLabel), nameof(ChecksRunning),
+        nameof(ChecksVerdict), nameof(ChecksHeadline), nameof(ChecksSubline), nameof(ChecksVerdictGlyph))]
     public partial bool ChecksAreRunning { get; set; }
+
+    // ---- The verdict at the top of « Vérifications »: does it work, at a glance ----
+
+    /// <summary>« running », « none » (never run), « ok » (everything that applies answers), « partial » (something failed
+    /// but the app can still transcribe and answer) or « fail » (it cannot transcribe or answer). Colours the banner.</summary>
+    public string ChecksVerdict => ChecksAreRunning ? "running"
+        : ChecksRun is not { } run ? "none"
+        : run.FailedCount == 0 ? "ok"
+        : run.CanTranscribe && run.CanAnswer ? "partial"
+        : "fail";
+
+    public string ChecksHeadline => ChecksVerdict switch
+    {
+        "running" => "Vérification en cours…",
+        "none" => "Pas encore vérifié",
+        "ok" => "Tout fonctionne",
+        "partial" => ChecksRun!.FailedCount == 1 ? "Ça fonctionne, avec un problème" : $"Ça fonctionne, avec {ChecksRun!.FailedCount} problèmes",
+        _ => "Ça ne fonctionne pas",
+    };
+
+    public string ChecksSubline => ChecksVerdict switch
+    {
+        "running" => "Chaque service est interrogé, quelques secondes.",
+        "none" => "Lance une vérification pour savoir si tout répond.",
+        _ => ChecksRun!.CanTranscribe && ChecksRun.CanAnswer ? "L'assistant peut t'écouter et te répondre."
+            : ChecksRun.CanTranscribe ? "L'assistant peut transcrire, mais pas répondre."
+            : ChecksRun.CanAnswer ? "L'assistant peut répondre, mais pas t'écouter."
+            : "L'assistant ne peut ni t'écouter ni répondre.",
+    };
+
+    /// <summary>The banner's glyph (Segoe Fluent Icons): a check, a warning, an error, a clock or a question.</summary>
+    public string ChecksVerdictGlyph => ChecksVerdict switch
+    {
+        "ok" => "\uE73E", "partial" => "\uE7BA", "fail" => "\uE711", "running" => "\uE895", _ => "\uE9CE",
+    };
+
+    public int ChecksOkCount => ChecksRun?.OkCount ?? 0;
+    public int ChecksFailedCount => ChecksRun?.FailedCount ?? 0;
+    public int ChecksSkippedCount => ChecksRun?.SkippedCount ?? 0;
 
     /// <summary>The summary line of the last run (« 8 ok, 1 échoué… »), empty before any run.</summary>
     [ObservableProperty]
@@ -477,12 +517,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (run.Steps.FirstOrDefault(s => s.Id == CheckIds.RelaySpeculative) is { Skipped: false } probe)
             _pipeline.SpeculativeSupported = probe.Ok;
         ChecksRun = run;
+        // Problems first, so they are seen without scrolling; then what works; then what is not configured.
         Checks = [.. run.Steps.Select(s => new CheckLine(s.Id, DiagnosticsLabels.For(s.Id), DiagnosticsLabels.Status(s),
             !s.Ok && !s.Skipped, s.Skipped, s.Skipped ? DiagnosticsLabels.SkippedReason(s) : s.Error ?? "")
-        { Duration = $"{s.ElapsedMs:0} ms" })];
+        { Duration = $"{s.ElapsedMs:0} ms" }).OrderBy(c => c.Failed ? 0 : c.Skipped ? 2 : 1)];
         ChecksSummary = run.Summary;
         OnPropertyChanged(nameof(Checks));
         OnPropertyChanged(nameof(ChecksAtLabel));
+        foreach (var name in new[] { nameof(ChecksVerdict), nameof(ChecksHeadline), nameof(ChecksSubline), nameof(ChecksVerdictGlyph),
+                     nameof(ChecksOkCount), nameof(ChecksFailedCount), nameof(ChecksSkippedCount) })
+            OnPropertyChanged(name);
         foreach (var s in run.Steps.Where(s => !s.Ok && !s.Skipped))
             Report("check_failed", new { id = s.Id, label = DiagnosticsLabels.For(s.Id), error = s.Error });
     }
