@@ -323,6 +323,36 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         return new { status = "quitting" };
     }
 
+    [McpServerTool(Name = "get_server_settings")]
+    [Description("The « Serveur » view: every .env setting with its key, group, French label, kind (text, secret, number, bool, prompt), the value it will have at the next start, whether the user overrode it (settings.env, which wins over .env and survives a reinstall) and whether it waits for a restart. Keys and tokens are never returned: value is null and is_set says whether one is set. group filters on a group name (e.g. \"Connexions\", \"Modèles\", \"Prompts et phrases\").")]
+    public async Task<ServerSettingsResult> GetServerSettings(
+        [Description("Only this group (optional).")] string? group = null,
+        CancellationToken ct = default)
+    {
+        var all = await Run("get_server_settings", () => app.GetServerSettingsAsync(ct)).ConfigureAwait(false);
+        return group is { Length: > 0 }
+            ? all with { Settings = [.. all.Settings.Where(s => string.Equals(s.Group, group.Trim(), StringComparison.OrdinalIgnoreCase))] }
+            : all;
+    }
+
+    [McpServerTool(Name = "set_server_settings")]
+    [Description("Change server settings as in the « Serveur » view and « Enregistrer »: values is an object of KEY → new value (a string), or null to reset that key to .env's value or the default (« Rétablir »). Checked with the startup rules: when any value is invalid, nothing is saved and every problem is named. Saved to settings.env; settings apply at the next start (restart_needed, then call restart with confirm=true). Returns the settings after the save.")]
+    public Task<ServerSettingsResult> SetServerSettings(
+        [Description("KEY → value (string) or null to reset, e.g. {\"CONTINUE_MODEL\": \"other\"}.")] Dictionary<string, string?> values,
+        CancellationToken ct = default) =>
+        Run($"set_server_settings {string.Join(",", values?.Keys.AsEnumerable() ?? [])}", () => app.SetServerSettingsAsync(values ?? [], ct));
+
+    [McpServerTool(Name = "restart")]
+    [Description("Restart the app, as « Redémarrer » in the « Serveur » view, so saved server settings apply. Needs confirm=true. It answers first; the control point goes away and comes back with the new copy after a few seconds (with the new port or token if those changed).")]
+    public async Task<object> Restart(
+        [Description("Must be true: the control point goes away while the app restarts.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        if (!confirm) throw new McpException("Restarting ends this copy of the app and its control point for a few seconds: call again with confirm=true.");
+        await Run("restart", async () => { await app.RestartAsync(ct); return true; });
+        return new { status = "restarting" };
+    }
+
     [McpServerTool(Name = "expand_web_view")]
     [Description("Enlarge the web view to fill the window (expanded=true) or put it back under the chat messages of the right pane (expanded=false), exactly as its ⛶ button. Refused when no page is shown. Returns the new state.")]
     public Task<ControlState> ExpandWebView(

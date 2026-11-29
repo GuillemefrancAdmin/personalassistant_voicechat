@@ -32,6 +32,8 @@ public partial class App : Application
         // Only one copy per session: a second launch (the Start menu while the app is hidden in the notification area) asks the
         // running one to show its window and ends before it opens the microphone or the control point's port.
         _instance = new SingleInstance(InstanceName);
+        // « Redémarrer »: the copy that started this one is quitting; wait for it instead of handing over to it.
+        if (!_instance.IsFirst && e.Args.Contains(RestartArgument)) _instance.WaitForFirst(TimeSpan.FromSeconds(15));
         if (!_instance.IsFirst)
         {
             _instance.SignalFirst();
@@ -44,7 +46,9 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         AppLog.Initialize();
         var settingsDir = SettingsDirectory();
-        var settings = AppSettings.Load(settingsDir);
+        // The « Serveur » view's edits (settings.env, next to the preferences) override .env and survive a reinstall.
+        var overridesPath = Path.Combine(Path.GetDirectoryName(UserPreferences.DefaultPath)!, ServerSettingsEditor.OverridesFileName);
+        var settings = AppSettings.Load(settingsDir, overridesPath);
         AppLog.Write($"settings from {settingsDir}: model={settings.LiteLlmModel} at {settings.LiteLlmBaseUrl}, errors={settings.Validate().Count}");
         // Settings are read once at startup: restart the app after changing .env.
         var llmHttp = new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(10) })
@@ -85,6 +89,7 @@ public partial class App : Application
         vm.ShowWindowRequested += () => ShowMainWindow(window);
         vm.HideWindowRequested += () => HideToTray(vm, window);
         vm.QuitRequested += QuitApp;
+        vm.RestartRequested += RestartApp;
         // ✕ and Alt+F4 hide the window while the setting is on; off, they close it as before, which ends the app.
         window.Closing += (_, e) =>
         {
@@ -135,6 +140,28 @@ public partial class App : Application
         Shutdown();
     }
 
+    /// <summary>Started by « Redémarrer »: wait for the quitting copy's single-instance name.</summary>
+    public const string RestartArgument = "--restart";
+
+    /// <summary>« Redémarrer »: starts a new copy, which waits for this one to end, then quits.</summary>
+    private void RestartApp()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, RestartArgument)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = AppContext.BaseDirectory,
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write($"restart failed: {ex.Message}");
+            return; // keep running rather than quit with nothing to replace it
+        }
+        QuitApp();
+    }
+
     /// <summary>The local control point for an AI agent (CONTROL_MCP_ENABLED). A failure is shown in the
     /// settings panel and logged; the app goes on without it.</summary>
     private async Task StartControlAsync(AppSettings settings, MainViewModel vm)
@@ -164,13 +191,13 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _tray?.Dispose();
-        _instance?.Dispose();
         if (_control is not null)
         {
             try { _control.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); }
             catch (AggregateException) { /* closing anyway */ }
         }
-        _viewModel?.Dispose();
+        _viewModel?.Dispose(); // the microphone and the control port are free before the name is (« Redémarrer » waits for it)
+        _instance?.Dispose();
         base.OnExit(e);
     }
 

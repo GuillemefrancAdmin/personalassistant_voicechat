@@ -30,6 +30,11 @@ public static class ControlCoverage
         ["MainViewModel.UseBuiltInFaceModelCommand"] = new Option("face_model"),
         ["MainViewModel.ShowSideViewCommand"] = new Option("side_view"),
         ["MainViewModel.ToggleSideBarCommand"] = new Option("side_bar"),
+        ["MainViewModel.SaveServerEditsCommand"] = new Tool("set_server_settings"),
+        ["MainViewModel.CancelServerEditsCommand"] = new Exempt("only drops edits typed in the window and not saved"),
+        ["MainViewModel.RestartCommand"] = new Tool("restart"),
+        ["ServerSettingViewModel.ResetCommand"] = new Tool("set_server_settings"), // the key with a null value
+        ["ServerSettingViewModel.ToggleRevealCommand"] = new Exempt("only shows a key on screen; agents never receive key values"),
         ["MainViewModel.ToggleToolsCommand"] = new Exempt("only folds a menu on screen; side_view opens each tool directly"),
         ["MainViewModel.ToggleHistoryCommand"] = new Option("history_pane"),
         ["MainViewModel.HideWebViewCommand"] = new Tool("hide_web_view"),

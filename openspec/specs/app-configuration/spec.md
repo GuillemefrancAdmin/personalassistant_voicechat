@@ -6,11 +6,18 @@ Defines where the app reads its model, prompt and Voice Studio settings, and how
 ## Requirements
 
 ### Requirement: Settings sources and precedence
-The app SHALL read its settings from a `.env` file in the application directory and from process environment variables. Values in `.env` SHALL override environment variables. A missing `.env` SHALL NOT be an error.
+The app SHALL read its settings from process environment variables, from a `.env` file in the application directory, and
+from the user's overrides file `settings.env` in the app's data folder (`%APPDATA%\PersonalAssistantVoiceChat`).
+Values in `.env` SHALL override environment variables, and values in `settings.env` SHALL override both. A missing file
+SHALL NOT be an error.
 
 #### Scenario: .env wins
 - **WHEN** the environment has `LITELLM_MODEL=a` and `.env` has `LITELLM_MODEL=b`
 - **THEN** the app uses model `b`
+
+#### Scenario: The user's override wins
+- **WHEN** `.env` has `LITELLM_MODEL=b` and `settings.env` has `LITELLM_MODEL=c`
+- **THEN** the app uses model `c`, and still does after a reinstall replaces `.env`
 
 ### Requirement: Model settings
 The app SHALL support `LITELLM_BASE_URL` (default `http://localaitools:4000/v1`, trailing slash removed), `LITELLM_API_KEY` (empty), `LITELLM_MODEL` (`fast-local`), `ANSWER_FROM_TEXT` (on), `TRANSCRIBE_TEMPERATURE` (0; empty = not sent; must be a number of 0 or more), `CONTINUE_MODEL` (`reasoning-local`), `CONTINUE_REASONING_EFFORT` (`low`) and `RELAY_MAX_WORDS` (25).
@@ -72,12 +79,13 @@ If a numeric setting (`RELAY_MAX_WORDS`, `VOICE_STUDIO_NUM_STEP`, `VOICE_STUDIO_
 - **THEN** the app shows an error that mentions `VOICE_STUDIO_SEED`
 
 ### Requirement: Active configuration shown
-The Serveur view of the side bar SHALL show the LiteLLM URL, the model, the continuation model, the web search tool
-(or that web search is off), and the address speech synthesis is requested from. It SHALL never show API keys.
+The Serveur view of the side bar SHALL list every setting, grouped, with its French label and the value in force, and SHALL
+let the user edit it with an editor fitting its kind. API keys and the control token SHALL be masked until the user asks to
+show them.
 
 #### Scenario: Keys hidden
 - **WHEN** the user opens the Serveur view with `LITELLM_API_KEY` set
-- **THEN** the key's value is not displayed
+- **THEN** the key's value is not displayed until « Afficher » is pressed
 
 ### Requirement: Models loaded at startup
 At startup the app SHALL load, in the background with small requests whose results are discarded: the relay model (when
@@ -126,3 +134,17 @@ SHALL speak with `VOICE_STUDIO_VOICE`.
 #### Scenario: Voice list from another port
 - **WHEN** `.env` sets `VOICE_STUDIO_VOICES_URL=http://100.105.126.85:3900`
 - **THEN** the voices are read from that address
+
+### Requirement: Edit the server settings
+« Enregistrer » SHALL check the edited settings with the startup rules and SHALL refuse the save when any is invalid, naming
+each problem and writing nothing. A valid save SHALL write the edited values to `settings.env`. « Rétablir » on a setting
+SHALL remove its override. The view SHALL say a restart is needed to apply saved changes, and « Redémarrer » SHALL restart
+the app.
+
+#### Scenario: Invalid address refused
+- **WHEN** the user sets `LITELLM_BASE_URL` to `localhost:4000` and presses « Enregistrer »
+- **THEN** the view says `LITELLM_BASE_URL must be an absolute http(s) URL` and `settings.env` is unchanged
+
+#### Scenario: Applied after a restart
+- **WHEN** the user saves `CONTINUE_MODEL=other` and presses « Redémarrer »
+- **THEN** the app comes back with `other` as its continuation model

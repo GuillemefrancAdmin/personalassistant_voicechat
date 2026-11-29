@@ -87,6 +87,17 @@ public interface IAssistantController
     /// <summary>Quits the app, as « Quitter » in the notification-area menu. Returns at once; the app ends a moment later.</summary>
     Task QuitAsync(CancellationToken ct);
 
+    /// <summary>The « Serveur » view's settings: every .env setting with its value after the next start (keys hidden).</summary>
+    Task<ServerSettingsResult> GetServerSettingsAsync(CancellationToken ct);
+
+    /// <summary>Same as editing the « Serveur » view and pressing « Enregistrer » (a null value is « Rétablir »): checked
+    /// with the startup rules, saved to settings.env, applied at the next start. Refused with every problem when invalid,
+    /// and then nothing is saved.</summary>
+    Task<ServerSettingsResult> SetServerSettingsAsync(IReadOnlyDictionary<string, string?> values, CancellationToken ct);
+
+    /// <summary>Same as « Redémarrer »: a new copy starts and this one quits. Returns at once.</summary>
+    Task RestartAsync(CancellationToken ct);
+
     /// <summary>The picture the web view panel shows now (JPEG) with its title and address; <see cref="WebViewImage.Jpeg"/> is
     /// null when no page is shown.</summary>
     Task<WebViewImage> GetWebViewAsync(CancellationToken ct);
@@ -230,6 +241,8 @@ public sealed record ControlState
     public string Replaying { get; init; } = "off";
     /// <summary>The app version, as shown under its name in the side bar (e.g. "0.1.2").</summary>
     public string Version { get; init; } = "";
+    /// <summary>Server settings were saved (Serveur view or set_server_settings) and apply only after a restart.</summary>
+    public bool RestartNeeded { get; init; }
     /// <summary>The entry being replayed, when one is.</summary>
     public int? ReplayingEntry { get; init; }
     /// <summary>The window's step-by-step voice enrolment is open.</summary>
@@ -252,6 +265,14 @@ public sealed record CheckResult(
     IReadOnlyList<CheckLineInfo> Steps);
 
 /// <summary>One check line as the window shows it.</summary>
+/// <summary>One server setting as an agent reads it. <see cref="Value"/> is null for a key or token (only
+/// <see cref="IsSet"/> says whether it has one); the value is the one after the next start.</summary>
+public sealed record ServerSettingInfo(string Key, string Group, string Label, string Kind, string? Value, bool IsSet,
+    bool Overridden, bool PendingRestart);
+
+/// <summary>The server settings, whether a restart is needed to apply what was saved, and where the user's overrides are.</summary>
+public sealed record ServerSettingsResult(IReadOnlyList<ServerSettingInfo> Settings, bool RestartNeeded, string OverridesPath);
+
 public sealed record CheckLineInfo(string Id, string Label, string Status, bool Ok, bool Failed, bool Skipped, string? Detail, double ElapsedMs);
 
 /// <summary>What <c>get_log</c> answers: the log lines, newest first, with key values hidden.</summary>

@@ -15,7 +15,8 @@ public sealed class ControlCoverageTests
     private const string Fix = "add a control tool or set_options option for it, or an exemption with its reason, in App/Control/ControlCoverage.cs";
 
     private static readonly Type[] ViewModels =
-        [typeof(MainViewModel), typeof(ExchangeViewModel), typeof(ConversationItemViewModel), typeof(SpeakerProfileViewModel)];
+        [typeof(MainViewModel), typeof(ExchangeViewModel), typeof(ConversationItemViewModel), typeof(SpeakerProfileViewModel),
+         typeof(ServerSettingViewModel)];
 
     private static IEnumerable<string> CommandKeys() =>
         ViewModels.SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance)

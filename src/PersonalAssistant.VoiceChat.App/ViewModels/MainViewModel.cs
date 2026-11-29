@@ -119,6 +119,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _dispatcher = Dispatcher.CurrentDispatcher;
         Settings = settings;
         _preferencesPath = preferencesPath;
+        _serverEditor = new ServerSettingsEditor(
+            Path.Combine(appDirectory ?? AppContext.BaseDirectory, AppSettings.DotEnvFileName),
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(preferencesPath))!, ServerSettingsEditor.OverridesFileName),
+            AppSettings.ProcessEnvironment(), settings);
         var llm = new LiteLlmClient(llmHttp, settings.LiteLlmBaseUrl, settings.LiteLlmApiKey);
         var search = settings.WebSearchConfigured
             ? new WebSearchClient(llmHttp, settings.LiteLlmBaseUrl, settings.LiteLlmApiKey, settings.WebSearchTool, settings.WebSearchMaxResults)
@@ -210,6 +214,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         HistoryPaneWidth = Math.Max(prefs.HistoryPaneWidth, MinHistoryPaneWidth);
         HistoryOpen = prefs.HistoryOpen;
         RefreshConversations();
+        RefreshServerSettings();
         SettingsErrors = string.Join(Environment.NewLine, settings.Validate());
 
         _durationTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -413,6 +418,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         QueueSave();
         // Opening « Journal » reads the file: the view must show something before the first « Rafraîchir ».
         if (value == LogView) RefreshLog();
+        // Opening « Serveur » reads the settings again (settings.env may have changed through an agent).
+        if (value == ServerView && !HasServerEdits) RefreshServerSettings();
     }
     partial void OnSideBarOpenChanged(bool value) => QueueSave();
 
@@ -955,6 +962,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public event Action? ShowWindowRequested;
     public event Action? HideWindowRequested;
     public event Action? QuitRequested;
+    /// <summary>« Redémarrer » (Serveur): the app starts a new copy and quits, so saved settings apply.</summary>
+    public event Action? RestartRequested;
 
     [RelayCommand]
     private void ShowWindow() => ShowWindowRequested?.Invoke();
@@ -1128,6 +1137,95 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         $"Voix (synthèse) : {Settings.LiteLlmBaseUrl}/audio/speech\n" +
         $"Liste des voix : {VoicesUrl}\n" +
         $"Contrôle IA : {ControlStatus}";
+
+    // ---- Serveur: every .env setting, editable; saved to settings.env, applied at the next start ----
+
+    private readonly ServerSettingsEditor _serverEditor;
+    private bool _loadingServerSettings;
+
+    /// <summary>The settings of the « Serveur » view, grouped by <see cref="ServerSettingViewModel.Group"/>.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<ServerSettingViewModel> ServerSettings { get; } = [];
+
+    /// <summary>Why the last « Enregistrer » was refused (one problem per line), empty otherwise.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasServerSettingsErrors))]
+    public partial string ServerSettingsErrors { get; private set; } = "";
+    public bool HasServerSettingsErrors => ServerSettingsErrors.Length > 0;
+
+    /// <summary>Saved settings wait for a restart to apply (the banner with « Redémarrer »).</summary>
+    [ObservableProperty]
+    public partial bool RestartNeeded { get; private set; }
+
+    /// <summary>Some setting is edited and not saved (« Enregistrer » / « Annuler » are enabled).</summary>
+    public bool HasServerEdits => ServerSettings.Any(s => s.IsModified);
+
+    public string ServerOverridesPath => _serverEditor.OverridesPath;
+
+    /// <summary>Reads the settings again (opening the view, after a save, « Annuler »).</summary>
+    private void RefreshServerSettings()
+    {
+        _loadingServerSettings = true;
+        ServerSettings.Clear();
+        foreach (var s in _serverEditor.List()) ServerSettings.Add(new ServerSettingViewModel(s, this));
+        _loadingServerSettings = false;
+        RestartNeeded = ServerSettings.Any(s => s.PendingRestart);
+        OnPropertyChanged(nameof(HasServerEdits));
+    }
+
+    internal void ServerSettingEdited()
+    {
+        if (_loadingServerSettings) return;
+        OnPropertyChanged(nameof(HasServerEdits));
+    }
+
+    /// <summary>The settings as an agent reads them: secrets only say whether they are set.</summary>
+    internal IReadOnlyList<ServerSetting> ListServerSettings() => _serverEditor.List();
+
+    /// <summary>Saves <paramref name="changes"/> (null = back to .env or the default) with the startup rules; returns the
+    /// problems, empty when saved. The window's « Enregistrer » and an agent's set_server_settings.</summary>
+    internal IReadOnlyList<string> SaveServerSettings(IReadOnlyDictionary<string, string?> changes)
+    {
+        var errors = _serverEditor.Save(changes);
+        ServerSettingsErrors = string.Join(Environment.NewLine, errors);
+        if (errors.Count > 0)
+        {
+            AppLog.Write($"server settings refused: {string.Join(" | ", errors)}");
+            return errors;
+        }
+        AppLog.Write($"server settings saved to {_serverEditor.OverridesPath}: {string.Join(", ", changes.Keys)}");
+        // Edits still typed in the window and not part of this save stay as they are.
+        var typed = ServerSettings.Where(s => s.IsModified && !changes.ContainsKey(s.Key)).ToDictionary(s => s.Key, s => s.Value);
+        RefreshServerSettings();
+        foreach (var s in ServerSettings) if (typed.TryGetValue(s.Key, out var v)) s.Value = v;
+        Report("server_settings_saved", new { keys = changes.Keys.ToArray(), restart_needed = RestartNeeded });
+        return [];
+    }
+
+    /// <summary>« Enregistrer » in the Serveur view: every edited setting at once.</summary>
+    [RelayCommand]
+    private void SaveServerEdits()
+    {
+        var changes = ServerSettings.Where(s => s.IsModified).ToDictionary(s => s.Key, s => (string?)s.Value);
+        if (changes.Count > 0) SaveServerSettings(changes);
+    }
+
+    /// <summary>« Annuler »: drops the edits not saved.</summary>
+    [RelayCommand]
+    private void CancelServerEdits()
+    {
+        ServerSettingsErrors = "";
+        RefreshServerSettings();
+    }
+
+    internal void ResetServerSetting(ServerSettingViewModel setting) =>
+        SaveServerSettings(new Dictionary<string, string?> { [setting.Key] = null });
+
+    /// <summary>« Redémarrer »: a new copy starts and this one quits, so the saved settings apply.</summary>
+    [RelayCommand]
+    private void Restart()
+    {
+        AppLog.Write("restart requested");
+        RestartRequested?.Invoke();
+    }
 
     /// <summary>The local control point: its address, or why it is not running.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ConfigSummary))]

@@ -151,13 +151,23 @@ public sealed record AppSettings
 
     public const string DotEnvFileName = ".env";
 
-    /// <summary>Loads from <c>.env</c> in <paramref name="directory"/> merged over the process environment.</summary>
-    public static AppSettings Load(string directory)
+    /// <summary>Loads from <c>.env</c> in <paramref name="directory"/> merged over the process environment, and the
+    /// user's overrides (<paramref name="overridesPath"/>, the « Serveur » view's <c>settings.env</c>) over both.</summary>
+    public static AppSettings Load(string directory, string? overridesPath = null)
+    {
+        var dotEnv = EnvFile.Read(Path.Combine(directory, DotEnvFileName));
+        if (overridesPath is not null)
+            foreach (var (k, v) in EnvFile.Read(overridesPath)) dotEnv[k] = v;
+        return FromSources(ProcessEnvironment(), dotEnv);
+    }
+
+    /// <summary>The process environment variables, the lowest settings source.</summary>
+    public static Dictionary<string, string> ProcessEnvironment()
     {
         var env = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (DictionaryEntry e in Environment.GetEnvironmentVariables())
             env[(string)e.Key] = (string?)e.Value ?? "";
-        return FromSources(env, EnvFile.Read(Path.Combine(directory, DotEnvFileName)));
+        return env;
     }
 
     /// <summary>Merges <paramref name="dotEnv"/> over <paramref name="environment"/> and parses the settings.</summary>
