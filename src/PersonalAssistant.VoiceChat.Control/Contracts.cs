@@ -228,6 +228,8 @@ public sealed record ControlState
     public double HeadPitch { get; init; }
     /// <summary>"off", "entry" or "all".</summary>
     public string Replaying { get; init; } = "off";
+    /// <summary>The app version, as shown under its name in the side bar (e.g. "0.1.2").</summary>
+    public string Version { get; init; } = "";
     /// <summary>The entry being replayed, when one is.</summary>
     public int? ReplayingEntry { get; init; }
     /// <summary>The window's step-by-step voice enrolment is open.</summary>

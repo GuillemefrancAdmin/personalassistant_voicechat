@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -347,6 +347,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool ServerActive => SideBarOpen && SideView == ServerView;
     public bool DiagnosticsActive => SideBarOpen && SideView == DiagnosticsView;
     public bool LogActive => SideBarOpen && SideView == LogView;
+
+    /// <summary>The app version (e.g. "0.1.2"), from the assembly's informational version without the commit.</summary>
+    public static string AppVersion { get; } = (typeof(MainViewModel).Assembly
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "")
+        .Split('+')[0];
+
+    /// <summary>The full informational version, with the commit it was built from when known.</summary>
+    public static string AppBuild { get; } = typeof(MainViewModel).Assembly
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? AppVersion;
+
+    public string VersionLabel => $"POWERED BY GEMMA 4 · V{AppVersion}";
+
+    public string VersionToolTip => $"Version {AppBuild}";
+
+    public string WindowTitle => $"Personal Assistant Voicechat {AppVersion}";
 
     public string SideViewTitle => SideView switch
     {

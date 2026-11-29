@@ -7,7 +7,7 @@
         xmlns:controls="clr-namespace:PersonalAssistant.VoiceChat.App.Controls"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-        Title="Personal Assistant Voicechat" Icon="Resources/app.ico" Width="1440" Height="940" MinWidth="1000" MinHeight="600"
+        Title="{Binding WindowTitle}" Icon="Resources/app.ico" Width="1440" Height="940" MinWidth="1000" MinHeight="600"
         Background="{StaticResource WindowBg}" Foreground="{StaticResource Text}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
@@ -305,7 +305,8 @@
             <DockPanel Margin="14,22,10,14">
                 <TextBlock DockPanel.Dock="Top" Text="Personal Assistant Voicechat" FontFamily="{StaticResource Display}" FontSize="17" FontWeight="Black"
                            Foreground="{StaticResource TitleGradient}" TextWrapping="Wrap" Margin="4,0,0,4" />
-                <TextBlock DockPanel.Dock="Top" Text="POWERED BY GEMMA 4" Style="{StaticResource MonoLabel}" FontSize="9" Foreground="#99FB923C" Margin="4,0,0,18" />
+                <TextBlock DockPanel.Dock="Top" Text="{Binding VersionLabel}" Style="{StaticResource MonoLabel}" FontSize="9" Foreground="#99FB923C" Margin="4,0,0,18"
+                           ToolTip="{Binding VersionToolTip, Mode=OneTime}" AutomationProperties.Name="Version" />
                 <TextBlock DockPanel.Dock="Top" Text="{Binding SideViewTitle}" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="#73EDE9E4" Margin="4,0,0,10" />
                 <Grid>
                     <!-- Conversations -->

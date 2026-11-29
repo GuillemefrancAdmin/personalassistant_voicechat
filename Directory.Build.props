@@ -1,8 +1,10 @@
-<Project>
+﻿<Project>
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The app version, shown in the window and in get_state; the installer is named after it. -->
+    <Version>0.1.3</Version>
   </PropertyGroup>
 </Project>
