@@ -1,0 +1,78 @@
+# app-window Specification
+
+## Purpose
+How the app presents itself in Windows: its icon, the icon in the notification area that keeps it reachable while it runs in the background, what minimizing, closing and quitting do, and what a second launch does.
+
+## Requirements
+
+### Requirement: App icon
+The app SHALL have its own icon, readable from 16 to 256 pixels. It SHALL be shown by the exe file, the window's title bar and taskbar button, the notification-area icon, the Start menu and desktop shortcuts, and the installer.
+
+#### Scenario: Installed app
+- **WHEN** the user installs the app and looks at the Start menu, the taskbar and the installer window
+- **THEN** each shows the app's icon, not the generic Windows one
+
+#### Scenario: Small size
+- **WHEN** Windows shows the icon at 16 pixels in the notification area
+- **THEN** a size drawn for 16 pixels is used, not a blurred reduction of a large one
+
+### Requirement: Notification-area icon
+While the app runs, it SHALL show its icon in the notification area. Its tooltip SHALL give the app's name and its current state. A click SHALL show and activate the window. A right-click SHALL open a menu with « Afficher », « Mains libres » (checked while the app is listening) and « Quitter ». « Mains libres » SHALL stop listening when the app is listening, and otherwise turn hands-free on and start listening, so a hidden app can be made to listen without its window.
+
+#### Scenario: Back from the notification area
+- **WHEN** the window is hidden and the user clicks the notification-area icon
+- **THEN** the window comes back where it was, in front, with its content as it was
+
+#### Scenario: Hands-free from the menu
+- **WHEN** the user right-clicks the icon and chooses « Mains libres » while the app is not listening
+- **THEN** hands-free is turned on and the app starts listening, and choosing it again stops listening; the menu item shows the new state
+
+#### Scenario: State in the tooltip
+- **WHEN** the user points at the icon while the assistant is listening hands-free
+- **THEN** the tooltip shows the app's name and that it is listening
+
+### Requirement: Minimize to the notification area
+When « Réduire dans la zone de notification » is on, minimizing the window SHALL hide it and remove its taskbar button. The app SHALL go on running: hands-free listening, an answer being generated and its voice SHALL carry on. When the setting is off, minimizing SHALL leave a taskbar button as before.
+
+#### Scenario: Minimized while listening
+- **WHEN** hands-free listening is on and the user minimizes the window
+- **THEN** the window and its taskbar button disappear, the notification-area icon stays, and a question asked aloud is still answered and spoken
+
+### Requirement: Close to the notification area
+When the setting is on, closing the window (✕, Alt+F4) SHALL hide it to the notification area instead of quitting. The first time the window goes to the notification area, by minimizing or by closing, a notice SHALL say the assistant keeps running there and how to quit; it is shown once, and remembered. When the setting is off, closing SHALL quit as before.
+
+#### Scenario: First close
+- **WHEN** the setting is on and the user closes the window for the first time
+- **THEN** the window hides, the app keeps running, and a notice from the notification-area icon says so and how to quit
+
+#### Scenario: Setting off
+- **WHEN** the setting is off and the user closes the window
+- **THEN** the app quits and the notification-area icon goes away
+
+### Requirement: Quit
+« Quitter » from the notification-area menu SHALL end the app the way closing did before: the voice, an answer in progress, listening and the control point stop, settings and conversations are saved, and the notification-area icon is removed.
+
+#### Scenario: Quit while hidden
+- **WHEN** the window is hidden and the user chooses « Quitter »
+- **THEN** the app ends, its icon disappears from the notification area, and the next launch starts it fresh with the remembered settings
+
+### Requirement: Single running app
+Launching the app while it is already running SHALL NOT start a second copy: the running app SHALL show and activate its window, and the new launch SHALL end.
+
+#### Scenario: Launched again from the Start menu
+- **WHEN** the app is hidden in the notification area and the user starts it again from the Start menu
+- **THEN** the running app's window comes back in front, and only one copy runs (one microphone user, one control point)
+
+### Requirement: Notification-area setting
+The Réglages view SHALL offer « Réduire dans la zone de notification », on by default and remembered between runs, applying at once.
+
+#### Scenario: Turned off
+- **WHEN** the user turns the setting off and then closes the window
+- **THEN** the app quits, and after a restart the setting is still off
+
+### Requirement: Installer and a running app
+The installer SHALL use the app's icon, and SHALL ask the user to quit the running app (even when it is hidden in the notification area) before it replaces its files.
+
+#### Scenario: Update while hidden
+- **WHEN** the app runs hidden in the notification area and the user runs a newer installer
+- **THEN** the installer says the app is running and asks to quit it before going on

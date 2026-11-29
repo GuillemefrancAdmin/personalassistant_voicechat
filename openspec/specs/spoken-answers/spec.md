@@ -13,7 +13,7 @@ When `ANSWER_FROM_TEXT` is on (the default), the app SHALL first transcribe the 
 - **THEN** the question text is shown in the "Ta question" block before any answer token, and the answer is generated from that text
 
 ### Requirement: Fallback to answering from the audio
-If the transcription of the question fails, or `ANSWER_FROM_TEXT` is off, the app SHALL stream the answer straight from the audio, using `ANSWER_PROMPT` and `max_tokens` 500. When `ANSWER_FROM_TEXT` is off, the question SHALL be transcribed in parallel and shown as soon as it is ready, even if answer tokens are already streaming. An answer without a question SHALL still be shown and kept.
+If the transcription of the question fails, or `ANSWER_FROM_TEXT` is off, the app SHALL stream the answer straight from the audio, using `ANSWER_PROMPT` and `max_tokens` 500. When `ANSWER_FROM_TEXT` is off, the question SHALL be transcribed in parallel and shown as soon as it is ready, even if answer tokens are already streaming. An answer without a question SHALL still be shown and kept. A hands-free recording that started while the assistant was speaking SHALL NOT be answered from the audio; when its transcript is empty or fails, it is dropped (see voice-capture, Echo recordings dropped).
 
 #### Scenario: Transcription step fails
 - **WHEN** the question transcription request fails with ANSWER_FROM_TEXT on
@@ -22,6 +22,10 @@ If the transcription of the question fails, or `ANSWER_FROM_TEXT` is off, the ap
 #### Scenario: Parallel question
 - **WHEN** ANSWER_FROM_TEXT is off and the transcription finishes after three answer tokens
 - **THEN** the question block appears while the answer keeps streaming
+
+#### Scenario: Barge-in never answered from the audio
+- **WHEN** a recording made over the assistant's voice gets an empty transcript
+- **THEN** no answer is generated from its audio
 
 ### Requirement: Expressive style
 When reading aloud is on and "Expressions (rires, soupirs…)" is checked, the app SHALL append `EXPRESSIVE_PROMPT` to the answer prompt. That covers the text system prompt, the audio prompt and the relay continuation's system prompt. Expressive style SHALL NOT apply in Transcrire mode or when reading aloud is off.
@@ -38,7 +42,7 @@ The answer shown on screen and kept in the history SHALL NOT contain Voice Studi
 - **THEN** the screen shows "C'est drôle ! Voilà." and the speech text keeps "[laughter]"
 
 ### Requirement: Relay opening by Gemma
-When "Relais modèle avancé" is checked, the question was transcribed, and `CONTINUE_MODEL` is set, Gemma SHALL be asked for only a brief spoken reaction (`OPENER_PROMPT`, `max_tokens` 100) of at most 12 words, that may name the subject only with the user's own words and adds no fact, name, number, description or opinion about it. In any other case, relay SHALL be off for that answer.
+When "Relais modèle avancé" is checked, the question was transcribed, and `CONTINUE_MODEL` is set, Gemma SHALL be asked for only a brief spoken reaction (`OPENER_PROMPT`, `max_tokens` 100) of at most 12 words, that may name the subject only with the user's own words and adds no fact, name, number, description or opinion about it. The request SHALL list the last three openings of the session as wording not to reuse. In any other case, relay SHALL be off for that answer.
 
 #### Scenario: Relay off without continue model
 - **WHEN** relay is checked but CONTINUE_MODEL is empty
@@ -47,6 +51,10 @@ When "Relais modèle avancé" is checked, the question was transcribed, and `CON
 #### Scenario: Unknown brand
 - **WHEN** the question is « reconstiteur d'eau de marque Avalon. »
 - **THEN** the opening says nothing about what Avalon makes, for example « Avalon, voyons ça. »
+
+#### Scenario: Openings vary
+- **WHEN** the last openings were « Le téléphone, bonne question. » and « Mars, bonne question. »
+- **THEN** the next opener request names them as wording not to reuse, and the next opening does not contain « bonne question »
 
 ### Requirement: Relay opening length cap
 If the relay opening runs past `RELAY_MAX_WORDS` words, the app SHALL stop Gemma at the end of the first sentence (`.`, `!`, `?` or `…` followed by whitespace) that ends past that word count. It SHALL record `opener_cut` = true.
@@ -124,3 +132,25 @@ When Réactivité is Équilibré or Rapide and relay applies, the app SHALL open
 #### Scenario: Newer question discards speculation
 - **WHEN** a new question replaces the answer while a speculative continuation is open
 - **THEN** the speculative stream is closed at once and only the newer answer is shown
+
+### Requirement: Spoken-length answers
+The answer prompts (direct, relay continuation and speculative continuation) SHALL ask for a spoken turn: two to four sentences for a simple or conversational question, ending naturally (just stopping once the question is answered: no habitual offer to say more or question for the user, and no summary). Long content the user asks for (a story, a detailed explanation) SHALL still be written in full.
+
+#### Scenario: Simple question
+- **WHEN** the user asks « Combien de lunes a Mars ? »
+- **THEN** the answer is at most four sentences
+
+#### Scenario: Answers do not all end the same way
+- **WHEN** five simple questions are answered in a row
+- **THEN** at most two of the answers end with an offer to say more or a question for the user
+
+#### Scenario: Story requested
+- **WHEN** the user asks « Raconte-moi une histoire de pirates »
+- **THEN** the story is told in full, not shortened to four sentences
+
+### Requirement: Clear questions answered, not questioned back
+The continuation prompts SHALL tell the model to answer a clear question directly and never ask the user what to develop or say it is unsure what they want; it MAY ask for a detail only when the question names something it doesn't know (see Specifics are not guessed).
+
+#### Scenario: Clear factual question
+- **WHEN** the user asks « Combien de lunes a la planète Mars ? »
+- **THEN** the answer does not contain « je ne suis pas sûre de comprendre » or a request for what to develop

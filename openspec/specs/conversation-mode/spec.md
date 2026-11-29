@@ -17,7 +17,7 @@ In Répondre mode the app SHALL show a "Conversation" option, off by default and
 - **THEN** the option is still checked and the conversation starts empty
 
 ### Requirement: Conversation turns
-While the option is on, each answer that completes SHALL add one turn to the conversation: the question as transcribed and the answer as shown, without sound tags. An answer stopped with Arrêter or replaced by a newer question, an answer made from the audio because the question could not be transcribed, and anything done in Transcrire mode SHALL NOT add a turn.
+While the option is on, each answer that completes SHALL add one turn to the conversation: the question as transcribed and the answer as shown, without sound tags. An answer replaced by a newer question SHALL add an interrupted turn (see Interrupted turns). An answer stopped with Arrêter, an answer made from the audio because the question could not be transcribed, and anything done in Transcrire mode SHALL NOT add a turn.
 
 #### Scenario: Follow-up question
 - **WHEN** the user asks « Combien de pattes a une araignée ? », gets « Huit. », then asks « Et une fourmi ? »
@@ -91,3 +91,18 @@ A conversation's turns SHALL be saved with it and restored when it is reopened, 
 #### Scenario: Start after a restart
 - **WHEN** the app starts
 - **THEN** the current conversation is a new one with no turns, until the user reopens an earlier one
+
+### Requirement: Interrupted turns
+When a newer question replaces an answer that had started playing, the conversation SHALL keep the old question and only the answer text whose audio had started playing, ending with « … (interrompu) ». An answer heard to its end is not cut off and stays whole. An answer replaced before any of it was heard SHALL add no turn of its own (a turn recorded when the answer completed stays as it was). The interrupted turn SHALL be saved like any other; the history entry keeps the whole answer.
+
+#### Scenario: Cut off mid-answer
+- **WHEN** the assistant has said « Le mont Logan fait 5 959 mètres. Il se trouve au Yukon. » of a longer answer and the user says « Non, attends, je parlais du Québec »
+- **THEN** the next answer is generated with that question and « Le mont Logan fait 5 959 mètres. Il se trouve au Yukon. … (interrompu) » before it, and answers about Québec
+
+#### Scenario: Replaced before a word was heard
+- **WHEN** the user asks a new question before the first chunk of the previous answer played
+- **THEN** the previous question adds no turn
+
+#### Scenario: Echo is not an interruption
+- **WHEN** a barge-in recording is rejected as echo
+- **THEN** the answer goes on, and it is added as a normal turn when it completes
