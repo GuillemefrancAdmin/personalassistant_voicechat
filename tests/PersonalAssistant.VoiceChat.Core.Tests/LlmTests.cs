@@ -314,11 +314,11 @@ public class AnswerPipelineTests
         Assert.NotNull(s.ContinueMs);
 
         var opener = h.Requests.Single(r => r.IsStream && r.Model == "gemma");
-        Assert.StartsWith("You are a French voice assistant. The user's message is their spoken question, transcribed from French speech. Do NOT answer it", opener.System);
+        Assert.StartsWith("You are a French voice assistant. The user's message is their spoken question, transcribed from French speech. Say only the FIRST sentence", opener.System);
         Assert.Equal(100, opener.Json["max_tokens"]!.GetValue<int>());
         var cont = h.Requests.Single(r => r.Model == "big");
         Assert.Equal("low", cont.Json["reasoning_effort"]!.GetValue<string>());
-        Assert.Contains("The beginning of your answer", cont.System);
+        Assert.Contains("The first sentence of your answer", cont.System);
         var messages = cont.Json["messages"]!.AsArray();
         // The question last, the spoken opener in the system prompt: no « continue where it stops » message for the model
         // to answer « je m'arrêtais sur… ».
@@ -351,8 +351,8 @@ public class AnswerPipelineTests
         Assert.Equal("user", messages[^1]!["role"]!.GetValue<string>());
         Assert.Equal("Comment volent les avions ?", messages[^1]!["content"]!.GetValue<string>());
         Assert.DoesNotContain(messages, m => m!["role"]!.GetValue<string>() == "assistant");
-        Assert.Contains("will be spoken aloud after you start", cont.System);
-        Assert.DoesNotContain("The beginning of your answer", cont.System);
+        Assert.Contains("will speak the first sentence of your answer", cont.System);
+        Assert.DoesNotContain("The first sentence of your answer", cont.System);
     }
 
     [Fact]
@@ -393,7 +393,7 @@ public class AnswerPipelineTests
 
         Assert.Equal("Avec plaisir. Quatre heures.", Text(events));
         var cont = h.Requests.Single(r => r.Model == "big");
-        Assert.Contains("The beginning of your answer", cont.System);
+        Assert.Contains("The first sentence of your answer", cont.System);
         var messages = cont.Json["messages"]!.AsArray();
         Assert.Contains("« Avec plaisir. »", cont.System); // the real opener, said in the system prompt
         Assert.Equal("user", messages[^1]!["role"]!.GetValue<string>());
@@ -415,7 +415,7 @@ public class AnswerPipelineTests
         Assert.Null(Stats(events).ContinueOpenMs);
         var cont = h.Requests.Single(r => r.Model == "big");
         Assert.Equal(2, cont.Json["messages"]!.AsArray().Count);
-        Assert.Contains("The beginning of your answer", cont.System);
+        Assert.Contains("The first sentence of your answer", cont.System);
         Assert.Contains("« Avec plaisir. »", cont.System);
     }
 
@@ -499,7 +499,7 @@ public class AnswerPipelineTests
         Assert.False(p.WillSpeculate);
         // The second continuation is the serial one: it sees the opener.
         var second = h.Requests.Where(r => r.Model == "big").Last();
-        Assert.Contains("The beginning of your answer", second.System);
+        Assert.Contains("The first sentence of your answer", second.System);
     }
 
     [Fact]
@@ -802,7 +802,7 @@ public class AnswerPipelineTests
 
         var r2 = RelayHandler(Sse(["Avec plaisir."]), _ => Stream(new ScriptedStream(Sse(["Oui."]))));
         await Run(Pipeline(r2, Settings(v => v["EXPRESSIVE_PROMPT"] = "EXPRESSIF")), new AnswerRequest(Wav, PipelineMode.Answer, Expressive: true, Relay: true));
-        Assert.Contains("EXPRESSIF The beginning of your answer", r2.Requests.Single(r => r.Model == "big").System);
+        Assert.Contains("EXPRESSIF The first sentence of your answer", r2.Requests.Single(r => r.Model == "big").System);
         Assert.EndsWith(" EXPRESSIF", r2.Requests.Single(r => r.IsStream && r.Model == "gemma").System);
     }
 

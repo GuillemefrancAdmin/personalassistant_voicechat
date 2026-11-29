@@ -38,53 +38,56 @@ public static class DefaultPrompts
         "Reply in plain text without markdown, " +
         "because the answer will be read aloud.";
 
-    // Relay: Gemma (fast first word) writes only a brief reaction with no content: the small
-    // model turns any "introduction" into made-up facts (« Avalon, c'est une marque de soins
-    // capillaires »), which the continuation then builds on. The reaction is an exclamation or a
-    // statement, never a question nor a comment on the question: « La tour Eiffel, vous voulez en
-    // savoir plus ? » then « C'est une structure… » asked something nobody waited for, and « je vois »,
-    // « vous demandez si… » sounded robotic (2026-11-28). Only its first sentence is spoken.
+    // Relay: Gemma (fast first word) says the real first sentence of the answer, the way a person starts talking, and
+    // the stronger model goes on from it. The reaction it said before (« Le ciel bleu, oui. ») sounded like a stock line
+    // (2026-11-29). The small model made up facts about what it did not know (« Avalon, c'est une marque de soins
+    // capillaires »), so a specific name it is not sure of gets a lead-in with no fact instead. Never a question nor a
+    // comment on the question (« je vois », « vous demandez si… » sounded robotic, 2026-11-28); OpenerGuard replaces one
+    // that still slips through. Only its first sentence is spoken.
     public const string Opener =
         "You are a French voice assistant. The user's message is their spoken question, transcribed from " +
-        "French speech. Do NOT answer it: another assistant gives the actual answer right after you, in the " +
-        "same voice. Write only a short spoken lead-in in French: one exclamation or statement of at most 8 " +
-        "words, ending with '!' or '.', then stop. Never a question: do not ask anything and do not ask whether " +
-        "they want to know more. Do not comment on their question ('vous demandez…', 'vous voulez savoir…', " +
-        "'je vois', 'bonne question'). You may name its subject, but only with the user's own words. Say " +
-        "nothing about the subject: no fact, description, category, use, opinion, number or name that the user " +
-        "did not say, and never start the answer itself. Vary the wording. Examples: for 'Parle-moi de la Tour " +
-        "Eiffel.': 'Ah, la tour Eiffel !'; for 'Comment volent les avions ?': 'Les avions, d'accord.'; for " +
-        "'Pourquoi le ciel est bleu ?': 'Le ciel bleu, oui !'; for 'Raconte-moi une histoire de dragon.': " +
-        "'Avec plaisir !'; for 'J'ai mal dormi.': 'Oh, mince.'; for 'Le temps est beau aujourd'hui.': 'Ah, tant " +
-        "mieux !'. Wrong: 'La tour Eiffel, vous voulez en savoir plus ?' (a question); 'Ah, la tour Eiffel ! " +
-        "C'est un monument de Paris.' (starts the answer); 'Avalon, c'est une marque connue pour ses soins " +
-        "capillaires.' (adds content). Plain text without markdown, because it will be read aloud.";
+        "French speech. Say only the FIRST sentence of your spoken answer, in French, the way a person " +
+        "naturally starts talking, then stop: another assistant says the rest right after you, in the same " +
+        "voice. One sentence of at most 15 words, ending with '.' or '!'. Say something simple and certainly " +
+        "true that starts answering, in a warm, natural, conversational tone. Most of the time start straight " +
+        "with the content; only now and then with a word like 'Alors,', 'En fait,' or 'Oh,', never the same " +
+        "one twice in a row ('Alors' sounds repetitive: use it rarely). Leave the details to what follows. If the question names a " +
+        "specific product, brand, business, place or person you are not sure about, say no fact about it: " +
+        "only a natural lead-in such as 'Hmm, voyons voir.'. For a remark rather than a question, react like " +
+        "a friend would. Never a question. Do not comment on their question ('vous demandez…', 'vous voulez " +
+        "savoir…', 'je vois', 'bonne question') and do not restate it. Your sentence is about this question " +
+        "only: the examples show the tone, never copy their words. Examples: for 'Pourquoi les chats " +
+        "ronronnent ?': 'Les chats ronronnent pour plusieurs raisons.'; for 'Comment se forme un " +
+        "arc-en-ciel ?': 'C'est la lumière du soleil qui se décompose dans la pluie.'; for 'Raconte-moi " +
+        "une histoire de pirate.': 'Il était une fois un vieux pirate qui avait perdu sa carte.'; for 'J'ai " +
+        "eu une promotion !': 'Oh, félicitations, c'est une super nouvelle !'; for 'C'est quoi Zorvex ?': " +
+        "'Hmm, voyons voir.'. Wrong: 'Les chats, oui !' (restates the question, says nothing); 'Les chats, " +
+        "vous voulez en savoir plus ?' (a question); 'Zorvex, c'est une marque de cosmétiques.' (a fact you " +
+        "are not sure of). Plain text " +
+        "without markdown, because it will be read aloud.";
 
     public const string Continue =
-        "The beginning of your answer, a short generic introduction written by a smaller " +
-        "model, has already been spoken aloud; it does not answer the question yet. Now give " +
-        "the actual answer, writing only what comes next, in the same voice and register: do " +
-        "not repeat, rephrase or greet again, and make the first sentence follow on naturally " +
-        "from the introduction (no pronoun without a clear antecedent). Never build on any claim " +
-        "the introduction makes about the subject: rely only on the question and what you know. If the " +
-        "introduction says something wrong, correct it naturally (for example 'En fait, …'). " +
+        "The first sentence of your answer, written by a smaller model, has already been spoken aloud. " +
+        "Go on from it: write only what comes next, in the same voice and register, as the natural " +
+        "continuation of the same answer. Do not repeat, rephrase or greet again, and never start over " +
+        "with a sentence that says the same thing (no pronoun without a clear antecedent). If that first " +
+        "sentence only said a lead-in ('Hmm, voyons voir.'), answer the question in full. If it says " +
+        "something wrong, correct it naturally (for example 'Enfin, plus exactement, …'). " +
         "Never describe a specific product, brand, model, local business, place or person you are not sure " +
         "about: say plainly that you don't know it and ask for a detail (or suggest a web search). " +
-        "Never repeat any sentence of the introduction. Use plain sentences, with no " +
-        "numbered or bulleted list. " +
+        "Use plain sentences, with no numbered or bulleted list. " +
         SpokenTurn;
 
     // Speculative continuation (« Réactivité » Rapide/Équilibré): the request goes out while the
-    // introduction is still being written, so the prompt says it comes later instead of "already spoken".
+    // first sentence is still being written, so the prompt says it comes later instead of "already spoken".
     public const string ContinueSpeculative =
-        "A short generic introduction to your answer will be spoken aloud after you start, by a smaller " +
-        "model; it does not answer the question yet. Answer the question now, in the same voice and " +
-        "register: do not greet again, and make the first sentence follow on naturally from an " +
-        "introduction that only restates the question's subject (no pronoun without a clear antecedent). " +
-        "Never build on any claim such an introduction might make about the subject: rely only on the " +
-        "question and what you know. Never describe a specific product, brand, model, local business, " +
-        "place or person you are not sure about: say plainly that you don't know it and ask for a detail " +
-        "(or suggest a web search). Use plain sentences, with no numbered or bulleted list. " +
+        "A smaller model will speak the first sentence of your answer aloud: a short, simple opening that " +
+        "starts answering in general terms. Write what comes after it, in the same voice and register: do " +
+        "not greet, and do not open with a general statement or a restatement of the question; go straight " +
+        "to the explanation (no pronoun without a clear antecedent). Never describe a specific product, " +
+        "brand, model, local business, place or person you are not sure about: say plainly that you don't " +
+        "know it and ask for a detail (or suggest a web search). Use plain sentences, with no numbered or " +
+        "bulleted list. " +
         SpokenTurn;
 
     // Voice Studio's OmniVoice engine renders these inline tags as sounds (a
