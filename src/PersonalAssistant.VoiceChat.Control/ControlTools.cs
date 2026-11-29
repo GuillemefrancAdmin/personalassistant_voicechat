@@ -158,7 +158,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run("list_conversations", () => app.ListConversationsAsync(ct));
 
     [McpServerTool(Name = "get_events", ReadOnly = true)]
-    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), acknowledged (the phrase that played when a hands-free question was submitted), speech_rejected_echo (a recording made over the assistant's voice was its own voice: the heard text), pause_adjusted (the early transcript of a hands-free pause changed how long the app waits: reason finished or continues, pause_ms, text), replay_started, replay_stopped, conversation_opened, conversation_deleted, speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
+    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), acknowledged (the phrase that played when a hands-free question was submitted), speech_rejected_echo (a recording made over the assistant's voice was its own voice: the heard text), pause_adjusted (the early transcript of a hands-free pause changed how long the app waits: reason finished or continues, pause_ms, text), replay_started, replay_stopped, conversation_opened, conversation_deleted, conversations_deleted (« Tout supprimer »: count), speakers_changed, error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
     public async Task<EventPage> GetEvents(
         [Description("Return events after this number (0 = the oldest kept).")] long after_seq = 0,
         [Description("Wait this long for a new event when there is none (ms, at most 30000).")] int wait_ms = 0,
@@ -185,6 +185,16 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
         if (!confirm) throw new McpException("Deleting a conversation cannot be undone: call again with confirm=true.");
         return Run($"delete_conversation {id}", () => app.DeleteConversationAsync(id.Trim(), ct));
+    }
+
+    [McpServerTool(Name = "delete_all_conversations", Destructive = true)]
+    [Description("Delete every saved conversation with its entries and audio, from the list and from disk, like « Tout supprimer »; a new empty conversation becomes current. Long-term memories (Mem0) are kept. Needs confirm=true (the window asks first). Refused while a recording, an answer or a replay is in progress. Returns how many were deleted and the state.")]
+    public Task<DeleteAllResult> DeleteAllConversations(
+        [Description("Must be true: deleting cannot be undone.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        if (!confirm) throw new McpException("Deleting every conversation cannot be undone: call again with confirm=true.");
+        return Run("delete_all_conversations", () => app.DeleteAllConversationsAsync(ct));
     }
 
     [McpServerTool(Name = "replay")]

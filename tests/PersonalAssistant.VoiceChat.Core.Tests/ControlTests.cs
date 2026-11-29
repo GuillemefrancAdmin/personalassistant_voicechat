@@ -108,6 +108,13 @@ internal sealed class FakeController : IAssistantController
         return Task.FromResult(State);
     }
 
+    public Task<DeleteAllResult> DeleteAllConversationsAsync(CancellationToken ct)
+    {
+        Calls.Add("delete_all");
+        if (State.Generating) throw new ControlException("A conversation is in use: wait for the answer, recording or replay to end.");
+        return Task.FromResult(new DeleteAllResult(2, State));
+    }
+
     public Task<ControlState> ReplayAsync(ReplayRequest request, CancellationToken ct)
     {
         Calls.Add("replay");
@@ -398,7 +405,7 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_state", "get_web_view",
+        Assert.Equal(["ask_audio", "ask_text", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_state", "get_web_view",
             "hide_web_view", "hide_window", "list_commands", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "quit", "record", "refresh_voices",
             "rename_speaker", "replay", "run_checks", "run_command", "set_options", "show_window", "stop", "train_command", "turn_head"], names);
     }
@@ -597,6 +604,26 @@ public sealed class ControlServerTests : IAsyncLifetime
 
         Assert.NotEqual(true, (await client.CallToolAsync("delete_conversation", new Dictionary<string, object?> { ["id"] = "c1", ["confirm"] = true })).IsError);
         Assert.Equal(["delete:c1"], _app.Calls);
+    }
+
+    [Fact]
+    public async Task Delete_all_conversations_needs_confirm_and_gives_the_count()
+    {
+        await using var client = await Connect();
+        var refused = await client.CallToolAsync("delete_all_conversations");
+        Assert.True(refused.IsError);
+        Assert.Contains("confirm=true", Text(refused));
+        Assert.Empty(_app.Calls);
+
+        var done = await client.CallToolAsync("delete_all_conversations", new Dictionary<string, object?> { ["confirm"] = true });
+        Assert.NotEqual(true, done.IsError);
+        Assert.Contains("\"deleted\":2", Text(done).Replace(" ", ""));
+        Assert.Equal(["delete_all"], _app.Calls);
+
+        _app.State = _app.State with { Generating = true };
+        var busy = await client.CallToolAsync("delete_all_conversations", new Dictionary<string, object?> { ["confirm"] = true });
+        Assert.True(busy.IsError);
+        Assert.Contains("in use", Text(busy));
     }
 
     [Fact]

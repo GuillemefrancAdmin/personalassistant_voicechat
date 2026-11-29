@@ -337,6 +337,46 @@ public class ConversationLibraryTests
     }
 
     [Fact]
+    public async Task Deleting_all_removes_every_conversation_and_its_files()
+    {
+        using var tmp = new TempFolder();
+        using var store = new ConversationStore(tmp.Path);
+        var (lib, _) = NewLibrary(store);
+        Ask(lib, "première");
+        var first = lib.Current.Id;
+        lib.StartNew();
+        Ask(lib, "deuxième");
+        var second = lib.Current.Id;
+        await store.FlushAsync();
+
+        var (count, ok) = await lib.DeleteAllAsync();
+
+        Assert.Equal(2, count);
+        Assert.True(ok);
+        Assert.Empty(lib.Items);
+        Assert.Empty(lib.Current.Entries);
+        Assert.NotEqual(second, lib.Current.Id);
+        Assert.False(Directory.Exists(store.FolderOf(first)));
+        Assert.False(Directory.Exists(store.FolderOf(second)));
+        Assert.Empty(store.LoadAll());
+    }
+
+    [Fact]
+    public async Task An_answer_finishing_after_delete_all_is_not_saved_again()
+    {
+        var (lib, _) = NewLibrary();
+        var ask = lib.BeginQuestion(false);
+        Assert.True(lib.AnyAnswerInProgress);
+        lib.EndQuestion(ask);
+        Assert.False(lib.AnyAnswerInProgress);
+        Ask(lib, "avant");
+        var ask2 = lib.BeginQuestion(false);
+        await lib.DeleteAllAsync();
+        Assert.Null(lib.AddEntry(ask2, Exchange("après"), null, false));
+        Assert.Empty(lib.Items);
+    }
+
+    [Fact]
     public void An_answer_in_progress_is_tracked_per_conversation()
     {
         var (lib, _) = NewLibrary();

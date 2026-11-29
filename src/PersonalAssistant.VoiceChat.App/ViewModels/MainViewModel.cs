@@ -1216,12 +1216,52 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return await deleting;
     }
 
+    /// <summary>Some conversation has a recording, an answer or a replay in progress: « Tout supprimer » is refused.</summary>
+    internal bool AnyConversationInUse => _library.AnyAnswerInProgress || IsRecording || IsReplaying;
+
+    /// <summary>« Tout supprimer »: asks, then removes every conversation and its audio from disk. Refused while a
+    /// recording, an answer or a replay is in progress.</summary>
+    [RelayCommand]
+    private async Task DeleteAllConversationsAsync()
+    {
+        if (Conversations.Count == 0) return;
+        if (AnyConversationInUse)
+        {
+            Error = "Une conversation est en cours d'utilisation : attends la fin de la réponse, de l'enregistrement ou de la lecture.";
+            return;
+        }
+        var answer = System.Windows.MessageBox.Show(
+            $"Supprimer les {Conversations.Count} conversations ? Leurs échanges et leurs enregistrements audio seront effacés du disque. Les souvenirs à long terme (Mem0) sont conservés.",
+            "Supprimer toutes les conversations", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning,
+            System.Windows.MessageBoxResult.No);
+        if (answer != System.Windows.MessageBoxResult.Yes) return;
+        var (_, ok) = await DeleteAllConversationsNowAsync();
+        if (!ok) Error = "Les conversations ont été retirées de la liste, mais certains fichiers n'ont pas pu être effacés.";
+    }
+
+    /// <summary>Removes every conversation and its audio, without asking (the window asks first; an agent confirms).
+    /// Gives how many were removed, and false when some files could not be erased.</summary>
+    internal async Task<(int Count, bool Ok)> DeleteAllConversationsNowAsync()
+    {
+        _replay.Stop();
+        _previousSpeakerId = null;
+        var deleting = _library.DeleteAllAsync();
+        ShowCurrentConversation();
+        var result = await deleting;
+        AppLog.Write($"conversations deleted: all ({result.Count}{(result.Ok ? "" : ", some files left")})");
+        Report("conversations_deleted", new { count = result.Count });
+        return result;
+    }
+
+    public bool HasConversations => Conversations.Count > 0;
+
     /// <summary>Rebuilds the left pane from the library.</summary>
     private void RefreshConversations()
     {
         Conversations.Clear();
         foreach (var c in _library.Items)
             Conversations.Add(new ConversationItemViewModel(c, c.Id == _library.Current.Id, this));
+        OnPropertyChanged(nameof(HasConversations));
         OnPropertyChanged(nameof(CurrentConversationTitle));
         OnPropertyChanged(nameof(CurrentConversationId));
     }

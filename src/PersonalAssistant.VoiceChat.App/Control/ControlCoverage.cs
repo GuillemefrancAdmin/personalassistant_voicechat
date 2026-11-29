@@ -44,6 +44,7 @@ public static class ControlCoverage
         // The window's step-by-step enrolment (name, then three sentences with the record button) is one call for an agent.
         ["MainViewModel.StartEnrollmentCommand"] = new Tool("enroll_speaker"),
         ["MainViewModel.CancelEnrollmentCommand"] = new Tool("enroll_speaker"),
+        ["MainViewModel.DeleteAllConversationsCommand"] = new Tool("delete_all_conversations"),
         ["ConversationItemViewModel.OpenCommand"] = new Tool("open_conversation"),
         ["ConversationItemViewModel.DeleteCommand"] = new Tool("delete_conversation"),
         ["ExchangeViewModel.PlayCommand"] = new Tool("replay"),

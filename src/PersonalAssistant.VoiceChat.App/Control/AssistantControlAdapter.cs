@@ -223,6 +223,19 @@ public sealed class AssistantControlAdapter : IAssistantController
         return await OnUi(State).ConfigureAwait(false);
     }
 
+    public async Task<DeleteAllResult> DeleteAllConversationsAsync(CancellationToken ct)
+    {
+        var deleting = await OnUi(() =>
+        {
+            if (_vm.AnyConversationInUse)
+                throw new ControlException("A conversation is in use: wait for the answer, recording or replay to end.");
+            return _vm.DeleteAllConversationsNowAsync();
+        }).ConfigureAwait(false);
+        var (count, ok) = await deleting.ConfigureAwait(false);
+        if (!ok) throw new ControlException($"{count} conversations were removed from the list, but some of their files could not be erased.");
+        return new DeleteAllResult(count, await OnUi(State).ConfigureAwait(false));
+    }
+
     private void RequireConversation(string id)
     {
         if (_vm.ConversationSummaries.All(c => c.Id != id))
