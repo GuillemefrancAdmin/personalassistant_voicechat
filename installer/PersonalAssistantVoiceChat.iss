@@ -46,6 +46,8 @@ SetupIconFile=..\assets\icon\app.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 CloseApplications=yes
+; The running app (even hidden in the notification area) holds this mutex (App.InstanceName): Setup asks to quit it first.
+AppMutex=PersonalAssistantVoiceChat
 RestartApplications=no
 
 [Languages]

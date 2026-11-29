@@ -12,9 +12,13 @@ public partial class App : Application
 {
     public const string AppName = "Personal Assistant Voicechat";
 
+    /// <summary>The name of the single running copy (also Inno Setup's <c>AppMutex</c>, in installer/*.iss).</summary>
+    public const string InstanceName = "PersonalAssistantVoiceChat";
+
     private MainViewModel? _viewModel;
     private ControlServer? _control;
     private TrayIcon? _tray;
+    private SingleInstance? _instance;
     private bool _quitting;
 
     /// <summary>What changes the notification-area icon's tooltip or its « Mains libres » check.</summary>
@@ -25,6 +29,17 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Only one copy per session: a second launch (the Start menu while the app is hidden in the notification area) asks the
+        // running one to show its window and ends before it opens the microphone or the control point's port.
+        _instance = new SingleInstance(InstanceName);
+        if (!_instance.IsFirst)
+        {
+            _instance.SignalFirst();
+            _instance.Dispose();
+            _instance = null;
+            Shutdown();
+            return;
+        }
         // Closing the window hides it to the notification area (unless the setting is off): the app ends only on Quitter.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         AppLog.Initialize();
@@ -59,6 +74,11 @@ public partial class App : Application
     private void StartTray(MainViewModel vm, Window window)
     {
         _tray = new TrayIcon(AppName);
+        _instance?.Listen(() =>
+        {
+            AppLog.Write("another launch asked for the window");
+            Dispatcher.BeginInvoke(() => ShowMainWindow(window));
+        });
         _tray.ShowRequested += () => ShowMainWindow(window);
         _tray.ToggleListeningRequested += () => vm.ToggleListeningCommand.Execute(null);
         _tray.QuitRequested += () => vm.QuitCommand.Execute(null);
@@ -144,6 +164,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _tray?.Dispose();
+        _instance?.Dispose();
         if (_control is not null)
         {
             try { _control.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); }

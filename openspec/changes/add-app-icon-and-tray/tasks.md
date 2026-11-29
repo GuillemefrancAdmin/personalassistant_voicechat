@@ -2,13 +2,14 @@
 
 ## 1. App icon
 
-- [x] 1.1 Write `tools/make-icon.py` (Pillow). It draws the full and simplified designs from design.md and writes `assets/icon/app.ico` (16, 20, 24, 32, 48, 64, 128, 256) and `assets/icon/app.png`. Verify by running it and opening the `.ico`: every size is present, and the 16 px one is the simplified drawing.
-- [ ] 1.2 Wire the icon in:
+- [x] 1.1 Write `tools/make-icon/make_icon.py` (Pillow, run with `uv run --with pillow python tools/make-icon/make_icon.py`). It draws the full and simplified designs from design.md and writes `assets/icon/app.ico` (16, 20, 24, 32, 48, 64, 128, 256) and `assets/icon/app.png`. Verify by running it and opening the `.ico`: every size is present, and the 16 px one is the simplified drawing.
+- [x] 1.2 Wire the icon in:
   - csproj: `ApplicationIcon`, plus the `.ico` as an embedded resource.
   - `MainWindow.xaml`: `Icon`.
   - Installer: `SetupIconFile`.
 
   Verify that the built exe, the window, the taskbar button and the installer show the icon.
+  - Verified 2026-11-28: the exe's icon (read back from the file), the window's title bar and its taskbar button, and the test installer `PersonalAssistantVoiceChat-Setup-0.1.1-icon-test.exe` (the previous 0.1.0 installer had the generic icon).
 - [x] 1.3 Docs: the README shows `assets/icon/app.png` and says how to regenerate the icon. Verify it renders.
 
 ## 2. Notification-area icon
@@ -32,8 +33,9 @@
 
 ## 4. Single instance
 
-- [ ] 4.1 Add the named mutex and show event in `App.OnStartup`, before anything else starts. The second launch signals and exits; the first shows its window. Verify by starting the exe twice while hidden: one process, the window comes back, and no « port 8765 in use » error.
-- [ ] 4.2 Installer: `AppMutex=Local\PersonalAssistantVoiceChat`. Verify by running the installer while the app is hidden: it asks to close the app.
+- [x] 4.1 Add the named mutex and show event in `App.OnStartup`, before anything else starts. The second launch signals and exits; the first shows its window. Verify by starting the exe twice while hidden: one process, the window comes back, and no « port 8765 in use » error.
+- [x] 4.2 Installer: `AppMutex=PersonalAssistantVoiceChat` (the same name as the app's mutex). Verify by running the installer while the app is hidden: it asks to close the app.
+  - Verified 2026-11-28 with the app hidden in the notification area: « L'assistant d'installation a détecté que Personal Assistant Voicechat est actuellement en cours d'exécution. Veuillez fermer toutes les instances de cette application puis cliquer sur OK pour continuer, ou bien cliquer sur Annuler pour abandonner l'installation. » The installer was then closed without installing.
 
 ## 5. Control
 
@@ -41,12 +43,13 @@
   - Core.Tests against `FakeController`: show and hide state, quit refused without confirm, the option round trip;
   - `ControlCoverageTests` passing;
   - a live check through the control MCP: `hide_window`, then `show_window`, then `set_options minimize_to_tray=false`.
-- [ ] 5.2 Docs: the README covers the notification area (minimize, close, Quitter, pinning the icon, the setting) and the new tools in the control table. Verify the rows exist.
+- [x] 5.2 Docs: the README covers the notification area (minimize, close, Quitter, pinning the icon, the setting) and the new tools in the control table. Verify the rows exist.
 
 ## 6. Integration check
 
-- [ ] 6.1 Run the full suite (`dotnet test -c Release`, Core and App) with the app closed. Verify all tests pass.
+- [x] 6.1 Run the full suite (`dotnet test -c Release`, Core and App) with the app closed. Verify all tests pass.
 - [ ] 6.2 Build the installer and install over a running hidden app. Verify that the icon shows in the installer, the Start menu and the taskbar, the running-app prompt appears, and after install the app starts with the remembered setting.
+  - **Not done at archive (2026-11-28).** The installer was built (`0.1.1-icon-test`, keys stripped, 190.6 MB); its icon and the running-app prompt are verified (see 1.2 and 4.2). It was **not installed** on purpose: it would have replaced the installed copy in `%LOCALAPPDATA%\Programs\PersonalAssistantVoiceChat`, and the test build carries a `.env` without its keys. Left to check on the next real install: the Start menu icon, and the app starting with its remembered setting afterwards.
 
 ## Workflow follow-up
 

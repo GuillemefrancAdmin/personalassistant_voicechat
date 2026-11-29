@@ -63,10 +63,10 @@ WPF has no notification-area icon.
 
 ### 4. Single instance
 
-**The check.** At the very start of `OnStartup`, take a named mutex: `Local\PersonalAssistantVoiceChat`, one per user session.
+**The check.** At the very start of `OnStartup`, take a named mutex: `PersonalAssistantVoiceChat` (no prefix, so it is local to the user's session).
 
 **When it is already held:**
-1. Open the named `EventWaitHandle` `Local\PersonalAssistantVoiceChat.Show`.
+1. Open the named `EventWaitHandle` `PersonalAssistantVoiceChat.Show`.
 2. Set it.
 3. `Shutdown()` before any window, microphone or control server exists.
 
