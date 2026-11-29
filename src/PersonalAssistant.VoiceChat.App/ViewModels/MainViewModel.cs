@@ -431,6 +431,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         /// <summary>The duration, as the view writes it (« 882 ms »).</summary>
         public string Duration { get; init; } = "";
+        /// <summary>The tooltip: what the check tests and what to do when it fails.</summary>
+        public string Help => DiagnosticsLabels.Help(Id);
     }
 
     /// <summary>The lines of the last check run (the startup warm-up until a manual run is made).</summary>

@@ -1,0 +1,111 @@
+namespace PersonalAssistant.VoiceChat.Core.Configuration;
+
+/// <summary>The « Serveur » view's tooltip for each setting: what it does, what value it takes, its default. A Core test
+/// fails when a setting of <see cref="SettingsCatalog"/> has none.</summary>
+public static class SettingsHelp
+{
+    public static readonly IReadOnlyDictionary<string, string> Texts = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        // Connexions
+        ["LITELLM_BASE_URL"] = "Adresse du proxy LiteLLM qui donne accès aux modèles (Gemma, modèle avancé, Whisper, voix). " +
+            "Une adresse http(s) complète se terminant d'habitude par /v1, par exemple http://100.105.126.85:4000/v1. Défaut : http://localaitools:4000/v1.",
+        ["LITELLM_API_KEY"] = "Clé envoyée au proxy LiteLLM avec chaque demande (sa « master key » ou une clé virtuelle). Vide : aucune clé envoyée.",
+        ["WHISPER_URL"] = "Adresse qui transcrit l'audio avec Whisper (/audio/transcriptions), normalement la même que LiteLLM. " +
+            "Vide : Whisper indisponible, Gemma transcrit (moins précis).",
+        ["WHISPER_API_KEY"] = "Clé pour l'adresse de Whisper. Vide : la clé LiteLLM quand l'adresse est celle de LiteLLM, sinon aucune.",
+        ["VOICE_STUDIO_VOICES_URL"] = "Adresse de Voice Studio lui-même (pas LiteLLM), d'où la liste des voix est lue. " +
+            "Exemple : http://100.105.126.85:3900. La synthèse, elle, passe par LiteLLM. Défaut : http://localaitools:3900.",
+        ["VOICE_STUDIO_VOICES_API_KEY"] = "Clé propre à Voice Studio (son OMNIVOICE_API_KEY), envoyée seulement pour lire la liste des voix. Vide : aucune.",
+
+        // Modèles
+        ["LITELLM_MODEL"] = "Nom, dans LiteLLM, du petit modèle rapide (Gemma 4 E4B) qui transcrit au besoin et dit la première phrase. Défaut : fast-local.",
+        ["CONTINUE_MODEL"] = "Nom, dans LiteLLM, du modèle plus intelligent qui écrit la suite de la réponse (relais). " +
+            "Vide : le relais est désactivé et Gemma répond seul. Défaut : reasoning-local.",
+        ["CONTINUE_MODEL_FAST"] = "Modèle avancé plus petit, utilisé seulement en Réactivité « Rapide ». Vide : CONTINUE_MODEL.",
+        ["CONTINUE_REASONING_EFFORT"] = "Effort de réflexion demandé au modèle avancé : none, low, medium ou high. " +
+            "« none » évite qu'il réfléchisse plusieurs secondes avant de parler. Vide : non envoyé. Défaut : low.",
+        ["WHISPER_MODEL"] = "Nom du modèle Whisper chez LiteLLM (ou l'identifiant du modèle si l'adresse est speaches directement). Défaut : whisper.",
+        ["WHISPER_LANGUAGE"] = "Langue parlée, en code à deux lettres (fr, en…). Vide : Whisper la devine (moins fiable). Défaut : fr.",
+        ["ANSWER_FROM_TEXT"] = "Coché : la question est d'abord transcrite, puis Gemma répond au texte (bien plus juste). " +
+            "Décoché : Gemma répond directement à l'audio. Défaut : coché.",
+        ["TRANSCRIBE_TEMPERATURE"] = "Température des demandes de transcription à Gemma (un nombre de 0 ou plus). " +
+            "0 l'empêche de répondre à la question au lieu de la transcrire. Vide : non envoyée. Défaut : 0.",
+
+        // Voix
+        ["VOICE_STUDIO_MODEL"] = "Nom de la route de synthèse vocale dans LiteLLM ; il refuse tout autre nom. Défaut : voicestudio-tts.",
+        ["VOICE_STUDIO_VOICE"] = "Voix utilisée tant qu'aucune n'est choisie dans Réglages : un nom ou un identifiant de Voice Studio. Défaut : default.",
+        ["VOICE_STUDIO_LANGUAGE"] = "Langue envoyée à Voice Studio pour la prononciation (fr, en…). Vide : il la devine, au risque d'un accent. Défaut : fr.",
+        ["VOICE_STUDIO_NUM_STEP"] = "Nombre d'étapes de synthèse (un entier) : plus haut, voix plus soignée mais plus lente. Vide : la valeur du moteur.",
+        ["VOICE_STUDIO_SEED"] = "Graine aléatoire de la synthèse (un entier) : la même graine donne une voix régulière d'une phrase à l'autre. " +
+            "Vide : au hasard à chaque phrase. Défaut : 42.",
+        ["VOICE_STUDIO_VOICES"] = "Voix proposées dans Réglages, séparées par des virgules (noms ou identifiants), dans l'ordre d'affichage. Vide : toutes les voix.",
+
+        // Écoute
+        ["VAD_MIN_VOICE_DB"] = "Mains libres : niveau (en dBFS, de -90 à 0) qu'un enregistrement doit atteindre 250 ms pour être envoyé ; " +
+            "plus faible (un souffle, un bruit lointain), il est ignoré. Baisse-le (ex. -48) si ta voix est souvent ignorée. Défaut : -42.",
+        ["ECHO_MARGIN_DB"] = "Mains libres, pendant que l'assistant parle : ta voix doit dépasser de ce nombre de dB l'écho de la sienne dans le micro " +
+            "pour l'interrompre. 0 : seulement la marge fixe au-dessus du bruit. Défaut : 10.",
+        ["EARLY_TRANSCRIPT_AFTER_MS"] = "Avec Whisper : après une pause de ce nombre de millisecondes, ce qui a été dit est déjà transcrit, " +
+            "pour répondre plus vite. 0 : désactivé. Défaut : 150.",
+        ["TURN_CONTINUES_PAUSE_MS"] = "Pause attendue (ms) quand ta phrase finit sur un mot qui annonce une suite (« et », « parce que », « euh »…), " +
+            "pour ne pas couper ta question en deux. Défaut : 1500.",
+        ["VAD_PAUSE_RAPIDE_MS"] = "Réactivité « Rapide » : pause (ms) qui envoie ta question quand ta voix est retombée comme en fin de phrase. Défaut : 500.",
+        ["VAD_PAUSE_NORMAL_MS"] = "Réactivité « Rapide » : pause (ms) quand la fin de ta phrase est ambiguë. Défaut : 700.",
+        ["VAD_PAUSE_EQUILIBRE_MS"] = "Réactivité « Équilibré » : pause (ms) qui envoie ta question en fin de phrase. Défaut : 900.",
+
+        // Réponse
+        ["RELAY_MAX_WORDS"] = "Quand une recherche web est proposée, l'introduction de Gemma s'arrête à la première fin de phrase après ce nombre de mots. Défaut : 25.",
+        ["RELAY_FAST_MS"] = "Réactivité « Équilibré » : si le modèle avancé commence à répondre en moins de ce nombre de ms, " +
+            "il attend la première phrase de Gemma pour mieux enchaîner. 0 : toujours en parallèle. Défaut : 1500.",
+        ["CONVERSATION_MAX_CHARS"] = "Mode Conversation : nombre maximal de caractères des échanges précédents envoyés avec chaque question " +
+            "(les plus récents d'abord). 0 : aucun. Défaut : 8000.",
+
+        // Recherche et pages web
+        ["WEB_SEARCH_TOOL"] = "Nom de l'outil de recherche configuré dans LiteLLM (search_tools). Vide : la recherche web est désactivée.",
+        ["WEB_SEARCH_MAX_RESULTS"] = "Nombre de résultats demandés par recherche. Défaut : 5.",
+        ["WEB_SEARCH_MAX_CALLS"] = "Gardé pour les anciens .env : l'assistant ne lance que la recherche que tu as acceptée, ce réglage n'a donc pas d'effet. Défaut : 2.",
+        ["BROWSER_CHANNEL"] = "Navigateur utilisé en arrière-plan pour lire les pages : msedge (Edge) ou chrome, selon ce qui est installé. Défaut : msedge.",
+        ["BROWSE_INITIAL_PAGES"] = "Nombre de pages de résultats (de sites différents) ouvertes après une recherche. Défaut : 2.",
+        ["BROWSE_MAX_PAGES"] = "Nombre maximal de pages lues pour une réponse, liens suivis compris. 0 : aucune page lue. Défaut : 4.",
+        ["BROWSE_PAGE_TIMEOUT_MS"] = "Temps maximal (ms) pour charger une page avant de passer à la suivante. Défaut : 8000.",
+        ["BROWSE_TOTAL_TIMEOUT_MS"] = "Temps maximal (ms) pour toute la lecture des pages d'une réponse. Défaut : 20000.",
+        ["BROWSE_MAX_CHARS"] = "Nombre maximal de caractères du texte d'une page donnés au modèle. Défaut : 6000.",
+        ["BROWSE_SCREENSHOTS"] = "Coché : le modèle avancé reçoit aussi une capture des dernières pages lues (2 au plus). Défaut : coché.",
+
+        // Reconnaissance
+        ["SPEAKER_MODEL"] = "Fichier du modèle de reconnaissance des voix (.onnx). Un chemin relatif part du dossier de l'application. " +
+            @"Défaut : models\speaker\wespeaker_en_voxceleb_resnet34_LM.onnx.",
+        ["SPEAKER_PROFILES_PATH"] = "Fichier où les voix enregistrées sont gardées. Vide : speakers.json à côté des préférences.",
+        ["SPEAKER_THRESHOLD"] = "Ressemblance minimale (de 0 à 1) pour reconnaître une voix : plus haut, moins d'erreurs mais plus de voix inconnues. Défaut : 0.5.",
+        ["SPEAKER_MIN_AUDIO_MS"] = "Durée de parole minimale (ms) pour essayer de reconnaître qui parle. Défaut : 1000.",
+        ["COMMAND_MODEL"] = "Dossier du modèle Vosk français des commandes vocales (il doit contenir am\\). Un chemin relatif part du dossier de .env. " +
+            @"Défaut : models\commands\vosk-model-small-fr-0.22.",
+
+        // Contrôle IA
+        ["CONTROL_MCP_ENABLED"] = "Coché : une IA (un agent) peut piloter l'application sur cet ordinateur (MCP sur 127.0.0.1). Un jeton est alors obligatoire.",
+        ["CONTROL_MCP_PORT"] = "Port local du point de contrôle (de 1 à 65535). Défaut : 8765.",
+        ["CONTROL_MCP_TOKEN"] = "Jeton que l'IA doit envoyer avec chaque demande. Obligatoire quand le point de contrôle est activé ; garde-le secret.",
+
+        // Prompts et phrases
+        ["OPENER_PROMPT"] = "Consigne donnée à Gemma pour la première phrase de la réponse, dite tout de suite pendant que le modèle avancé prépare la suite.",
+        ["CONTINUE_PROMPT"] = "Consigne donnée au modèle avancé pour continuer la réponse après la première phrase de Gemma, sans la répéter.",
+        ["CONTINUE_SPECULATIVE_PROMPT"] = "Comme la consigne de suite, mais quand le modèle avancé commence avant que la première phrase soit écrite (Réactivité Rapide ou Équilibré).",
+        ["ANSWER_TEXT_PROMPT"] = "Consigne pour répondre à la question transcrite quand le relais est désactivé.",
+        ["ANSWER_PROMPT"] = "Consigne pour répondre directement à l'audio (quand « Répondre à partir du texte transcrit » est décoché).",
+        ["TRANSCRIBE_PROMPT"] = "Consigne donnée à Gemma pour transcrire l'audio mot à mot, quand Whisper n'est pas utilisé.",
+        ["EXPRESSIVE_PROMPT"] = "Consigne ajoutée avec « Expressions » : comment placer les balises de rire, soupir, surprise que Voice Studio transforme en sons.",
+        ["OPENER_SEARCH_PROMPT"] = "Consigne de l'introduction quand une recherche web est proposée : dire qu'il faut chercher et demander « oui ou non ».",
+        ["SEARCH_DECIDE_PROMPT"] = "Consigne pour décider si la question demande une recherche web (actualité, météo, prix…) et avec quels mots.",
+        ["SEARCH_REPLY_PROMPT"] = "Consigne pour comprendre ta réponse à une recherche proposée : oui, non, ou une autre question.",
+        ["WEB_SEARCH_PROMPT"] = "Consigne pour répondre à partir des résultats de recherche et des pages lues.",
+        ["SPEAKER_GREET_PROMPT"] = "Consigne pour saluer par son prénom la personne reconnue, en début de conversation ou quand elle change.",
+        ["SPEAKER_CONTEXT_PROMPT"] = "Consigne qui dit au modèle qui parle (la personne reconnue), sans la saluer.",
+        ["SEARCH_ACCEPTED_TEXT"] = "Phrase dite quand tu acceptes la recherche proposée. Défaut : « D'accord, je lance la recherche. »",
+        ["SEARCH_DECLINED_TEXT"] = "Phrase dite quand tu refuses la recherche proposée. Défaut : « D'accord. »",
+        ["SEARCH_AUTO_TEXT"] = "Phrase dite avant une recherche lancée sans demander (« Recherche automatique »). Défaut : « Je regarde sur le web. »",
+        ["BROWSE_WAIT_TEXT"] = "Phrase dite une fois quand la lecture des pages dure plus de 3 secondes. Vide : rien n'est dit. Défaut : « Je consulte la page… »",
+        ["BROWSE_OPEN_TEXT"] = "Phrase dite quand tu demandes un site précis, avant de l'ouvrir. Défaut : « Je vais voir sur ce site. »",
+    };
+
+    public static string For(string key) => Texts.GetValueOrDefault(key, "");
+}

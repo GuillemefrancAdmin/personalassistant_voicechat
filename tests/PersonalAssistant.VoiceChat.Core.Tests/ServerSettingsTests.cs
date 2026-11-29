@@ -41,6 +41,13 @@ public sealed class ServerSettingsTests : IDisposable
     }
 
     [Fact]
+    public void Every_setting_has_a_description_and_no_stale_one_remains()
+    {
+        Assert.Empty(SettingsCatalog.All.Where(s => s.Help.Length < 20).Select(s => s.Key));
+        Assert.DoesNotContain(SettingsHelp.Texts.Keys, k => SettingsCatalog.Find(k) is null);
+    }
+
+    [Fact]
     public void Catalog_reads_the_value_in_force()
     {
         var s = AppSettings.FromValues(new Dictionary<string, string> { ["LITELLM_MODEL"] = "m", ["VOICE_STUDIO_SEED"] = "" });

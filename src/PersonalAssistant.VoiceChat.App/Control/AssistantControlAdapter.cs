@@ -39,7 +39,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         ? new CheckResult(true, null, 0, 0, 0, "en cours", false, false, [])
         : new CheckResult(false, run.At, run.OkCount, run.FailedCount, run.SkippedCount, run.Summary, run.CanTranscribe, run.CanAnswer,
             [.. run.Steps.Select(s => new CheckLineInfo(s.Id, DiagnosticsLabels.For(s.Id), DiagnosticsLabels.Status(s), s.Ok,
-                !s.Ok && !s.Skipped, s.Skipped, s.Skipped ? DiagnosticsLabels.SkippedReason(s) : s.Error, s.ElapsedMs))]);
+                !s.Ok && !s.Skipped, s.Skipped, s.Skipped ? DiagnosticsLabels.SkippedReason(s) : s.Error, s.ElapsedMs) { Help = DiagnosticsLabels.Help(s.Id) })]);
 
     /// <summary>The « Journal » view's read, for an agent: same file, same redaction.</summary>
     public Task<LogResult> GetLogAsync(int lines, bool onlyErrors, CancellationToken ct) => OnUi(() =>
@@ -351,7 +351,8 @@ public sealed class AssistantControlAdapter : IAssistantController
 
     private ServerSettingsResult ServerSettings() => new(
         [.. _vm.ListServerSettings().Select(s => new ServerSettingInfo(s.Info.Key, s.Info.Group, s.Info.Label,
-            s.Info.Kind.ToString().ToLowerInvariant(), s.Info.Secret ? null : s.Value, s.Value.Length > 0, s.Overridden, s.PendingRestart))],
+            s.Info.Kind.ToString().ToLowerInvariant(), s.Info.Secret ? null : s.Value, s.Value.Length > 0, s.Overridden, s.PendingRestart)
+            { Help = s.Info.Help })],
         _vm.RestartNeeded, _vm.ServerOverridesPath);
 
     public Task RestartAsync(CancellationToken ct)
