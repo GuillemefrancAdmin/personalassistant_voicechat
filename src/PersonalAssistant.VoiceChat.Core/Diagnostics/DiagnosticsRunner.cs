@@ -102,7 +102,8 @@ public sealed class DiagnosticsRunner(
         {
             var p = Chat(settings.ContinueModel, "Dis bonjour.");
             if (settings.ContinueReasoningEffort.Length > 0) p["reasoning_effort"] = settings.ContinueReasoningEffort;
-            steps.Add(await StepAsync(CheckIds.Relay, $"relay model {settings.ContinueModel}", () => llm.CompleteAsync(p, ct)).ConfigureAwait(false));
+            // The checks read memories like any request but must not leave any (MemoryHeaders.StoreNothing).
+            steps.Add(await StepAsync(CheckIds.Relay, $"relay model {settings.ContinueModel}", () => llm.CompleteAsync(p, ct, MemoryHeaders.StoreNothing)).ConfigureAwait(false));
             // The speculative relay needs the route to stream an answer to its payload: ask for one and
             // read what comes back. Ok = the answer pipeline may speculate; not Ok = it keeps the serial order.
             steps.Add(await SpeculativeProbeAsync(ct).ConfigureAwait(false));
@@ -113,7 +114,7 @@ public sealed class DiagnosticsRunner(
             steps.Add(Skipped(CheckIds.RelaySpeculative, "relais spéculatif", "CONTINUE_MODEL"));
         }
         steps.Add(await StepAsync(CheckIds.GemmaText, $"gemma text {settings.LiteLlmModel}",
-            () => llm.CompleteAsync(Chat(settings.LiteLlmModel, "Dis bonjour."), ct)).ConfigureAwait(false));
+            () => llm.CompleteAsync(Chat(settings.LiteLlmModel, "Dis bonjour."), ct, MemoryHeaders.StoreNothing)).ConfigureAwait(false));
         var silence = new float[Resampler.ModelSampleRate / 2];
         var wav = Convert.ToBase64String(WavEncoder.Encode16BitMono(silence, Resampler.ModelSampleRate));
         var audio = ChatPayloads.Audio(settings.LiteLlmModel, wav, settings.TranscribePrompt, stream: false, settings.TranscribeTemperature);
@@ -135,7 +136,7 @@ public sealed class DiagnosticsRunner(
                 settings.ContinueModel, "Continue la phrase.", "Quelle est la capitale de la France ?",
                 settings.ContinueReasoningEffort);
             payload["max_tokens"] = 8; // a probe, not an answer
-            await using var stream = await llm.OpenStreamAsync(payload, ct).ConfigureAwait(false);
+            await using var stream = await llm.OpenStreamAsync(payload, ct, MemoryHeaders.StoreNothing).ConfigureAwait(false);
             string? text = null;
             string only = "aucun delta";
             await foreach (var chunk in stream.ReadAsync(ct).ConfigureAwait(false))

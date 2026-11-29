@@ -50,6 +50,19 @@ public class DiagnosticsRunnerTests
     }
 
     [Fact]
+    public async Task The_checks_ask_the_proxy_to_store_no_memory()
+    {
+        // « Dis bonjour. » to the relay model was stored by Mem0 as « the user greeted the assistant » at every launch.
+        var (warm, h) = Create(Settings(), new FakeSpeech());
+        await warm.RunAsync(["v1"]);
+
+        var chats = h.Requests.Where(r => r.Uri.AbsolutePath.EndsWith("/chat/completions") && !r.HasAudio).ToList();
+        Assert.Contains(chats, r => r.Model == "big" && !r.IsStream); // the relay check
+        Assert.Contains(chats, r => r.Model == "big" && r.IsStream); // the speculative probe
+        Assert.All(chats, r => Assert.Equal("1", r.Header(MemoryHeaders.Readonly)));
+    }
+
+    [Fact]
     public async Task A_run_keeps_its_steps_so_they_can_be_read_back()
     {
         // Startup stores its run; « Vérifications » and the control point read it back without running the checks again.

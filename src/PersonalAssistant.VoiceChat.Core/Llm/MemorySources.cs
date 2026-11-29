@@ -18,6 +18,12 @@ public static class MemoryHeaders
     /// <summary>Request header naming the user's question (base64 of UTF-8): the proxy searches and stores memories
     /// with it instead of the last user message (the relay continuation's last one is an instruction to continue).</summary>
     public const string Query = "X-Mem0-Query";
+    /// <summary>Request header asking the proxy to give memories but store nothing from the exchange.</summary>
+    public const string Readonly = "X-Mem0-Readonly";
+
+    /// <summary>The headers of a request that must leave no memory: the app's own checks (« Dis bonjour. »), which Mem0
+    /// otherwise stored as « the user greeted the assistant » at every launch.</summary>
+    public static readonly IReadOnlyDictionary<string, string> StoreNothing = new Dictionary<string, string> { [Readonly] = "1" };
     public const string Count = "x-mem0-count";
     public const string Memories = "x-mem0-memories";
 
