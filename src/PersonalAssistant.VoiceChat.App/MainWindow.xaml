@@ -814,7 +814,7 @@
                                 </StackPanel>
 
                                 <StackPanel Margin="0,0,0,6">
-                                    <TextBlock Text="Visage" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
+                                    <TextBlock Text="Affichage de la voix" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
                                     <Border Style="{StaticResource SettingsGroup}">
                                         <StackPanel>
                                         <CheckBox Content="Visage animé" IsChecked="{Binding FaceEnabled}" Style="{StaticResource SideCheck}"
