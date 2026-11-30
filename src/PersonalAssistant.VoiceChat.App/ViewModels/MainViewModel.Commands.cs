@@ -509,6 +509,17 @@ public sealed partial class MainViewModel
     /// confident command, such as a quick « stop »; a knock or a breath gives the model nothing.</summary>
     private async Task HandleShortBurstAsync(List<float[]> frames, int rate, double silenceMs)
     {
+        // During the onboarding no command runs. A short burst is exactly how a command is said, so while the training waits
+        // for one (« stop », « pause »…) the burst is that sample; it used to run the command instead and never reach the training.
+        if (_onboarding.IsOpen && Mode == PipelineMode.Answer && !Asleep)
+        {
+            if (_onboarding.AwaitsCommandSample)
+            {
+                AppLog.Write("onboarding: short burst taken as a command sample");
+                await HandleOnboardingInputAsync(frames, rate, null, null, null);
+            }
+            return;
+        }
         var (command, heard, confidence) = await RecognizeCommandAsync(frames, rate, silenceMs);
         if (command is null || (Asleep && command != VoiceCommands.Wake)) return;
         var notice = RunCommand(command, "model", heard, confidence);
