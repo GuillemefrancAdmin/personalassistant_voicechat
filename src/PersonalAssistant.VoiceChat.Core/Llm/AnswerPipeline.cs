@@ -44,6 +44,10 @@ public static class Transcribers
 /// <param name="SettingsFor">The settings of a recognised voice (its id): when the speaker is known, this answer uses that
 /// person's expressions, relay, web search, page reading, automatic search and memory citation instead of the request's.
 /// Null, or null for a voice, keeps the request's values.</param>
+/// <param name="Person">Who the assistant is for the active profile and what is known of them (see <see cref="Persona"/>): used
+/// when the speaker is not recognised in this recording (a text question, a short « oui »). Null: the computer's identity.</param>
+/// <param name="PersonaFor">The <see cref="Persona"/> of a recognised voice (its id), including the active profile's: when the
+/// speaker is known, this answer's prompts use it. Null, or null for a voice, keeps <paramref name="Person"/>.</param>
 /// <param name="SpokenWelcome">The app says its own welcome (« Content de te revoir, … ! ») to a recognised person who is not
 /// <paramref name="WelcomedSpeakerId"/>: the prompts then give the name as context only, so it is not said twice.</param>
 /// <param name="WelcomedSpeakerId">The person welcomed last (null: nobody yet).</param>
@@ -57,7 +61,8 @@ public sealed record AnswerRequest(
     bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null,
     bool CiteMemory = false, bool BrowsePages = false, bool AutoSearch = false, bool WebView = false,
     bool Whisper = false, Task<CompletionResult>? Transcript = null, Func<string, PersonalSettings?>? SettingsFor = null,
-    bool SpokenWelcome = false, string? WelcomedSpeakerId = null, string? Preceding = null, string? LastAnswer = null);
+    bool SpokenWelcome = false, string? WelcomedSpeakerId = null, string? Preceding = null, string? LastAnswer = null,
+    Persona? Person = null, Func<string, Persona?>? PersonaFor = null);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -441,6 +446,15 @@ public sealed class AnswerPipeline(
             stats.Expressive = expressive;
         }
 
+        // Who the assistant is for this person, and what it knows of them: the recognised voice's, else the active profile's.
+        var persona = req.Person ?? Persona.Guest(settings);
+        if (known?.Id is { } personaId && req.PersonaFor?.Invoke(personaId) is { } theirs) persona = theirs;
+        persona = persona.Named(known?.Name);
+        var now = Time.GetUtcNow();
+        // Gemma is not given the name when the app welcomed the person itself, so nothing about them either.
+        string AddPerson(string system, bool forGemma = false) =>
+            AppendPerson(system, forGemma && welcomed ? null : persona, now);
+
         var relay = req.Relay && question.Length > 0 && settings.RelayAvailable;
         stats.Relay = relay;
         // « Réactivité »: 1 = Rapide, 2 = Équilibré (default), 3 = Qualité. Rapide and Équilibré open the
@@ -517,10 +531,10 @@ public sealed class AnswerPipeline(
                 : settings.AnswerTextPrompt;
             if (relay) baseSystem = ChatPayloads.AvoidOpeners(baseSystem, RecentOpeners);
             // With the relay, the continuation answers from memory (Gemma gets none): the opener only leads in.
-            baseSystem = SpeakerPrompts.WithAssistant(baseSystem, settings, aboutUser && !relay);
+            baseSystem = SpeakerPrompts.WithAssistant(baseSystem, settings, aboutUser && !relay, persona.Assistant);
             if (relay && aboutUser) baseSystem = $"{baseSystem} {DefaultPrompts.AboutUserOpener}";
             var system = expressive ? $"{baseSystem} {settings.ExpressivePrompt}" : baseSystem;
-            system = SpeakerPrompts.Apply(system, gemmaSpeakerName, greet, settings);
+            system = AddPerson(SpeakerPrompts.Apply(system, gemmaSpeakerName, greet, settings), forGemma: true);
             payload = ChatPayloads.Text(settings.LiteLlmModel, system, question, stream: true,
                 relay ? ChatPayloads.OpenerMaxTokens : ChatPayloads.TextMaxTokens, history);
             stats.AnswerFrom = "text";
@@ -528,7 +542,7 @@ public sealed class AnswerPipeline(
         else
         {
             // Transcrire mode is a transcription; answering from the audio is not.
-            if (answerMode) prompt = SpeakerPrompts.Apply(SpeakerPrompts.WithAssistant(prompt, settings), gemmaSpeakerName, greet, settings);
+            if (answerMode) prompt = AddPerson(SpeakerPrompts.Apply(SpeakerPrompts.WithAssistant(prompt, settings, identity: persona.Assistant), gemmaSpeakerName, greet, settings), forGemma: true);
             payload = ChatPayloads.Audio(settings.LiteLlmModel, wavB64, prompt, stream: true,
                 answerMode ? null : settings.TranscribeTemperature, history);
             if (answerMode) stats.AnswerFrom = "audio";
@@ -591,9 +605,9 @@ public sealed class AnswerPipeline(
 
         async Task<Speculation?> OpenSpeculationAsync(CancellationToken openToken)
         {
-            var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings, aboutUser);
+            var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings, aboutUser, persona.Assistant);
             var baseSystem = expressive ? $"{answerSystem} {settings.ExpressivePrompt}" : answerSystem;
-            baseSystem = SpeakerPrompts.Apply(baseSystem, speakerName, greet: false, settings);
+            baseSystem = AddPerson(SpeakerPrompts.Apply(baseSystem, speakerName, greet: false, settings));
             // The speculative prompt says the introduction comes later (the model never sees it).
             var system = $"{baseSystem} {settings.ContinueSpeculativePrompt}";
             // The request carries its own token so dropping the speculation cancels it, even while it opens.
@@ -886,10 +900,10 @@ public sealed class AnswerPipeline(
             if (spec is not null && outcome is not null) await spec.DiscardAsync().ConfigureAwait(false); // search continuation wins
             // Only the opener greets; the continuation gets the name as context.
             var deltas = outcome is not null
-                ? SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, searchQuery, outcome, browsed, history, stats, memories, ct)
+                ? SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, persona, searchQuery, outcome, browsed, history, stats, memories, ct)
                 : spec is not null // opened before the opener existed: read it now (D1)
                     ? SpeculatedAsync(spec, stats, memories, ct)
-                    : ContinuationAsync(answerQuestion, answer, expressive, speakerName, history, stats, memories, fastModel, ct);
+                    : ContinuationAsync(answerQuestion, answer, expressive, speakerName, persona, history, stats, memories, fastModel, ct);
             try
             {
                 await foreach (var delta in deltas.ConfigureAwait(false))
@@ -1028,6 +1042,25 @@ public sealed class AnswerPipeline(
         }
     }
 
+    /// <summary>The assistant's character written from what the person described (« quelqu'un de patient qui explique simplement »),
+    /// by Gemma (<c>ONBOARDING_CHARACTER_PROMPT</c>); null when the prompt is empty, the model failed or said nothing.</summary>
+    public async Task<string?> WriteCharacterAsync(string described, CancellationToken ct)
+    {
+        if (settings.OnboardingCharacterPrompt.Trim().Length == 0) return null;
+        try
+        {
+            var text = await GemmaLineAsync(settings.OnboardingCharacterPrompt, described, CharacterMaxTokens, ct).ConfigureAwait(false);
+            text = text.Trim().Trim('"', '«', '»', ' ');
+            return text.Length < 12 ? null : text;
+        }
+        catch (ModelException)
+        {
+            return null;
+        }
+    }
+
+    private const int CharacterMaxTokens = 120;
+
     /// <summary>The first name in a spoken reply: plain cases by themselves, the rest by Gemma
     /// (<c>REGISTRATION_NAME_PROMPT</c>); null when none was heard or the model failed.</summary>
     public async Task<string?> ExtractFirstNameAsync(string reply, CancellationToken ct)
@@ -1092,13 +1125,18 @@ public sealed class AnswerPipeline(
         }
     }
 
+    /// <summary>The prompt with what is known of the person speaking (their sex, card and since when they are served), when a
+    /// persona with a name is given.</summary>
+    private string AppendPerson(string system, Persona? person, DateTimeOffset now) =>
+        SpeakerPrompts.About(person, settings, now) is { Length: > 0 } about ? $"{system} {about}" : system;
+
     /// <summary>The continuation's system prompt: the answer prompt with the relay instructions and the
     /// speaker context (the name as context, never greeted — only the opener greets).</summary>
-    private (string System, string Full) ContinuationSystem(bool expressive, string? speakerName, string question)
+    private (string System, string Full) ContinuationSystem(bool expressive, string? speakerName, Persona persona, string question)
     {
-        var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings, PersonalQuestions.IsAboutUser(question));
+        var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings, PersonalQuestions.IsAboutUser(question), persona.Assistant);
         var system = expressive ? $"{answerSystem} {settings.ExpressivePrompt}" : answerSystem;
-        system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
+        system = AppendPerson(SpeakerPrompts.Apply(system, speakerName, greet: false, settings), persona, Time.GetUtcNow());
         return (system, $"{system} {settings.ContinuePrompt}");
     }
 
@@ -1126,10 +1164,10 @@ public sealed class AnswerPipeline(
     /// <summary>Streams CONTINUE_MODEL's continuation of the spoken opener (raw deltas).
     /// Failures end the continuation quietly: the answer stays with the opener.</summary>
     private async IAsyncEnumerable<string> ContinuationAsync(
-        string question, string opener, bool expressive, string? speakerName, IReadOnlyList<ConversationTurn> history,
+        string question, string opener, bool expressive, string? speakerName, Persona persona, IReadOnlyList<ConversationTurn> history,
         AnswerStats stats, MemorySink memories, string? fastModel, [EnumeratorCancellation] CancellationToken ct)
     {
-        var (_, fullSystem) = ContinuationSystem(expressive, speakerName, question);
+        var (_, fullSystem) = ContinuationSystem(expressive, speakerName, persona, question);
         JsonObject Payload(string model) => ChatPayloads.Continuation(
             model, fullSystem, question, opener, settings.ContinueReasoningEffort, history);
         var t0 = Time.GetTimestamp();
@@ -1145,11 +1183,11 @@ public sealed class AnswerPipeline(
     /// <summary>The continuation after a confirmed search: the search's results go to the model
     /// as an earlier <c>web_search</c> call, with the date and the search hint; no tool offered.</summary>
     private async IAsyncEnumerable<string> SearchContinuationAsync(
-        string question, string opener, bool expressive, string? speakerName, string query, SearchOutcome outcome,
+        string question, string opener, bool expressive, string? speakerName, Persona persona, string query, SearchOutcome outcome,
         BrowseResult browsed, IReadOnlyList<ConversationTurn> history, AnswerStats stats, MemorySink memories,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        var (_, fullSystem) = ContinuationSystem(expressive, speakerName, question);
+        var (_, fullSystem) = ContinuationSystem(expressive, speakerName, persona, question);
         // The opener goes in the system prompt, not as an earlier assistant turn: in that
         // layout the relay model keeps announcing instead of using the results.
         var system = $"{fullSystem} {settings.WebSearchPrompt} {FrenchDates.Sentence(Today)} " +

@@ -74,11 +74,13 @@ public sealed partial class MainViewModel
         if (_profileSettings.BrokenFileMovedTo is { } moved)
             AppLog.Write($"profile settings unreadable, set aside as {moved}");
         _guest = prefs.ToPersonal();
+        ApplyOwn(_guest); // the guest's identity choices, until a voice is recognised
         InitRegistration();
+        InitOnboarding();
     }
 
     /// <summary>The per-person settings as they are now.</summary>
-    private PersonalSettings CurrentPersonal() => new()
+    private PersonalSettings CurrentPersonal() => _own with
     {
         Voice = string.IsNullOrEmpty(Voice) ? null : Voice,
         Chunking = TtsChunkingId,
@@ -103,6 +105,7 @@ public sealed partial class MainViewModel
     private void ApplyPersonal(PersonalSettings s)
     {
         s = s.Sanitized();
+        ApplyOwn(s);
         Voice = s.Voice ?? "";
         TtsChunkingId = s.Chunking;
         ReactivityId = s.Reactivity;

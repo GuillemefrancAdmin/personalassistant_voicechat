@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Globalization;
 using PersonalAssistant.VoiceChat.Core.Audio;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 
 namespace PersonalAssistant.VoiceChat.Core.Configuration;
 
@@ -107,6 +108,20 @@ public sealed record AppSettings
     public string AssistantCharacterPrompt { get; init; } = DefaultPrompts.AssistantCharacter;
     /// <summary>The answers say « tu » to the user (true, the default) or « vous ».</summary>
     public bool AssistantTutoiement { get; init; } = true;
+    /// <summary>The assistant is a man (« homme », the default) or a woman (« femme »): how it speaks of itself in French.</summary>
+    public string AssistantSex { get; init; } = Sexes.Man;
+    /// <summary>The questions of the onboarding's about-you step: <c>topic=question</c> separated by « | » (empty: the built-in ones).</summary>
+    public string OnboardingAboutQuestions { get; init; } = "";
+    /// <summary>Asks the fast model to write the assistant's character from what the person described in the onboarding.</summary>
+    public string OnboardingCharacterPrompt { get; init; } = Onboarding.OnboardingLines.DefaultCharacterPrompt;
+    /// <summary>Tells the models the assistant's sex; {genre} and {accord} (see <see cref="DefaultPrompts.AssistantSex"/>).</summary>
+    public string AssistantSexPrompt { get; init; } = DefaultPrompts.AssistantSex;
+    /// <summary>Tells the models the speaker's sex when it is known; {name}, {genre}, {accord}.</summary>
+    public string SpeakerSexPrompt { get; init; } = DefaultPrompts.SpeakerSex;
+    /// <summary>Gives the models what the speaker said about themselves (their card); {name} and {about}.</summary>
+    public string SpeakerAboutPrompt { get; init; } = DefaultPrompts.SpeakerAbout;
+    /// <summary>Tells the models since when the assistant has been at the speaker's service; {name}, {date}, {duree}.</summary>
+    public string SpeakerSincePrompt { get; init; } = DefaultPrompts.SpeakerSince;
     public const string DefaultSpeakerModel = @"models\speaker\wespeaker_en_voxceleb_resnet34_LM.onnx";
 
     /// <summary>« Commandes vocales »: the Vosk French model folder (relative paths start at the folder holding .env).</summary>
@@ -379,6 +394,13 @@ public sealed record AppSettings
             NudgePrompt = Str("NUDGE_PROMPT", d.NudgePrompt),
             NudgeFallbackText = Str("NUDGE_FALLBACK_TEXT", d.NudgeFallbackText),
             AssistantCharacterPrompt = Str("ASSISTANT_CHARACTER_PROMPT", d.AssistantCharacterPrompt),
+            AssistantSex = Sexes.Parse(Str("ASSISTANT_SEX", d.AssistantSex)) ?? d.AssistantSex,
+            OnboardingAboutQuestions = Str("ONBOARDING_ABOUT_QUESTIONS", d.OnboardingAboutQuestions),
+            OnboardingCharacterPrompt = Str("ONBOARDING_CHARACTER_PROMPT", d.OnboardingCharacterPrompt),
+            AssistantSexPrompt = Str("ASSISTANT_SEX_PROMPT", d.AssistantSexPrompt),
+            SpeakerSexPrompt = Str("SPEAKER_SEX_PROMPT", d.SpeakerSexPrompt),
+            SpeakerAboutPrompt = Str("SPEAKER_ABOUT_PROMPT", d.SpeakerAboutPrompt),
+            SpeakerSincePrompt = Str("SPEAKER_SINCE_PROMPT", d.SpeakerSincePrompt),
             AssistantTutoiement = values.TryGetValue("ASSISTANT_TUTOIEMENT", out var tutoie)
                 ? tutoie.Trim().ToLowerInvariant() is not ("0" or "false" or "no" or "off" or "")
                 : d.AssistantTutoiement,

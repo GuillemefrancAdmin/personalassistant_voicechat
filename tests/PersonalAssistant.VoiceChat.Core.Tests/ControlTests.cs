@@ -50,7 +50,10 @@ internal sealed class FakeController : IAssistantController
             AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView,
             VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription,
             Reactivity = options.Reactivity ?? State.Reactivity, VoicesUrl = options.VoicesUrl ?? State.VoicesUrl,
-            OfferProfiles = options.OfferProfiles ?? State.OfferProfiles, StartupGreeting = options.StartupGreeting ?? State.StartupGreeting };
+            OfferProfiles = options.OfferProfiles ?? State.OfferProfiles, StartupGreeting = options.StartupGreeting ?? State.StartupGreeting,
+            AssistantName = options.AssistantName is { } an ? (an.Length > 0 ? an : "Georges") : State.AssistantName,
+            AssistantSex = options.AssistantSex ?? State.AssistantSex, AssistantCharacter = options.AssistantCharacter ?? State.AssistantCharacter,
+            AssistantTutoiement = options.AssistantTutoiement ?? State.AssistantTutoiement };
         if (options.Nudges is { } nudges) State = State with { Nudges = nudges, NextNudgeSeconds = nudges ? 600 : null };
         var display = options.VoiceDisplay ?? (options.Face is { } face ? VoiceDisplays.ForFaceOption(face) : State.VoiceDisplay);
         State = State with { VoiceDisplay = display, Face = display == VoiceDisplays.Face, VoiceDisplayColor = options.VoiceDisplayColor ?? State.VoiceDisplayColor };
@@ -116,7 +119,11 @@ internal sealed class FakeController : IAssistantController
     public ReplayRequest? LastReplay;
     public (double? Yaw, double? Pitch, bool Reset)? LastTurn;
     public IReadOnlyList<byte[]>? LastEnrollment;
-    public List<SpeakerInfo> SpeakerList = [new("s1", "Marie"), new("s2", "Paul")];
+    public List<SpeakerInfo> SpeakerList =
+    [
+        new("s1", "Marie") { Onboarding = new ControlOnboardingProgress(["about"], false, "paused") },
+        new("s2", "Paul"),
+    ];
 
     public Task<ControlState> OpenConversationAsync(string id, CancellationToken ct)
     {
@@ -161,6 +168,29 @@ internal sealed class FakeController : IAssistantController
         Calls.Add($"rename:{id}:{name}");
         if (SpeakerList.Any(x => x.Name == name)) throw new ControlException($"Le prénom « {name} » est déjà utilisé.");
         SpeakerList = [.. SpeakerList.Select(x => x.Id == id ? x with { Name = name } : x)];
+        return Task.FromResult<IReadOnlyList<SpeakerInfo>>(SpeakerList);
+    }
+
+    public Task<ControlState> StartOnboardingAsync(string id, string? step, CancellationToken ct)
+    {
+        Calls.Add($"onboarding:{id}:{step ?? "<first>"}");
+        var who = SpeakerList.FirstOrDefault(x => x.Id == id) ?? throw new ControlException($"voice \"{id}\" is not a recognised voice: use an id from list_speakers.");
+        State = State with
+        {
+            ActiveProfileId = id, ActiveProfileName = who.Name,
+            Onboarding = new ControlOnboarding(id, who.Name, step ?? "about", step is "commands" ? "Dis « stop » (1/2)" : "Tu es un homme ou une femme ?"),
+        };
+        return Task.FromResult(State);
+    }
+
+    public Task<IReadOnlyList<SpeakerInfo>> SetSpeakerDetailsAsync(string id, string? about, string? sex, CancellationToken ct)
+    {
+        Calls.Add($"details:{id}:{about ?? "<keep>"}:{sex ?? "<keep>"}");
+        if (SpeakerList.All(x => x.Id != id)) throw new ControlException($"voice \"{id}\" is not a recognised voice: use an id from list_speakers.");
+        SpeakerList = [.. SpeakerList.Select(x => x.Id != id ? x : x with
+        {
+            About = about is null ? x.About : about.Trim(), Sex = sex is null ? x.Sex : sex.Trim().Length == 0 ? "" : PersonalAssistant.VoiceChat.Core.Speakers.Sexes.Parse(sex)!,
+        })];
         return Task.FromResult<IReadOnlyList<SpeakerInfo>>(SpeakerList);
     }
 
@@ -458,7 +488,7 @@ public sealed class ControlServerTests : IAsyncLifetime
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
         Assert.Equal(["ask_audio", "ask_text", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
             "hide_web_view", "hide_window", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "quit", "record", "refresh_voices",
-            "rename_speaker", "replay", "restart", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "show_window", "stop", "train_command", "turn_head"], names);
+            "rename_speaker", "replay", "restart", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "show_window", "start_onboarding", "stop", "train_command", "turn_head"], names);
     }
 
     [Fact]
@@ -765,6 +795,116 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.False(_app.LastOptions.StartupGreeting);
         Assert.False(state.GetProperty("offerProfiles").GetBoolean());
         Assert.False(state.GetProperty("startupGreeting").GetBoolean());
+    }
+
+    [Fact]
+    public async Task The_assistants_identity_is_set_with_options_and_reported_in_the_state()
+    {
+        foreach (var name in new[] { "assistant_name", "assistant_sex", "assistant_character", "tutoiement" })
+            Assert.Contains(name, ControlTools.OptionNames);
+        await using var client = await Connect();
+        var state = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?>
+        {
+            ["assistant_name"] = " Léa ", ["assistant_sex"] = "Une femme", ["assistant_character"] = "Tu es {nom}, enjouée.", ["tutoiement"] = false,
+        }));
+        Assert.Equal("Léa", _app.LastOptions!.AssistantName);
+        Assert.Equal("femme", _app.LastOptions.AssistantSex);
+        Assert.Equal("Tu es {nom}, enjouée.", _app.LastOptions.AssistantCharacter);
+        Assert.False(_app.LastOptions.AssistantTutoiement);
+        Assert.Equal("Léa", state.GetProperty("assistantName").GetString());
+        Assert.Equal("femme", state.GetProperty("assistantSex").GetString());
+        Assert.False(state.GetProperty("assistantTutoiement").GetBoolean());
+        // Empty: back to the computer's name.
+        var back = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["assistant_name"] = "" }));
+        Assert.Equal("Georges", back.GetProperty("assistantName").GetString());
+    }
+
+    [Fact]
+    public async Task An_unknown_sex_for_the_assistant_is_refused_naming_it()
+    {
+        await using var client = await Connect();
+        var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["assistant_sex"] = "autre" });
+        Assert.True(bad.IsError);
+        Assert.Contains("autre", Assert.IsType<TextContentBlock>(bad.Content[0]).Text);
+        Assert.Contains("homme", Assert.IsType<TextContentBlock>(bad.Content[0]).Text);
+    }
+
+    [Fact]
+    public async Task The_onboarding_is_started_for_a_voice_and_reported_in_the_state()
+    {
+        await using var client = await Connect();
+        var state = Json(await client.CallToolAsync("start_onboarding", new Dictionary<string, object?> { ["id"] = "s1" }));
+        Assert.Contains("onboarding:s1:<first>", _app.Calls);
+        Assert.Equal("s1", state.GetProperty("activeProfileId").GetString());
+        var onboarding = state.GetProperty("onboarding");
+        Assert.Equal("Marie", onboarding.GetProperty("name").GetString());
+        Assert.Equal("about", onboarding.GetProperty("step").GetString());
+        Assert.Equal("Tu es un homme ou une femme ?", onboarding.GetProperty("question").GetString());
+
+        var from = Json(await client.CallToolAsync("start_onboarding", new Dictionary<string, object?> { ["id"] = "s2", ["step"] = " Commands " }));
+        Assert.Contains("onboarding:s2:commands", _app.Calls);
+        Assert.Equal("commands", from.GetProperty("onboarding").GetProperty("step").GetString());
+    }
+
+    [Fact]
+    public async Task The_onboarding_refuses_an_unknown_voice_and_an_unknown_step_naming_them()
+    {
+        await using var client = await Connect();
+        var unknownId = await client.CallToolAsync("start_onboarding", new Dictionary<string, object?> { ["id"] = "zz" });
+        Assert.True(unknownId.IsError);
+        Assert.Contains("zz", Assert.IsType<TextContentBlock>(unknownId.Content[0]).Text);
+        var unknownStep = await client.CallToolAsync("start_onboarding", new Dictionary<string, object?> { ["id"] = "s1", ["step"] = "hobbies" });
+        Assert.True(unknownStep.IsError);
+        var text = Assert.IsType<TextContentBlock>(unknownStep.Content[0]).Text;
+        Assert.Contains("hobbies", text);
+        Assert.Contains("about", text);
+        Assert.Contains("commands", text);
+        Assert.DoesNotContain(_app.Calls, c => c.StartsWith("onboarding:s1"));
+        Assert.True((await client.CallToolAsync("start_onboarding", new Dictionary<string, object?> { ["id"] = " " })).IsError);
+    }
+
+    [Fact]
+    public async Task A_voice_s_card_and_sex_are_set_and_listed()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_speaker_details", new Dictionary<string, object?> { ["id"] = "s1", ["about"] = " J'ai deux chats. ", ["sex"] = "femme" });
+        Assert.NotEqual(true, r.IsError);
+        var marie = Json(r).EnumerateArray().Single(x => x.GetProperty("id").GetString() == "s1");
+        Assert.Equal("J'ai deux chats.", marie.GetProperty("about").GetString());
+        Assert.Equal("femme", marie.GetProperty("sex").GetString());
+        // An argument left out stays as it is.
+        var again = Json(await client.CallToolAsync("set_speaker_details", new Dictionary<string, object?> { ["id"] = "s1", ["sex"] = "" }))
+            .EnumerateArray().Single(x => x.GetProperty("id").GetString() == "s1");
+        Assert.Equal("J'ai deux chats.", again.GetProperty("about").GetString());
+        Assert.Equal("", again.GetProperty("sex").GetString());
+        // An empty card clears it.
+        var cleared = Json(await client.CallToolAsync("set_speaker_details", new Dictionary<string, object?> { ["id"] = "s1", ["about"] = "" }))
+            .EnumerateArray().Single(x => x.GetProperty("id").GetString() == "s1");
+        Assert.Equal("", cleared.GetProperty("about").GetString());
+        // list_speakers reports them, and each person's onboarding progress.
+        var listed = Json(await client.CallToolAsync("list_speakers", new Dictionary<string, object?>()));
+        Assert.Equal(2, listed.GetArrayLength());
+        var progress = listed.EnumerateArray().Single(x => x.GetProperty("id").GetString() == "s1").GetProperty("onboarding");
+        Assert.Equal("about", progress.GetProperty("done")[0].GetString());
+        Assert.False(progress.GetProperty("finished").GetBoolean());
+        Assert.Equal("paused", progress.GetProperty("state").GetString());
+        // A person who never started it has none (a null is left out of the JSON).
+        var paul = listed.EnumerateArray().Single(x => x.GetProperty("id").GetString() == "s2");
+        Assert.True(!paul.TryGetProperty("onboarding", out var none) || none.ValueKind == JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Speaker_details_refuse_an_unknown_voice_an_unknown_sex_and_nothing_to_change()
+    {
+        await using var client = await Connect();
+        var unknownId = await client.CallToolAsync("set_speaker_details", new Dictionary<string, object?> { ["id"] = "zz", ["about"] = "x" });
+        Assert.True(unknownId.IsError);
+        Assert.Contains("zz", Assert.IsType<TextContentBlock>(unknownId.Content[0]).Text);
+        var unknownSex = await client.CallToolAsync("set_speaker_details", new Dictionary<string, object?> { ["id"] = "s1", ["sex"] = "autre" });
+        Assert.True(unknownSex.IsError);
+        Assert.Contains("autre", Assert.IsType<TextContentBlock>(unknownSex.Content[0]).Text);
+        Assert.True((await client.CallToolAsync("set_speaker_details", new Dictionary<string, object?> { ["id"] = "s1" })).IsError);
+        Assert.DoesNotContain(_app.Calls, c => c.StartsWith("details:s1:<keep>:<keep>"));
     }
 
     [Fact]

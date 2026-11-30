@@ -206,11 +206,15 @@ public static partial class RegistrationReplies
 /// <summary>The first name in what the person said (« je m'appelle Marie »).</summary>
 public static partial class NameExtraction
 {
-    [GeneratedRegex(@"^(?:euh\s+|alors\s+|bonjour\s+|salut\s+)?(?:je\s+m'appelle|je\s+me\s+nomme|je\s+m'?\s*appelle|mon\s+pr[ée]nom\s+(?:c'est|est)|mon\s+nom\s+(?:c'est|est)|moi\s*,?\s+c'est|appelle[- ]moi|c'est)(?:\s+|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?:euh|alors|bonjour|salut|plut[ôo]t|disons|ben|bon)\s*,?\s+)*(?:je\s+m'appelle|je\s+me\s+nomme|je\s+m'?\s*appelle|mon\s+pr[ée]nom\s+(?:c'est|est)|mon\s+nom\s+(?:c'est|est)|moi\s*,?\s+c'est|appelle[- ]moi|appelle[- ]toi|appelez[- ]vous|je\s+(?:veux|voudrais)\s+que\s+tu\s+(?:t'appelles|t'appelle)|tu\s+t'appelles|ton\s+pr[ée]nom\s+(?:c'est|est|sera)|ton\s+nom\s+(?:c'est|est|sera)|je\s+t'appelle(?:rai)?|c'est)(?:\s+|$)", RegexOptions.IgnoreCase)]
     private static partial Regex LeadRe();
 
     [GeneratedRegex(@"^[\p{L}][\p{L}'’-]*$")]
     private static partial Regex WordRe();
+
+    /// <summary>« plutôt », « alors », « euh » before a bare name (« Plutôt Jules »).</summary>
+    [GeneratedRegex(@"^(?:(?:euh|alors|plut[ôo]t|disons|ben|bon)\s*,?\s+)+", RegexOptions.IgnoreCase)]
+    private static partial Regex SoftenerRe();
 
     /// <summary>The name when it is plain (one or two words after the usual lead-in), capitalised; null when a model has
     /// to find it.</summary>
@@ -218,6 +222,7 @@ public static partial class NameExtraction
     {
         var text = transcript.Replace('’', '\'').Trim().Trim('.', '!', ',', '«', '»', '"', ' ');
         text = LeadRe().Replace(text, "").Trim().Trim('.', '!', ',', ' ');
+        text = SoftenerRe().Replace(text, "").Trim();
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length is 0 or > 2 || !words.All(w => WordRe().IsMatch(w))) return null;
         return string.Join(' ', words.Select(Capitalize));

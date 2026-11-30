@@ -125,6 +125,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(preferencesPath))!, ServerSettingsEditor.OverridesFileName),
             AppSettings.ProcessEnvironment(), settings);
         var llm = new LiteLlmClient(llmHttp, settings.LiteLlmBaseUrl, settings.LiteLlmApiKey);
+        _llm = llm;
         var search = settings.WebSearchConfigured
             ? new WebSearchClient(llmHttp, settings.LiteLlmBaseUrl, settings.LiteLlmApiKey, settings.WebSearchTool, settings.WebSearchMaxResults)
             : null;
@@ -1827,6 +1828,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             AddEnrolledVoice(result.Profile!, "window");
             EndEnrollment();
+            _ = StartOnboardingForNewProfileAsync(result.Profile!.Id);
         }
         catch (SpeakerProfileException e)
         {
@@ -2510,6 +2512,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task ProcessAsync(List<float[]>? frames, int sampleRate, string? textQuestion, long stopTimestamp, ControlQuestion? control,
         Task<CompletionResult>? transcript = null)
     {
+        // While the onboarding is open the next question is the person's reply to it (an ordinary question goes on).
+        if (_onboarding.IsOpen && Mode == PipelineMode.Answer)
+        {
+            var (takenByOnboarding, startedForOnboarding) = await HandleOnboardingInputAsync(frames, sampleRate, textQuestion, control, transcript);
+            if (takenByOnboarding) return;
+            transcript = startedForOnboarding;
+        }
         // While a voice registration is open the next question is the person's reply to it (an ordinary question goes on).
         if (_registration.IsOpen && Mode == PipelineMode.Answer)
         {
@@ -2598,6 +2607,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 SettingsFor = who => ProfileSettingsFor(who) is { } s
                     ? s with { Expressive = speak && s.Expressive, BrowsePages = s.BrowsePages && BrowserAvailable }
                     : null,
+                // Who the assistant is for the speaker, and what is known of them (the active profile's when not recognised).
+                Person = ActivePersona(),
+                PersonaFor = PersonaOf,
             };
             if (textQuestion is null)
             {
@@ -2722,6 +2734,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     _previousSpeakerId = SpeakerTracking.Next(_previousSpeakerId, speaker);
                 if (mode == PipelineMode.Answer && !answerState.Interrupted && ShouldOfferRegistration(speaker, request.AudioMs, textQuestion is null && question.Trim().Length > 0))
                     _ = OfferRegistrationWhenQuietAsync(msg.Id);
+                else if (mode == PipelineMode.Answer && !answerState.Interrupted && ShouldOfferOnboarding(speaker))
+                    _ = OfferOnboardingWhenQuietAsync(speaker!.Id!, speaker.Name ?? "", msg.Id);
                 var entry = mode == PipelineMode.Answer
                     ? new SavedEntry
                     {

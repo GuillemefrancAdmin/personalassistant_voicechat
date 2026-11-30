@@ -129,8 +129,9 @@ public sealed partial class SpeechQueue
         UpdateStats(msg.Id, s => s with { Voice = _voice() });
     }
 
-    /// <summary>Queues a chunk of a message for synthesis.</summary>
-    public void Enqueue(string text, SpeechMessage? msg)
+    /// <summary>Queues a chunk of a message for synthesis. <paramref name="voice"/>: say this message in that voice instead of the
+    /// active one (the voice samples of the onboarding); it only counts for a message not started yet.</summary>
+    public void Enqueue(string text, SpeechMessage? msg, string? voice = null)
     {
         lock (_lock)
         {
@@ -138,9 +139,9 @@ public sealed partial class SpeechQueue
             if (msg is not null && !_messageVoices.ContainsKey(msg.Id))
             {
                 if (_messageVoices.Count >= 64) _messageVoices.Clear();
-                var voice = _voice();
-                _messageVoices[msg.Id] = voice;
-                UpdateStats(msg.Id, s => s with { Voice = voice });
+                var chosen = voice ?? _voice();
+                _messageVoices[msg.Id] = chosen;
+                UpdateStats(msg.Id, s => s with { Voice = chosen });
             }
             _pending.Add((text, msg));
             Pump();

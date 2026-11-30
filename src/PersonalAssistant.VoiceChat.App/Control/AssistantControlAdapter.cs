@@ -115,6 +115,10 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.OfferProfiles is { } offer) _vm.OfferProfiles = offer;
         if (o.StartupGreeting is { } greeting) _vm.StartupGreeting = greeting;
         if (o.Nudges is { } nudges) _vm.NudgesEnabled = nudges;
+        if (o.AssistantName is { } assistantName) _vm.AssistantName = assistantName;
+        if (o.AssistantSex is { } assistantSex) _vm.AssistantSex = assistantSex;
+        if (o.AssistantCharacter is { } assistantCharacter) _vm.AssistantCharacter = assistantCharacter;
+        if (o.AssistantTutoiement is { } tutoiement) _vm.AssistantTutoiement = tutoiement;
         if (o.Expressive is { } expressive) _vm.Expressive = expressive;
         if (o.Chunking is { } c) _vm.TtsChunkingId = c;
         if (o.Reactivity is { } reactivity) _vm.ReactivityId = reactivity;
@@ -278,10 +282,24 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
+    public async Task<ControlState> StartOnboardingAsync(string id, string? step, CancellationToken ct)
+    {
+        await OnUi(() => { RequireSpeaker(id); return 0; });
+        if (await await OnUi(() => _vm.StartOnboardingAsync(id, step)) is { } problem) throw new ControlException(problem);
+        return await OnUi(State);
+    }
+
     public Task<IReadOnlyList<SpeakerInfo>> RenameSpeakerAsync(string id, string name, CancellationToken ct) => OnUi(() =>
     {
         RequireSpeaker(id);
         if (_vm.RenameSpeakerById(id, name) is { } problem) throw new ControlException(problem);
+        return Speakers();
+    });
+
+    public Task<IReadOnlyList<SpeakerInfo>> SetSpeakerDetailsAsync(string id, string? about, string? sex, CancellationToken ct) => OnUi(() =>
+    {
+        RequireSpeaker(id);
+        if (_vm.SetSpeakerDetails(id, about, sex) is { } problem) throw new ControlException(problem);
         return Speakers();
     });
 
@@ -315,7 +333,11 @@ public sealed class AssistantControlAdapter : IAssistantController
     private IReadOnlyList<SpeakerInfo> Speakers()
     {
         if (!_vm.SpeakersAvailable) throw new ControlException(_vm.SpeakerStatus is { Length: > 0 } s ? s : "Speaker recognition is not available (or not loaded yet).");
-        return [.. _vm.SpeakerList.Select(p => new SpeakerInfo(p.Id, p.Name))];
+        return [.. _vm.SpeakerList.Select(p => new SpeakerInfo(p.Id, p.Name)
+        {
+            About = _vm.AboutOf(p.Id), Sex = _vm.SexOf(p.Id), InServiceSince = _vm.ServiceSinceDate(p.Id),
+            Onboarding = _vm.OnboardingOf(p.Id) is { } progress ? new ControlOnboardingProgress([.. progress.Done], progress.IsFinished, progress.State) : null,
+        })];
     }
 
     private void RequireSpeaker(string id)
@@ -536,9 +558,14 @@ public sealed class AssistantControlAdapter : IAssistantController
         ActiveProfileName = _vm.ActiveProfileName,
         OfferProfiles = _vm.OfferProfiles,
         StartupGreeting = _vm.StartupGreeting,
+        AssistantName = _vm.AssistantName,
+        AssistantSex = _vm.AssistantSex,
+        AssistantCharacter = _vm.AssistantCharacter,
+        AssistantTutoiement = _vm.AssistantTutoiement,
         Nudges = _vm.NudgesEnabled,
         NextNudgeSeconds = _vm.NextNudgeSeconds is { } next ? Math.Round(next) : null,
         Registration = _vm.ControlRegistrationInfo,
+        Onboarding = _vm.ControlOnboardingInfo,
         ChecksRunning = _vm.ChecksAreRunning,
         ChecksAt = _vm.ChecksRun?.At,
         ChecksFailed = _vm.ChecksRun?.FailedCount ?? 0,

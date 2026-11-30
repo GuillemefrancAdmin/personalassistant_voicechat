@@ -360,6 +360,31 @@ public sealed partial class MainViewModel
         double silenceMs, bool interrupt, bool overAssistant = false, long speechStartTs = 0,
         Task<CompletionResult>? earlyTranscript = null)
     {
+        // During the onboarding every recording is a reply (voice commands do not run, except in their own training).
+        if (_onboarding.IsOpen && Mode == PipelineMode.Answer && !Asleep)
+        {
+            Task<CompletionResult>? replyTranscript = earlyTranscript;
+            if (overAssistant)
+            {
+                // Over the assistant's voice: its own echo is not a reply.
+                replyTranscript ??= StartTranscript(frames, rate);
+                var (echo, heardText) = await IsOwnVoiceAsync(replyTranscript, speechStartTs);
+                if (echo)
+                {
+                    AppLog.Write($"echo: recording over the assistant dropped during the onboarding, heard \"{heardText}\"");
+                    Report("speech_rejected_echo", new { text = heardText });
+                    if (_pausedByBargeIn) ResumeVoice();
+                    else if (!_playback.Paused) _playback.Ducked = false;
+                    control?.Done.TrySetResult(new QuestionResult { Id = control.Id, Status = "echo", Answer = heardText.Length > 0 ? heardText : null });
+                    return;
+                }
+            }
+            // The reply replaces whatever the assistant was still saying.
+            if (interrupt || _pausedByBargeIn || AnswerPaused) StopVoice();
+            var (takenByOnboarding, startedForOnboarding) = await HandleOnboardingInputAsync(frames, rate, null, control, replyTranscript);
+            if (takenByOnboarding) return;
+            earlyTranscript = startedForOnboarding;
+        }
         var (command, heard, confidence) = await RecognizeCommandAsync(frames, rate, silenceMs);
         if (command is not null && (!Asleep || command == VoiceCommands.Wake))
         {
@@ -413,7 +438,7 @@ public sealed partial class MainViewModel
     /// ready.</summary>
     private void PlayAcknowledgement(Task<CompletionResult>? transcript)
     {
-        if (!AcknowledgeEnabled || !SpeakAnswers || Mode != PipelineMode.Answer || Asleep || _registration.IsOpen) return;
+        if (!AcknowledgeEnabled || !SpeakAnswers || Mode != PipelineMode.Answer || Asleep || _registration.IsOpen || _onboarding.IsOpen) return;
         if (transcript is { IsCompletedSuccessfully: true } done && IsTranscriptCommand(done.Result.Text, out _)) return;
         if (_ack.Next(SynthesisVoice()) is not { } clip) return;
         _speech.PlayClip(clip.Samples);
