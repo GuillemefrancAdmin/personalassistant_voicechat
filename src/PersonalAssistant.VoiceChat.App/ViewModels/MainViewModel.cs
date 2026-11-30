@@ -2420,7 +2420,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         WavEncoder.Encode16BitMono(Resampler.To16kMono([.. dropped], droppedRate), Resampler.ModelSampleRate), dropped: true));
                 }
                 Report("speech_dropped", new { reason = result.TooQuiet ? "too_quiet" : "too_short" });
-                var shortBurst = result.TooQuiet ? null : result.Frames?.ToList();
+                // A short word said firmly can still miss the voiced time a question needs (« Pause. »: 235 ms of the 250): it is
+                // checked as a command too, which acts only when the whole recording is exactly one confident command.
+                var shortBurst = result.TooQuiet && result.VoiceMs < MinCommandVoiceMs ? null : result.Frames?.ToList();
                 var burstRate = _mic.SampleRate;
                 var burstSilence = result.SilenceMs;
                 Post(() =>
@@ -2435,6 +2437,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 break;
         }
     }
+
+    /// <summary>The voiced time a recording dropped as too quiet needs to be checked as a command (a knock or a breath has less).</summary>
+    private const double MinCommandVoiceMs = 120;
 
     // Diagnostic: one log line per second of hands-free speech (capture thread only).
     private int _levelFrames;
