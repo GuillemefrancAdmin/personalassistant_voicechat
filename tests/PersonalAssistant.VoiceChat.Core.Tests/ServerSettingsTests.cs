@@ -35,8 +35,9 @@ public sealed class ServerSettingsTests : IDisposable
     {
         var values = new RecordingValues();
         AppSettings.FromValues(values);
-        var missing = values.Asked.Except(SettingsCatalog.All.Select(s => s.Key)).ToList();
+        var missing = values.Asked.Except(SettingsCatalog.All.Select(s => s.Key)).Except(SettingsCatalog.EnvOnly).ToList();
         Assert.Empty(missing);
+        Assert.All(SettingsCatalog.EnvOnly, k => Assert.Contains(k, values.Asked)); // no stale .env-only key
         Assert.Equal(SettingsCatalog.All.Count, SettingsCatalog.All.Select(s => s.Key).Distinct().Count());
     }
 
@@ -45,6 +46,16 @@ public sealed class ServerSettingsTests : IDisposable
     {
         Assert.Empty(SettingsCatalog.All.Where(s => s.Help.Length < 20).Select(s => s.Key));
         Assert.DoesNotContain(SettingsHelp.Texts.Keys, k => SettingsCatalog.Find(k) is null);
+    }
+
+    [Fact]
+    public void The_addresses_around_the_proxy_are_not_in_the_server_view()
+    {
+        foreach (var key in new[] { "WHISPER_URL", "WHISPER_API_KEY", "VOICE_STUDIO_VOICES_URL", "VOICE_STUDIO_VOICES_API_KEY" })
+        {
+            Assert.Null(SettingsCatalog.Find(key));
+            Assert.Contains(key, SettingsCatalog.EnvOnly);
+        }
     }
 
     [Fact]
