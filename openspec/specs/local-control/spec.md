@@ -648,3 +648,10 @@ A `welcomed` event SHALL report each spoken welcome, with the person's id, first
 #### Scenario: Agent follows a welcome
 - **WHEN** an enrolled voice is recognised on a question asked through `ask_audio`
 - **THEN** a `welcomed` event with that name and phrase comes before the question's `completed` event
+
+### Requirement: Agent's refused server settings stay out of the window
+When an agent's `set_server_settings` is refused, its problems SHALL be returned to the agent only, and the Serveur view SHALL NOT show them. Problems of a save made in the window SHALL still be shown there.
+
+#### Scenario: Agent sends an unknown setting
+- **WHEN** an agent calls `set_server_settings` with a key that is not a setting of the app
+- **THEN** the call fails naming it, and the Serveur view shows no error
