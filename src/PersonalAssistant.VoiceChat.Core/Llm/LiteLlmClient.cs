@@ -12,7 +12,9 @@ namespace PersonalAssistant.VoiceChat.Core.Llm;
 /// ("LiteLLM unreachable: …", "LiteLLM 400: …").</summary>
 public sealed class ModelException(string message, Exception? inner = null) : Exception(message, inner);
 
-public sealed record CompletionResult(string Text, TokenUsage Usage, double ElapsedMs);
+/// <param name="Memories">The long-term memories the proxy gave the model for this request (its response headers); null when
+/// the client did not ask or there were none.</param>
+public sealed record CompletionResult(string Text, TokenUsage Usage, double ElapsedMs, IReadOnlyList<UsedMemory>? Memories = null);
 
 /// <summary>OpenAI-compatible chat completions through the LiteLLM proxy.</summary>
 public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey)
@@ -46,7 +48,7 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
             TokenUsage usage = new(null, null);
             if (root.TryGetProperty("usage", out var u) && u.ValueKind == JsonValueKind.Object)
                 usage = new TokenUsage(SseLineParser.GetInt(u, "prompt_tokens"), SseLineParser.GetInt(u, "completion_tokens"));
-            return new CompletionResult(text.Trim(), usage, Timing.MsSince(t0));
+            return new CompletionResult(text.Trim(), usage, Timing.MsSince(t0), MemoryHeaders.From(response) is { Count: > 0 } memories ? memories : null);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
         {

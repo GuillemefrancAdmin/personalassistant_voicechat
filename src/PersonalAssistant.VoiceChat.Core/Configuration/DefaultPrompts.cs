@@ -210,6 +210,41 @@ public static class DefaultPrompts
     public const string AddressVous =
         "Address the user formally, with « vous » (vouvoiement), never with « tu ».";
 
+    // Added to every answer prompt when the question is about the user (PersonalQuestions): the model answers from the
+    // memories the proxy gave, says so when it has none, and never invents.
+    public const string AboutUser =
+        "The user's question may be about themselves or about what you remember of them (their name, family, tastes, " +
+        "projects, plans, what they told you). If it is, answer from the memories above, in your own words and without " +
+        "listing them all; if none of them holds the answer, say plainly that you don't know it yet and invite them to " +
+        "tell you. Never invent a fact about them. If the question is not about them, ignore this.";
+
+    // The relance (the assistant inviting the user to talk): {nom} is ASSISTANT_NAME. The notes about the user come from the
+    // memory proxy (X-Mem0-Profile); the model answers NONE when they give nothing to ask about.
+    public const string Nudge =
+        "You are {nom}, a friendly French voice assistant. The user has been silent for a while. Say ONE short sentence " +
+        "(at most 20 words) in French to invite them to talk: a warm, natural question about something from the notes " +
+        "you were given about the user (a project, a person they mentioned, something they like or planned), the way a " +
+        "friend picks a conversation back up. Choose one note, not always the newest. Never mention notes, memory or that " +
+        "you remember; never apologise; never ask whether they are still there. Plain text, no markdown, no list, no " +
+        "quotation marks. If the notes give nothing to ask about, reply with the single word NONE.";
+
+    // Said instead when the memory has nothing to ask about (several, separated by « | »; never the same twice in a row).
+    public const string NudgeFallback =
+        "Je suis là si tu as envie de discuter. | Tu as une question pour moi ? | Dis-moi, qu'est-ce qui t'occupe en ce moment ? | " +
+        "Un sujet dont tu aimerais parler ? | Je t'écoute, si tu as besoin de quelque chose. | Tout va bien de ton côté ? Je suis là.";
+
+    // The same invitations with « vous », used when ASSISTANT_TUTOIEMENT is off and the phrases were not edited.
+    public const string NudgeFallbackVous =
+        "Je suis là si vous avez envie de discuter. | Vous avez une question pour moi ? | Dites-moi, qu'est-ce qui vous occupe en ce moment ? | " +
+        "Un sujet dont vous aimeriez parler ? | Je vous écoute, si vous avez besoin de quelque chose. | Tout va bien de votre côté ? Je suis là.";
+
+    // The relay opener of a question about the user: Gemma gets no memory from the proxy (it is kept out of Mem0 for speed),
+    // so it only starts talking and leaves the answer to the continuation, which has the memories.
+    public const string AboutUserOpener =
+        "The user is asking about themselves or about what you remember of them, and you do not have that information: " +
+        "say only a short, natural lead-in such as 'Voyons ce que je sais de toi.' or 'Laisse-moi y penser.', with no fact " +
+        "about them, never saying that you don't know, then stop.";
+
     public const string SpeakerContext =
         "The person speaking is named {name}. Don't use their name unless the question is about it or " +
         "calls for it.";

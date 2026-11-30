@@ -89,6 +89,20 @@ public sealed record AppSettings
     public string SpeakerContextPrompt { get; init; } = DefaultPrompts.SpeakerContext;
     /// <summary>Tells the models the assistant's name; {nom} becomes <see cref="AssistantName"/>.</summary>
     public string AssistantIdentityPrompt { get; init; } = DefaultPrompts.AssistantIdentity;
+    /// <summary>Added to the answer prompts when the question is about the user: answer from the memories, say when none holds it.</summary>
+    public string AboutUserPrompt { get; init; } = DefaultPrompts.AboutUser;
+    /// <summary>Seconds after launch of the first relance, and between the next ones (while nobody has spoken).</summary>
+    public int NudgeStartupSeconds { get; init; } = 60;
+    /// <summary>How many relances at launch (0: none).</summary>
+    public int NudgeStartupCount { get; init; } = 3;
+    /// <summary>Minutes without speech or answer before a relance, and between the next ones.</summary>
+    public int NudgeSilenceMinutes { get; init; } = 10;
+    /// <summary>How many relances in a row after a silence (0: none).</summary>
+    public int NudgeSilenceCount { get; init; } = 2;
+    /// <summary>Asks the fast model for a relance built from what it knows of the user; {nom} is <see cref="AssistantName"/>.</summary>
+    public string NudgePrompt { get; init; } = DefaultPrompts.Nudge;
+    /// <summary>The general invitations said when the memory has nothing to ask about (separated by « | »).</summary>
+    public string NudgeFallbackText { get; init; } = DefaultPrompts.NudgeFallback;
     /// <summary>The assistant's character, added to every answer prompt; {nom} becomes <see cref="AssistantName"/>. Empty: none.</summary>
     public string AssistantCharacterPrompt { get; init; } = DefaultPrompts.AssistantCharacter;
     /// <summary>The answers say « tu » to the user (true, the default) or « vous ».</summary>
@@ -266,6 +280,14 @@ public sealed record AppSettings
             return fallback;
         }
 
+        int AtLeast(string key, int fallback, int min)
+        {
+            var n = ReqInt(key, fallback);
+            if (n >= min) return n;
+            errors.Add($"{key} must be {min} or more (got {n}).");
+            return fallback;
+        }
+
         int Positive(string key, int fallback)
         {
             var n = ReqInt(key, fallback);
@@ -349,6 +371,13 @@ public sealed record AppSettings
             WelcomeText = Str("WELCOME_TEXT", d.WelcomeText),
             SpeakerContextPrompt = Str("SPEAKER_CONTEXT_PROMPT", d.SpeakerContextPrompt),
             AssistantIdentityPrompt = Str("ASSISTANT_IDENTITY_PROMPT", d.AssistantIdentityPrompt),
+            AboutUserPrompt = Str("ABOUT_USER_PROMPT", d.AboutUserPrompt),
+            NudgeStartupSeconds = AtLeast("NUDGE_STARTUP_SECONDS", d.NudgeStartupSeconds, 5),
+            NudgeStartupCount = NonNegative("NUDGE_STARTUP_COUNT", d.NudgeStartupCount),
+            NudgeSilenceMinutes = Positive("NUDGE_SILENCE_MINUTES", d.NudgeSilenceMinutes),
+            NudgeSilenceCount = NonNegative("NUDGE_SILENCE_COUNT", d.NudgeSilenceCount),
+            NudgePrompt = Str("NUDGE_PROMPT", d.NudgePrompt),
+            NudgeFallbackText = Str("NUDGE_FALLBACK_TEXT", d.NudgeFallbackText),
             AssistantCharacterPrompt = Str("ASSISTANT_CHARACTER_PROMPT", d.AssistantCharacterPrompt),
             AssistantTutoiement = values.TryGetValue("ASSISTANT_TUTOIEMENT", out var tutoie)
                 ? tutoie.Trim().ToLowerInvariant() is not ("0" or "false" or "no" or "off" or "")

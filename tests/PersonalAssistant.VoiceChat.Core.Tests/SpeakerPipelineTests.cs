@@ -459,4 +459,106 @@ public class SpeakerPipelineTests
         Assert.True(SettingsCatalog.IsAssistantGroup(SettingsCatalog.Find("WELCOME_TEXT")!.Group));
         Assert.False(SettingsCatalog.IsAssistantGroup(SettingsCatalog.Find("LITELLM_MODEL")!.Group));
     }
+
+    // ---- memory: what the assistant had just said, and questions about the user
+
+    private static string Decoded(string? base64) => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(base64!));
+
+    [Fact]
+    public async Task The_assistants_last_question_goes_to_the_memory_proxy_as_context()
+    {
+        var router = new Router();
+        var history = new[] { new ConversationTurn("Je fais de la mécanique.", "Super ! Tu as des enfants ?") };
+        await Run(router, Ask(relay: true) with { History = history }, null);
+        foreach (var request in new[] { router.Gemma.Single(), router.Relay.Single() })
+            Assert.Equal("Tu as des enfants ?", Decoded(request.Header(MemoryHeaders.Context)));
+        Assert.Null(router.Relay.Single().Header(MemoryHeaders.Profile)); // an ordinary question
+    }
+
+    [Fact]
+    public async Task The_last_answer_is_context_even_without_the_conversation_history()
+    {
+        var router = new Router();
+        await Run(router, Ask() with { LastAnswer = "Bien sûr. Tu aimes le jardinage ?" }, null);
+        Assert.Equal("Tu aimes le jardinage ?", Decoded(router.Gemma.Single().Header(MemoryHeaders.Context)));
+
+        var none = new Router();
+        await Run(none, Ask(), null);
+        Assert.Null(none.Gemma.Single().Header(MemoryHeaders.Context)); // nothing said before
+    }
+
+    [Fact]
+    public async Task A_relance_is_the_assistants_previous_turn_and_the_memory_context()
+    {
+        var router = new Router { Transcript = "Oui, très bien." };
+        var relance = "Alors, ton imprimante 3D, elle tourne bien ?";
+        var history = new[] { new ConversationTurn("Bonjour.", "Bonjour !") };
+        await Run(router, Ask(relay: true) with { History = history, Preceding = relance, LastAnswer = "Autre chose." }, null);
+
+        foreach (var request in new[] { router.Gemma.Single(), router.Relay.Single() })
+        {
+            Assert.Equal(relance, Decoded(request.Header(MemoryHeaders.Context))); // the relance wins over the last answer
+            var roles = request.Json["messages"]!.AsArray().Select(m => (m!["role"]!.GetValue<string>(), m["content"]?.GetValue<string>())).ToList();
+            var at = roles.FindIndex(r => r.Item2 == relance);
+            Assert.True(at >= 2, "the relance is an assistant turn after the history");
+            Assert.Equal(("assistant", relance), roles[at]);
+            Assert.Equal(("user", Conversation.SilenceMarker), roles[at - 1]); // roles keep alternating
+            Assert.Equal("user", roles[at + 1].Item1); // then the question
+        }
+    }
+
+    [Theory]
+    [InlineData("Qu'est-ce que tu sais de moi ?")]
+    [InlineData("Quel genre de projet est-ce que j'aime ?")]
+    public async Task A_question_about_the_user_asks_for_the_profile_and_how_to_answer_from_memory(string question)
+    {
+        var router = new Router { Transcript = question };
+        await Run(router, Ask(relay: true), null);
+        var relay = router.Relay.Single();
+        Assert.Equal("1", relay.Header(MemoryHeaders.Profile));
+        Assert.Contains("answer from the memories above", relay.System);
+        Assert.Contains("don't know it yet", relay.System);
+        // Gemma gets no memory from the proxy: its opener only leads in, and never says it doesn't know.
+        var opener = router.Gemma.Single().System!;
+        Assert.Contains(DefaultPrompts.AboutUserOpener, opener);
+        Assert.DoesNotContain("answer from the memories above", opener);
+
+        // Without the relay, Gemma answers alone: the memory prompt goes to it.
+        var alone = new Router { Transcript = question };
+        await Run(alone, Ask(), null);
+        Assert.Contains("answer from the memories above", alone.Gemma.Single().System);
+        Assert.DoesNotContain(DefaultPrompts.AboutUserOpener, alone.Gemma.Single().System);
+    }
+
+    [Fact]
+    public async Task An_ordinary_question_asks_for_no_profile_and_adds_no_memory_prompt()
+    {
+        var router = new Router { Transcript = "Pourquoi le ciel est bleu ?" };
+        await Run(router, Ask(relay: true), null);
+        foreach (var request in new[] { router.Gemma.Single(), router.Relay.Single() })
+        {
+            Assert.Null(request.Header(MemoryHeaders.Profile));
+            Assert.DoesNotContain("answer from the memories above", request.System);
+            Assert.DoesNotContain(DefaultPrompts.AboutUserOpener, request.System);
+        }
+    }
+
+    [Fact]
+    public async Task An_empty_about_user_prompt_still_asks_for_the_profile_but_adds_nothing()
+    {
+        var router = new Router { Transcript = "Qu'est-ce que tu sais de moi ?" };
+        await Run(router, Ask(), null, Settings(v => v["ABOUT_USER_PROMPT"] = " "));
+        var request = router.Gemma.Single();
+        Assert.Equal("1", request.Header(MemoryHeaders.Profile));
+        Assert.DoesNotContain("answer from the memories above", request.System);
+    }
+
+    [Fact]
+    public void The_about_user_prompt_is_a_setting_with_a_default()
+    {
+        Assert.Equal(DefaultPrompts.AboutUser, AppSettings.FromValues(new Dictionary<string, string>()).AboutUserPrompt);
+        Assert.Equal("Autre", AppSettings.FromValues(new Dictionary<string, string> { ["ABOUT_USER_PROMPT"] = "Autre" }).AboutUserPrompt);
+        Assert.NotNull(SettingsCatalog.Find("ABOUT_USER_PROMPT"));
+        Assert.True(SettingsCatalog.Find("ABOUT_USER_PROMPT")!.Help.Length >= 20);
+    }
 }

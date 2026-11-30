@@ -24,6 +24,56 @@ public class MemorySourcesTests
         return response;
     }
 
+    private static string Decoded(string base64) => Encoding.UTF8.GetString(Convert.FromBase64String(base64));
+
+    [Fact]
+    public void An_answer_names_its_question_and_only_what_was_asked_for()
+    {
+        var plain = MemoryHeaders.ForAnswer("Bonjour", cite: false);
+        Assert.Equal("Bonjour", Decoded(plain[MemoryHeaders.Query]));
+        Assert.False(plain.ContainsKey(MemoryHeaders.Context));
+        Assert.False(plain.ContainsKey(MemoryHeaders.Profile));
+        Assert.False(plain.ContainsKey(MemoryHeaders.Cite));
+
+        var all = MemoryHeaders.ForAnswer("Oui, deux filles.", cite: true, context: "  Tu as des enfants ?  ", profile: true);
+        Assert.Equal("Oui, deux filles.", Decoded(all[MemoryHeaders.Query]));
+        Assert.Equal("Tu as des enfants ?", Decoded(all[MemoryHeaders.Context]));
+        Assert.Equal("1", all[MemoryHeaders.Profile]);
+        Assert.Equal("1", all[MemoryHeaders.Cite]);
+        Assert.False(MemoryHeaders.ForAnswer("x", false, context: "   ").ContainsKey(MemoryHeaders.Context)); // blank: none
+    }
+
+    [Fact]
+    public void The_context_is_cut_to_its_last_300_characters()
+    {
+        var long_ = string.Concat(Enumerable.Repeat("mot ", 200)) + "FIN";
+        var cut = Decoded(MemoryHeaders.EncodeContext(long_)!);
+        Assert.True(cut.Length <= MemoryHeaders.ContextMaxChars);
+        Assert.EndsWith("FIN", cut);
+        Assert.Null(MemoryHeaders.EncodeContext(null));
+        Assert.Null(MemoryHeaders.EncodeContext(""));
+    }
+
+    [Theory]
+    [InlineData("Ah, la mécanique ! Tu as des enfants ?", "Tu as des enfants ?")]
+    [InlineData("C'est super. Tu fais ça depuis longtemps ? Moi j'adore ça.", "Tu fais ça depuis longtemps ?")]
+    [InlineData("Il faut régler les paramètres. Bon courage.", "Bon courage.")]
+    [InlineData("Oui, je t'entends très bien. [sigh] Et toi ça va ?", "Et toi ça va ?")]
+    [InlineData("Bonne idée [M1]. Voilà.", "Voilà.")]
+    [InlineData("Une seule phrase", "Une seule phrase")]
+    [InlineData("Première. Deuxième. Troisième. Quatrième.", "Quatrième.")]
+    // a question further back than the last three sentences is not what the user is answering
+    [InlineData("Tu as des enfants ? Un. Deux. Trois.", "Trois.")]
+    public void The_last_thing_the_assistant_said_is_its_question_or_its_last_sentence(string answer, string expected) =>
+        Assert.Equal(expected, MemoryHeaders.LastSentence(answer));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("[sigh]")]
+    public void Nothing_said_gives_no_context(string? answer) => Assert.Null(MemoryHeaders.LastSentence(answer));
+
     [Fact]
     public void Decodes_the_memories_header()
     {

@@ -114,6 +114,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.RecognizeSpeakers is { } recognize) _vm.RecognizeSpeakers = recognize;
         if (o.OfferProfiles is { } offer) _vm.OfferProfiles = offer;
         if (o.StartupGreeting is { } greeting) _vm.StartupGreeting = greeting;
+        if (o.Nudges is { } nudges) _vm.NudgesEnabled = nudges;
         if (o.Expressive is { } expressive) _vm.Expressive = expressive;
         if (o.Chunking is { } c) _vm.TtsChunkingId = c;
         if (o.Reactivity is { } reactivity) _vm.ReactivityId = reactivity;
@@ -370,6 +371,13 @@ public sealed class AssistantControlAdapter : IAssistantController
             { Help = s.Info.Help })],
         _vm.RestartNeeded, _vm.ServerOverridesPath);
 
+    public async Task<ControlNudge> NudgeAsync(CancellationToken ct)
+    {
+        var (said, refusal) = await _dispatcher.InvokeAsync(() => _vm.NudgeNowAsync(Core.Nudges.NudgeReason.Agent)).Task.Unwrap().ConfigureAwait(false);
+        if (said is null) throw new ControlException($"No relance said: {refusal}.");
+        return new ControlNudge(said.Text, said.FromMemory);
+    }
+
     public Task RestartAsync(bool greet, CancellationToken ct)
     {
         // The call answers first: the app restarts a moment later, so the agent receives its reply.
@@ -528,6 +536,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         ActiveProfileName = _vm.ActiveProfileName,
         OfferProfiles = _vm.OfferProfiles,
         StartupGreeting = _vm.StartupGreeting,
+        Nudges = _vm.NudgesEnabled,
+        NextNudgeSeconds = _vm.NextNudgeSeconds is { } next ? Math.Round(next) : null,
         Registration = _vm.ControlRegistrationInfo,
         ChecksRunning = _vm.ChecksAreRunning,
         ChecksAt = _vm.ChecksRun?.At,

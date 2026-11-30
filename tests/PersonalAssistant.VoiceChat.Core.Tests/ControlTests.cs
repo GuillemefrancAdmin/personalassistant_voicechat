@@ -51,9 +51,20 @@ internal sealed class FakeController : IAssistantController
             VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription,
             Reactivity = options.Reactivity ?? State.Reactivity, VoicesUrl = options.VoicesUrl ?? State.VoicesUrl,
             OfferProfiles = options.OfferProfiles ?? State.OfferProfiles, StartupGreeting = options.StartupGreeting ?? State.StartupGreeting };
+        if (options.Nudges is { } nudges) State = State with { Nudges = nudges, NextNudgeSeconds = nudges ? 600 : null };
         var display = options.VoiceDisplay ?? (options.Face is { } face ? VoiceDisplays.ForFaceOption(face) : State.VoiceDisplay);
         State = State with { VoiceDisplay = display, Face = display == VoiceDisplays.Face, VoiceDisplayColor = options.VoiceDisplayColor ?? State.VoiceDisplayColor };
         return Task.FromResult(State);
+    }
+
+    /// <summary>Why the next nudge is refused (null: it is said).</summary>
+    public string? NudgeRefusal;
+
+    public Task<ControlNudge> NudgeAsync(CancellationToken ct)
+    {
+        Calls.Add("nudge");
+        if (NudgeRefusal is { } why) throw new ControlException($"No relance said: {why}.");
+        return Task.FromResult(new ControlNudge("Alors, ton imprimante 3D, elle tourne bien ?", true));
     }
 
     public Task<ControlState> SetActiveProfileAsync(string? id, CancellationToken ct)
@@ -446,7 +457,7 @@ public sealed class ControlServerTests : IAsyncLifetime
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
         Assert.Equal(["ask_audio", "ask_text", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
-            "hide_web_view", "hide_window", "list_commands", "list_conversations", "list_speakers", "new_conversation", "open_conversation", "quit", "record", "refresh_voices",
+            "hide_web_view", "hide_window", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "quit", "record", "refresh_voices",
             "rename_speaker", "replay", "restart", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "show_window", "stop", "train_command", "turn_head"], names);
     }
 
@@ -1012,6 +1023,41 @@ public sealed class ControlServerTests : IAsyncLifetime
         var both = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["face"] = true, ["voice_display"] = "eye" }));
         Assert.Equal("eye", both.GetProperty("voiceDisplay").GetString());
         Assert.False(both.GetProperty("face").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Set_options_turns_relances_off_and_get_state_reports_them()
+    {
+        await using var client = await Connect();
+        Assert.Contains("nudges", ControlTools.OptionNames);
+        _app.State = _app.State with { Nudges = true, NextNudgeSeconds = 42 };
+        var on = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+        Assert.True(on.GetProperty("nudges").GetBoolean());
+        Assert.Equal(42, on.GetProperty("nextNudgeSeconds").GetDouble());
+
+        var off = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["nudges"] = false }));
+        Assert.False(_app.LastOptions!.Nudges!.Value);
+        Assert.False(off.GetProperty("nudges").GetBoolean());
+        Assert.False(off.TryGetProperty("nextNudgeSeconds", out _)); // none planned: left out
+    }
+
+    [Fact]
+    public async Task Nudge_says_a_relance_or_names_why_it_cannot()
+    {
+        await using var client = await Connect();
+        Assert.Contains((await client.ListToolsAsync()).Select(t => t.Name), n => n == "nudge");
+
+        var said = await client.CallToolAsync("nudge", new Dictionary<string, object?>());
+        Assert.NotEqual(true, said.IsError);
+        var json = Json(said);
+        Assert.Equal("Alors, ton imprimante 3D, elle tourne bien ?", json.GetProperty("phrase").GetString());
+        Assert.True(json.GetProperty("fromMemory").GetBoolean());
+
+        _app.NudgeRefusal = "an answer is in progress";
+        var refused = await client.CallToolAsync("nudge", new Dictionary<string, object?>());
+        Assert.True(refused.IsError);
+        Assert.Contains("an answer is in progress", Text(refused));
+        Assert.Equal(2, _app.Calls.Count(c => c == "nudge"));
     }
 
     [Fact]

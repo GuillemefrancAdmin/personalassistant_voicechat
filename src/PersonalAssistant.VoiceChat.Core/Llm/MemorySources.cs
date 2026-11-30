@@ -20,6 +20,12 @@ public static class MemoryHeaders
     public const string Query = "X-Mem0-Query";
     /// <summary>Request header asking the proxy to give memories but store nothing from the exchange.</summary>
     public const string Readonly = "X-Mem0-Readonly";
+    /// <summary>Request header naming what the assistant had just said (base64 of UTF-8, at most <see cref="ContextMaxChars"/>
+    /// characters): the proxy uses it as context only, to understand a short reply when it extracts facts, and never stores it.</summary>
+    public const string Context = "X-Mem0-Context";
+    /// <summary>Request header (« 1 ») asking the proxy for the user's whole profile with the answer, for a question about them.</summary>
+    public const string Profile = "X-Mem0-Profile";
+    public const int ContextMaxChars = 300;
 
     /// <summary>The headers of a request that must leave no memory: the app's own checks (« Dis bonjour. »), which Mem0
     /// otherwise stored as « the user greeted the assistant » at every launch.</summary>
@@ -56,12 +62,39 @@ public static class MemoryHeaders
     /// <summary>The <see cref="Query"/> value for a question.</summary>
     public static string EncodeQuery(string question) => Convert.ToBase64String(Encoding.UTF8.GetBytes(question.Trim()));
 
-    /// <summary>Headers of an answer stream for <paramref name="question"/>: the question, and citations when asked.</summary>
-    public static IReadOnlyDictionary<string, string> ForAnswer(string question, bool cite)
+    /// <summary>Headers of an answer stream for <paramref name="question"/>: the question, citations when asked, what the
+    /// assistant had just said (<paramref name="context"/>) and the profile request for a question about the user.</summary>
+    public static IReadOnlyDictionary<string, string> ForAnswer(string question, bool cite, string? context = null, bool profile = false)
     {
         var h = new Dictionary<string, string> { [Query] = EncodeQuery(question) };
         if (cite) h[Cite] = "1";
+        if (EncodeContext(context) is { } c) h[Context] = c;
+        if (profile) h[Profile] = "1";
         return h;
+    }
+
+    /// <summary>The <see cref="Context"/> value for <paramref name="text"/> (cut to its last <see cref="ContextMaxChars"/>
+    /// characters), or null when there is nothing to say.</summary>
+    public static string? EncodeContext(string? text)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0) return null;
+        if (t.Length > ContextMaxChars) t = t[^ContextMaxChars..].TrimStart();
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes(t));
+    }
+
+    /// <summary>What to tell the proxy the assistant had just said: the question it put to the user in its last sentences
+    /// (« Tu as des enfants ? »), otherwise its last sentence. Sound tags (« [sigh] ») and citation tags are removed.
+    /// Null for an empty answer.</summary>
+    public static string? LastSentence(string? answer)
+    {
+        var text = Regex.Replace(answer ?? "", @"\[[^\]]{0,40}\]", " ");
+        text = Regex.Replace(text, @"\s+", " ").Trim();
+        if (text.Length == 0) return null;
+        var sentences = Regex.Split(text, @"(?<=[.!?…])\s+").Where(s => s.Length > 0).ToList();
+        var question = sentences.Skip(Math.Max(0, sentences.Count - 3)).LastOrDefault(s => s.EndsWith('?'));
+        var pick = question ?? sentences[^1];
+        return pick.Length > ContextMaxChars ? pick[^ContextMaxChars..].TrimStart() : pick;
     }
 
     /// <summary>The memories of a response's headers, or none.</summary>

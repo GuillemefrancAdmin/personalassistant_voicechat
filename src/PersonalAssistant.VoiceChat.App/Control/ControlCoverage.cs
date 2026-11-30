@@ -97,6 +97,7 @@ public static class ControlCoverage
         ["RecognizeSpeakers"] = new Option("recognize_speakers"),
         ["OfferProfiles"] = new Option("offer_profiles"),
         ["StartupGreeting"] = new Option("startup_greeting"),
+        ["Nudges"] = new Option("nudges"),
         ["LastGreeting"] = new Exempt("an internal value (the last phrase said at launch, so two launches differ), not a setting the user chooses"),
         ["HandsFree"] = new Option("hands_free"),
         ["LiveEnabled"] = new Option("live"),

@@ -109,6 +109,9 @@ public sealed record UserPreferences
     public bool OfferProfiles { get; init; } = true;
     /// <summary>« Saluer au démarrage »: the assistant says a short introduction when the app has started (default on).</summary>
     public bool StartupGreeting { get; init; } = true;
+    /// <summary>« Relances »: the assistant invites the user to talk at launch and after a long silence (default on, shared by
+    /// the computer).</summary>
+    public bool Nudges { get; init; } = true;
     /// <summary>The last phrase said at launch, so two launches in a row differ: an internal value, not a setting.</summary>
     public string? LastGreeting { get; init; }
     /// <summary>Width of the side bar in pixels (the divider's position).</summary>

@@ -47,13 +47,17 @@ public static class Transcribers
 /// <param name="SpokenWelcome">The app says its own welcome (« Content de te revoir, … ! ») to a recognised person who is not
 /// <paramref name="WelcomedSpeakerId"/>: the prompts then give the name as context only, so it is not said twice.</param>
 /// <param name="WelcomedSpeakerId">The person welcomed last (null: nobody yet).</param>
+/// <param name="Preceding">A relance the assistant said on its own (« Alors, ton imprimante ? »): the models get it as the
+/// assistant's previous turn, so the user's short reply makes sense, and the memory proxy gets it as context.</param>
+/// <param name="LastAnswer">The assistant's last answer (when it is recent): its last sentence goes to the memory proxy
+/// as context, even when the conversation option is off. <see cref="Preceding"/> wins.</param>
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
     bool RecognizeSpeakers = false, string? PreviousSpeakerId = null, string? QuestionText = null,
     bool CiteMemory = false, bool BrowsePages = false, bool AutoSearch = false, bool WebView = false,
     bool Whisper = false, Task<CompletionResult>? Transcript = null, Func<string, PersonalSettings?>? SettingsFor = null,
-    bool SpokenWelcome = false, string? WelcomedSpeakerId = null);
+    bool SpokenWelcome = false, string? WelcomedSpeakerId = null, string? Preceding = null, string? LastAnswer = null);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -251,10 +255,10 @@ public sealed class AnswerPipeline(
 
     /// <summary>Memories reported by a continuation stream, handed to the main loop, and the Mem0 headers answer
     /// streams send (null for audio: the proxy gives no memories to audio).</summary>
-    private sealed class MemorySink(bool textAnswer, bool cite)
+    private sealed class MemorySink(bool textAnswer, bool cite, string? context = null, bool profile = false)
     {
         public IReadOnlyDictionary<string, string>? HeadersFor(string question) =>
-            textAnswer && question.Trim().Length > 0 ? MemoryHeaders.ForAnswer(question, cite) : null;
+            textAnswer && question.Trim().Length > 0 ? MemoryHeaders.ForAnswer(question, cite, context, profile) : null;
         public IReadOnlyList<UsedMemory>? Pending { get; set; }
 
         public MemoriesUsed? Take()
@@ -352,7 +356,14 @@ public sealed class AnswerPipeline(
         };
         var wavB64 = Convert.ToBase64String(req.Wav);
         // Conversation mode: the latest earlier turns that fit, sent with every answer request.
-        var history = answerMode ? Conversation.Window(req.History ?? [], settings.ConversationMaxChars) : [];
+        IReadOnlyList<ConversationTurn> history = answerMode ? Conversation.Window(req.History ?? [], settings.ConversationMaxChars) : [];
+        // What the assistant had just said, for the memory proxy: a relance, else its last answer's last sentence.
+        var memoryContext = answerMode
+            ? (string.IsNullOrWhiteSpace(req.Preceding) ? MemoryHeaders.LastSentence(req.LastAnswer ?? history.LastOrDefault()?.Assistant) : MemoryHeaders.LastSentence(req.Preceding))
+            : null;
+        // A relance has no user message before it: a « (silence) » turn keeps the roles alternating, as chat templates need.
+        if (answerMode && !string.IsNullOrWhiteSpace(req.Preceding))
+            history = [.. history, new ConversationTurn(Conversation.SilenceMarker, req.Preceding.Trim())];
         using var questionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var useWhisper = req.Whisper && whisper is not null;
 
@@ -496,7 +507,8 @@ public sealed class AnswerPipeline(
         }
 
         // Answer streams made from the question's text name it to the proxy's Mem0 hook, and ask for citations when on.
-        var memories = new MemorySink(answerMode && question.Length > 0, req.CiteMemory);
+        var aboutUser = answerMode && PersonalQuestions.IsAboutUser(question);
+        var memories = new MemorySink(answerMode && question.Length > 0, req.CiteMemory, memoryContext, aboutUser);
         JsonObject payload;
         if (question.Length > 0)
         {
@@ -504,7 +516,9 @@ public sealed class AnswerPipeline(
                 ? (pendingQuery.Length > 0 ? settings.OpenerSearchPrompt : settings.OpenerPrompt)
                 : settings.AnswerTextPrompt;
             if (relay) baseSystem = ChatPayloads.AvoidOpeners(baseSystem, RecentOpeners);
-            baseSystem = SpeakerPrompts.WithAssistant(baseSystem, settings);
+            // With the relay, the continuation answers from memory (Gemma gets none): the opener only leads in.
+            baseSystem = SpeakerPrompts.WithAssistant(baseSystem, settings, aboutUser && !relay);
+            if (relay && aboutUser) baseSystem = $"{baseSystem} {DefaultPrompts.AboutUserOpener}";
             var system = expressive ? $"{baseSystem} {settings.ExpressivePrompt}" : baseSystem;
             system = SpeakerPrompts.Apply(system, gemmaSpeakerName, greet, settings);
             payload = ChatPayloads.Text(settings.LiteLlmModel, system, question, stream: true,
@@ -577,7 +591,7 @@ public sealed class AnswerPipeline(
 
         async Task<Speculation?> OpenSpeculationAsync(CancellationToken openToken)
         {
-            var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings);
+            var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings, aboutUser);
             var baseSystem = expressive ? $"{answerSystem} {settings.ExpressivePrompt}" : answerSystem;
             baseSystem = SpeakerPrompts.Apply(baseSystem, speakerName, greet: false, settings);
             // The speculative prompt says the introduction comes later (the model never sees it).
@@ -1080,9 +1094,9 @@ public sealed class AnswerPipeline(
 
     /// <summary>The continuation's system prompt: the answer prompt with the relay instructions and the
     /// speaker context (the name as context, never greeted — only the opener greets).</summary>
-    private (string System, string Full) ContinuationSystem(bool expressive, string? speakerName)
+    private (string System, string Full) ContinuationSystem(bool expressive, string? speakerName, string question)
     {
-        var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings);
+        var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings, PersonalQuestions.IsAboutUser(question));
         var system = expressive ? $"{answerSystem} {settings.ExpressivePrompt}" : answerSystem;
         system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
         return (system, $"{system} {settings.ContinuePrompt}");
@@ -1115,7 +1129,7 @@ public sealed class AnswerPipeline(
         string question, string opener, bool expressive, string? speakerName, IReadOnlyList<ConversationTurn> history,
         AnswerStats stats, MemorySink memories, string? fastModel, [EnumeratorCancellation] CancellationToken ct)
     {
-        var (_, fullSystem) = ContinuationSystem(expressive, speakerName);
+        var (_, fullSystem) = ContinuationSystem(expressive, speakerName, question);
         JsonObject Payload(string model) => ChatPayloads.Continuation(
             model, fullSystem, question, opener, settings.ContinueReasoningEffort, history);
         var t0 = Time.GetTimestamp();
@@ -1135,7 +1149,7 @@ public sealed class AnswerPipeline(
         BrowseResult browsed, IReadOnlyList<ConversationTurn> history, AnswerStats stats, MemorySink memories,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        var (_, fullSystem) = ContinuationSystem(expressive, speakerName);
+        var (_, fullSystem) = ContinuationSystem(expressive, speakerName, question);
         // The opener goes in the system prompt, not as an earlier assistant turn: in that
         // layout the relay model keeps announcing instead of using the results.
         var system = $"{fullSystem} {settings.WebSearchPrompt} {FrenchDates.Sentence(Today)} " +

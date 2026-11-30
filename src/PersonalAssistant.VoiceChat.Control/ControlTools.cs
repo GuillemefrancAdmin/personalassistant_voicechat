@@ -23,7 +23,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
         "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription", "voices_url", "acknowledge", "minimize_to_tray",
-        "offer_profiles", "startup_greeting", "voice_display", "voice_display_color",
+        "offer_profiles", "startup_greeting", "voice_display", "voice_display_color", "nudges",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -70,6 +70,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Saluer au démarrage »: when the app has started, the assistant says a short introduction (« Bonsoir, je suis Georges. J'attends tes questions. ») that invites the person to talk, so the first reply identifies them. Not said after a restart. Shared by the whole computer, remembered; on by default.")] bool? startup_greeting = null,
         [Description("« Affichage de la voix »: what the record card shows, one of the state's voice_display_options: \"face\" (the 3D head), \"eye\" (a glowing lens), \"orb\" (a sphere of light), \"ring\" (a ring of bars) or \"waveform\" (the level waveform). Case and spaces ignored; the French names (Visage, Œil, Orbe, Anneau, Onde) work too. Belongs to the active person, applies at once and is remembered.")] string? voice_display = null,
         [Description("The colour of the \"eye\", \"orb\" and \"ring\" displays, one of the state's voice_display_color_options: \"auto\" (each style's own: red eye, blue-violet orb, orange-magenta ring), \"red\", \"amber\", \"blue\", \"violet\" or \"green\". Belongs to the active person, applies at once and is remembered.")] string? voice_display_color = null,
+        [Description("« Relances »: the assistant invites the user to talk 60, 120 and 180 s after launch while nobody has spoken, and after 10 minutes of silence (twice at most, then it waits). Shared by the computer, remembered; on by default. get_state reports next_nudge_seconds.")] bool? nudges = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
@@ -111,7 +112,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             CiteMemory = cite_memory, MinimizeToTray = minimize_to_tray, Acknowledge = acknowledge, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
             VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
             OfferProfiles = offer_profiles, StartupGreeting = startup_greeting,
-            VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor,
+            VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor, Nudges = nudges,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }
@@ -170,7 +171,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run("list_conversations", () => app.ListConversationsAsync(ct));
 
     [McpServerTool(Name = "get_events", ReadOnly = true)]
-    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), acknowledged (the phrase that played when a hands-free question was submitted), speech_rejected_echo (a recording made over the assistant's voice was its own voice: the heard text), pause_adjusted (the early transcript of a hands-free pause changed how long the app waits: reason finished or continues, pause_ms, text), replay_started, replay_stopped, conversation_opened, conversation_deleted, conversations_deleted (« Tout supprimer »: count), speakers_changed, profile_changed (id, name, cause: voice, window, control or deletion: the active profile switched), welcomed (id, name, phrase: the welcome said to a recognised person before their answer), greeted (the phrase said when the app started, or skipped with its reason: option_off, restart or speech_unavailable), registration_offered, registration_step (step, name, sentence), registration_ended (outcome: created, declined, never, cancelled or timeout; id and name when created), error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
+    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), acknowledged (the phrase that played when a hands-free question was submitted), speech_rejected_echo (a recording made over the assistant's voice was its own voice: the heard text), pause_adjusted (the early transcript of a hands-free pause changed how long the app waits: reason finished or continues, pause_ms, text), replay_started, replay_stopped, conversation_opened, conversation_deleted, conversations_deleted (« Tout supprimer »: count), speakers_changed, profile_changed (id, name, cause: voice, window, control or deletion: the active profile switched), nudged (phrase, reason: startup, silence or agent, from_memory), welcomed (id, name, phrase: the welcome said to a recognised person before their answer), greeted (the phrase said when the app started, or skipped with its reason: option_off, restart or speech_unavailable), registration_offered, registration_step (step, name, sentence), registration_ended (outcome: created, declined, never, cancelled or timeout; id and name when created), error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
     public async Task<EventPage> GetEvents(
         [Description("Return events after this number (0 = the oldest kept).")] long after_seq = 0,
         [Description("Wait this long for a new event when there is none (ms, at most 30000).")] int wait_ms = 0,
@@ -229,6 +230,10 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     [McpServerTool(Name = "list_speakers", ReadOnly = true)]
     [Description("The recognised voices (Voix reconnues): id and first name.")]
     public Task<IReadOnlyList<SpeakerInfo>> ListSpeakers(CancellationToken ct) => Run("list_speakers", () => app.ListSpeakersAsync(ct));
+
+    [McpServerTool(Name = "nudge")]
+    [Description("Say a relance now, as the timed ones: one short spoken sentence inviting the user to talk, written by the fast model from what the assistant knows of them (or a general invitation when it knows nothing). It is shown as a notice, reported by a nudged event, and the user's next question is answered with it as context. Refused, naming the reason, when one cannot be said: relances off, an answer in progress, the assistant speaking, reading aloud off, hands-free listening off, asleep, paused, a registration open… Returns the phrase and from_memory.")]
+    public Task<ControlNudge> Nudge(CancellationToken ct = default) => Run("nudge", () => app.NudgeAsync(ct));
 
     [McpServerTool(Name = "set_active_profile")]
     [Description("Choose whose settings are in force: a recognised voice's id from list_speakers, or nothing for the guest (« Invité », the computer's own settings). The app does this by itself when it recognises a voice; this is the window's active-profile menu. Per-person options set with set_options then change that person's settings. An unknown id is refused, naming it. Returns the new state (active_profile_id, active_profile_name, and the options now in force).")]

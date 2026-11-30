@@ -337,6 +337,12 @@ public sealed partial class MainViewModel
     private void SayLine(string text)
     {
         RegistrationSaid = text;
+        SpeakLine(text);
+    }
+
+    /// <summary>The assistant says a line outside any answer, in the active voice (nothing when reading aloud is off).</summary>
+    private void SpeakLine(string text)
+    {
         if (!SpeakAnswers) return;
         var msg = new SpeechMessage($"{DateTime.UtcNow.Ticks:x}-{Random.Shared.Next(0x10000):x4}", _time.GetTimestamp());
         _currentMessageId = msg.Id;
