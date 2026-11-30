@@ -270,6 +270,34 @@
         </Setter>
     </Style>
 
+    <!-- One tile of « Affichage de la voix »: a small preview over its name, outlined when chosen -->
+    <Style x:Key="DisplayTile" TargetType="RadioButton">
+        <Setter Property="FontFamily" Value="{StaticResource Mono}" />
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="Foreground" Value="#B3EDE9E4" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="0,0,6,6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Bd" Width="70" CornerRadius="10" Padding="4,8,4,6" BorderThickness="1" BorderBrush="#14FFFFFF" Background="#08FFFFFF">
+                        <ContentPresenter HorizontalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#12FFFFFF" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#99FB923C" />
+                            <Setter TargetName="Bd" Property="Background" Value="#1AFB923C" />
+                            <Setter Property="Foreground" Value="{StaticResource Text}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Arrêter: always visible, lit when something can be stopped -->
     <Style x:Key="StopButton" TargetType="Button">
         <Setter Property="FontFamily" Value="{StaticResource Mono}" />

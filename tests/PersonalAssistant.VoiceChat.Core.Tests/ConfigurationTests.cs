@@ -432,7 +432,7 @@ public class UserPreferencesTests
     public void Round_trip()
     {
         var path = TempPath();
-        var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true, RecognizeSpeakers = false, ListPaneWidth = 320, SideView = "server", SideBarOpen = false, HistoryPaneWidth = 512, HistoryOpen = false, Face = false, FaceModelPath = @"D:\Avatars\Aiko.vrm", FaceBuiltIn = "female", CiteMemory = false, Acknowledge = false, MinimizeToTray = false, TrayNoticeShown = true };
+        var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true, RecognizeSpeakers = false, ListPaneWidth = 320, SideView = "server", SideBarOpen = false, HistoryPaneWidth = 512, HistoryOpen = false, Face = false, VoiceDisplay = "waveform", FaceModelPath = @"D:\Avatars\Aiko.vrm", FaceBuiltIn = "female", CiteMemory = false, Acknowledge = false, MinimizeToTray = false, TrayNoticeShown = true };
         p.Save(path);
         Assert.Equal(p, UserPreferences.Load(path));
     }
@@ -441,7 +441,8 @@ public class UserPreferencesTests
     public void Missing_file_gives_defaults()
     {
         var p = UserPreferences.Load(TempPath());
-        Assert.Equal(new UserPreferences(), p);
+        Assert.Equal(new UserPreferences { VoiceDisplay = "face" }, p); // a loaded style is always resolved
+        Assert.Equal("auto", p.VoiceDisplayColor);
         Assert.True(p.Expressive);
         Assert.True(p.Relay);
         Assert.True(p.WebSearch);
@@ -486,7 +487,7 @@ public class UserPreferencesTests
         var path = TempPath();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "{ not json");
-        Assert.Equal(new UserPreferences(), UserPreferences.Load(path));
+        Assert.Equal(new UserPreferences { VoiceDisplay = "face" }, UserPreferences.Load(path));
     }
 
     [Fact]

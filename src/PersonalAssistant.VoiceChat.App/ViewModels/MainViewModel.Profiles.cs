@@ -3,6 +3,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Speakers;
 
@@ -91,6 +92,8 @@ public sealed partial class MainViewModel
         Acknowledge = AcknowledgeEnabled,
         Transcriber = UseWhisper ? Transcribers.Whisper : Transcribers.Gemma,
         Face = FaceEnabled,
+        VoiceDisplay = VoiceDisplay,
+        VoiceDisplayColor = VoiceDisplayColor,
         FaceModelPath = _faceModelPath,
         FaceBuiltIn = _builtInHead,
     };
@@ -111,7 +114,8 @@ public sealed partial class MainViewModel
         ConversationEnabled = s.Conversation;
         AcknowledgeEnabled = s.Acknowledge;
         UseWhisper = s.Transcriber != Transcribers.Gemma;
-        FaceEnabled = s.Face;
+        VoiceDisplay = s.VoiceDisplay ?? VoiceDisplays.Resolve(null, s.Face);
+        VoiceDisplayColor = s.VoiceDisplayColor;
         var path = string.IsNullOrWhiteSpace(s.FaceModelPath) ? null : s.FaceModelPath;
         var head = s.FaceBuiltIn == FemaleHead ? FemaleHead : MaleHead;
         if (path != _faceModelPath || head != _builtInHead)

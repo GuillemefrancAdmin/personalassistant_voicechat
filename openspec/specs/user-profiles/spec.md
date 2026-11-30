@@ -10,11 +10,21 @@ These remembered settings SHALL belong to each person:
 - voice, Découpage, Réactivité, expressions;
 - relay, web search, page reading, automatic search, memory citations;
 - conversation mode, acknowledgement, transcription;
-- the face, its avatar file and its built-in head.
+- the voice display style and its colour, the face's avatar file and its built-in head.
+
+A person's settings saved before display styles existed SHALL keep their look: face on gives Visage, face off gives Onde.
 
 #### Scenario: Each person's voice
 - **WHEN** François has chosen a male voice and Marie a female voice, and Marie asks a question right after François
 - **THEN** François's answer is read with the male voice and Marie's with the female voice
+
+#### Scenario: Each person's display
+- **WHEN** François has chosen Œil and Marie Orbe, and Marie's voice is recognised
+- **THEN** the record card switches to the orb
+
+#### Scenario: Old settings kept
+- **WHEN** the app starts with settings saved by an older version where the face was off
+- **THEN** the display style is Onde
 
 ### Requirement: Shared settings
 All other remembered settings SHALL stay shared by the computer: window layout, hands-free, live preview, notification area, voice list address, voice commands, speaker recognition, the registration offer, and the server settings.

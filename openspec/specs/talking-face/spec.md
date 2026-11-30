@@ -25,11 +25,15 @@ When the "Visage animé" option is on, the record card SHALL show a 3D head (see
 - **THEN** it is framed as before this change, from its top down a quarter of its height
 
 ### Requirement: Visage animé option
-The "Réglages" panel SHALL offer a "Visage animé" option, on by default and remembered between runs. When it is off, the record card SHALL show the level waveform exactly as without this capability, and no voice analysis for the face SHALL run.
+The 3D head SHALL be the « Visage » style of the voice display (Assistant › Affichage de la voix), the default style. Its model choice SHALL be shown only while Visage is chosen. When another style is chosen, no head SHALL be drawn. When Onde is chosen, the record card SHALL show the level waveform exactly as without this capability.
 
 #### Scenario: Option off
-- **WHEN** the user turns "Visage animé" off
+- **WHEN** the user chooses « Onde » in Affichage de la voix
 - **THEN** the record card shows the waveform instead of the face, and the choice is kept after a restart
+
+#### Scenario: Model only for the face
+- **WHEN** the user chooses « Orbe »
+- **THEN** the Femme / Homme / Choisir un fichier VRM… buttons are hidden, and they come back with « Visage »
 
 ### Requirement: Lips follow the voice
 While the assistant's voice plays, the head's mouth SHALL take, at each moment, a shape chosen from the sound being heard at that moment: closed (silence and M/B/P), A, E, I, O, U, or F/V, shown as the 3D model's mouth expressions. The shape SHALL change within 0.1 s of the sound it matches, and SHALL be closed within 0.1 s after the voice stops, is stopped with Arrêter or Escape, or is interrupted by the user's speech. It SHALL work with every Voice Studio voice and any spoken language.

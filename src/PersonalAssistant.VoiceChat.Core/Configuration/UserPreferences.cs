@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using PersonalAssistant.VoiceChat.Core.Face;
 using System.Text.Json.Serialization;
 
 namespace PersonalAssistant.VoiceChat.Core.Configuration;
@@ -69,8 +70,15 @@ public sealed record UserPreferences
     public bool RecognizeSpeakers { get; init; } = true;
     public bool HandsFree { get; init; }
     public bool LiveEnabled { get; init; } = true;
-    /// <summary>"Visage animé": the talking face in the record card (off: the level waveform).</summary>
+    /// <summary>The talking face in the record card (off: the level waveform). Kept equal to
+    /// <c>VoiceDisplay == "face"</c> so an older build reading this file sees a sensible value; the style is
+    /// <see cref="VoiceDisplay"/>.</summary>
     public bool Face { get; init; } = true;
+    /// <summary>« Affichage de la voix »: "face", "eye", "orb", "ring" or "waveform". Null in a file saved before styles
+    /// existed: <see cref="Load"/> then takes it from <see cref="Face"/>.</summary>
+    public string? VoiceDisplay { get; init; }
+    /// <summary>The colour of Œil, Orbe and Anneau: "auto", "red", "amber", "blue", "violet" or "green".</summary>
+    public string VoiceDisplayColor { get; init; } = VoiceDisplayColors.Auto;
     /// <summary>The VRM avatar file used for the face; null for the built-in head.</summary>
     public string? FaceModelPath { get; init; }
     /// <summary>« Recherche automatique »: a decided search runs at once, without asking « oui / non » (default on).</summary>
@@ -155,6 +163,8 @@ public sealed record UserPreferences
         }
         if (!TtsChunking.IsKnown(prefs.Chunking)) prefs = prefs with { Chunking = TtsChunking.Sentences };
         if (!Reactif.IsKnown(prefs.Reactivity)) prefs = prefs with { Reactivity = Reactif.Equilibre };
+        var display = VoiceDisplays.Resolve(prefs.VoiceDisplay, prefs.Face);
+        prefs = prefs with { VoiceDisplay = display, Face = display == VoiceDisplays.Face, VoiceDisplayColor = VoiceDisplayColors.Resolve(prefs.VoiceDisplayColor) };
         if (prefs.VoicesUrl is not null && AppSettings.NormalizeUrl(prefs.VoicesUrl) is null) prefs = prefs with { VoicesUrl = null };
         return prefs;
     }
