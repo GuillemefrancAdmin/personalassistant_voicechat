@@ -104,6 +104,12 @@ public sealed record UserPreferences
     public string Transcriber { get; init; } = "whisper";
     /// <summary>The built-in head used when there is no avatar: "male" (default) or "female".</summary>
     public string FaceBuiltIn { get; init; } = "male";
+    /// <summary>What the guest chose for the assistant (Assistant › Identité with nobody recognised): the computer's values over
+    /// <c>.env</c>, which a person who chose nothing follows. Null: the <c>.env</c> value.</summary>
+    public string? AssistantName { get; init; }
+    public string? AssistantSex { get; init; }
+    public string? AssistantCharacter { get; init; }
+    public bool? AssistantTutoiement { get; init; }
     /// <summary>« Proposer un profil aux nouvelles voix »: an unrecognised voice is offered a profile once per session
     /// (default on, shared by the computer).</summary>
     public bool OfferProfiles { get; init; } = true;

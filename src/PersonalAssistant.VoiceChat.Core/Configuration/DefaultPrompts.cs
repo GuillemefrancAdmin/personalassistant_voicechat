@@ -248,4 +248,18 @@ public static class DefaultPrompts
     public const string SpeakerContext =
         "The person speaking is named {name}. Don't use their name unless the question is about it or " +
         "calls for it.";
+
+    // Who the assistant is, for the person it talks to (per-person identity, voice-onboarding change): its sex, so it
+    // speaks of itself with the right French agreement; the speaker's sex, card and the day it entered their service.
+    // {genre} is « un homme » / « une femme », {accord} « masculin » / « féminin ».
+    public const string AssistantSex =
+        "You are {genre}: in French, make everything you say about yourself agree in the {accord} (for example « je suis ravi » " +
+        "or « je suis ravie »).";
+    public const string SpeakerSex =
+        "{name} is {genre}: make what you say about them agree in the {accord} (for example « tu dois être impatient » " +
+        "or « impatiente »).";
+    public const string SpeakerAbout =
+        "What {name} said about themselves (context only: use it when it helps, never recite it): {about}";
+    public const string SpeakerSince =
+        "You have been at {name}'s service since {date}, which is {duree}. Say it only when asked, or when it fits naturally.";
 }

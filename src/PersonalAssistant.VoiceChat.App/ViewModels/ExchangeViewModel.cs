@@ -73,8 +73,51 @@ public sealed partial class SpeakerProfileViewModel(string id, string name, Main
     [RelayCommand]
     private void CancelRename() => IsEditing = false;
 
+    /// <summary>The card (« À propos »): what this person said about themselves, edited in place.</summary>
+    public string About
+    {
+        get => owner.AboutOf(Id);
+        set { if (value != About) owner.SetSpeakerDetails(Id, value, null); }
+    }
+
+    /// <summary>« Homme », « Femme » or neither (not said).</summary>
+    public bool IsMan
+    {
+        get => owner.SexOf(Id) == "homme";
+        set { if (value) owner.SetSpeakerDetails(Id, null, "homme"); }
+    }
+
+    public bool IsWoman
+    {
+        get => owner.SexOf(Id) == "femme";
+        set { if (value) owner.SetSpeakerDetails(Id, null, "femme"); }
+    }
+
+    public bool IsSexNotSaid
+    {
+        get => owner.SexOf(Id).Length == 0;
+        set { if (value) owner.SetSpeakerDetails(Id, null, ""); }
+    }
+
+    /// <summary>« Au service depuis le 30 novembre 2026 »: the day this voice was enrolled.</summary>
+    public string SinceText => owner.SinceTextOf(Id);
+
+    /// <summary>The details changed from elsewhere (the control point): the window shows them again.</summary>
+    public void RefreshDetails()
+    {
+        OnPropertyChanged(nameof(About));
+        OnPropertyChanged(nameof(IsMan));
+        OnPropertyChanged(nameof(IsWoman));
+        OnPropertyChanged(nameof(IsSexNotSaid));
+        OnPropertyChanged(nameof(SinceText));
+    }
+
     [RelayCommand]
     private void Delete() => owner.DeleteSpeaker(this);
+
+    /// <summary>« Faire connaissance »: starts (or finishes) the onboarding for this person.</summary>
+    [RelayCommand]
+    private Task StartOnboarding() => owner.StartOnboardingFromWindowAsync(Id);
 }
 
 /// <summary>A conversation in the left pane.</summary>

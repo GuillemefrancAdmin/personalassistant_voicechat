@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Text;
 
 namespace PersonalAssistant.VoiceChat.Core.Nudges;
@@ -42,13 +43,14 @@ public static class NudgePhrases
 
     /// <summary>A general invitation from <c>NUDGE_FALLBACK_TEXT</c>, never <paramref name="last"/> when another exists. With
     /// « Tutoyer » off and the original phrases, the « vous » version is used.</summary>
-    public static string Fallback(AppSettings settings, string? last, Random? random = null)
+    public static string Fallback(AppSettings settings, string? last, Random? random = null, AssistantIdentity? identity = null)
     {
-        var text = !settings.AssistantTutoiement && settings.NudgeFallbackText == DefaultPrompts.NudgeFallback
+        identity ??= AssistantIdentity.Of(settings);
+        var text = !identity.Tutoiement && settings.NudgeFallbackText == DefaultPrompts.NudgeFallback
             ? DefaultPrompts.NudgeFallbackVous
             : settings.NudgeFallbackText;
-        var phrases = StartupGreeting.Parse(text, StartupGreeting.Parse(settings.AssistantTutoiement ? DefaultPrompts.NudgeFallback : DefaultPrompts.NudgeFallbackVous));
-        return StartupGreeting.Choose([.. phrases.Select(p => StartupGreeting.Fill(p, "", settings.AssistantName))], last, random);
+        var phrases = StartupGreeting.Parse(text, StartupGreeting.Parse(identity.Tutoiement ? DefaultPrompts.NudgeFallback : DefaultPrompts.NudgeFallbackVous));
+        return StartupGreeting.Choose([.. phrases.Select(p => StartupGreeting.Fill(p, "", identity.Name))], last, random);
     }
 }
 
@@ -69,12 +71,17 @@ public sealed class NudgeWriter(LiteLlmClient client, AppSettings settings, Time
     private TimeSpan Timeout => timeout ?? DefaultTimeout;
 
     /// <summary>The system prompt: <c>NUDGE_PROMPT</c> with the assistant's name, tu or vous, and the recent relances to avoid.</summary>
-    internal string SystemPrompt(IReadOnlyList<string> recent)
+    internal string SystemPrompt(IReadOnlyList<string> recent, Persona? person = null)
     {
-        var name = settings.AssistantName;
+        var identity = person?.Assistant ?? AssistantIdentity.Of(settings);
+        var name = identity.Name;
         var prompt = (settings.NudgePrompt.Trim().Length > 0 ? settings.NudgePrompt : DefaultPrompts.Nudge)
             .Replace("{nom}", name, StringComparison.OrdinalIgnoreCase);
-        var parts = new List<string> { prompt, settings.AssistantTutoiement ? DefaultPrompts.AddressTu : DefaultPrompts.AddressVous };
+        var parts = new List<string> { prompt, identity.Tutoiement ? DefaultPrompts.AddressTu : DefaultPrompts.AddressVous };
+        if (settings.AssistantSexPrompt.Trim().Length > 0)
+            parts.Add(settings.AssistantSexPrompt.Replace("{genre}", Sexes.Genre(identity.Sex)).Replace("{accord}", Sexes.Agreement(identity.Sex)));
+        // Who the relance is for: their sex, card and how long the assistant has served them.
+        if (SpeakerPrompts.About(person, settings, DateTimeOffset.UtcNow) is { Length: > 0 } about) parts.Add(about);
         if (recent.Count > 0)
             parts.Add("Do not repeat or rephrase these earlier sentences: " + string.Join(" / ", recent.Select(r => $"\"{r}\"")));
         return string.Join(' ', parts);
@@ -82,7 +89,7 @@ public sealed class NudgeWriter(LiteLlmClient client, AppSettings settings, Time
 
     /// <summary>A relance to say now. <paramref name="recent"/>: the last relances said (newest last), to avoid;
     /// <paramref name="lastFallback"/>: the general invitation said last, to avoid.</summary>
-    public async Task<NudgeText> WriteAsync(IReadOnlyList<string> recent, string? lastFallback, CancellationToken ct)
+    public async Task<NudgeText> WriteAsync(IReadOnlyList<string> recent, string? lastFallback, CancellationToken ct, Persona? person = null)
     {
         try
         {
@@ -90,7 +97,7 @@ public sealed class NudgeWriter(LiteLlmClient client, AppSettings settings, Time
             limit.CancelAfter(Timeout);
             // The relay model: the proxy gives memories to it, not to Gemma (kept out of Mem0 for speed). Without it, no memory.
             var model = settings.RelayAvailable ? settings.ContinueModel : settings.LiteLlmModel;
-            var payload = ChatPayloads.Text(model, SystemPrompt(recent), Conversation.SilenceMarker, stream: false, MaxTokens);
+            var payload = ChatPayloads.Text(model, SystemPrompt(recent, person), Conversation.SilenceMarker, stream: false, MaxTokens);
             payload["temperature"] = Temperature;
             if (settings.RelayAvailable && settings.ContinueReasoningEffort.Length > 0)
                 payload["reasoning_effort"] = settings.ContinueReasoningEffort; // a thinking model would take seconds otherwise
@@ -109,6 +116,6 @@ public sealed class NudgeWriter(LiteLlmClient client, AppSettings settings, Time
         {
             // Failure or timeout: fall through to the general invitation.
         }
-        return new NudgeText(NudgePhrases.Fallback(settings, lastFallback, random), FromMemory: false);
+        return new NudgeText(NudgePhrases.Fallback(settings, lastFallback, random, person?.Assistant), FromMemory: false);
     }
 }

@@ -705,7 +705,7 @@
                             <DockPanel LastChildFill="False" Visibility="{Binding HasServerEdits, Converter={StaticResource Visible}}">
                                 <Button DockPanel.Dock="Left" Command="{Binding SaveServerEditsCommand}" Style="{StaticResource FlatButton}" Padding="14,6"
                                         Foreground="{StaticResource Orange}" BorderBrush="#66FB923C" AutomationProperties.Name="Enregistrer l'assistant"
-                                        ToolTip="Vérifie et enregistre le prénom, le caractère et les phrases modifiés (ils s'appliquent au prochain démarrage)">
+                                        ToolTip="Vérifie et enregistre les consignes et les phrases modifiées (elles s'appliquent au prochain démarrage)">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE74E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
                                         <TextBlock Text="Enregistrer" VerticalAlignment="Center" />
@@ -718,9 +718,34 @@
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="0,0,4,12">
                                 <TextBlock Text="{Binding SettingsOwnerLabel}" FontSize="12" Foreground="{StaticResource BlueSoft}" Margin="6,2,0,0" TextWrapping="Wrap"
-                                           ToolTip="La voix, le visage, l'accusé, le relais et la réactivité sont propres à la personne active. Le prénom, le caractère, tu ou vous et les phrases sont communs à l'ordinateur (ils s'appliquent au prochain démarrage)." />
+                                           ToolTip="La voix, le visage, l'accusé, le relais, la réactivité et l'identité de l'assistant (prénom, sexe, caractère, tu ou vous) sont propres à la personne active et s'appliquent tout de suite. Les consignes d'identité et les phrases sont communes à l'ordinateur (elles s'appliquent au prochain démarrage)." />
 
                                 <TextBlock Text="Identité" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}" Margin="0,0,0,4">
+                                    <StackPanel>
+                                        <TextBlock Text="Prénom" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{StaticResource Text}"
+                                                   ToolTip="Le prénom de l'assistant pour la personne active. Vide : celui de l'ordinateur. Il s'applique tout de suite." />
+                                        <TextBox Text="{Binding AssistantName, UpdateSourceTrigger=LostFocus}" MaxLength="40" Margin="0,4,0,0"
+                                                 FontFamily="{StaticResource Display}" FontSize="12" AutomationProperties.Name="Prénom de l'assistant" />
+                                        <TextBlock Text="Sexe" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{StaticResource Text}" Margin="0,10,0,0"
+                                                   ToolTip="Pour que l'assistant s'accorde en français quand il parle de lui (« je suis ravi » ou « ravie »). Ne change ni la voix ni le visage." />
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                            <RadioButton Content="Homme" GroupName="AssistantSex" IsChecked="{Binding AssistantIsMan}" Focusable="False"
+                                                         FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,0,14,0"
+                                                         AutomationProperties.Name="L'assistant est un homme" />
+                                            <RadioButton Content="Femme" GroupName="AssistantSex" IsChecked="{Binding AssistantIsWoman}" Focusable="False"
+                                                         FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{StaticResource TextMuted}"
+                                                         AutomationProperties.Name="L'assistant est une femme" />
+                                        </StackPanel>
+                                        <TextBlock Text="Caractère" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{StaticResource Text}" Margin="0,10,0,0"
+                                                   ToolTip="Sa personnalité, son ton, sa façon de parler. Écris-le comme une consigne ; {nom} devient son prénom. Il s'applique tout de suite." />
+                                        <TextBox Text="{Binding AssistantCharacter, UpdateSourceTrigger=LostFocus}" Margin="0,4,0,0" FontFamily="{StaticResource Display}" FontSize="12"
+                                                 TextWrapping="Wrap" AcceptsReturn="True" MinHeight="54" MaxHeight="160" VerticalScrollBarVisibility="Auto"
+                                                 AutomationProperties.Name="Caractère de l'assistant" />
+                                        <CheckBox Content="Tutoyer (décoché : vouvoyer)" IsChecked="{Binding AssistantTutoiement}" Style="{StaticResource SideCheck}" Margin="0,10,0,0"
+                                                  ToolTip="Coché : l'assistant dit « tu » à la personne active. Décoché : « vous »." />
+                                    </StackPanel>
+                                </Border>
                                 <ItemsControl ItemsSource="{Binding AssistantIdentitySettings}" ItemTemplate="{StaticResource ServerSettingCard}" />
 
                                 <TextBlock Text="Phrases" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
@@ -998,6 +1023,7 @@
                                 <ItemsControl ItemsSource="{Binding SpeakerProfiles}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:SpeakerProfileViewModel}">
+                                            <StackPanel>
                                             <DockPanel Margin="0,0,0,6">
                                                 <Button DockPanel.Dock="Right" Content="Supprimer" Command="{Binding DeleteCommand}" Style="{StaticResource FlatButton}"
                                                         Padding="10,3" FontSize="11" Margin="6,0,0,0" />
@@ -1030,6 +1056,26 @@
                                                     </TextBox>
                                                 </Grid>
                                             </DockPanel>
+                                            <DockPanel Margin="0,-2,0,4">
+                                                <Button DockPanel.Dock="Right" Content="Faire connaissance" Command="{Binding StartOnboardingCommand}" Style="{StaticResource FlatButton}"
+                                                        Padding="10,2" FontSize="10.5" Margin="6,0,0,0"
+                                                        ToolTip="L'assistant pose quelques questions à cette personne, la laisse choisir comment il est, et lui montre les commandes vocales. Il devient son profil actif." />
+                                                <TextBlock Text="{Binding SinceText}" Style="{StaticResource MonoLabel}" FontSize="9.5" Foreground="{StaticResource TextFaint}" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                <TextBlock Text="Sexe :" FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <RadioButton Content="Homme" IsChecked="{Binding IsMan}" Focusable="False" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,0,10,0"
+                                                             GroupName="{Binding Id, StringFormat=Sex-{0}}" AutomationProperties.Name="Sexe de la personne : homme" />
+                                                <RadioButton Content="Femme" IsChecked="{Binding IsWoman}" Focusable="False" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,0,10,0"
+                                                             GroupName="{Binding Id, StringFormat=Sex-{0}}" AutomationProperties.Name="Sexe de la personne : femme" />
+                                                <RadioButton Content="Non précisé" IsChecked="{Binding IsSexNotSaid}" Focusable="False" FontSize="11" Foreground="{StaticResource TextMuted}"
+                                                             GroupName="{Binding Id, StringFormat=Sex-{0}}" AutomationProperties.Name="Sexe de la personne : non précisé" />
+                                            </StackPanel>
+                                            <TextBox Text="{Binding About, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="40" MaxHeight="120"
+                                                     VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Display}" FontSize="11.5" Margin="0,0,0,10"
+                                                     ToolTip="« À propos » : ce que cette personne dit d'elle-même. Donné à l'assistant quand elle parle."
+                                                     AutomationProperties.Name="À propos de cette personne" />
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -1409,6 +1455,34 @@
                                 <Button Content="Annuler" Command="{Binding CancelRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
                                         Visibility="{Binding RegistrationCanCancel, Converter={StaticResource Visible}}"
                                         ToolTip="Abandonner la création du profil : rien n'est enregistré" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <!-- Onboarding after a new profile: the step, the question, and the same replies as the voice -->
+                    <Border Visibility="{Binding OnboardingOpen, Converter={StaticResource Visible}}" Background="#1A16A34A" BorderBrush="#4016A34A"
+                            BorderThickness="1" CornerRadius="14" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Faire connaissance">
+                        <StackPanel>
+                            <TextBlock Text="{Binding OnboardingTitle}" FontFamily="{StaticResource Display}" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding OnboardingQuestion}" FontFamily="{StaticResource Serif}" FontSize="18" TextWrapping="Wrap"
+                                       Foreground="{StaticResource Text}" Margin="0,10,0,0" />
+                            <TextBlock Text="{Binding OnboardingSaid}" FontSize="12" Foreground="#99EDE9E4" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Visibility="{Binding HasOnboardingSaid, Converter={StaticResource Visible}}" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Oui" Command="{Binding AcceptOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding OnboardingIsOffer, Converter={StaticResource Visible}}"
+                                        ToolTip="Même chose que dire « oui » : on reprend là où on s'était arrêté" />
+                                <Button Content="Plus tard" Command="{Binding LaterOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        ToolTip="Mettre de côté : ce qui est fait est gardé, et l'assistant le proposera de nouveau" />
+                                <Button Content="Ne plus demander" Command="{Binding NeverOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding OnboardingIsOffer, Converter={StaticResource Visible}}"
+                                        ToolTip="Ne plus proposer de finir. « Faire connaissance » dans Voix reconnues le relance." />
+                                <Button Content="Passer" Command="{Binding SkipOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding OnboardingCanSkip, Converter={StaticResource Visible}}"
+                                        ToolTip="Sauter cette question : rien n'est enregistré pour elle" />
+                                <Button Content="Annuler" Command="{Binding CancelOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding OnboardingCanSkip, Converter={StaticResource Visible}}"
+                                        ToolTip="Arrêter : ce qui est enregistré est gardé, et l'assistant ne le reproposera pas" />
                             </WrapPanel>
                         </StackPanel>
                     </Border>

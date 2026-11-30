@@ -101,6 +101,7 @@ public partial class MainViewModel
         if (IsSpeaking || _speech.IsSpeaking) return "speaking";
         if (IsReplaying) return "replaying";
         if (RegistrationOpen) return "registration";
+        if (OnboardingOpen) return "onboarding";
         if (IsEnrolling) return "enrolment";
         if (IsTrainingCommands) return "training";
         if (Asleep) return "asleep";
@@ -123,6 +124,7 @@ public partial class MainViewModel
         "replaying" => "a replay is playing",
         "registration" => "a voice registration is open",
         "enrolment" => "a voice enrolment is in progress",
+        "onboarding" => "the onboarding is in progress",
         "training" => "command training is in progress",
         "asleep" => "the assistant is asleep",
         "paused" => "the answer is paused",
@@ -138,7 +140,7 @@ public partial class MainViewModel
         NudgeText nudge;
         try
         {
-            nudge = await _nudgeWriter.WriteAsync([.. _recentNudges], _lastFallbackNudge, CancellationToken.None);
+            nudge = await _nudgeWriter.WriteAsync([.. _recentNudges], _lastFallbackNudge, CancellationToken.None, ActivePersona());
         }
         finally
         {

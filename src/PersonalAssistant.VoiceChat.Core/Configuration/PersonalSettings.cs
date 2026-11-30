@@ -28,6 +28,25 @@ public sealed record PersonalSettings
     public string VoiceDisplayColor { get; init; } = VoiceDisplayColors.Auto;
     public string? FaceModelPath { get; init; }
     public string FaceBuiltIn { get; init; } = "male";
+    /// <summary>The assistant's name, sex, character and « tu » / « vous » for this person; null: the computer's value
+    /// (<c>ASSISTANT_NAME</c>, <c>ASSISTANT_SEX</c>, <c>ASSISTANT_CHARACTER_PROMPT</c>, <c>ASSISTANT_TUTOIEMENT</c>).</summary>
+    public string? AssistantName { get; init; }
+    public string? AssistantSex { get; init; }
+    public string? AssistantCharacter { get; init; }
+    public bool? AssistantTutoiement { get; init; }
+    /// <summary>The person's own sex (« homme » or « femme »), or null when they did not say.</summary>
+    public string? Sex { get; init; }
+    /// <summary>The profile card (« À propos »): what the person said about themselves.</summary>
+    public string? About { get; init; }
+    /// <summary>The steps of the onboarding done and whether it was paused, stopped or refused; null: never started.</summary>
+    public Onboarding.OnboardingProgress? Onboarding { get; init; }
+
+    /// <summary>These settings as a new person starts with them: the behaviour settings are copied, but the assistant's
+    /// identity, the person's sex and their card belong to one person and are not.</summary>
+    public PersonalSettings ForNewPerson() => this with
+    {
+        AssistantName = null, AssistantSex = null, AssistantCharacter = null, AssistantTutoiement = null, Sex = null, About = null, Onboarding = null,
+    };
 
     public static PersonalSettings From(UserPreferences p) => new()
     {
@@ -36,6 +55,8 @@ public sealed record PersonalSettings
         Conversation = p.Conversation, Acknowledge = p.Acknowledge, Transcriber = p.Transcriber, Face = p.Face,
         VoiceDisplay = p.VoiceDisplay, VoiceDisplayColor = p.VoiceDisplayColor,
         FaceModelPath = p.FaceModelPath, FaceBuiltIn = p.FaceBuiltIn,
+        AssistantName = p.AssistantName, AssistantSex = p.AssistantSex, AssistantCharacter = p.AssistantCharacter,
+        AssistantTutoiement = p.AssistantTutoiement,
     };
 
     /// <summary>The preferences with these values in place of their per-person part.</summary>
@@ -46,6 +67,8 @@ public sealed record PersonalSettings
         Conversation = Conversation, Acknowledge = Acknowledge, Transcriber = Transcriber, Face = VoiceDisplays.Resolve(VoiceDisplay, Face) == VoiceDisplays.Face,
         VoiceDisplay = VoiceDisplays.Resolve(VoiceDisplay, Face), VoiceDisplayColor = VoiceDisplayColors.Resolve(VoiceDisplayColor),
         FaceModelPath = FaceModelPath, FaceBuiltIn = FaceBuiltIn,
+        AssistantName = AssistantName, AssistantSex = AssistantSex, AssistantCharacter = AssistantCharacter,
+        AssistantTutoiement = AssistantTutoiement,
     };
 
     /// <summary>Unknown chunking, reactivity, display style or colour fall back to their defaults, as
@@ -142,9 +165,10 @@ public sealed class ProfileSettingsStore
         lock (_lock)
         {
             if (_byId.TryGetValue(id, out var found)) return found;
-            _byId[id] = guest;
+            var copy = guest.ForNewPerson();
+            _byId[id] = copy;
             Save();
-            return guest;
+            return copy;
         }
     }
 

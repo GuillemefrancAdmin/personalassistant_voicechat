@@ -3,8 +3,10 @@ using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Llm;
+using PersonalAssistant.VoiceChat.Core.Onboarding;
 
 namespace PersonalAssistant.VoiceChat.Control;
 
@@ -24,6 +26,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
         "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription", "voices_url", "acknowledge", "minimize_to_tray",
         "offer_profiles", "startup_greeting", "voice_display", "voice_display_color", "nudges",
+        "assistant_name", "assistant_sex", "assistant_character", "tutoiement",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -71,6 +74,10 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Affichage de la voix »: what the record card shows, one of the state's voice_display_options: \"face\" (the 3D head), \"eye\" (a glowing lens), \"orb\" (a sphere of light), \"ring\" (a ring of bars) or \"waveform\" (the level waveform). Case and spaces ignored; the French names (Visage, Œil, Orbe, Anneau, Onde) work too. Belongs to the active person, applies at once and is remembered.")] string? voice_display = null,
         [Description("The colour of the \"eye\", \"orb\" and \"ring\" displays, one of the state's voice_display_color_options: \"auto\" (each style's own: red eye, blue-violet orb, orange-magenta ring), \"red\", \"amber\", \"blue\", \"violet\" or \"green\". Belongs to the active person, applies at once and is remembered.")] string? voice_display_color = null,
         [Description("« Relances »: the assistant invites the user to talk 60, 120 and 180 s after launch while nobody has spoken, and after 10 minutes of silence (twice at most, then it waits). Shared by the computer, remembered; on by default. get_state reports next_nudge_seconds.")] bool? nudges = null,
+        [Description("The assistant's first name for the active person (Assistant › Identité): what it answers to and says when asked, in every answer prompt. Empty: back to the computer's (the guest's choice, else ASSISTANT_NAME). Belongs to the active person, applies at once and is remembered; with nobody recognised it is the computer's value, which people who chose none follow.")] string? assistant_name = null,
+        [Description("The assistant's sex for the active person, \"homme\" or \"femme\" (« un homme », « une femme » work too): it speaks of itself with the matching French agreement (« je suis ravi » / « ravie »). Does not change the voice or the face. Belongs to the active person, applies at once and is remembered.")] string? assistant_sex = null,
+        [Description("The assistant's character for the active person: its personality, tone and way of speaking, written as an instruction ({nom} becomes its name). An empty text means no character. Belongs to the active person, applies at once and is remembered.")] string? assistant_character = null,
+        [Description("« Tutoyer »: the assistant says « tu » to the active person (true) or « vous » (false). Belongs to the active person, applies at once and is remembered.")] bool? tutoiement = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
@@ -98,6 +105,8 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             ?? throw new McpException($"voice_display \"{voice_display}\" is not valid: use one of {string.Join(", ", VoiceDisplays.Ids)}.");
         var displayColor = voice_display_color is null ? null : VoiceDisplayColors.Parse(voice_display_color)
             ?? throw new McpException($"voice_display_color \"{voice_display_color}\" is not valid: use one of {string.Join(", ", VoiceDisplayColors.Ids)}.");
+        var assistantSex = assistant_sex is null ? null : Sexes.Parse(assistant_sex)
+            ?? throw new McpException($"assistant_sex \"{assistant_sex}\" is not valid: use \"{Sexes.Man}\" or \"{Sexes.Woman}\".");
         var transcriber = transcription?.Trim().ToLowerInvariant();
         if (transcriber is not null && !Transcribers.IsKnown(transcriber))
             throw new McpException($"transcription \"{transcription}\" is not valid: use \"whisper\" or \"gemma\".");
@@ -113,6 +122,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
             OfferProfiles = offer_profiles, StartupGreeting = startup_greeting,
             VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor, Nudges = nudges,
+            AssistantName = assistant_name?.Trim(), AssistantSex = assistantSex, AssistantCharacter = assistant_character, AssistantTutoiement = tutoiement,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }
@@ -228,7 +238,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public Task<ControlState> RefreshVoices(CancellationToken ct) => Run("refresh_voices", () => app.RefreshVoicesAsync(ct));
 
     [McpServerTool(Name = "list_speakers", ReadOnly = true)]
-    [Description("The recognised voices (Voix reconnues): id and first name.")]
+    [Description("The recognised voices (Voix reconnues): id, first name, the card (about: what the person said about themselves), their sex (\"homme\", \"femme\" or empty) in_service_since (the day the voice was enrolled, which is the day the assistant entered their service) and onboarding (the steps done, whether all are, and the state: paused, stopped or never).")]
     public Task<IReadOnlyList<SpeakerInfo>> ListSpeakers(CancellationToken ct) => Run("list_speakers", () => app.ListSpeakersAsync(ct));
 
     [McpServerTool(Name = "nudge")]
@@ -251,6 +261,35 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     {
         if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
         return Run($"rename_speaker {id}", () => app.RenameSpeakerAsync(id.Trim(), name ?? "", ct));
+    }
+
+    [McpServerTool(Name = "set_speaker_details")]
+    [Description("Change what is kept about a recognised voice's person, as Voix reconnues does: their card (about: what they say about themselves, given to the assistant whenever they speak) and their sex (\"homme\", \"femme\", or empty for not said, which lets the assistant's French agree with them). An argument left out stays as it is; an empty about clears the card. An unknown id or sex is refused, naming it. Returns the voices.")]
+    public Task<IReadOnlyList<SpeakerInfo>> SetSpeakerDetails(
+        [Description("The voice's id from list_speakers.")] string id,
+        [Description("The card (« À propos »); empty clears it; omit to keep it.")] string? about = null,
+        [Description("\"homme\", \"femme\", or empty for not said; omit to keep it.")] string? sex = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
+        if (about is null && sex is null) throw new McpException("Give about, sex or both.");
+        if (!string.IsNullOrWhiteSpace(sex) && Sexes.Parse(sex) is null)
+            throw new McpException($"sex \"{sex}\" is not valid: use \"{Sexes.Man}\", \"{Sexes.Woman}\" or an empty text.");
+        return Run($"set_speaker_details {id}", () => app.SetSpeakerDetailsAsync(id.Trim(), about, sex, ct));
+    }
+
+    [McpServerTool(Name = "start_onboarding")]
+    [Description("Start the spoken onboarding for a recognised voice, as « Faire connaissance » in Voix reconnues does: the person becomes the active profile and the assistant meets them in steps: \"about\" (their sex and a few questions about them, kept on their card and in the long-term memory), \"assistant\" (the assistant's name, sex, character, tu or vous, and voice for them) and \"commands\" (the main voice commands, trained on their voice). Starts at the given step and runs the later ones, or at the first step not done. Reply like a person with ask_text, ask_audio or record, including « passer », « plus tard » and « annuler » (get_state's onboarding gives the step and the question, and onboarding_step, onboarding_answer and onboarding_ended events follow it). Refused for an unknown id or step, in Transcrire mode, or while a registration or enrolment is open.")]
+    public Task<ControlState> StartOnboarding(
+        [Description("The voice's id from list_speakers.")] string id,
+        [Description("\"about\", \"assistant\" or \"commands\": where to start; omit for the first step not done.")] string? step = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
+        var first = string.IsNullOrWhiteSpace(step) ? null : step.Trim().ToLowerInvariant();
+        if (first is not null && !OnboardingSteps.IsKnown(first))
+            throw new McpException($"step \"{step}\" is not valid: use {string.Join(", ", OnboardingSteps.All)}.");
+        return Run($"start_onboarding {id}", () => app.StartOnboardingAsync(id.Trim(), first, ct));
     }
 
     [McpServerTool(Name = "delete_speaker", Destructive = true)]

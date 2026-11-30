@@ -455,7 +455,11 @@ public class SpeakerPipelineTests
         var d = AppSettings.FromValues(new Dictionary<string, string>());
         Assert.True(d.AssistantTutoiement);
         Assert.Equal(DefaultPrompts.AssistantCharacter, d.AssistantCharacterPrompt);
-        Assert.True(SettingsCatalog.IsAssistantGroup(SettingsCatalog.Find("ASSISTANT_NAME")!.Group));
+        // The computer's own name, sex, character and tu / vous are Serveur settings now (each person chooses theirs in Assistant);
+        // what the models are told about them stays in the Assistant view.
+        Assert.Equal(SettingsCatalog.AssistantDefaults, SettingsCatalog.Find("ASSISTANT_NAME")!.Group);
+        Assert.False(SettingsCatalog.IsAssistantGroup(SettingsCatalog.Find("ASSISTANT_NAME")!.Group));
+        Assert.True(SettingsCatalog.IsAssistantGroup(SettingsCatalog.Find("ASSISTANT_IDENTITY_PROMPT")!.Group));
         Assert.True(SettingsCatalog.IsAssistantGroup(SettingsCatalog.Find("WELCOME_TEXT")!.Group));
         Assert.False(SettingsCatalog.IsAssistantGroup(SettingsCatalog.Find("LITELLM_MODEL")!.Group));
     }
@@ -560,5 +564,122 @@ public class SpeakerPipelineTests
         Assert.Equal("Autre", AppSettings.FromValues(new Dictionary<string, string> { ["ABOUT_USER_PROMPT"] = "Autre" }).AboutUserPrompt);
         Assert.NotNull(SettingsCatalog.Find("ABOUT_USER_PROMPT"));
         Assert.True(SettingsCatalog.Find("ABOUT_USER_PROMPT")!.Help.Length >= 20);
+    }
+
+    // ---- Per-person assistant identity (add-voice-onboarding)
+
+    private static Persona Lea(AppSettings s) => Persona.Of(new PersonalSettings
+    {
+        AssistantName = "Léa", AssistantSex = "femme", AssistantCharacter = "Tu es {nom}, enjouée.", AssistantTutoiement = false,
+        Sex = "femme", About = "Infirmière à Lévis.",
+    }, s, "Marie", Now.AddDays(-70));
+
+    [Fact]
+    public async Task A_recognised_voice_is_answered_by_its_own_assistant_in_the_opener_and_the_continuation()
+    {
+        var (id, _, dir) = Identifier(); // Marie
+        using var _d = dir;
+        var settings = Settings();
+        var router = new Router();
+        var req = Ask(relay: true) with { PersonaFor = who => who == id.Store!.Profiles.Single(p => p.Name == "Marie").Id ? Lea(settings) : null };
+        await Run(router, req, id, settings);
+        foreach (var system in new[] { router.Gemma.Single().System, router.Relay.Single().System })
+        {
+            Assert.Contains("Your name is Léa", system);
+            Assert.DoesNotContain("Georges", system);
+            Assert.Contains("Tu es Léa, enjouée.", system);
+            Assert.Contains(DefaultPrompts.AddressVous, system);
+            Assert.Contains("You are une femme", system);
+        }
+    }
+
+    [Fact]
+    public async Task What_is_known_of_the_person_reaches_the_continuation_and_the_opener()
+    {
+        var (id, _, dir) = Identifier();
+        using var _d = dir;
+        var settings = Settings();
+        var router = new Router();
+        var req = Ask(relay: true) with { PersonaFor = _ => Lea(settings) };
+        await Run(router, req, id, settings);
+        foreach (var system in new[] { router.Gemma.Single().System, router.Relay.Single().System })
+        {
+            Assert.Contains("Infirmière à Lévis.", system);
+            Assert.Contains("Marie is une femme", system);
+            Assert.Contains("at Marie's service since", system);
+            Assert.Contains("environ 2 mois", system);
+        }
+    }
+
+    [Fact]
+    public async Task Another_person_keeps_the_computers_identity_and_not_marie_s_card()
+    {
+        var (id, _, dir) = Identifier(voice: [1, 0, 0]); // François
+        using var _d = dir;
+        var settings = Settings();
+        var router = new Router();
+        var marieId = id.Store!.Profiles.Single(p => p.Name == "Marie").Id;
+        var req = Ask(relay: true) with { PersonaFor = who => who == marieId ? Lea(settings) : null };
+        await Run(router, req, id, settings);
+        var system = router.Relay.Single().System;
+        Assert.Contains("Your name is Georges", system);
+        Assert.DoesNotContain("Léa", system);
+        Assert.DoesNotContain("Infirmière", system);
+    }
+
+    [Fact]
+    public async Task A_text_question_uses_the_active_profiles_identity_and_card()
+    {
+        var settings = Settings();
+        var router = new Router();
+        var req = new AnswerRequest([], PipelineMode.Answer, Relay: true, QuestionText: "Tu es contente ?", Person: Lea(settings));
+        await Run(router, req, null, settings);
+        var system = router.Relay.Single().System;
+        Assert.Contains("Your name is Léa", system);
+        Assert.Contains("Infirmière à Lévis.", system);
+        Assert.Contains(DefaultPrompts.AddressVous, system);
+    }
+
+    [Fact]
+    public async Task Gemma_gets_nothing_about_a_person_the_app_welcomed_itself_but_the_continuation_does()
+    {
+        var (id, _, dir) = Identifier(); // Marie, not welcomed yet: the app welcomes her
+        using var _d = dir;
+        var settings = Settings();
+        var router = new Router();
+        var req = Ask(relay: true) with { SpokenWelcome = true, PersonaFor = _ => Lea(settings) };
+        await Run(router, req, id, settings);
+        var opener = router.Gemma.Single().System;
+        Assert.Contains("Your name is Léa", opener); // who the assistant is, always
+        Assert.DoesNotContain("Marie", opener);
+        Assert.DoesNotContain("Infirmière", opener);
+        Assert.Contains("Infirmière à Lévis.", router.Relay.Single().System);
+    }
+
+    [Fact]
+    public async Task Nobody_recognised_gives_the_computers_identity_and_no_card()
+    {
+        var router = new Router();
+        await Run(router, Ask(relay: true, recognize: false), null);
+        var system = router.Relay.Single().System;
+        Assert.Contains("Your name is Georges", system);
+        Assert.Contains("You are un homme", system);
+        Assert.DoesNotContain("service since", system);
+        Assert.DoesNotContain("said about themselves", system);
+    }
+
+    [Fact]
+    public async Task The_persons_identity_reaches_the_search_continuation()
+    {
+        var (id, _, dir) = Identifier(voice: [0, 0, 1]); // a « oui » is too short to be identified
+        using var _d = dir;
+        var settings = Settings();
+        var pending = new PendingSearch("Quel temps fait-il ?", "météo", Now.AddMinutes(1));
+        var yes = new Router { Transcript = "oui" };
+        var req = Ask(Short, relay: true, webSearch: true, pending: pending) with { Person = Lea(settings) };
+        await Run(yes, req, id, settings);
+        var system = yes.Relay.Single().System;
+        Assert.Contains("Your name is Léa", system);
+        Assert.Contains("Infirmière à Lévis.", system);
     }
 }

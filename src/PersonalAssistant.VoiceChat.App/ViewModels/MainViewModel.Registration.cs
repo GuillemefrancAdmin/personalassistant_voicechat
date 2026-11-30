@@ -128,7 +128,7 @@ public sealed partial class MainViewModel
     /// offered (once per session, when recognition and the option are on).</summary>
     private bool ShouldOfferRegistration(SpeakerResult? speaker, double audioMs, bool voiceQuestion) =>
         voiceQuestion && OfferProfiles && RecognizeSpeakers && !_registrationOffered
-        && !_registration.IsOpen && !IsEnrolling && _speakers.Available
+        && !_registration.IsOpen && !_onboarding.IsOpen && !IsEnrolling && _speakers.Available
         && (speaker is { Known: false, Score: not null, Skipped: null, Error: null }
             || (speaker is null && !_speakers.HasProfiles && audioMs >= Settings.SpeakerMinAudioMs));
 
@@ -248,7 +248,10 @@ public sealed partial class MainViewModel
         }
         if (turn.Ended is { } outcome)
         {
+            var created = outcome == RegistrationOutcome.Created ? _registrationCreated : null;
             FinishRegistration(outcome);
+            // The new person is met right after their voice is saved.
+            if (created is not null) await StartOnboardingForNewProfileAsync(created.Id);
             return;
         }
         if (!_registration.IsOpen) return;
@@ -341,13 +344,14 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>The assistant says a line outside any answer, in the active voice (nothing when reading aloud is off).</summary>
-    private void SpeakLine(string text)
+    private void SpeakLine(string text, string? voice = null)
     {
         if (!SpeakAnswers) return;
         var msg = new SpeechMessage($"{DateTime.UtcNow.Ticks:x}-{Random.Shared.Next(0x10000):x4}", _time.GetTimestamp());
         _currentMessageId = msg.Id;
         _speech.BeginMessage(msg);
-        _speech.Enqueue(text, msg);
+        // A voice sample is said in that voice, not in the active one.
+        _speech.Enqueue(text, msg, voice is null ? null : VoiceList.ResolveVoice(_voiceList, voice, Settings));
     }
 
     /// <summary>A new voice was saved (by the window, by an agent or by the spoken registration): it starts with a copy of
@@ -371,7 +375,7 @@ public sealed partial class MainViewModel
     private void WelcomeSpeaker(string id, string name, SpeechMessage? answer)
     {
         _welcomedSpeakerId = id;
-        var phrase = Core.Text.Welcome.Pick(DateTime.Now, name, _lastWelcome, Settings.AssistantName, Settings.WelcomeText);
+        var phrase = Core.Text.Welcome.Pick(DateTime.Now, name, _lastWelcome, PersonaOf(id).Assistant.Name, Settings.WelcomeText);
         _lastWelcome = phrase;
         AppLog.Write($"welcome: \"{phrase}\"");
         Report("welcomed", new { id, name, phrase });
@@ -394,7 +398,7 @@ public sealed partial class MainViewModel
             Report("greeted", new { phrase = (string?)null, skipped });
             return;
         }
-        var phrase = GreetingPhrases.Pick(DateTime.Now, _lastGreeting, Settings.AssistantName, Settings.StartupGreetingText);
+        var phrase = GreetingPhrases.Pick(DateTime.Now, _lastGreeting, ComputerIdentity().Name, Settings.StartupGreetingText);
         _lastGreeting = phrase;
         QueueSave();
         AppLog.Write($"greeting: \"{phrase}\"");

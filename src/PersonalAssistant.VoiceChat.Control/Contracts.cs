@@ -52,12 +52,20 @@ public interface IAssistantController
 
     Task<IReadOnlyList<SpeakerInfo>> RenameSpeakerAsync(string id, string name, CancellationToken ct);
 
+    /// <summary>Changes a voice's card (« À propos ») and / or sex, as Voix reconnues does. A null argument leaves it as it is; an empty
+    /// <paramref name="about"/> clears the card and an empty <paramref name="sex"/> means « not said ». Refused for an unknown id or sex.</summary>
+    Task<IReadOnlyList<SpeakerInfo>> SetSpeakerDetailsAsync(string id, string? about, string? sex, CancellationToken ct);
+
     /// <summary>Same as « Supprimer » on a voice, without the window's confirmation dialog.</summary>
     Task<IReadOnlyList<SpeakerInfo>> DeleteSpeakerAsync(string id, CancellationToken ct);
 
     /// <summary>Makes a recognised voice the active profile (its settings come into force), or the guest when
     /// <paramref name="id"/> is null or empty; refused for an unknown id.</summary>
     Task<ControlState> SetActiveProfileAsync(string? id, CancellationToken ct);
+
+    /// <summary>Starts the onboarding for a voice (it becomes the active profile), as « Faire connaissance » does: at <paramref name="step"/>
+    /// ("about", "assistant" or "commands") and the later ones, or at the first step not done. Refused for an unknown id or step.</summary>
+    Task<ControlState> StartOnboardingAsync(string id, string? step, CancellationToken ct);
 
     /// <summary>Adds a recognised voice from a first name and the three WAV recordings the window would record.</summary>
     Task<SpeakerInfo> EnrollSpeakerAsync(string name, IReadOnlyList<byte[]> wavs, CancellationToken ct);
@@ -153,8 +161,20 @@ public sealed record ReplayRequest(int? Entry, bool All, bool Stop);
 /// <summary>What « Tout supprimer » did: how many conversations were removed, and the state after it.</summary>
 public sealed record DeleteAllResult(int Deleted, ControlState State);
 
-/// <summary>A recognised voice.</summary>
-public sealed record SpeakerInfo(string Id, string Name);
+/// <summary>A recognised voice, with what is kept about the person: their card, their sex (« homme », « femme » or empty) and the day the
+/// voice was enrolled, which is the day the assistant entered their service (ISO date).</summary>
+public sealed record SpeakerInfo(string Id, string Name)
+{
+    public string About { get; init; } = "";
+    public string Sex { get; init; } = "";
+    public string? InServiceSince { get; init; }
+    /// <summary>Where the person is in the onboarding; null when it was never started.</summary>
+    public ControlOnboardingProgress? Onboarding { get; init; }
+}
+
+/// <summary>A person's onboarding progress: the steps done (about, assistant, commands), whether all are, and whether it was put off
+/// (<c>paused</c>, offered again), stopped (<c>stopped</c>) or refused for good (<c>never</c>); null while it has not been left.</summary>
+public sealed record ControlOnboardingProgress(IReadOnlyList<string> Done, bool Finished, string? State);
 
 /// <summary>A refusal to show to the agent (the same refusals as in the window).</summary>
 public sealed class ControlException(string message) : Exception(message);
@@ -166,6 +186,10 @@ public sealed record ControlVoice(string Id, string Name);
 /// <summary>The registration open now: <see cref="Step"/> is "offer", "name", "confirm_name" or "sentence"; the name once
 /// heard, and the sentence to read at the "sentence" step (with its number out of three).</summary>
 public sealed record ControlRegistration(string Step, string? Name, string? Sentence, int? SentenceNumber);
+
+/// <summary>The onboarding open now: who it is for, <see cref="Step"/> ("about", "assistant", "commands", or "offer" while the person is
+/// asked whether to finish it) and what is asked.</summary>
+public sealed record ControlOnboarding(string? ProfileId, string? Name, string Step, string? Question);
 
 /// <summary>A relance said: its words, and whether they came from what the assistant knows of the user.</summary>
 public sealed record ControlNudge(string Phrase, bool FromMemory);
@@ -274,6 +298,12 @@ public sealed record ControlState
     /// <summary>The recognised voice whose settings are in force (its id and first name); both null for the guest.</summary>
     public string? ActiveProfileId { get; init; }
     public string? ActiveProfileName { get; init; }
+    /// <summary>The assistant's name, sex (« homme » or « femme »), character and « tu » (false: « vous ») for the active person: their
+    /// own choices, else the computer's values.</summary>
+    public string AssistantName { get; init; } = "";
+    public string AssistantSex { get; init; } = "homme";
+    public string AssistantCharacter { get; init; } = "";
+    public bool AssistantTutoiement { get; init; } = true;
     /// <summary>« Proposer un profil aux nouvelles voix »: an unrecognised voice is offered a profile once per session.</summary>
     public bool OfferProfiles { get; init; }
     /// <summary>« Saluer au démarrage »: the assistant says a short introduction when the app has started.</summary>
@@ -284,6 +314,8 @@ public sealed record ControlState
     public double? NextNudgeSeconds { get; init; }
     /// <summary>The registration offer or spoken enrolment that is open now; null when none is.</summary>
     public ControlRegistration? Registration { get; init; }
+    /// <summary>The onboarding that is open now (who, step, question); null when none is.</summary>
+    public ControlOnboarding? Onboarding { get; init; }
     /// <summary>A « Vérifications » run is going (started by the window or by an agent).</summary>
     public bool ChecksRunning { get; init; }
     /// <summary>When the last check run finished, when there was one.</summary>
@@ -335,6 +367,12 @@ public sealed record ControlOptions
     public bool? RecognizeSpeakers { get; init; }
     public bool? OfferProfiles { get; init; }
     public bool? StartupGreeting { get; init; }
+    /// <summary>The active person's assistant name (empty: back to the computer's), sex (« homme » or « femme », checked by the tool),
+    /// character (a prompt; empty: none) and « tu » (false: « vous »).</summary>
+    public string? AssistantName { get; init; }
+    public string? AssistantSex { get; init; }
+    public string? AssistantCharacter { get; init; }
+    public bool? AssistantTutoiement { get; init; }
     /// <summary>« Relances » on (true) or off (false).</summary>
     public bool? Nudges { get; init; }
     public bool? Expressive { get; init; }

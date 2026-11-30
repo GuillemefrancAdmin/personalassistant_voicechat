@@ -40,7 +40,10 @@ public static class SettingsCatalog
     public const string Recognition = "Reconnaissance";
     public const string Control = "Contrôle IA";
     public const string Prompts = "Prompts et phrases";
-    /// <summary>Shown in the « Assistant » view, not in « Serveur »: who the assistant is.</summary>
+    /// <summary>The computer's own assistant identity, in « Serveur »: what the guest and a person who chose nothing get. Each
+    /// person (and the guest) changes theirs at once in the « Assistant » view.</summary>
+    public const string AssistantDefaults = "Assistant (valeurs de l'ordinateur)";
+    /// <summary>Shown in the « Assistant » view, not in « Serveur »: what the models are told about who the assistant is.</summary>
     public const string AssistantIdentity = "Identité";
     /// <summary>Shown in the « Assistant » view, not in « Serveur »: what it says by itself.</summary>
     public const string AssistantPhrases = "Phrases";
@@ -84,10 +87,17 @@ public static class SettingsCatalog
         new("VAD_PAUSE_NORMAL_MS", Listening, "Pause ambiguë, Rapide (ms)", SettingKind.Number, s => N(s.VadPauseNormalMs)),
         new("VAD_PAUSE_EQUILIBRE_MS", Listening, "Pause en fin de phrase, Équilibré (ms)", SettingKind.Number, s => N(s.VadPauseEquilibreMs)),
 
-        new("ASSISTANT_NAME", AssistantIdentity, "Prénom", SettingKind.Text, s => s.AssistantName),
-        new("ASSISTANT_CHARACTER_PROMPT", AssistantIdentity, "Caractère", SettingKind.Prompt, s => s.AssistantCharacterPrompt),
-        new("ASSISTANT_TUTOIEMENT", AssistantIdentity, "Tutoyer (décoché : vouvoyer)", SettingKind.Bool, s => B(s.AssistantTutoiement)),
+        new("ASSISTANT_NAME", AssistantDefaults, "Prénom", SettingKind.Text, s => s.AssistantName),
+        new("ASSISTANT_SEX", AssistantDefaults, "Sexe (homme ou femme)", SettingKind.Text, s => s.AssistantSex),
+        new("ASSISTANT_CHARACTER_PROMPT", AssistantDefaults, "Caractère", SettingKind.Prompt, s => s.AssistantCharacterPrompt),
+        new("ASSISTANT_TUTOIEMENT", AssistantDefaults, "Tutoyer (décoché : vouvoyer)", SettingKind.Bool, s => B(s.AssistantTutoiement)),
         new("ASSISTANT_IDENTITY_PROMPT", AssistantIdentity, "Ce que le modèle sait de son nom", SettingKind.Prompt, s => s.AssistantIdentityPrompt),
+        new("ONBOARDING_ABOUT_QUESTIONS", AssistantPhrases, "Questions pour faire connaissance", SettingKind.Prompt, s => s.OnboardingAboutQuestions),
+        new("ONBOARDING_CHARACTER_PROMPT", AssistantPhrases, "Écrire le caractère décrit par la personne", SettingKind.Prompt, s => s.OnboardingCharacterPrompt),
+        new("ASSISTANT_SEX_PROMPT", AssistantIdentity, "Ce que le modèle sait de son sexe", SettingKind.Prompt, s => s.AssistantSexPrompt),
+        new("SPEAKER_SEX_PROMPT", AssistantIdentity, "Ce que le modèle sait du sexe de la personne", SettingKind.Prompt, s => s.SpeakerSexPrompt),
+        new("SPEAKER_ABOUT_PROMPT", AssistantIdentity, "Ce que la personne a dit d'elle-même", SettingKind.Prompt, s => s.SpeakerAboutPrompt),
+        new("SPEAKER_SINCE_PROMPT", AssistantIdentity, "Depuis quand l'assistant est à son service", SettingKind.Prompt, s => s.SpeakerSincePrompt),
         new("RELAY_MAX_WORDS", Answer, "Mots au plus dans l'introduction de recherche", SettingKind.Number, s => N(s.RelayMaxWords)),
         new("RELAY_FAST_MS", Answer, "Modèle avancé jugé rapide sous (ms)", SettingKind.Number, s => N(s.RelayFastMs)),
         new("CONVERSATION_MAX_CHARS", Answer, "Caractères de conversation envoyés au plus", SettingKind.Number, s => N(s.ConversationMaxChars)),
