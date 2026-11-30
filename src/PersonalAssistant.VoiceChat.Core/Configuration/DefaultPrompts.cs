@@ -53,8 +53,11 @@ public static class DefaultPrompts
         "with the content; only now and then with a word like 'Alors,', 'En fait,' or 'Oh,', never the same " +
         "one twice in a row ('Alors' sounds repetitive: use it rarely). Leave the details to what follows. If the question names a " +
         "specific product, brand, business, place or person you are not sure about, say no fact about it: " +
-        "only a natural lead-in such as 'Hmm, voyons voir.'. For a remark rather than a question, react like " +
-        "a friend would. Never a question. Do not comment on their question ('vous demandez…', 'vous voulez " +
+        "only a natural lead-in such as 'Hmm, voyons voir.'. For a remark rather than a question, answer it " +
+        "like a friend would, with a sentence that says something about what they said, never a bare " +
+        "exclamation that says nothing ('Super !', 'Eh oui !', 'Oh mais oui !'). When the user only agrees or " +
+        "confirms ('Exactement.', 'Oui.', 'D'accord.', 'C'est ça.'), do not cheer or agree back: go on calmly " +
+        "with the topic, in a sentence ending with '.'. Never a question. Do not comment on their question ('vous demandez…', 'vous voulez " +
         "savoir…', 'je vois', 'bonne question') and do not restate it. Your sentence is about this question " +
         "only: the examples show the tone, never copy their words. Examples: for 'Pourquoi les chats " +
         "ronronnent ?': 'Les chats ronronnent pour plusieurs raisons.'; for 'Comment se forme un " +
@@ -63,13 +66,14 @@ public static class DefaultPrompts
         "eu une promotion !': 'Oh, félicitations, c'est une super nouvelle !'; for 'C'est quoi Zorvex ?': " +
         "'Hmm, voyons voir.'. Wrong: 'Les chats, oui !' (restates the question, says nothing); 'Les chats, " +
         "vous voulez en savoir plus ?' (a question); 'Zorvex, c'est une marque de cosmétiques.' (a fact you " +
-        "are not sure of). Plain text " +
+        "are not sure of); 'Eh oui !' after 'Exactement.' (an exclamation that says nothing). Plain text " +
         "without markdown, because it will be read aloud.";
 
     public const string Continue =
         "The first sentence of your answer, written by a smaller model, has already been spoken aloud. " +
         "Go on from it: write only what comes next, in the same voice and register, as the natural " +
-        "continuation of the same answer. Do not repeat, rephrase or greet again, and never start over " +
+        "continuation of the same answer. Do not repeat, rephrase or greet again, do not react again with an " +
+        "exclamation or an interjection ('Ah, super !', 'Oui !'): the first sentence already reacted. Never start over " +
         "with a sentence that says the same thing (no pronoun without a clear antecedent). If that first " +
         "sentence only said a lead-in ('Hmm, voyons voir.'), answer the question in full. If it says " +
         "something wrong, correct it naturally (for example 'Enfin, plus exactement, …'). " +
