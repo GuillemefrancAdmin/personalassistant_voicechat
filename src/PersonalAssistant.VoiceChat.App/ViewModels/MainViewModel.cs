@@ -1044,8 +1044,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(EnrollCanRecord))]
     public partial string EnrollName { get; set; } = "";
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(EnrollCounter), nameof(EnrollSentence))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EnrollCounter), nameof(EnrollSentence), nameof(EnrollSentenceItems))]
     public partial int EnrollStep { get; set; }
+
+    /// <summary>One of the three sentences, as the enrolment panel lists them: done, the one to read now, or still to come.</summary>
+    public sealed record EnrollSentenceItem(int Number, string Text, bool Done, bool Current)
+    {
+        public string Mark => Done ? "✓" : Current ? "▶" : $"{Number}.";
+    }
+
+    /// <summary>All three sentences, so the person sees what is coming; the current one stands out.</summary>
+    public IReadOnlyList<EnrollSentenceItem> EnrollSentenceItems =>
+        [.. EnrollSentences.Select((text, i) => new EnrollSentenceItem(i + 1, text, i < EnrollStep, i == EnrollStep))];
+
+    /// <summary>While an enrolment sentence is recorded: checks four times a second whether it is finished.</summary>
+    private DispatcherTimer? _enrollWatch;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasEnrollMessage))]
     public partial string EnrollMessage { get; set; } = "";
@@ -1797,6 +1810,37 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>A sentence read for the enrolment ends by itself once there was enough speech followed by a short silence, instead of
+    /// waiting for « Arrêter » (which still works).</summary>
+    private void StartEnrollWatch()
+    {
+        _enrollWatch ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _enrollWatch.Tick -= OnEnrollWatch;
+        _enrollWatch.Tick += OnEnrollWatch;
+        _enrollWatch.Start();
+    }
+
+    private void OnEnrollWatch(object? sender, EventArgs e)
+    {
+        if (!IsEnrolling || !IsRecording)
+        {
+            _enrollWatch?.Stop();
+            return;
+        }
+        List<float[]> frames;
+        lock (_framesLock) frames = [.. _frames];
+        if (!SentenceEnd.Finished(frames, _mic.SampleRate, Settings.VadMinVoiceDb)) return;
+        AppLog.Write($"enrolment: sentence {EnrollStep + 1} finished by itself");
+        StopRecording();
+    }
+
+    /// <summary>After a sentence (kept, or too short), the recording starts again by itself for the next one (or the same one).</summary>
+    private async Task ContinueEnrollmentAsync()
+    {
+        await Task.Delay(700);
+        if (IsEnrolling && !IsRecording && !EnrollBusy && _enrollWavs.Count < SpeakerIdentifier.EnrollmentRecordings) StartRecording();
+    }
+
     /// <summary>One enrolment recording: checked for enough speech, kept, and after the third the profile is made.</summary>
     private async Task HandleEnrollmentRecordingAsync(List<float[]> frames, int sampleRate)
     {
@@ -1808,13 +1852,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var speechMs = SpeakerAudio.Prepare(wav).SpeechMs;
             if (speechMs < SpeakerIdentifier.EnrollmentMinSpeechMs)
             {
-                EnrollMessage = $"Enregistrement trop court ({speechMs / 1000:0.0} s de voix, 2 s au minimum) : recommence cette phrase.";
+                EnrollMessage = $"Enregistrement trop court ({speechMs / 1000:0.0} s de voix, 2 s au minimum) : relis cette phrase.";
+                _ = ContinueEnrollmentAsync();
                 return;
             }
             _enrollWavs.Add(wav);
             EnrollMessage = "";
             EnrollStep = _enrollWavs.Count;
-            if (_enrollWavs.Count < SpeakerIdentifier.EnrollmentRecordings) return;
+            if (_enrollWavs.Count < SpeakerIdentifier.EnrollmentRecordings)
+            {
+                _ = ContinueEnrollmentAsync();
+                return;
+            }
 
             var recordings = _enrollWavs.ToList();
             var result = await Task.Run(() => _speakers.Enroll(EnrollName, recordings));
@@ -2145,6 +2194,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Duration = 0;
         IsRecording = true;
         _durationTimer.Start();
+        if (IsEnrolling) StartEnrollWatch();
         // Live preview in transcribe mode only: answering a half-finished question makes no sense.
         if (LiveEnabled && Mode == PipelineMode.Transcribe && !IsEnrolling) _liveTimer.Start();
     }
@@ -2153,6 +2203,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _stopTimestamp = _time.GetTimestamp();
         _durationTimer.Stop();
+        _enrollWatch?.Stop();
         _liveTimer.Stop();
         _liveCts?.Cancel();
         _liveInFlight = false;

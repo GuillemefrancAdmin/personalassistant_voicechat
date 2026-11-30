@@ -1090,11 +1090,38 @@
                                         <TextBlock Text="Prénom" FontSize="12" Foreground="#80EDE9E4" Margin="0,0,0,4" />
                                         <TextBox Text="{Binding EnrollName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" Margin="0,0,0,12"
                                                  IsEnabled="{Binding EnrollBusy, Converter={x:Static vm:InvertBool.Instance}}" />
-                                        <TextBlock Style="{StaticResource MonoLabel}" Foreground="{StaticResource BlueSoft}" FontSize="10" Margin="0,0,0,4">
-                                            <Run Text="LIS CETTE PHRASE À VOIX HAUTE · " /><Run Text="{Binding EnrollCounter, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource MonoLabel}" Foreground="{StaticResource BlueSoft}" FontSize="10" Margin="0,0,0,6">
+                                            <Run Text="LIS CES PHRASES À VOIX HAUTE, UNE À LA FOIS · " /><Run Text="{Binding EnrollCounter, Mode=OneWay}" />
                                         </TextBlock>
-                                        <TextBlock Text="{Binding EnrollSentence}" FontFamily="{StaticResource Serif}" FontSize="17" TextWrapping="Wrap"
-                                                   Foreground="{StaticResource Text}" Margin="0,0,0,12" />
+                                        <!-- All three sentences: the one to read now stands out, the ones done are ticked -->
+                                        <ItemsControl ItemsSource="{Binding EnrollSentenceItems}" Margin="0,0,0,10" AutomationProperties.Name="Phrases à lire">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Mark}" Width="22" FontSize="13" Margin="0,2,0,0" Foreground="{StaticResource BlueSoft}" />
+                                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="FontSize" Value="13" />
+                                                                    <Setter Property="Foreground" Value="#80EDE9E4" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Current}" Value="True">
+                                                                            <Setter Property="FontFamily" Value="{StaticResource Serif}" />
+                                                                            <Setter Property="FontSize" Value="17" />
+                                                                            <Setter Property="Foreground" Value="{StaticResource Text}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding Done}" Value="True">
+                                                                            <Setter Property="Foreground" Value="#59EDE9E4" />
+                                                                            <Setter Property="TextDecorations" Value="Strikethrough" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                         <TextBlock Text="{Binding EnrollMessage}" FontSize="12" Foreground="#D9FB923C" TextWrapping="Wrap" Margin="0,0,0,10"
                                                    Visibility="{Binding HasEnrollMessage, Converter={StaticResource Visible}}" />
                                         <StackPanel Orientation="Horizontal">
@@ -1102,7 +1129,7 @@
                                                     Style="{StaticResource FlatButton}" Padding="14,5" FontSize="12" Margin="0,0,8,0" />
                                             <Button Content="Annuler" Command="{Binding CancelEnrollmentCommand}" Style="{StaticResource FlatButton}" Padding="14,5" FontSize="12" />
                                         </StackPanel>
-                                        <TextBlock Text="Environ 3 secondes par phrase, dans le même environnement que d'habitude (même micro, même distance)."
+                                        <TextBlock Text="Appuie sur Enregistrer une fois, puis lis les phrases : chacune s'arrête toute seule quand tu as fini, et la suivante démarre. Environ 3 secondes par phrase, dans le même environnement que d'habitude (même micro, même distance)."
                                                    FontSize="11" Foreground="#59EDE9E4" TextWrapping="Wrap" Margin="0,10,0,0" />
                                     </StackPanel>
                                 </Border>
