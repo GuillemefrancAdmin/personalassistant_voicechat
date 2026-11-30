@@ -76,7 +76,7 @@ On the left, one side bar, laid out like ChatGPT's. At the top, **＋ Nouvelle c
   - **Identité**: first name (`ASSISTANT_NAME`), character (`ASSISTANT_CHARACTER_PROMPT`), **Tutoyer** (`ASSISTANT_TUTOIEMENT`, « tu » by default, unchecked: « vous ») and what the models are told about their name (`ASSISTANT_IDENTITY_PROMPT`).
   - **Phrases**: **Saluer au démarrage**, the greeting phrases and the welcome phrases.
   - **Voix**: read aloud, the voice, Accusé de réception, expressions, Découpage.
-  - **Visage**: the animated face and its model.
+  - **Affichage de la voix**: how the voice is shown, the animated face (with its model) or the level waveform.
   - **Façon de répondre**: relay, Réactivité.
   Identité and Phrases are `.env` settings shared by the computer, saved with **Enregistrer** and applied after a restart, like **Serveur**, which no longer lists them. The other sections belong to the active profile and apply at once. `set_options side_view: "assistant"` opens it.
 - **Réglages**: the other options, in sections (Écoute, Réponse, Web, Apparence, and Conversations with **Tout supprimer**). The mode (Transcrire / Répondre; the app starts in Répondre) is chosen at the top centre of the middle pane, always in view.
@@ -98,7 +98,7 @@ In the centre, the talking head, large and centred (480 × 340 px), with **Arrê
 
 ## Talking face
 
-In the middle of the record card the assistant has a 3D head (**Visage animé** in Réglages, on by default and remembered; off, the card shows the level waveform as before). The app renders it itself, on the processor: no graphics card, no network, no model inference, and no delay added to the voice (an answer's first sound is heard at the same time with the face on or off).
+In the middle of the record card the assistant has a 3D head (**Visage animé** in **Assistant › Affichage de la voix**, on by default and remembered; off, the card shows the level waveform as before). The app renders it itself, on the processor: no graphics card, no network, no model inference, and no delay added to the voice (an answer's first sound is heard at the same time with the face on or off).
 
 - **Lips follow the voice.** The audio is analysed as it is rendered for the speakers (every 10 ms: loudness, how its energy splits between low, middle and high frequencies, and how fast it oscillates) and the mouth takes a shape for what is heard at that moment: closed, A, E, I, O, U or F/V, shown with the model's mouth expressions. It works with every Voice Studio voice and any language, and the mouth closes within 0.1 s when the voice stops, is stopped with **Arrêter** / **Escape**, or is interrupted by you speaking. The shapes are chosen from the sound: they are not phoneme-exact.
 - **Expressions.** Idle: the head sways slightly as it breathes, and blinks every few seconds. Listening (a recording, or speech detected in hands-free mode): it faces you with a slight tilt, a blue rim light, and a small microphone waveform under it. Thinking (an answer being generated): it turns and lifts its head a little, an amber rim light. Speaking: the lips move and the head nods a little with the voice. Whatever it does, its eyes stay on you.
