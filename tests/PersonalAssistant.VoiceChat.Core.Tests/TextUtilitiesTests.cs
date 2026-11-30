@@ -86,6 +86,59 @@ public class RelayCutterTests
 
 public class ContinuationFilterTests
 {
+    [Fact]
+    public void An_echoed_reaction_at_the_start_is_dropped()
+    {
+        var f = new ContinuationFilter(alreadySaid: "Super ! ");
+        Assert.Equal(" Ça, c'est très technique.", Run(f, "Ah, super ! ", "Ça, c'est très technique."));
+        Assert.Equal(" C'est vraiment fascinant.", Run(new ContinuationFilter(alreadySaid: "Eh oui !"), "Oh oui ! C'est vraiment fascinant."));
+        // streamed one character at a time
+        Assert.Equal(" Tu aimes ça ?", Run(new ContinuationFilter(alreadySaid: "Super !"), [.. "Ah, super ! Tu aimes ça ?".Select(c => c.ToString())]));
+    }
+
+    [Fact]
+    public void A_start_with_new_content_or_a_long_sentence_is_kept()
+    {
+        // New content is kept; only the leading « Ah, » goes.
+        Assert.Equal(" La mécanique ! C'est passionnant.", Run(new ContinuationFilter(alreadySaid: "Super !"), "Ah, la mécanique ! C'est passionnant."));
+        Assert.Equal(" Super, on va pouvoir en parler longtemps ensemble ! Oui.", // long: kept, only its « Ah, » goes
+            Run(new ContinuationFilter(alreadySaid: "Super !"), "Ah, super, on va pouvoir en parler longtemps ensemble ! Oui."));
+        Assert.Equal(" Oui. C'est ça.", Run(new ContinuationFilter(alreadySaid: "Super !"), "Oui. C'est ça.")); // not an exclamation
+        Assert.Equal(" Oui ! Bien sûr.", Run(new ContinuationFilter(), "Oui ! Bien sûr.")); // nothing said before: no echo check
+    }
+
+    [Fact]
+    public void A_leading_ah_or_oh_is_dropped_and_the_sentence_kept()
+    {
+        var said = "Ah, ces techniques modernes sont vraiment super puissantes.";
+        Assert.Equal(" La CNC et l'impression 3D, c'est un duo vraiment puissant.",
+            Run(new ContinuationFilter(alreadySaid: said), "Ah, la CNC et l'impression 3D, c'est un duo vraiment puissant."));
+        Assert.Equal(" Et puis c'est très précis.", Run(new ContinuationFilter(alreadySaid: said), "Oh, ", "et puis c'est très précis."));
+        Assert.Equal(" Alors, on commence par le cadre.", Run(new ContinuationFilter(alreadySaid: said), "Alors, on commence par le cadre."));
+        // The opening did not react: « Ah, » stays (a search result arriving after « je lance la recherche »).
+        Assert.Equal(" Ah, j'ai trouvé.", Run(new ContinuationFilter(alreadySaid: "D'accord, je lance la recherche."), "Ah, j'ai trouvé."));
+        Assert.Equal(" Ah, la mécanique, c'est vaste.", Run(new ContinuationFilter(alreadySaid: "La mécanique est un beau domaine."), "Ah, la mécanique, c'est vaste."));
+    }
+
+    [Fact]
+    public void An_echo_cut_by_the_end_of_the_stream_is_decided_at_the_flush()
+    {
+        var f = new ContinuationFilter(alreadySaid: "Super !");
+        Assert.Equal("", f.Push("Ah, super"));
+        Assert.Equal(" Super", f.Flush()); // no end mark came: kept, without its « Ah, »
+        var g = new ContinuationFilter(alreadySaid: "Super !");
+        Assert.Equal("", g.Push("Ah, super !"));
+        Assert.Equal("", g.Flush()); // only an echo: nothing left
+    }
+
+    [Fact]
+    public void The_prompts_ask_for_openings_that_say_something_and_no_second_reaction()
+    {
+        Assert.Contains("never a bare exclamation", PersonalAssistant.VoiceChat.Core.Configuration.DefaultPrompts.Opener);
+        Assert.Contains("only agrees or confirms", PersonalAssistant.VoiceChat.Core.Configuration.DefaultPrompts.Opener);
+        Assert.Contains("do not react again", PersonalAssistant.VoiceChat.Core.Configuration.DefaultPrompts.Continue);
+    }
+
     private static string Run(ContinuationFilter f, params string[] deltas) =>
         string.Concat(deltas.Select(f.Push)) + f.Flush();
 

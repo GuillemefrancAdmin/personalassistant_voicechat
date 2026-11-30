@@ -194,6 +194,63 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
     private bool _first = true;
     private string _head = "";
     private bool _decided = string.IsNullOrEmpty(alreadySaid) || Normalize(alreadySaid ?? "").Length == 0;
+    // Echo check: a short exclamation at the start that only reacts again (« Ah, super ! » after « Super ! »).
+    private bool _echoDecided = string.IsNullOrEmpty(alreadySaid) || Normalize(alreadySaid ?? "").Length == 0;
+    private string _echoHead = "";
+    private readonly HashSet<string> _saidWords = [.. Normalize(alreadySaid ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)];
+    // The opening already reacted (it starts with an interjection or ends with « ! »): a second « Ah, » is a tic. After
+    // « D'accord, je lance la recherche. » a later « Ah, j'ai trouvé… » is natural and stays.
+    private readonly bool _openingReacted = (alreadySaid ?? "").TrimEnd().EndsWith('!')
+        || LeadingInterjection.IsMatch(alreadySaid ?? "");
+
+    /// <summary>The longest start the echo check looks at, in words.</summary>
+    public const int MaxEchoWords = 5;
+
+    /// <summary>Words that only react (compared after <see cref="Normalize"/>).</summary>
+    private static readonly HashSet<string> Interjections =
+    [
+        "ah", "oh", "eh", "hé", "he", "ha", "haha", "hihi", "oui", "ouais", "mais", "alors", "bon", "ben", "bah",
+        "wow", "ouah", "waouh", "voilà", "voila", "tiens", "ça", "ca", "là", "la", "si",
+    ];
+
+    /// <summary>« Ah, » or « Oh, » opening the continuation: mid-answer it never sounds natural.</summary>
+    private static readonly System.Text.RegularExpressions.Regex LeadingInterjection = new(
+        @"^\s*(?:ah|oh|eh|bah|ben|hé|tiens)\s*,\s*(?=\S)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The continuation's start without a leading « Ah, » / « Oh, », its next letter capitalised.</summary>
+    private string WithoutLeadingInterjection(string text)
+    {
+        if (!_openingReacted) return text;
+        var m = LeadingInterjection.Match(text);
+        if (!m.Success) return text;
+        var rest = text[m.Length..];
+        return char.ToUpperInvariant(rest[0]) + rest[1..];
+    }
+
+    private static int Words(string text) => Normalize(text).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>Holds the start of the continuation until its first sentence end (or <see cref="MaxEchoWords"/> words),
+    /// then drops it when it is a short exclamation made only of interjections and words of what was already said.
+    /// Returns the text to pass on, or null while undecided.</summary>
+    private string? Echo(string delta, bool end)
+    {
+        if (_echoDecided) return delta;
+        _echoHead += delta;
+        var text = _echoHead.TrimStart(LeadTrim);
+        var stop = text.IndexOfAny(['!', '.', '?', '\u2026']);
+        if (stop < 0)
+        {
+            if (!end && Words(text) <= MaxEchoWords) return null; // the first sentence may still be an echo
+            _echoDecided = true;
+            return WithoutLeadingInterjection(_echoHead);
+        }
+        _echoDecided = true;
+        var clause = text[..stop];
+        var words = Normalize(clause).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var echo = text[stop] == '!' && words.Length is > 0 and <= MaxEchoWords
+            && words.All(w => Interjections.Contains(w) || _saidWords.Contains(w));
+        return echo ? text[(stop + 1)..] : WithoutLeadingInterjection(_echoHead);
+    }
     private readonly ThinkFilter _think = new();
 
     /// <summary>Characters of reasoning held back so far: the pipeline stops reading past a limit.</summary>
@@ -251,6 +308,8 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
         if (stripped.Length == 0) return "";
         var delta = Dedupe(stripped, end: false);
         if (string.IsNullOrEmpty(delta)) return "";
+        delta = Echo(delta, end: false);
+        if (string.IsNullOrEmpty(delta)) return "";
         _pending = (_pending + delta).Replace(EndMarker, "");
         var keep = 0;
         for (var k = EndMarker.Length - 1; k > 0; k--)
@@ -290,8 +349,9 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
         if (!_decided)
         {
             var rest = Dedupe("", end: true) ?? "";
-            if (rest.Length > 0) _pending += rest;
+            if (rest.Length > 0) _pending += Echo(rest, end: true) ?? "";
         }
+        if (!_echoDecided) _pending += Echo("", end: true) ?? "";
         var tail = _pending.Replace(EndMarker, "").Trim();
         if (_first) tail = TrimLead(tail);
         _pending = "";
