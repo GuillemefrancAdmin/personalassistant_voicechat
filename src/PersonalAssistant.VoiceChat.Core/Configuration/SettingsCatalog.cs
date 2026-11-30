@@ -49,10 +49,6 @@ public static class SettingsCatalog
     [
         new("LITELLM_BASE_URL", Connections, "Adresse du proxy LiteLLM", SettingKind.Text, s => s.LiteLlmBaseUrl),
         new("LITELLM_API_KEY", Connections, "Clé LiteLLM", SettingKind.Secret, s => s.LiteLlmApiKey),
-        new("WHISPER_URL", Connections, "Autre adresse de Whisper (vide : via LiteLLM)", SettingKind.Text, s => s.WhisperUrl),
-        new("WHISPER_API_KEY", Connections, "Clé Whisper (vide : celle de LiteLLM)", SettingKind.Secret, s => s.WhisperApiKey),
-        new("VOICE_STUDIO_VOICES_URL", Connections, "Autre adresse de la liste des voix (vide : via LiteLLM)", SettingKind.Text, s => s.VoicesUrl),
-        new("VOICE_STUDIO_VOICES_API_KEY", Connections, "Clé de Voice Studio", SettingKind.Secret, s => s.VoicesApiKey),
 
         new("LITELLM_MODEL", Models, "Modèle rapide (Gemma)", SettingKind.Text, s => s.LiteLlmModel),
         new("CONTINUE_MODEL", Models, "Modèle avancé du relais (vide : relais désactivé)", SettingKind.Text, s => s.ContinueModel),
@@ -130,6 +126,13 @@ public static class SettingsCatalog
     ];
 
     private static readonly Dictionary<string, SettingInfo> ByKey = All.ToDictionary(s => s.Key, StringComparer.Ordinal);
+
+    /// <summary>Settings still read from <c>.env</c> but not shown in « Serveur » nor offered to an agent: everything goes
+    /// through the LiteLLM proxy, and these only point Whisper or the voice list elsewhere (with their keys).</summary>
+    public static readonly IReadOnlySet<string> EnvOnly = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "WHISPER_URL", "WHISPER_API_KEY", "VOICE_STUDIO_VOICES_URL", "VOICE_STUDIO_VOICES_API_KEY",
+    };
 
     public static SettingInfo? Find(string key) => ByKey.GetValueOrDefault(key.Trim().ToUpperInvariant());
 
