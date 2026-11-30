@@ -107,7 +107,7 @@ public sealed record UserPreferences
     public double ListPaneWidth { get; init; } = 300;
     /// <summary>Height of the web view docked under the chat messages (right pane), in pixels (the divider's position).</summary>
     public double WebViewHeight { get; init; } = 260;
-    /// <summary>What the side bar shows: "conversations", "settings", "voices" or "server".</summary>
+    /// <summary>What the side bar shows: "conversations", "assistant", "settings", "voices", "server", "diagnostics" or "journal".</summary>
     public string SideView { get; init; } = "conversations";
     /// <summary>The side bar is shown (the activity bar always is).</summary>
     public bool SideBarOpen { get; init; } = true;

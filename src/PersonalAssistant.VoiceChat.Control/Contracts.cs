@@ -239,7 +239,7 @@ public sealed record ControlState
     public string? Error { get; init; }
     /// <summary>"female", "male" (built-in heads) or the path of the avatar file in use.</summary>
     public string? FaceModel { get; init; }
-    /// <summary>What the side bar shows: "conversations", "settings", "voices" or "server".</summary>
+    /// <summary>What the side bar shows: "conversations", "assistant", "settings", "voices", "server", "diagnostics" or "journal".</summary>
     public string? SideView { get; init; }
     public bool SideBar { get; init; }
     public bool HistoryPane { get; init; }
@@ -343,7 +343,7 @@ public sealed record ControlOptions
     public bool? Listening { get; init; }
     /// <summary>"female", "male", or the path of a .vrm / .glb file.</summary>
     public string? FaceModel { get; init; }
-    /// <summary>"conversations", "settings", "voices" or "server"; also opens the side bar.</summary>
+    /// <summary>"conversations", "assistant", "settings", "voices", "server", "diagnostics" or "journal"; also opens the side bar.</summary>
     public string? SideView { get; init; }
     public bool? SideBar { get; init; }
     public bool? HistoryPane { get; init; }

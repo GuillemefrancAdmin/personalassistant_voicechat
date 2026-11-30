@@ -26,7 +26,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
-    public static readonly IReadOnlyList<string> SideViews = ["conversations", "settings", "voices", "server", "diagnostics", "journal"];
+    public static readonly IReadOnlyList<string> SideViews = ["conversations", "assistant", "settings", "voices", "server", "diagnostics", "journal"];
 
     /// <summary>Recordings <c>enroll_speaker</c> needs, as the window's three sentences.</summary>
     public const int EnrollRecordings = 3;
@@ -53,7 +53,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("Animated face in the record card (off: the level waveform).")] bool? face = null,
         [Description("Start (true) or stop (false) hands-free listening; opens or closes the microphone.")] bool? listening = null,
         [Description("Face model: \"female\" or \"male\" (built-in heads), or the full path of a .vrm or .glb avatar file on this PC. A file that cannot be used is refused with its reason.")] string? face_model = null,
-        [Description("What the side bar shows: \"conversations\", \"settings\", \"voices\", \"server\", \"diagnostics\" or \"journal\" (the app log). Also opens the side bar.")] string? side_view = null,
+        [Description("What the side bar shows: \"conversations\", \"assistant\" (its name, character, tu/vous, phrases, voice, face, way of answering), \"settings\", \"voices\", \"server\", \"diagnostics\" or \"journal\" (the app log). Also opens the side bar.")] string? side_view = null,
         [Description("Show (true) or hide (false) the side bar.")] bool? side_bar = null,
         [Description("Show (true) or hide (false) the conversation history pane on the right.")] bool? history_pane = null,
         [Description("« Lire les pages web »: after a confirmed search (or when the user names a site), open the result pages in a headless Edge, read and see them, and follow a few links, then answer from them. Needs web search, relay and an installed Edge or Chrome.")] bool? browse_pages = null,

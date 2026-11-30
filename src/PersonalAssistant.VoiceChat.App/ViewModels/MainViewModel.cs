@@ -327,27 +327,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // ---- Side bar: conversations, with Réglages, Voix reconnues and the tools in its bottom menu ----
 
     public const string ConversationsView = "conversations";
+    /// <summary>« Assistant »: who the assistant is (name, character, tu/vous, phrases), its voice, face and way of answering.</summary>
+    public const string AssistantView = "assistant";
     public const string SettingsView = "settings";
     public const string VoicesView = "voices";
     public const string ServerView = "server";
     public const string DiagnosticsView = "diagnostics";
     /// <summary>« Journal »: the app log inside the window.</summary>
     public const string LogView = "journal";
-    private static readonly string[] SideViews = [ConversationsView, SettingsView, VoicesView, ServerView, DiagnosticsView, LogView];
+    private static readonly string[] SideViews = [ConversationsView, AssistantView, SettingsView, VoicesView, ServerView, DiagnosticsView, LogView];
 
     /// <summary>What the side bar shows: conversations, Réglages, Voix reconnues, Serveur or Vérifications (remembered).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
+    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
         nameof(DiagnosticsActive), nameof(LogActive), nameof(SideViewTitle), nameof(ToolViewActive))]
     public partial string SideView { get; set; } = ConversationsView;
 
     /// <summary>The side bar is shown (clicking the active icon hides it; remembered).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
+    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
         nameof(DiagnosticsActive), nameof(LogActive), nameof(SideBarWidth), nameof(SideBarMinWidth), nameof(ToolViewActive))]
     public partial bool SideBarOpen { get; set; } = true;
 
     public bool ConversationsActive => SideBarOpen && SideView == ConversationsView;
+    public bool AssistantActive => SideBarOpen && SideView == AssistantView;
     public bool SettingsActive => SideBarOpen && SideView == SettingsView;
     public bool VoicesActive => SideBarOpen && SideView == VoicesView;
     public bool ServerActive => SideBarOpen && SideView == ServerView;
@@ -373,6 +376,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string SideViewTitle => SideView switch
     {
+        AssistantView => "Assistant",
         SettingsView => "Réglages",
         VoicesView => "Voix reconnues",
         ServerView => "Serveur",
@@ -420,7 +424,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // Opening « Journal » reads the file: the view must show something before the first « Rafraîchir ».
         if (value == LogView) RefreshLog();
         // Opening « Serveur » reads the settings again (settings.env may have changed through an agent).
-        if (value == ServerView && !HasServerEdits) RefreshServerSettings();
+        if (value is ServerView or AssistantView && !HasServerEdits) RefreshServerSettings();
     }
     partial void OnSideBarOpenChanged(bool value) => QueueSave();
 
@@ -1150,6 +1154,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>The settings of the « Serveur » view, grouped by <see cref="ServerSettingViewModel.Group"/>.</summary>
     public System.Collections.ObjectModel.ObservableCollection<ServerSettingViewModel> ServerSettings { get; } = [];
 
+    /// <summary>The « Assistant » view's own settings (same editor, same save): who it is, and what it says by itself.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<ServerSettingViewModel> AssistantIdentitySettings { get; } = [];
+    public System.Collections.ObjectModel.ObservableCollection<ServerSettingViewModel> AssistantPhraseSettings { get; } = [];
+
+    /// <summary>Every editable setting, whichever view shows it.</summary>
+    private IEnumerable<ServerSettingViewModel> AllServerSettings => ServerSettings.Concat(AssistantIdentitySettings).Concat(AssistantPhraseSettings);
+
     /// <summary>Why the last « Enregistrer » was refused (one problem per line), empty otherwise.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasServerSettingsErrors))]
     public partial string ServerSettingsErrors { get; private set; } = "";
@@ -1160,7 +1171,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public partial bool RestartNeeded { get; private set; }
 
     /// <summary>Some setting is edited and not saved (« Enregistrer » / « Annuler » are enabled).</summary>
-    public bool HasServerEdits => ServerSettings.Any(s => s.IsModified);
+    public bool HasServerEdits => AllServerSettings.Any(s => s.IsModified);
 
     public string ServerOverridesPath => _serverEditor.OverridesPath;
 
@@ -1169,9 +1180,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _loadingServerSettings = true;
         ServerSettings.Clear();
-        foreach (var s in _serverEditor.List()) ServerSettings.Add(new ServerSettingViewModel(s, this));
+        AssistantIdentitySettings.Clear();
+        AssistantPhraseSettings.Clear();
+        foreach (var s in _serverEditor.List())
+        {
+            var list = s.Info.Group switch
+            {
+                SettingsCatalog.AssistantIdentity => AssistantIdentitySettings,
+                SettingsCatalog.AssistantPhrases => AssistantPhraseSettings,
+                _ => ServerSettings,
+            };
+            list.Add(new ServerSettingViewModel(s, this));
+        }
         _loadingServerSettings = false;
-        RestartNeeded = ServerSettings.Any(s => s.PendingRestart);
+        RestartNeeded = AllServerSettings.Any(s => s.PendingRestart);
         OnPropertyChanged(nameof(HasServerEdits));
     }
 
@@ -1198,9 +1220,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         AppLog.Write($"server settings saved to {_serverEditor.OverridesPath}: {string.Join(", ", changes.Keys)}");
         // Edits still typed in the window and not part of this save stay as they are.
-        var typed = ServerSettings.Where(s => s.IsModified && !changes.ContainsKey(s.Key)).ToDictionary(s => s.Key, s => s.Value);
+        var typed = AllServerSettings.Where(s => s.IsModified && !changes.ContainsKey(s.Key)).ToDictionary(s => s.Key, s => s.Value);
         RefreshServerSettings();
-        foreach (var s in ServerSettings) if (typed.TryGetValue(s.Key, out var v)) s.Value = v;
+        foreach (var s in AllServerSettings) if (typed.TryGetValue(s.Key, out var v)) s.Value = v;
         Report("server_settings_saved", new { keys = changes.Keys.ToArray(), restart_needed = RestartNeeded });
         return [];
     }
@@ -1209,7 +1231,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SaveServerEdits()
     {
-        var changes = ServerSettings.Where(s => s.IsModified).ToDictionary(s => s.Key, s => (string?)s.Value);
+        var changes = AllServerSettings.Where(s => s.IsModified).ToDictionary(s => s.Key, s => (string?)s.Value);
         if (changes.Count > 0) SaveServerSettings(changes);
     }
 

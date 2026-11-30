@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Search;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Tests.Fakes;
 using Microsoft.Extensions.Time.Testing;
 using static PersonalAssistant.VoiceChat.Core.Tests.Fakes.Responses;
@@ -215,8 +216,7 @@ public class WebSearchPipelineTests
         await Run(fake, Ask(pending: Pending()));
         var s = Settings();
         var opener = "D'accord, je lance la recherche. ";
-        var identity = s.AssistantIdentityPrompt.Replace("{nom}", "Georges");
-        var system = $"{s.AnswerTextPrompt} {identity} {s.ContinuePrompt} {s.WebSearchPrompt} Nous sommes le mercredi 18 novembre 2026. " +
+        var system = $"{SpeakerPrompts.WithAssistant(s.AnswerTextPrompt, s)} {s.ContinuePrompt} {s.WebSearchPrompt} Nous sommes le mercredi 18 novembre 2026. " +
                      $"L'introduction déjà dite à voix haute est : « {opener} » Écris seulement la suite.";
         var toolResult = "Résultats de recherche pour « " + Query + " » :\n" +
                          "- Météo Montréal — Neige légère, -3 °C. [meteomedia.com]\n" +

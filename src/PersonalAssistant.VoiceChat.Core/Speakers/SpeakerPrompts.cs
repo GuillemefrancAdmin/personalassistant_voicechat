@@ -12,14 +12,18 @@ public static class SpeakerPrompts
         return clean.Length > SpeakerProfileStore.MaxNameLength ? clean[..SpeakerProfileStore.MaxNameLength].TrimEnd() : clean;
     }
 
-    /// <summary>The prompt with the assistant's name added (<c>ASSISTANT_IDENTITY_PROMPT</c>, {nom} = <c>ASSISTANT_NAME</c>).
-    /// An empty identity prompt leaves it unchanged.</summary>
-    public static string WithAssistantName(string system, AppSettings settings)
+    /// <summary>The prompt with who the assistant is added: its name (<c>ASSISTANT_IDENTITY_PROMPT</c>), its character
+    /// (<c>ASSISTANT_CHARACTER_PROMPT</c>), {nom} being <c>ASSISTANT_NAME</c> in both, and « tu » or « vous »
+    /// (<c>ASSISTANT_TUTOIEMENT</c>). An empty identity or character prompt adds nothing for it.</summary>
+    public static string WithAssistant(string system, AppSettings settings)
     {
-        var identity = settings.AssistantIdentityPrompt.Trim();
-        if (identity.Length == 0) return system;
         var name = Sanitize(settings.AssistantName);
-        return $"{system} {identity.Replace("{nom}", name.Length > 0 ? name : "Georges", StringComparison.OrdinalIgnoreCase)}";
+        if (name.Length == 0) name = "Georges";
+        var parts = new List<string> { system };
+        foreach (var text in new[] { settings.AssistantIdentityPrompt, settings.AssistantCharacterPrompt })
+            if (text.Trim() is { Length: > 0 } t) parts.Add(t.Replace("{nom}", name, StringComparison.OrdinalIgnoreCase));
+        parts.Add(settings.AssistantTutoiement ? DefaultPrompts.AddressTu : DefaultPrompts.AddressVous);
+        return string.Join(' ', parts);
     }
 
     /// <summary>The prompt with the greet text (the name is to be said) or the context text (the name is

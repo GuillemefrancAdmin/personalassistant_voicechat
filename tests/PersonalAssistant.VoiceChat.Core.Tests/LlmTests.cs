@@ -779,7 +779,7 @@ public class AnswerPipelineTests
     public async Task Expressive_prompt_only_when_requested_in_answer_mode()
     {
         var h = new FakeHandler((req, _) => Task.FromResult(req.IsStream ? Stream(new ScriptedStream(Sse(["x"]))) : Completion("Q ?")));
-        var p = Pipeline(h, Settings(v => { v["EXPRESSIVE_PROMPT"] = "EXPRESSIF"; v["ASSISTANT_IDENTITY_PROMPT"] = ""; }));
+        var p = Pipeline(h, Settings(v => v["EXPRESSIVE_PROMPT"] = "EXPRESSIF"));
 
         await Run(p, new AnswerRequest(Wav, PipelineMode.Answer, Expressive: true));
         Assert.EndsWith(" EXPRESSIF", h.Requests.Last(r => r.IsStream).System);
@@ -797,11 +797,11 @@ public class AnswerPipelineTests
         var h = new FakeHandler((req, _) => Task.FromResult(
             !req.IsStream ? PlainText(HttpStatusCode.InternalServerError, "x")
             : Stream(new ScriptedStream(Sse(["x."])))));
-        await Run(Pipeline(h, Settings(v => { v["EXPRESSIVE_PROMPT"] = "EXPRESSIF"; v["ASSISTANT_IDENTITY_PROMPT"] = ""; })), new AnswerRequest(Wav, PipelineMode.Answer, Expressive: true));
+        await Run(Pipeline(h, Settings(v => v["EXPRESSIVE_PROMPT"] = "EXPRESSIF")), new AnswerRequest(Wav, PipelineMode.Answer, Expressive: true));
         Assert.Contains("aloud. EXPRESSIF", h.Requests.Single(r => r.IsStream).Body);
 
         var r2 = RelayHandler(Sse(["Avec plaisir."]), _ => Stream(new ScriptedStream(Sse(["Oui."]))));
-        await Run(Pipeline(r2, Settings(v => { v["EXPRESSIVE_PROMPT"] = "EXPRESSIF"; v["ASSISTANT_IDENTITY_PROMPT"] = ""; })), new AnswerRequest(Wav, PipelineMode.Answer, Expressive: true, Relay: true));
+        await Run(Pipeline(r2, Settings(v => v["EXPRESSIVE_PROMPT"] = "EXPRESSIF")), new AnswerRequest(Wav, PipelineMode.Answer, Expressive: true, Relay: true));
         Assert.Contains("EXPRESSIF The first sentence of your answer", r2.Requests.Single(r => r.Model == "big").System);
         Assert.EndsWith(" EXPRESSIF", r2.Requests.Single(r => r.IsStream && r.Model == "gemma").System);
     }
