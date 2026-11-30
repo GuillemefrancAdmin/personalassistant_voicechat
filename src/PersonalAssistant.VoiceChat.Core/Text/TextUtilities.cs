@@ -251,6 +251,53 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
             && words.All(w => Interjections.Contains(w) || _saidWords.Contains(w));
         return echo ? text[(stop + 1)..] : WithoutLeadingInterjection(_echoHead);
     }
+    // Restatement check: a whole sentence anywhere in the continuation that says the opening again in other words
+    // (« Je m'appelle Georges. » after « Je m'appelle Georges, pour que tu saches. », seen 2026-11-30 with the serial relay).
+    private readonly bool _checkRestated = Normalize(alreadySaid ?? "").Length > 0;
+    private string _sentence = "";
+
+    /// <summary>A sentence of at least this many words is a restatement when <see cref="RestatedShare"/> of its words
+    /// are words of the opening.</summary>
+    public const int MinRestatedWords = 3;
+
+    /// <summary>The share of a sentence's words found in the opening that makes it a restatement.</summary>
+    public const double RestatedShare = 0.75;
+
+    /// <summary>Inline tags (« [sigh] », « [FIN] ») are not words of the sentence.</summary>
+    private static readonly System.Text.RegularExpressions.Regex Tag = new(@"\[[^\]]*\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>True when the sentence mostly says again what the opening said.</summary>
+    internal bool IsRestatement(string sentence)
+    {
+        var words = Normalize(Tag.Replace(sentence, " ")).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length < MinRestatedWords) return false;
+        return words.Count(_saidWords.Contains) >= RestatedShare * words.Length;
+    }
+
+    /// <summary>Holds the continuation back sentence by sentence and drops each sentence that restates the opening.
+    /// Returns the sentences to pass on (possibly empty).</summary>
+    private string Restated(string delta, bool end)
+    {
+        if (!_checkRestated) return delta;
+        _sentence += delta;
+        var output = new System.Text.StringBuilder();
+        var start = 0;
+        for (var i = 0; i < _sentence.Length - 1; i++)
+        {
+            if (_sentence[i] is not ('.' or '!' or '?' or '…') || !char.IsWhiteSpace(_sentence[i + 1])) continue;
+            var sentence = _sentence[start..(i + 1)];
+            if (!IsRestatement(sentence)) output.Append(sentence);
+            start = i + 1;
+        }
+        _sentence = _sentence[start..];
+        if (end)
+        {
+            if (!IsRestatement(_sentence)) output.Append(_sentence);
+            _sentence = "";
+        }
+        return output.ToString();
+    }
+
     private readonly ThinkFilter _think = new();
 
     /// <summary>Characters of reasoning held back so far: the pipeline stops reading past a limit.</summary>
@@ -310,6 +357,8 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
         if (string.IsNullOrEmpty(delta)) return "";
         delta = Echo(delta, end: false);
         if (string.IsNullOrEmpty(delta)) return "";
+        delta = Restated(delta, end: false);
+        if (delta.Length == 0) return "";
         _pending = (_pending + delta).Replace(EndMarker, "");
         var keep = 0;
         for (var k = EndMarker.Length - 1; k > 0; k--)
@@ -346,16 +395,20 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
 
     private string FlushVisible()
     {
+        var late = "";
         if (!_decided)
         {
             var rest = Dedupe("", end: true) ?? "";
-            if (rest.Length > 0) _pending += Echo(rest, end: true) ?? "";
+            if (rest.Length > 0) late += Echo(rest, end: true) ?? "";
         }
-        if (!_echoDecided) _pending += Echo("", end: true) ?? "";
-        var tail = _pending.Replace(EndMarker, "").Trim();
+        if (!_echoDecided) late += Echo("", end: true) ?? "";
+        // What Dedupe and Echo let through at the end, then the sentence still held, go through the restatement check.
+        _pending += Restated(late, end: true);
+        // Only the end is trimmed: the sentence held back by the restatement check keeps the space before it.
+        var tail = _pending.Replace(EndMarker, "").TrimEnd();
         if (_first) tail = TrimLead(tail);
         _pending = "";
-        if (tail.Length == 0 || EndMarker.StartsWith(tail, StringComparison.Ordinal)) return "";
+        if (tail.Trim().Length == 0 || EndMarker.StartsWith(tail.Trim(), StringComparison.Ordinal)) return "";
         var output = (_first ? _sep : "") + tail;
         _first = false;
         Continued = true;

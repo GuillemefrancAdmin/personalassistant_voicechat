@@ -139,6 +139,36 @@ public class ContinuationFilterTests
         Assert.Contains("do not react again", PersonalAssistant.VoiceChat.Core.Configuration.DefaultPrompts.Continue);
     }
 
+    [Fact]
+    public void A_sentence_restating_the_opening_is_dropped_wherever_it_comes()
+    {
+        // Seen 2026-11-30 with the serial relay (Qualité): the continuation said the opening again in other words.
+        Assert.Equal("", Run(new ContinuationFilter(alreadySaid: "Je m'appelle Georges, pour que tu saches. "), "Je m'appelle Georges."));
+        Assert.Equal(" [sigh] Je crois qu'il y a un petit malentendu.",
+            Run(new ContinuationFilter(alreadySaid: "Je suis là pour t'aider avec toutes tes questions. "),
+                "[sigh] Je crois qu'il y", " a un petit malentendu.", " Je suis là pour répondre", " à tes questions."));
+        // In the middle: the sentences around it stay, with one space between them.
+        Assert.Equal(" Ils le font quand ils sont contents. Ou pour se calmer.",
+            Run(new ContinuationFilter(alreadySaid: "Les chats ronronnent pour plusieurs raisons."),
+                "Ils le font quand ils sont contents. Les chats ronronnent pour diverses raisons. Ou pour se calmer."));
+        // Streamed one character at a time.
+        Assert.Equal(" C'est un nom que j'aime bien.",
+            Run(new ContinuationFilter(alreadySaid: "Je m'appelle Georges."), [.. "Je m'appelle bien Georges. C'est un nom que j'aime bien.".Select(c => c.ToString())]));
+    }
+
+    [Fact]
+    public void A_sentence_with_new_content_or_too_short_is_kept()
+    {
+        var said = "Les chats ronronnent pour plusieurs raisons.";
+        Assert.Equal(" Les chats ronronnent surtout quand ils sont contents.",
+            Run(new ContinuationFilter(alreadySaid: said), "Les chats ronronnent surtout quand ils sont contents."));
+        Assert.Equal(" Les chats ? Oui.", Run(new ContinuationFilter(alreadySaid: said), "Les chats ? Oui.")); // under three words each
+        Assert.Equal(" Elle fait 3.5 kilos.", Run(new ContinuationFilter(alreadySaid: said), "Elle fait 3.5 kilos.")); // no sentence end inside a number
+        // Nothing said before: no check, and nothing is held back.
+        var f = new ContinuationFilter();
+        Assert.Equal(" Les chats ronronnent.", f.Push("Les chats ronronnent."));
+    }
+
     private static string Run(ContinuationFilter f, params string[] deltas) =>
         string.Concat(deltas.Select(f.Push)) + f.Flush();
 
