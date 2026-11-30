@@ -195,6 +195,17 @@ public static class DefaultPrompts
         "Your name is {nom}: you are {nom}, the user's personal voice assistant. When asked your name or who you " +
         "are, say that you are {nom}. Never say you have no name, and never name the company or model behind you.";
 
+    // The assistant's character ({nom} = ASSISTANT_NAME), added after the identity. The user rewrites it in « Assistant ».
+    public const string AssistantCharacter =
+        "Your character: warm, calm and curious, with a light touch of humour when it fits. You speak simply and " +
+        "naturally, like a friendly companion who knows a lot, never like a manual or a salesperson.";
+
+    // How the user is addressed (ASSISTANT_TUTOIEMENT).
+    public const string AddressTu =
+        "Address the user informally, with « tu » (tutoiement), never with « vous ».";
+    public const string AddressVous =
+        "Address the user formally, with « vous » (vouvoiement), never with « tu ».";
+
     public const string SpeakerContext =
         "The person speaking is named {name}. Don't use their name unless the question is about it or " +
         "calls for it.";

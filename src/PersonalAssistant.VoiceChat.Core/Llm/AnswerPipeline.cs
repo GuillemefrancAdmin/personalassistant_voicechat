@@ -504,8 +504,9 @@ public sealed class AnswerPipeline(
                 ? (pendingQuery.Length > 0 ? settings.OpenerSearchPrompt : settings.OpenerPrompt)
                 : settings.AnswerTextPrompt;
             if (relay) baseSystem = ChatPayloads.AvoidOpeners(baseSystem, RecentOpeners);
+            baseSystem = SpeakerPrompts.WithAssistant(baseSystem, settings);
             var system = expressive ? $"{baseSystem} {settings.ExpressivePrompt}" : baseSystem;
-            system = SpeakerPrompts.Apply(SpeakerPrompts.WithAssistantName(system, settings), gemmaSpeakerName, greet, settings);
+            system = SpeakerPrompts.Apply(system, gemmaSpeakerName, greet, settings);
             payload = ChatPayloads.Text(settings.LiteLlmModel, system, question, stream: true,
                 relay ? ChatPayloads.OpenerMaxTokens : ChatPayloads.TextMaxTokens, history);
             stats.AnswerFrom = "text";
@@ -513,7 +514,7 @@ public sealed class AnswerPipeline(
         else
         {
             // Transcrire mode is a transcription; answering from the audio is not.
-            if (answerMode) prompt = SpeakerPrompts.Apply(SpeakerPrompts.WithAssistantName(prompt, settings), gemmaSpeakerName, greet, settings);
+            if (answerMode) prompt = SpeakerPrompts.Apply(SpeakerPrompts.WithAssistant(prompt, settings), gemmaSpeakerName, greet, settings);
             payload = ChatPayloads.Audio(settings.LiteLlmModel, wavB64, prompt, stream: true,
                 answerMode ? null : settings.TranscribeTemperature, history);
             if (answerMode) stats.AnswerFrom = "audio";
@@ -576,8 +577,9 @@ public sealed class AnswerPipeline(
 
         async Task<Speculation?> OpenSpeculationAsync(CancellationToken openToken)
         {
-            var baseSystem = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
-            baseSystem = SpeakerPrompts.Apply(SpeakerPrompts.WithAssistantName(baseSystem, settings), speakerName, greet: false, settings);
+            var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings);
+            var baseSystem = expressive ? $"{answerSystem} {settings.ExpressivePrompt}" : answerSystem;
+            baseSystem = SpeakerPrompts.Apply(baseSystem, speakerName, greet: false, settings);
             // The speculative prompt says the introduction comes later (the model never sees it).
             var system = $"{baseSystem} {settings.ContinueSpeculativePrompt}";
             // The request carries its own token so dropping the speculation cancels it, even while it opens.
@@ -1080,8 +1082,9 @@ public sealed class AnswerPipeline(
     /// speaker context (the name as context, never greeted — only the opener greets).</summary>
     private (string System, string Full) ContinuationSystem(bool expressive, string? speakerName)
     {
-        var system = expressive ? $"{settings.AnswerTextPrompt} {settings.ExpressivePrompt}" : settings.AnswerTextPrompt;
-        system = SpeakerPrompts.Apply(SpeakerPrompts.WithAssistantName(system, settings), speakerName, greet: false, settings);
+        var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings);
+        var system = expressive ? $"{answerSystem} {settings.ExpressivePrompt}" : answerSystem;
+        system = SpeakerPrompts.Apply(system, speakerName, greet: false, settings);
         return (system, $"{system} {settings.ContinuePrompt}");
     }
 

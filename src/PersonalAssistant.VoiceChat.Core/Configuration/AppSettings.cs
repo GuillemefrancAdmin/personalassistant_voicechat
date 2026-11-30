@@ -89,6 +89,10 @@ public sealed record AppSettings
     public string SpeakerContextPrompt { get; init; } = DefaultPrompts.SpeakerContext;
     /// <summary>Tells the models the assistant's name; {nom} becomes <see cref="AssistantName"/>.</summary>
     public string AssistantIdentityPrompt { get; init; } = DefaultPrompts.AssistantIdentity;
+    /// <summary>The assistant's character, added to every answer prompt; {nom} becomes <see cref="AssistantName"/>. Empty: none.</summary>
+    public string AssistantCharacterPrompt { get; init; } = DefaultPrompts.AssistantCharacter;
+    /// <summary>The answers say « tu » to the user (true, the default) or « vous ».</summary>
+    public bool AssistantTutoiement { get; init; } = true;
     public const string DefaultSpeakerModel = @"models\speaker\wespeaker_en_voxceleb_resnet34_LM.onnx";
 
     /// <summary>« Commandes vocales »: the Vosk French model folder (relative paths start at the folder holding .env).</summary>
@@ -345,6 +349,10 @@ public sealed record AppSettings
             WelcomeText = Str("WELCOME_TEXT", d.WelcomeText),
             SpeakerContextPrompt = Str("SPEAKER_CONTEXT_PROMPT", d.SpeakerContextPrompt),
             AssistantIdentityPrompt = Str("ASSISTANT_IDENTITY_PROMPT", d.AssistantIdentityPrompt),
+            AssistantCharacterPrompt = Str("ASSISTANT_CHARACTER_PROMPT", d.AssistantCharacterPrompt),
+            AssistantTutoiement = values.TryGetValue("ASSISTANT_TUTOIEMENT", out var tutoie)
+                ? tutoie.Trim().ToLowerInvariant() is not ("0" or "false" or "no" or "off" or "")
+                : d.AssistantTutoiement,
             VoicesUrl = Str("VOICE_STUDIO_VOICES_URL", d.VoicesUrl).Trim().Length > 0 ? Url("VOICE_STUDIO_VOICES_URL", d.VoicesUrl) : "",
             VoicesApiKey = Str("VOICE_STUDIO_VOICES_API_KEY", d.VoicesApiKey).Trim(),
             VoiceStudioModel = Str("VOICE_STUDIO_MODEL", d.VoiceStudioModel).Trim() is { Length: > 0 } vm ? vm : d.VoiceStudioModel,

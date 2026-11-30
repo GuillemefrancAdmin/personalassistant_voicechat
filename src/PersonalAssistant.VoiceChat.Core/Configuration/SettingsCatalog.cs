@@ -40,6 +40,13 @@ public static class SettingsCatalog
     public const string Recognition = "Reconnaissance";
     public const string Control = "Contrôle IA";
     public const string Prompts = "Prompts et phrases";
+    /// <summary>Shown in the « Assistant » view, not in « Serveur »: who the assistant is.</summary>
+    public const string AssistantIdentity = "Identité";
+    /// <summary>Shown in the « Assistant » view, not in « Serveur »: what it says by itself.</summary>
+    public const string AssistantPhrases = "Phrases";
+
+    /// <summary>The groups the « Assistant » view shows (and « Serveur » leaves out).</summary>
+    public static bool IsAssistantGroup(string group) => group is AssistantIdentity or AssistantPhrases;
 
     private static string N(double? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "";
     private static string N(int? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -74,7 +81,10 @@ public static class SettingsCatalog
         new("VAD_PAUSE_NORMAL_MS", Listening, "Pause ambiguë, Rapide (ms)", SettingKind.Number, s => N(s.VadPauseNormalMs)),
         new("VAD_PAUSE_EQUILIBRE_MS", Listening, "Pause en fin de phrase, Équilibré (ms)", SettingKind.Number, s => N(s.VadPauseEquilibreMs)),
 
-        new("ASSISTANT_NAME", Answer, "Prénom de l'assistant", SettingKind.Text, s => s.AssistantName),
+        new("ASSISTANT_NAME", AssistantIdentity, "Prénom", SettingKind.Text, s => s.AssistantName),
+        new("ASSISTANT_CHARACTER_PROMPT", AssistantIdentity, "Caractère", SettingKind.Prompt, s => s.AssistantCharacterPrompt),
+        new("ASSISTANT_TUTOIEMENT", AssistantIdentity, "Tutoyer (décoché : vouvoyer)", SettingKind.Bool, s => B(s.AssistantTutoiement)),
+        new("ASSISTANT_IDENTITY_PROMPT", AssistantIdentity, "Ce que le modèle sait de son nom", SettingKind.Prompt, s => s.AssistantIdentityPrompt),
         new("RELAY_MAX_WORDS", Answer, "Mots au plus dans l'introduction de recherche", SettingKind.Number, s => N(s.RelayMaxWords)),
         new("RELAY_FAST_MS", Answer, "Modèle avancé jugé rapide sous (ms)", SettingKind.Number, s => N(s.RelayFastMs)),
         new("CONVERSATION_MAX_CHARS", Answer, "Caractères de conversation envoyés au plus", SettingKind.Number, s => N(s.ConversationMaxChars)),
@@ -110,13 +120,12 @@ public static class SettingsCatalog
         new("OPENER_SEARCH_PROMPT", Prompts, "Introduction d'une recherche proposée", SettingKind.Prompt, s => s.OpenerSearchPrompt),
         new("SEARCH_DECIDE_PROMPT", Prompts, "Décider s'il faut chercher", SettingKind.Prompt, s => s.SearchDecidePrompt),
         new("SEARCH_REPLY_PROMPT", Prompts, "Comprendre « oui / non »", SettingKind.Prompt, s => s.SearchReplyPrompt),
-        new("STARTUP_GREETING_TEXT", Prompts, "Phrases d'accueil au démarrage", SettingKind.Prompt, s => s.StartupGreetingText),
-        new("WELCOME_TEXT", Prompts, "Bienvenue quand une voix est reconnue", SettingKind.Prompt, s => s.WelcomeText),
+        new("STARTUP_GREETING_TEXT", AssistantPhrases, "Phrases d'accueil au démarrage", SettingKind.Prompt, s => s.StartupGreetingText),
+        new("WELCOME_TEXT", AssistantPhrases, "Bienvenue quand une voix est reconnue", SettingKind.Prompt, s => s.WelcomeText),
         new("REGISTRATION_REPLY_PROMPT", Prompts, "Comprendre les réponses d'inscription", SettingKind.Prompt, s => s.RegistrationReplyPrompt),
         new("REGISTRATION_NAME_PROMPT", Prompts, "Trouver le prénom dit", SettingKind.Prompt, s => s.RegistrationNamePrompt),
         new("WEB_SEARCH_PROMPT", Prompts, "Réponse avec les résultats", SettingKind.Prompt, s => s.WebSearchPrompt),
         new("SPEAKER_GREET_PROMPT", Prompts, "Saluer la personne reconnue", SettingKind.Prompt, s => s.SpeakerGreetPrompt),
-        new("ASSISTANT_IDENTITY_PROMPT", Prompts, "Nom de l'assistant pour le modèle", SettingKind.Prompt, s => s.AssistantIdentityPrompt),
         new("SPEAKER_CONTEXT_PROMPT", Prompts, "Nommer la personne reconnue", SettingKind.Prompt, s => s.SpeakerContextPrompt),
         new("SEARCH_ACCEPTED_TEXT", Prompts, "Dit quand la recherche est acceptée", SettingKind.Prompt, s => s.SearchAcceptedText),
         new("SEARCH_DECLINED_TEXT", Prompts, "Dit quand elle est refusée", SettingKind.Prompt, s => s.SearchDeclinedText),

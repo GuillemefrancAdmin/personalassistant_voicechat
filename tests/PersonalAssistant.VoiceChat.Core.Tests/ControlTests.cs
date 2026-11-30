@@ -1334,7 +1334,7 @@ public sealed class ControlServerTests : IAsyncLifetime
     public async Task Set_options_opens_the_new_side_bar_views()
     {
         await using var client = await Connect();
-        foreach (var view in new[] { "diagnostics", "journal" })
+        foreach (var view in new[] { "diagnostics", "journal", "assistant", " Assistant " })
         {
             var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["side_view"] = view });
             Assert.NotEqual(true, r.IsError);
@@ -1342,6 +1342,7 @@ public sealed class ControlServerTests : IAsyncLifetime
         var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["side_view"] = "checks" });
         Assert.Equal(true, bad.IsError);
         Assert.Contains("diagnostics", Text(bad));
+        Assert.Contains("assistant", Text(bad));
     }
 
     [Fact]

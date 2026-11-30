@@ -98,6 +98,8 @@ public static class SettingsHelp
         ["SEARCH_REPLY_PROMPT"] = "Consigne pour comprendre ta réponse à une recherche proposée : oui, non, ou une autre question.",
         ["WEB_SEARCH_PROMPT"] = "Consigne pour répondre à partir des résultats de recherche et des pages lues.",
         ["SPEAKER_GREET_PROMPT"] = "Consigne pour saluer par son prénom la personne reconnue, en début de conversation ou quand elle change.",
+        ["ASSISTANT_CHARACTER_PROMPT"] = "Le caractère de l'assistant, ajouté à chaque réponse : sa personnalité, son ton, sa façon de parler (chaleureux, sérieux, drôle, bref…). Écris-le comme une consigne, en français ou en anglais ; {nom} devient son prénom. Vide : aucun caractère imposé.",
+        ["ASSISTANT_TUTOIEMENT"] = "Coché : l'assistant te tutoie (« tu »), comme dans ses phrases d'accueil. Décoché : il te vouvoie (« vous »). Défaut : coché.",
         ["ASSISTANT_IDENTITY_PROMPT"] = "Consigne ajoutée à chaque réponse pour que le modèle sache comment il s'appelle (« Quel est ton nom ? » → « Je m'appelle Georges »). {nom} devient le prénom de l'assistant (ASSISTANT_NAME). Vide : aucune consigne.",
         ["SPEAKER_CONTEXT_PROMPT"] = "Consigne qui dit au modèle qui parle (la personne reconnue), sans la saluer.",
         ["SEARCH_ACCEPTED_TEXT"] = "Phrase dite quand tu acceptes la recherche proposée. Défaut : « D'accord, je lance la recherche. »",

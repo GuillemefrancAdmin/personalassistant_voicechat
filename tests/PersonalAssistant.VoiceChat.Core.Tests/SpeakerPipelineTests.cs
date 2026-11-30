@@ -433,4 +433,30 @@ public class SpeakerPipelineTests
         await Run(none, Ask(), null, Settings(v => v["ASSISTANT_IDENTITY_PROMPT"] = " "));
         Assert.DoesNotContain("Your name is", none.Gemma.Single().System);
     }
+
+    [Fact]
+    public async Task The_character_and_tu_or_vous_reach_the_opener_and_the_continuation()
+    {
+        var tu = new Router();
+        await Run(tu, Ask(relay: true), null, Settings(v => v["ASSISTANT_CHARACTER_PROMPT"] = "Tu es {nom}, un pirate jovial."));
+        foreach (var system in new[] { tu.Gemma.Single().System, tu.Relay.Single().System })
+        {
+            Assert.Contains("Tu es Georges, un pirate jovial.", system);
+            Assert.Contains(DefaultPrompts.AddressTu, system);
+        }
+
+        var vous = new Router();
+        await Run(vous, Ask(), null, Settings(v => { v["ASSISTANT_TUTOIEMENT"] = "false"; v["ASSISTANT_CHARACTER_PROMPT"] = ""; }));
+        var gemma = vous.Gemma.Single().System;
+        Assert.Contains(DefaultPrompts.AddressVous, gemma);
+        Assert.DoesNotContain(DefaultPrompts.AddressTu, gemma);
+        Assert.DoesNotContain(DefaultPrompts.AssistantCharacter, gemma);
+
+        var d = AppSettings.FromValues(new Dictionary<string, string>());
+        Assert.True(d.AssistantTutoiement);
+        Assert.Equal(DefaultPrompts.AssistantCharacter, d.AssistantCharacterPrompt);
+        Assert.True(SettingsCatalog.IsAssistantGroup(SettingsCatalog.Find("ASSISTANT_NAME")!.Group));
+        Assert.True(SettingsCatalog.IsAssistantGroup(SettingsCatalog.Find("WELCOME_TEXT")!.Group));
+        Assert.False(SettingsCatalog.IsAssistantGroup(SettingsCatalog.Find("LITELLM_MODEL")!.Group));
+    }
 }

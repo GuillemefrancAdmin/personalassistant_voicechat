@@ -72,7 +72,14 @@ The small model lacks some natural forms (« arrête », « répète », « rév
 
 On the left, one side bar, laid out like ChatGPT's. At the top, **＋ Nouvelle conversation**, then the saved conversations grouped by when they were last used (« Aujourd'hui », « Hier », « 7 derniers jours », « 30 derniers jours », « Plus ancien »): each shows its first question (cut at 60 characters), with when it was last used and its number of exchanges in its tooltip; the current one is highlighted, and ✕ (on hover) deletes it. At the bottom, a menu opens the other views in the same side bar, with ← to come back to the conversations (clicking the menu item already shown does the same):
 
-- **Réglages**: every option described below, in sections (Écoute, Réponse, Voix, Web, Apparence, and Conversations with **Tout supprimer**). The mode (Transcrire / Répondre; the app starts in Répondre) is chosen at the top centre of the middle pane, always in view.
+- **Assistant**: everything about the assistant itself, in one place.
+  - **Identité**: first name (`ASSISTANT_NAME`), character (`ASSISTANT_CHARACTER_PROMPT`), **Tutoyer** (`ASSISTANT_TUTOIEMENT`, « tu » by default, unchecked: « vous ») and what the models are told about their name (`ASSISTANT_IDENTITY_PROMPT`).
+  - **Phrases**: **Saluer au démarrage**, the greeting phrases and the welcome phrases.
+  - **Voix**: read aloud, the voice, Accusé de réception, expressions, Découpage.
+  - **Visage**: the animated face and its model.
+  - **Façon de répondre**: relay, Réactivité.
+  Identité and Phrases are `.env` settings shared by the computer, saved with **Enregistrer** and applied after a restart, like **Serveur**, which no longer lists them. The other sections belong to the active profile and apply at once. `set_options side_view: "assistant"` opens it.
+- **Réglages**: the other options, in sections (Écoute, Réponse, Web, Apparence, and Conversations with **Tout supprimer**). The mode (Transcrire / Répondre; the app starts in Répondre) is chosen at the top centre of the middle pane, always in view.
 - **Voix reconnues**: the voice profiles used to recognise who is speaking.
 - **Outils**, folded by default: **Serveur**, **Vérifications** and **Journal**.
 
@@ -243,7 +250,9 @@ A line is red when it failed, and says why: a missing file names the path looked
 | `WEB_SEARCH_PROMPT` | Search-results prompt | Added to the relay model's prompt, with today's date, when it answers from a confirmed search: only facts found in the results, and says plainly what they don't contain (showtimes, prices…) |
 | `OPENER_SEARCH_PROMPT` | Search-confirmation opening | Says the information is not at hand and asks whether to search the web |
 | `SEARCH_DECIDE_PROMPT` | Search-decision prompt | Gemma replies `NON` or a search query (current information, or a specific product, brand, local business, place or person; never for a remark); `{date}` is replaced by today's date |
-| `ASSISTANT_NAME` | `Georges` | The assistant's first name, said in the greeting at launch |
+| `ASSISTANT_NAME` | `Georges` | The assistant's first name, said in the greeting at launch and given to the models (**Assistant** view) |
+| `ASSISTANT_CHARACTER_PROMPT` | warm, calm, curious, light humour | The assistant's character, added to every answer prompt (`{nom}` = `ASSISTANT_NAME`); empty: none (**Assistant** view) |
+| `ASSISTANT_TUTOIEMENT` | `true` | The answers say « tu » to the user; `false`: « vous » (**Assistant** view) |
 | `STARTUP_GREETING_TEXT` | six phrases | What the assistant says at launch: several phrases separated by `|` (one is chosen, never the same twice in a row); `{bonjour}` becomes « Bonjour » or « Bonsoir », `{nom}` the assistant's name. Editable in the **Serveur** view (applies at the next start) |
 | `WELCOME_TEXT` | five phrases | What the assistant says when it recognises a voice, before that person's answer (once, until another person speaks or the app restarts): phrases separated by `|`, `{prenom}` the person's first name, `{bonjour}` and `{nom}` as above |
 | `REGISTRATION_REPLY_PROMPT` | Registration reply prompt | Gemma classifies a spoken reply during voice registration as `OUI`, `NON`, `JAMAIS` (do not ask again), `ANNULER` or `AUTRE` (a question or anything else) |
