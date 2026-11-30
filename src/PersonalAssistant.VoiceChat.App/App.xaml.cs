@@ -160,7 +160,9 @@ public partial class App : Application
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, greet ? $"{RestartArgument} {GreetArgument}" : RestartArgument)
             {
                 UseShellExecute = false,
-                WorkingDirectory = AppContext.BaseDirectory,
+                // The folder this copy read its .env from: started in the app folder, a copy run from elsewhere (dotnet run,
+                // a build folder) found no .env, failed every request with 401 and could not speak its greeting.
+                WorkingDirectory = SettingsDirectory(),
             });
         }
         catch (Exception ex)
