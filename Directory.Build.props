@@ -5,6 +5,6 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- The app version, shown in the window and in get_state; the installer is named after it. -->
-    <Version>0.1.27</Version>
+    <Version>0.1.29</Version>
   </PropertyGroup>
 </Project>

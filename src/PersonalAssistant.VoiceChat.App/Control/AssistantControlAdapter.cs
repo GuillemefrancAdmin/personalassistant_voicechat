@@ -3,6 +3,7 @@ using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Llm;
 
@@ -76,6 +77,10 @@ public sealed class AssistantControlAdapter : IAssistantController
             throw new ControlException($"chunking \"{chunking}\" is not valid: use one of {string.Join(", ", TtsChunking.All.Select(c => c.Id))}.");
         if (o.Reactivity is { } reactivity && !Reactif.IsKnown(reactivity))
             throw new ControlException($"reactivity \"{reactivity}\" is not valid: use one of {string.Join(", ", Reactif.All.Select(c => c.Id))}.");
+        if (o.VoiceDisplay is { } style && !VoiceDisplays.IsKnown(style))
+            throw new ControlException($"voice_display \"{style}\" is not valid: use one of {string.Join(", ", VoiceDisplays.Ids)}.");
+        if (o.VoiceDisplayColor is { } color && !VoiceDisplayColors.IsKnown(color))
+            throw new ControlException($"voice_display_color \"{color}\" is not valid: use one of {string.Join(", ", VoiceDisplayColors.Ids)}.");
         if (o.VoicesUrl is { } voicesUrl && AppSettings.NormalizeUrl(voicesUrl) is null)
             throw new ControlException($"voices_url \"{voicesUrl}\" is not valid: use an absolute http(s) address such as http://localaitools:3900.");
         VoiceOption? voice = null;
@@ -116,7 +121,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (voice is not null) _vm.Voice = voice.Id;
         if (o.Live is { } live) _vm.LiveEnabled = live;
         if (o.HandsFree is { } hf) _vm.HandsFree = hf;
-        if (o.Face is { } face) _vm.FaceEnabled = face;
+        if (o.Face is { } face) _vm.FaceEnabled = face; // true: the head, false: the waveform
+        if (o.VoiceDisplay is { } style) _vm.VoiceDisplay = VoiceDisplays.Parse(style)!; // an explicit style wins over face
+        if (o.VoiceDisplayColor is { } color) _vm.VoiceDisplayColor = VoiceDisplayColors.Parse(color)!;
         if (o.Listening is { } listening) _vm.Listening = listening;
         if (o.SideView is { } view)
         {
@@ -495,6 +502,10 @@ public sealed class AssistantControlAdapter : IAssistantController
         Live = _vm.LiveEnabled,
         HandsFree = _vm.HandsFree,
         Face = _vm.FaceEnabled,
+        VoiceDisplay = _vm.VoiceDisplay,
+        VoiceDisplayOptions = VoiceDisplays.Ids,
+        VoiceDisplayColor = _vm.VoiceDisplayColor,
+        VoiceDisplayColorOptions = VoiceDisplayColors.Ids,
         Listening = _vm.VadState switch { VadState.Speech => "speech", VadState.Listening => "listening", _ => "off" },
         Recording = _vm.IsRecording,
         Generating = _vm.IsProcessing,

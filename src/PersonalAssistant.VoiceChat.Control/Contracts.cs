@@ -224,8 +224,14 @@ public sealed record ControlState
     public IReadOnlyList<ControlVoice> Voices { get; init; } = [];
     public bool Live { get; init; }
     public bool HandsFree { get; init; }
-    /// <summary>The animated face is shown in the record card.</summary>
+    /// <summary>The animated face is shown in the record card: true exactly when <see cref="VoiceDisplay"/> is "face".</summary>
     public bool Face { get; init; }
+    /// <summary>« Affichage de la voix »: "face", "eye", "orb", "ring" or "waveform" (the active person's).</summary>
+    public string VoiceDisplay { get; init; } = "face";
+    public IReadOnlyList<string> VoiceDisplayOptions { get; init; } = [];
+    /// <summary>The colour of "eye", "orb" and "ring": "auto", "red", "amber", "blue", "violet" or "green".</summary>
+    public string VoiceDisplayColor { get; init; } = "auto";
+    public IReadOnlyList<string> VoiceDisplayColorOptions { get; init; } = [];
     /// <summary>"off", "listening" (no speech) or "speech".</summary>
     public required string Listening { get; init; }
     public bool Recording { get; init; }
@@ -337,8 +343,13 @@ public sealed record ControlOptions
     public string? Voice { get; init; }
     public bool? Live { get; init; }
     public bool? HandsFree { get; init; }
-    /// <summary>Show (true) or hide (false) the animated face.</summary>
+    /// <summary>Show (true) or hide (false) the animated face: true chooses the "face" style, false the "waveform". A
+    /// <see cref="VoiceDisplay"/> given with it wins.</summary>
     public bool? Face { get; init; }
+    /// <summary>« Affichage de la voix »: "face", "eye", "orb", "ring" or "waveform" (checked by the tool and the adapter).</summary>
+    public string? VoiceDisplay { get; init; }
+    /// <summary>The colour of "eye", "orb" and "ring": "auto", "red", "amber", "blue", "violet" or "green".</summary>
+    public string? VoiceDisplayColor { get; init; }
     /// <summary>Start (true) or stop (false) hands-free listening.</summary>
     public bool? Listening { get; init; }
     /// <summary>"female", "male", or the path of a .vrm / .glb file.</summary>

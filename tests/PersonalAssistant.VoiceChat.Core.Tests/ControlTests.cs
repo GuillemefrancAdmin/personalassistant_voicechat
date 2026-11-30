@@ -7,6 +7,7 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Diagnostics;
+using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Llm;
 
 namespace PersonalAssistant.VoiceChat.Core.Tests;
@@ -20,6 +21,8 @@ internal sealed class FakeController : IAssistantController
         Reactivity = "equilibre", ReactivityOptions = ["rapide", "equilibre", "qualite"], Acknowledge = true, MinimizeToTray = true, WindowVisible = true,
         Voice = "v1", Voices = [new ControlVoice("v1", "female-standard"), new ControlVoice("v2", "Male-standard")],
         Listening = "off", Relay = true, Speak = true, FaceModel = "female", SideView = "conversations", SideBar = true, HistoryPane = true,
+        Face = true, VoiceDisplay = "face", VoiceDisplayOptions = ["face", "eye", "orb", "ring", "waveform"],
+        VoiceDisplayColor = "auto", VoiceDisplayColorOptions = ["auto", "red", "amber", "blue", "violet", "green"],
     };
     /// <summary>What get_state reports after a run: the app fills these from its last DiagnosticsRun.</summary>
     public bool ChecksRunning;
@@ -48,6 +51,8 @@ internal sealed class FakeController : IAssistantController
             VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription,
             Reactivity = options.Reactivity ?? State.Reactivity, VoicesUrl = options.VoicesUrl ?? State.VoicesUrl,
             OfferProfiles = options.OfferProfiles ?? State.OfferProfiles, StartupGreeting = options.StartupGreeting ?? State.StartupGreeting };
+        var display = options.VoiceDisplay ?? (options.Face is { } face ? VoiceDisplays.ForFaceOption(face) : State.VoiceDisplay);
+        State = State with { VoiceDisplay = display, Face = display == VoiceDisplays.Face, VoiceDisplayColor = options.VoiceDisplayColor ?? State.VoiceDisplayColor };
         return Task.FromResult(State);
     }
 
@@ -942,6 +947,78 @@ public sealed class ControlServerTests : IAsyncLifetime
         var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["reactivity"] = "turbo" });
         Assert.True(bad.IsError);
         Assert.Contains("reactivity", Text(bad));
+    }
+
+    [Fact]
+    public async Task Set_options_chooses_the_voice_display_and_its_colour_and_get_state_reports_them()
+    {
+        await using var client = await Connect();
+        Assert.Contains("voice_display", ControlTools.OptionNames);
+        Assert.Contains("voice_display_color", ControlTools.OptionNames);
+
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voice_display"] = " Orbe ", ["voice_display_color"] = "VIOLET" });
+        Assert.NotEqual(true, r.IsError);
+        Assert.Equal("orb", _app.LastOptions!.VoiceDisplay); // the tool hands the adapter the canonical id
+        Assert.Equal("violet", _app.LastOptions.VoiceDisplayColor);
+        var state = Json(r);
+        Assert.Equal("orb", state.GetProperty("voiceDisplay").GetString());
+        Assert.Equal("violet", state.GetProperty("voiceDisplayColor").GetString());
+        Assert.False(state.GetProperty("face").GetBoolean());
+        Assert.Equal(["face", "eye", "orb", "ring", "waveform"], state.GetProperty("voiceDisplayOptions").EnumerateArray().Select(e => e.GetString()!));
+        Assert.Equal(["auto", "red", "amber", "blue", "violet", "green"], state.GetProperty("voiceDisplayColorOptions").EnumerateArray().Select(e => e.GetString()!));
+
+        var oeil = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voice_display"] = "œil" });
+        Assert.NotEqual(true, oeil.IsError);
+        Assert.Equal("eye", _app.LastOptions.VoiceDisplay);
+
+        var schema = (await client.ListToolsAsync()).Single(t => t.Name == "set_options").JsonSchema.GetRawText();
+        Assert.Contains("voice_display_color", schema);
+    }
+
+    [Fact]
+    public async Task Set_options_refuses_an_unknown_voice_display_or_colour_naming_it_and_changes_nothing()
+    {
+        await using var client = await Connect();
+        var style = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voice_display"] = "hologram", ["relay"] = false });
+        Assert.True(style.IsError);
+        Assert.Contains("voice_display", Text(style));
+        Assert.Contains("waveform", Text(style)); // lists what is accepted
+
+        var colour = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voice_display_color"] = "pink" });
+        Assert.True(colour.IsError);
+        Assert.Contains("voice_display_color", Text(colour));
+        Assert.Contains("violet", Text(colour));
+
+        Assert.DoesNotContain("options", _app.Calls); // refused before reaching the app
+        Assert.True(_app.State.Relay);
+        Assert.Equal("face", _app.State.VoiceDisplay);
+    }
+
+    [Fact]
+    public async Task The_old_face_option_still_chooses_the_face_or_the_waveform_and_an_explicit_style_wins()
+    {
+        await using var client = await Connect();
+        await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voice_display"] = "ring" });
+        Assert.Equal("ring", _app.State.VoiceDisplay);
+
+        var on = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["face"] = true }));
+        Assert.Equal("face", on.GetProperty("voiceDisplay").GetString());
+        Assert.True(on.GetProperty("face").GetBoolean());
+
+        var off = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["face"] = false }));
+        Assert.Equal("waveform", off.GetProperty("voiceDisplay").GetString());
+        Assert.False(off.GetProperty("face").GetBoolean());
+
+        var both = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["face"] = true, ["voice_display"] = "eye" }));
+        Assert.Equal("eye", both.GetProperty("voiceDisplay").GetString());
+        Assert.False(both.GetProperty("face").GetBoolean());
+    }
+
+    [Fact]
+    public void The_face_option_maps_to_a_style()
+    {
+        Assert.Equal("face", VoiceDisplays.ForFaceOption(true));
+        Assert.Equal("waveform", VoiceDisplays.ForFaceOption(false));
     }
 
     [Fact]

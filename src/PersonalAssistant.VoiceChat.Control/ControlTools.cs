@@ -3,6 +3,7 @@ using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Llm;
 
 namespace PersonalAssistant.VoiceChat.Control;
@@ -22,7 +23,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
         "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription", "voices_url", "acknowledge", "minimize_to_tray",
-        "offer_profiles", "startup_greeting",
+        "offer_profiles", "startup_greeting", "voice_display", "voice_display_color",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -36,7 +37,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public Task<ControlState> GetState(CancellationToken ct) => Run("get_state", () => app.GetStateAsync(ct));
 
     [McpServerTool(Name = "set_options")]
-    [Description("Change options exactly as in the window (remembered between runs). Give only those to change. All are checked first: on an invalid value nothing changes. Returns the new state. Options that belong to each person (voice, chunking, reactivity, expressive, relay, web_search, browse_pages, auto_search, cite_memory, conversation, acknowledge, transcription, face, face_model) change the active profile's settings only (see get_state's active_profile_id and set_active_profile); the others are shared by the computer.")]
+    [Description("Change options exactly as in the window (remembered between runs). Give only those to change. All are checked first: on an invalid value nothing changes. Returns the new state. Options that belong to each person (voice, chunking, reactivity, expressive, relay, web_search, browse_pages, auto_search, cite_memory, conversation, acknowledge, transcription, face, face_model, voice_display, voice_display_color) change the active profile's settings only (see get_state's active_profile_id and set_active_profile); the others are shared by the computer.")]
     public Task<ControlState> SetOptions(
         [Description("\"transcribe\" (Transcrire) or \"answer\" (Répondre). Refused while an answer is in progress.")] string? mode = null,
         [Description("Read answers aloud.")] bool? speak = null,
@@ -50,7 +51,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("Voice id or name from the state's voices.")] string? voice = null,
         [Description("Live preview while recording (Transcrire).")] bool? live = null,
         [Description("Hands-free mode (voice detection).")] bool? hands_free = null,
-        [Description("Animated face in the record card (off: the level waveform).")] bool? face = null,
+        [Description("Animated face in the record card: true chooses voice_display \"face\", false chooses \"waveform\". A voice_display given with it wins.")] bool? face = null,
         [Description("Start (true) or stop (false) hands-free listening; opens or closes the microphone.")] bool? listening = null,
         [Description("Face model: \"female\" or \"male\" (built-in heads), or the full path of a .vrm or .glb avatar file on this PC. A file that cannot be used is refused with its reason.")] string? face_model = null,
         [Description("What the side bar shows: \"conversations\", \"assistant\" (its name, character, tu/vous, phrases, voice, face, way of answering), \"settings\", \"voices\", \"server\", \"diagnostics\" or \"journal\" (the app log). Also opens the side bar.")] string? side_view = null,
@@ -67,6 +68,8 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("The address the voice list is read from: the LiteLLM proxy's root by default (it serves /v1/audio/voices like the speech), or another one such as Voice Studio's own, e.g. \"http://100.105.126.85:3900\": an absolute http(s) URL. Remembered; takes effect at the next refresh_voices. An empty or malformed value is refused.")] string? voices_url = null,
         [Description("« Proposer un profil aux nouvelles voix »: after answering the first question a voice that is not recognised asks in a session, the assistant offers (aloud) to create a profile for that person, who can then register by voice. Off: never offered. Shared by the whole computer, remembered; on by default.")] bool? offer_profiles = null,
         [Description("« Saluer au démarrage »: when the app has started, the assistant says a short introduction (« Bonsoir, je suis Georges. J'attends tes questions. ») that invites the person to talk, so the first reply identifies them. Not said after a restart. Shared by the whole computer, remembered; on by default.")] bool? startup_greeting = null,
+        [Description("« Affichage de la voix »: what the record card shows, one of the state's voice_display_options: \"face\" (the 3D head), \"eye\" (a glowing lens), \"orb\" (a sphere of light), \"ring\" (a ring of bars) or \"waveform\" (the level waveform). Case and spaces ignored; the French names (Visage, Œil, Orbe, Anneau, Onde) work too. Belongs to the active person, applies at once and is remembered.")] string? voice_display = null,
+        [Description("The colour of the \"eye\", \"orb\" and \"ring\" displays, one of the state's voice_display_color_options: \"auto\" (each style's own: red eye, blue-violet orb, orange-magenta ring), \"red\", \"amber\", \"blue\", \"violet\" or \"green\". Belongs to the active person, applies at once and is remembered.")] string? voice_display_color = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
@@ -90,6 +93,10 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         var view = side_view?.Trim().ToLowerInvariant();
         if (view is not null && !SideViews.Contains(view))
             throw new McpException($"side_view \"{side_view}\" is not valid: use {string.Join(", ", SideViews)}.");
+        var displayStyle = voice_display is null ? null : VoiceDisplays.Parse(voice_display)
+            ?? throw new McpException($"voice_display \"{voice_display}\" is not valid: use one of {string.Join(", ", VoiceDisplays.Ids)}.");
+        var displayColor = voice_display_color is null ? null : VoiceDisplayColors.Parse(voice_display_color)
+            ?? throw new McpException($"voice_display_color \"{voice_display_color}\" is not valid: use one of {string.Join(", ", VoiceDisplayColors.Ids)}.");
         var transcriber = transcription?.Trim().ToLowerInvariant();
         if (transcriber is not null && !Transcribers.IsKnown(transcriber))
             throw new McpException($"transcription \"{transcription}\" is not valid: use \"whisper\" or \"gemma\".");
@@ -104,6 +111,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             CiteMemory = cite_memory, MinimizeToTray = minimize_to_tray, Acknowledge = acknowledge, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
             VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
             OfferProfiles = offer_profiles, StartupGreeting = startup_greeting,
+            VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }

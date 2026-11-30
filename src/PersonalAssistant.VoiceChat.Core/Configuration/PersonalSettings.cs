@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PersonalAssistant.VoiceChat.Core.Face;
 
 namespace PersonalAssistant.VoiceChat.Core.Configuration;
 
@@ -20,7 +21,11 @@ public sealed record PersonalSettings
     public bool Conversation { get; init; }
     public bool Acknowledge { get; init; } = true;
     public string Transcriber { get; init; } = "whisper";
+    /// <summary>Kept equal to <c>VoiceDisplay == "face"</c> (what profiles saved before display styles say).</summary>
     public bool Face { get; init; } = true;
+    /// <summary>« Affichage de la voix »; null in settings saved before styles existed (see <see cref="Sanitized"/>).</summary>
+    public string? VoiceDisplay { get; init; }
+    public string VoiceDisplayColor { get; init; } = VoiceDisplayColors.Auto;
     public string? FaceModelPath { get; init; }
     public string FaceBuiltIn { get; init; } = "male";
 
@@ -29,6 +34,7 @@ public sealed record PersonalSettings
         Voice = p.Voice, Chunking = p.Chunking, Reactivity = p.Reactivity, Expressive = p.Expressive, Relay = p.Relay,
         WebSearch = p.WebSearch, BrowsePages = p.BrowsePages, AutoSearch = p.AutoSearch, CiteMemory = p.CiteMemory,
         Conversation = p.Conversation, Acknowledge = p.Acknowledge, Transcriber = p.Transcriber, Face = p.Face,
+        VoiceDisplay = p.VoiceDisplay, VoiceDisplayColor = p.VoiceDisplayColor,
         FaceModelPath = p.FaceModelPath, FaceBuiltIn = p.FaceBuiltIn,
     };
 
@@ -37,16 +43,26 @@ public sealed record PersonalSettings
     {
         Voice = Voice, Chunking = Chunking, Reactivity = Reactivity, Expressive = Expressive, Relay = Relay,
         WebSearch = WebSearch, BrowsePages = BrowsePages, AutoSearch = AutoSearch, CiteMemory = CiteMemory,
-        Conversation = Conversation, Acknowledge = Acknowledge, Transcriber = Transcriber, Face = Face,
+        Conversation = Conversation, Acknowledge = Acknowledge, Transcriber = Transcriber, Face = VoiceDisplays.Resolve(VoiceDisplay, Face) == VoiceDisplays.Face,
+        VoiceDisplay = VoiceDisplays.Resolve(VoiceDisplay, Face), VoiceDisplayColor = VoiceDisplayColors.Resolve(VoiceDisplayColor),
         FaceModelPath = FaceModelPath, FaceBuiltIn = FaceBuiltIn,
     };
 
-    /// <summary>Unknown chunking or reactivity values fall back to their defaults, as <see cref="UserPreferences.Load"/> does.</summary>
-    public PersonalSettings Sanitized() => this with
+    /// <summary>Unknown chunking, reactivity, display style or colour fall back to their defaults, as
+    /// <see cref="UserPreferences.Load"/> does; a missing style comes from <see cref="Face"/> (settings saved before styles
+    /// existed keep their look).</summary>
+    public PersonalSettings Sanitized()
     {
-        Chunking = TtsChunking.IsKnown(Chunking) ? Chunking : TtsChunking.Sentences,
-        Reactivity = Reactif.IsKnown(Reactivity) ? Reactivity : Reactif.Equilibre,
-    };
+        var display = VoiceDisplays.Resolve(VoiceDisplay, Face);
+        return this with
+        {
+            Chunking = TtsChunking.IsKnown(Chunking) ? Chunking : TtsChunking.Sentences,
+            Reactivity = Reactif.IsKnown(Reactivity) ? Reactivity : Reactif.Equilibre,
+            VoiceDisplay = display,
+            Face = display == VoiceDisplays.Face,
+            VoiceDisplayColor = VoiceDisplayColors.Resolve(VoiceDisplayColor),
+        };
+    }
 }
 
 /// <summary>Each recognised voice's <see cref="PersonalSettings"/>, in <c>profiles.json</c> next to the preferences, keyed

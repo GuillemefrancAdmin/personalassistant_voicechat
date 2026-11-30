@@ -14,6 +14,7 @@ using PersonalAssistant.VoiceChat.Core.Browsing;
 using PersonalAssistant.VoiceChat.Core.Commands;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Diagnostics;
+using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Face3D;
 using PersonalAssistant.VoiceChat.Core.History;
 using PersonalAssistant.VoiceChat.Core.Llm;
@@ -203,8 +204,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RecognizeSpeakers = prefs.RecognizeSpeakers;
         HandsFree = prefs.HandsFree;
         LiveEnabled = prefs.LiveEnabled;
-        FaceEnabled = prefs.Face;
-        _playback.SetFace(FaceEnabled);
+        VoiceDisplay = VoiceDisplays.Resolve(prefs.VoiceDisplay, prefs.Face);
+        VoiceDisplayColor = VoiceDisplayColors.Resolve(prefs.VoiceDisplayColor);
+        _playback.SetFace(VoiceDisplays.UsesMouthAnalysis(VoiceDisplay));
         _faceModelPath = string.IsNullOrWhiteSpace(prefs.FaceModelPath) ? null : prefs.FaceModelPath;
         _builtInHead = prefs.FaceBuiltIn == FemaleHead ? FemaleHead : MaleHead;
         if (FaceEnabled) _ = LoadFaceModelAsync(_faceModelPath);
@@ -624,12 +626,42 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>"Visage animé": the talking face in the record card; off, the level waveform.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowSmallWaveform))]
-    public partial bool FaceEnabled { get; set; } = true;
+    /// <summary>« Affichage de la voix »: what the record card shows (<see cref="VoiceDisplays"/>): "face" (the 3D head),
+    /// "eye", "orb", "ring" or "waveform". Belongs to each person (remembered).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FaceEnabled), nameof(ShowSmallWaveform), nameof(ShowPresence), nameof(ShowBigWaveform),
+        nameof(IsDisplayFace), nameof(IsDisplayEye), nameof(IsDisplayOrb), nameof(IsDisplayRing), nameof(IsDisplayWaveform))]
+    public partial string VoiceDisplay { get; set; } = VoiceDisplays.Default;
+
+    /// <summary>The colour of Œil, Orbe and Anneau (<see cref="VoiceDisplayColors"/>). Belongs to each person (remembered).</summary>
+    [ObservableProperty]
+    public partial string VoiceDisplayColor { get; set; } = VoiceDisplayColors.Auto;
+
+    /// <summary>The 3D head is the chosen display. Setting it keeps the old « Visage animé » option working: on chooses the
+    /// head, off chooses the waveform.</summary>
+    public bool FaceEnabled
+    {
+        get => VoiceDisplay == VoiceDisplays.Face;
+        set => VoiceDisplay = VoiceDisplays.ForFaceOption(value);
+    }
 
     /// <summary>With the face on, a small microphone waveform under it while recording or while speech is detected.</summary>
     public bool ShowSmallWaveform => FaceEnabled && (IsRecording || VadState == VadState.Speech);
+
+    /// <summary>The record card shows Œil, Orbe or Anneau.</summary>
+    public bool ShowPresence => VoiceDisplays.UsesColor(VoiceDisplay);
+
+    /// <summary>The record card shows the big level waveform.</summary>
+    public bool ShowBigWaveform => VoiceDisplay == VoiceDisplays.Waveform;
+
+    /// <summary>The style tiles of « Affichage de la voix » and the colour swatches.</summary>
+    public IReadOnlyList<VoiceDisplayOption> VoiceDisplayChoices => VoiceDisplays.All;
+    public IReadOnlyList<DisplayColorChoice> VoiceDisplayColorChoices { get; } = DisplayColorChoice.All;
+
+    public bool IsDisplayFace { get => VoiceDisplay == VoiceDisplays.Face; set { if (value) VoiceDisplay = VoiceDisplays.Face; } }
+    public bool IsDisplayEye { get => VoiceDisplay == VoiceDisplays.Eye; set { if (value) VoiceDisplay = VoiceDisplays.Eye; } }
+    public bool IsDisplayOrb { get => VoiceDisplay == VoiceDisplays.Orb; set { if (value) VoiceDisplay = VoiceDisplays.Orb; } }
+    public bool IsDisplayRing { get => VoiceDisplay == VoiceDisplays.Ring; set { if (value) VoiceDisplay = VoiceDisplays.Ring; } }
+    public bool IsDisplayWaveform { get => VoiceDisplay == VoiceDisplays.Waveform; set { if (value) VoiceDisplay = VoiceDisplays.Waveform; } }
 
     /// <summary>The audio output, whose mouth frames and clock the face reads.</summary>
     public PlaybackEngine Playback => _playback;
@@ -1357,12 +1389,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Turning the option off keeps the conversation: answers made meanwhile neither use nor add turns.
     partial void OnConversationEnabledChanged(bool value) => QueueSave();
 
-    partial void OnFaceEnabledChanged(bool value)
+    partial void OnVoiceDisplayChanged(string value)
     {
-        _playback.SetFace(value);
-        if (value && FaceModel is null && _initialized) _ = LoadFaceModelAsync(_faceModelPath);
+        // Every style but the waveform needs the voice's mouth analysis; only the head needs its model.
+        _playback.SetFace(VoiceDisplays.UsesMouthAnalysis(value));
+        if (value == VoiceDisplays.Face && FaceModel is null && _initialized) _ = LoadFaceModelAsync(_faceModelPath);
         QueueSave();
     }
+
+    partial void OnVoiceDisplayColorChanged(string value) => QueueSave();
 
     partial void OnListPaneWidthChanged(double value) => QueueSave();
     partial void OnWebViewHeightChanged(double value) => QueueSave();

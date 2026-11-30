@@ -101,6 +101,8 @@ public static class ControlCoverage
         ["HandsFree"] = new Option("hands_free"),
         ["LiveEnabled"] = new Option("live"),
         ["Face"] = new Option("face"),
+        ["VoiceDisplay"] = new Option("voice_display"),
+        ["VoiceDisplayColor"] = new Option("voice_display_color"),
         ["FaceModelPath"] = new Option("face_model"),
         ["FaceBuiltIn"] = new Option("face_model"),
         ["SideView"] = new Option("side_view"),
