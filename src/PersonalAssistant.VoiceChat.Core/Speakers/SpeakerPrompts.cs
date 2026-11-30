@@ -14,8 +14,9 @@ public static class SpeakerPrompts
 
     /// <summary>The prompt with who the assistant is added: its name (<c>ASSISTANT_IDENTITY_PROMPT</c>), its character
     /// (<c>ASSISTANT_CHARACTER_PROMPT</c>), {nom} being <c>ASSISTANT_NAME</c> in both, and « tu » or « vous »
-    /// (<c>ASSISTANT_TUTOIEMENT</c>). An empty identity or character prompt adds nothing for it.</summary>
-    public static string WithAssistant(string system, AppSettings settings)
+    /// (<c>ASSISTANT_TUTOIEMENT</c>), and, for a question about the user (<paramref name="aboutUser"/>), how to answer
+    /// from memory (<c>ABOUT_USER_PROMPT</c>). An empty identity, character or about-user prompt adds nothing for it.</summary>
+    public static string WithAssistant(string system, AppSettings settings, bool aboutUser = false)
     {
         var name = Sanitize(settings.AssistantName);
         if (name.Length == 0) name = "Georges";
@@ -23,6 +24,7 @@ public static class SpeakerPrompts
         foreach (var text in new[] { settings.AssistantIdentityPrompt, settings.AssistantCharacterPrompt })
             if (text.Trim() is { Length: > 0 } t) parts.Add(t.Replace("{nom}", name, StringComparison.OrdinalIgnoreCase));
         parts.Add(settings.AssistantTutoiement ? DefaultPrompts.AddressTu : DefaultPrompts.AddressVous);
+        if (aboutUser && settings.AboutUserPrompt.Trim() is { Length: > 0 } about) parts.Add(about);
         return string.Join(' ', parts);
     }
 

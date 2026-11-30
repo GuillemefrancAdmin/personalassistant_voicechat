@@ -35,6 +35,14 @@ pass-through route needs LiteLLM Enterprise. Check after a LiteLLM upgrade: the 
 
 ## Mem0 memory sources (headers)
 
+**Context, profile and duplicates** (`mem0_guard_callback.py`, 2026-11-29):
+
+- `X-Mem0-Context` (base64 of UTF-8, at most 300 characters): what the assistant had just said. The stored turn becomes `(Context, what the assistant had just said: "…") <user text>`, and the extraction rules say the context only explains the reply and is never a fact. A new note that only repeats the context is deleted.
+- `X-Mem0-Profile: 1`: the user's stored facts (`get_all`), newest first, no question logs, at most `MEM0_PROFILE_MAX` (30) and 2,500 characters, given after the identity facts and before the question's own hits. The response header lists at most about 9,000 characters of memories.
+- **Duplicates:** Mem0 re-reads the user's last 10 messages (`/app/.mem0/history.db`, table `messages`) at each write and re-extracts facts from them, worded again. A new note equal to an existing one (without case, punctuation or a leading « The user ») is deleted right after it is stored (`dropped_duplicates` in the log), and the profile skips copies.
+- **Deleting test facts:** delete the Qdrant points **and** the test messages in `history.db` (`messages`, `session_scope = 'user_id=…'`). Otherwise Mem0 extracts them again at the next write. `test_stack.py` does both for its throw-away users (scenario `memory_context`).
+- **Only the relay model gets memories:** `gemma-audio` stays in `MEM0_EXCLUDED_MODELS` for speed. The app's relances are therefore written by `CONTINUE_MODEL`, and for a question about the user the Gemma opener only leads in.
+
 `mem0_guard_callback.py` in that folder reports the long-term memories it gave the model, so the app can show them
 under each answer (« Mémoire »):
 

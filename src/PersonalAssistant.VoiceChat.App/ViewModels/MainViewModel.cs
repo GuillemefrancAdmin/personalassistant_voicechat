@@ -135,6 +135,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var whisper = settings.WhisperConfigured ? new WhisperClient(llmHttp, settings) : null;
         WhisperAvailable = whisper is not null;
         _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser, whisper: whisper);
+        InitNudges(llm);
         _voiceStudio = new VoiceStudioClient(voiceHttp, settings);
         _ack = new Acknowledgements(_voiceStudio);
         _diagnostics = new DiagnosticsRunner(llm, settings, _voiceStudio, search, _speakers, whisper, appDirectory,
@@ -151,7 +152,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Post(() =>
             {
                 IsSpeaking = s;
-                if (!s) FinishAnswerAudio();
+                if (!s)
+                {
+                    FinishAnswerAudio();
+                    NudgeVoiceStopped();
+                }
             });
         };
         _speech.ChunkScheduled += _recorder.Add;
@@ -1189,9 +1194,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>The « Assistant » view's own settings (same editor, same save): who it is, and what it says by itself.</summary>
     public System.Collections.ObjectModel.ObservableCollection<ServerSettingViewModel> AssistantIdentitySettings { get; } = [];
     public System.Collections.ObjectModel.ObservableCollection<ServerSettingViewModel> AssistantPhraseSettings { get; } = [];
+    public System.Collections.ObjectModel.ObservableCollection<ServerSettingViewModel> AssistantNudgeSettings { get; } = [];
 
     /// <summary>Every editable setting, whichever view shows it.</summary>
-    private IEnumerable<ServerSettingViewModel> AllServerSettings => ServerSettings.Concat(AssistantIdentitySettings).Concat(AssistantPhraseSettings);
+    private IEnumerable<ServerSettingViewModel> AllServerSettings => ServerSettings.Concat(AssistantIdentitySettings).Concat(AssistantPhraseSettings).Concat(AssistantNudgeSettings);
 
     /// <summary>Why the last « Enregistrer » was refused (one problem per line), empty otherwise.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasServerSettingsErrors))]
@@ -1214,12 +1220,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ServerSettings.Clear();
         AssistantIdentitySettings.Clear();
         AssistantPhraseSettings.Clear();
+        AssistantNudgeSettings.Clear();
         foreach (var s in _serverEditor.List())
         {
             var list = s.Info.Group switch
             {
                 SettingsCatalog.AssistantIdentity => AssistantIdentitySettings,
                 SettingsCatalog.AssistantPhrases => AssistantPhraseSettings,
+                SettingsCatalog.AssistantNudges => AssistantNudgeSettings,
                 _ => ServerSettings,
             };
             list.Add(new ServerSettingViewModel(s, this));
@@ -1305,8 +1313,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     internal int ConversationTurns => _conversation.Count;
 
-    partial void OnVadStateChanged(VadState value) =>
+    partial void OnVadStateChanged(VadState value)
+    {
+        if (value == VadState.Speech) NoteHeard(byUser: true); // any speech starts the relance count again
         Report("listening", new { state = value switch { VadState.Speech => "speech", VadState.Listening => "listening", _ => "off" } });
+    }
 
     partial void OnErrorChanged(string? value)
     {
@@ -1698,7 +1709,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _speakersLoaded = true;
         Post(RefreshSpeakerProfiles);
         var voiceReady = run.Steps.Any(s => s.Id.StartsWith(CheckIds.Voice, StringComparison.Ordinal) && s.Ok);
-        Post(() => GreetAtStartup(voiceReady));
+        Post(() =>
+        {
+            GreetAtStartup(voiceReady);
+            _nudgesReady = true; // relances may be said from now on
+            StartNudgeTimer();
+        });
     }
 
     // ---- Voix reconnues -----------------------------------------------------------------
@@ -2506,6 +2522,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_speech.IsSpeaking || AnswerPaused || _pausedByBargeIn)
             KeepInterruptedTurn(AnswerPaused || _pausedByBargeIn ? _pausedAtTs : _time.GetTimestamp());
         _replay.Stop(); // replay never plays over an answer
+        NoteHeard(byUser: true); // a question: the relances wait
+        var pendingNudge = TakePendingNudge();
+        var recentAnswer = RecentAnswer();
         IsProcessing = true;
         SetStreamingText("");
         StreamingQuestion = "";
@@ -2566,6 +2585,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 PreviousSpeakerId = _previousSpeakerId,
                 SpokenWelcome = speak,
                 WelcomedSpeakerId = _welcomedSpeakerId,
+                // A relance just said is the assistant's previous turn; else the last answer is the memory context.
+                Preceding = mode == PipelineMode.Answer ? pendingNudge : null,
+                LastAnswer = mode == PipelineMode.Answer ? recentAnswer : null,
                 CiteMemory = mode == PipelineMode.Answer && CiteMemory,
                 BrowsePages = relay && WebSearch && BrowsePages && BrowserAvailable,
                 AutoSearch = AutoSearch,
@@ -2688,6 +2710,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (full.Length > 0)
             {
                 var shown = Shown();
+                if (mode == PipelineMode.Answer && shown.Length > 0) RememberAnswer(shown);
                 // Conversation mode: the turn is kept unless the option was turned off meanwhile, or the
                 // answer was made from the audio because the question could not be transcribed.
                 ConversationTurn? turn = mode == PipelineMode.Answer && question.Length > 0 && answerFrom == "text"
@@ -2770,6 +2793,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _library.EndQuestion(ask);
             if (_currentMessageId == msg.Id) IsProcessing = false;
+            NoteHeard(byUser: false); // the answer is over: the silence count starts now
         }
     }
 
@@ -2814,6 +2838,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 RecognizeSpeakers = RecognizeSpeakers,
                 OfferProfiles = OfferProfiles,
                 StartupGreeting = StartupGreeting,
+                Nudges = NudgesEnabled,
                 LastGreeting = _lastGreeting,
                 HandsFree = HandsFree,
                 LiveEnabled = LiveEnabled,

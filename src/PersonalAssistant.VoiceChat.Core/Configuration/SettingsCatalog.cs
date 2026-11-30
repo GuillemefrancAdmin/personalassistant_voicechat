@@ -45,8 +45,11 @@ public static class SettingsCatalog
     /// <summary>Shown in the « Assistant » view, not in « Serveur »: what it says by itself.</summary>
     public const string AssistantPhrases = "Phrases";
 
+    /// <summary>Shown in the « Assistant » view, not in « Serveur »: when and how it invites the user to talk.</summary>
+    public const string AssistantNudges = "Relances";
+
     /// <summary>The groups the « Assistant » view shows (and « Serveur » leaves out).</summary>
-    public static bool IsAssistantGroup(string group) => group is AssistantIdentity or AssistantPhrases;
+    public static bool IsAssistantGroup(string group) => group is AssistantIdentity or AssistantPhrases or AssistantNudges;
 
     private static string N(double? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "";
     private static string N(int? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -122,10 +125,17 @@ public static class SettingsCatalog
         new("SEARCH_REPLY_PROMPT", Prompts, "Comprendre « oui / non »", SettingKind.Prompt, s => s.SearchReplyPrompt),
         new("STARTUP_GREETING_TEXT", AssistantPhrases, "Phrases d'accueil au démarrage", SettingKind.Prompt, s => s.StartupGreetingText),
         new("WELCOME_TEXT", AssistantPhrases, "Bienvenue quand une voix est reconnue", SettingKind.Prompt, s => s.WelcomeText),
+        new("NUDGE_STARTUP_SECONDS", AssistantNudges, "Première relance après le démarrage (secondes)", SettingKind.Number, s => N(s.NudgeStartupSeconds)),
+        new("NUDGE_STARTUP_COUNT", AssistantNudges, "Relances au démarrage (0 : aucune)", SettingKind.Number, s => N(s.NudgeStartupCount)),
+        new("NUDGE_SILENCE_MINUTES", AssistantNudges, "Silence avant une relance (minutes)", SettingKind.Number, s => N(s.NudgeSilenceMinutes)),
+        new("NUDGE_SILENCE_COUNT", AssistantNudges, "Relances après un silence (0 : aucune)", SettingKind.Number, s => N(s.NudgeSilenceCount)),
+        new("NUDGE_PROMPT", AssistantNudges, "Relance à partir de la mémoire", SettingKind.Prompt, s => s.NudgePrompt),
+        new("NUDGE_FALLBACK_TEXT", AssistantNudges, "Invitations générales (séparées par |)", SettingKind.Prompt, s => s.NudgeFallbackText),
         new("REGISTRATION_REPLY_PROMPT", Prompts, "Comprendre les réponses d'inscription", SettingKind.Prompt, s => s.RegistrationReplyPrompt),
         new("REGISTRATION_NAME_PROMPT", Prompts, "Trouver le prénom dit", SettingKind.Prompt, s => s.RegistrationNamePrompt),
         new("WEB_SEARCH_PROMPT", Prompts, "Réponse avec les résultats", SettingKind.Prompt, s => s.WebSearchPrompt),
         new("SPEAKER_GREET_PROMPT", Prompts, "Saluer la personne reconnue", SettingKind.Prompt, s => s.SpeakerGreetPrompt),
+        new("ABOUT_USER_PROMPT", Prompts, "Questions sur l'utilisateur (mémoire)", SettingKind.Prompt, s => s.AboutUserPrompt),
         new("SPEAKER_CONTEXT_PROMPT", Prompts, "Nommer la personne reconnue", SettingKind.Prompt, s => s.SpeakerContextPrompt),
         new("SEARCH_ACCEPTED_TEXT", Prompts, "Dit quand la recherche est acceptée", SettingKind.Prompt, s => s.SearchAcceptedText),
         new("SEARCH_DECLINED_TEXT", Prompts, "Dit quand elle est refusée", SettingKind.Prompt, s => s.SearchDeclinedText),

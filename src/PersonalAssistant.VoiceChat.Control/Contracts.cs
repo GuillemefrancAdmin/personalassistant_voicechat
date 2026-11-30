@@ -103,6 +103,10 @@ public interface IAssistantController
     /// <param name="greet">Start over as opening the app does (the greeting is said); false as « Redémarrer » in Serveur.</param>
     Task RestartAsync(bool greet, CancellationToken ct);
 
+    /// <summary>Says a relance now, on the path of the timed ones. Throws <see cref="ControlException"/> naming why when one
+    /// cannot be said (relances off, an answer in progress, reading aloud off, hands-free listening off…).</summary>
+    Task<ControlNudge> NudgeAsync(CancellationToken ct);
+
     /// <summary>The picture the web view panel shows now (JPEG) with its title and address; <see cref="WebViewImage.Jpeg"/> is
     /// null when no page is shown.</summary>
     Task<WebViewImage> GetWebViewAsync(CancellationToken ct);
@@ -162,6 +166,9 @@ public sealed record ControlVoice(string Id, string Name);
 /// <summary>The registration open now: <see cref="Step"/> is "offer", "name", "confirm_name" or "sentence"; the name once
 /// heard, and the sentence to read at the "sentence" step (with its number out of three).</summary>
 public sealed record ControlRegistration(string Step, string? Name, string? Sentence, int? SentenceNumber);
+
+/// <summary>A relance said: its words, and whether they came from what the assistant knows of the user.</summary>
+public sealed record ControlNudge(string Phrase, bool FromMemory);
 
 public sealed record ControlState
 {
@@ -271,6 +278,10 @@ public sealed record ControlState
     public bool OfferProfiles { get; init; }
     /// <summary>« Saluer au démarrage »: the assistant says a short introduction when the app has started.</summary>
     public bool StartupGreeting { get; init; }
+    /// <summary>« Relances »: the assistant invites the user to talk at launch and after a long silence.</summary>
+    public bool Nudges { get; init; }
+    /// <summary>Seconds until the next relance (0 when it waits for a free moment); absent when none is planned.</summary>
+    public double? NextNudgeSeconds { get; init; }
     /// <summary>The registration offer or spoken enrolment that is open now; null when none is.</summary>
     public ControlRegistration? Registration { get; init; }
     /// <summary>A « Vérifications » run is going (started by the window or by an agent).</summary>
@@ -324,6 +335,8 @@ public sealed record ControlOptions
     public bool? RecognizeSpeakers { get; init; }
     public bool? OfferProfiles { get; init; }
     public bool? StartupGreeting { get; init; }
+    /// <summary>« Relances » on (true) or off (false).</summary>
+    public bool? Nudges { get; init; }
     public bool? Expressive { get; init; }
     public bool? CiteMemory { get; init; }
     public bool? MinimizeToTray { get; init; }

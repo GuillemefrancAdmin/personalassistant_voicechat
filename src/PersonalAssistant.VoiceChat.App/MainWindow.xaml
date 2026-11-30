@@ -732,6 +732,15 @@
                                 </Border>
                                 <ItemsControl ItemsSource="{Binding AssistantPhraseSettings}" ItemTemplate="{StaticResource ServerSettingCard}" />
 
+                                <TextBlock Text="Relances" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}" Margin="0,0,0,4">
+                                    <StackPanel>
+                                        <CheckBox Content="Relancer la conversation" IsChecked="{Binding NudgesEnabled}" Style="{StaticResource SideCheck}"
+                                                  ToolTip="L'assistant t'invite à parler au démarrage (tant que personne n'a parlé) et après un long silence, par une question sur ce qu'il sait de toi, ou une invitation générale. Jamais pendant une réponse, en veille ou quand l'écoute mains libres est coupée. Commun à l'ordinateur ; aussi sous l'affichage de la voix." />
+                                    </StackPanel>
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding AssistantNudgeSettings}" ItemTemplate="{StaticResource ServerSettingCard}" />
+
                                 <StackPanel Margin="0,0,0,6" Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}">
                                     <TextBlock Text="Voix" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
                                     <Border Style="{StaticResource SettingsGroup}">
@@ -1453,6 +1462,28 @@
                                 FontFamily="{StaticResource Mono}" FontSize="11" Padding="14,6" Margin="10,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding ShowPauseButton, Converter={StaticResource Visible}}" ToolTip="{Binding PauseButtonTooltip}"
                                 AutomationProperties.AutomationId="PauseButton" />
+                        <!-- Relances on / off: the assistant invites the user to talk at launch and after a long silence -->
+                        <ToggleButton IsChecked="{Binding NudgesEnabled}" Content="{Binding NudgeToggleLabel}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                      ToolTip="{Binding NudgeTooltip}" AutomationProperties.Name="Relances" AutomationProperties.AutomationId="NudgesToggle">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="Bd" CornerRadius="999" Padding="14,6" BorderThickness="1" BorderBrush="#33EDE9E4" Background="Transparent">
+                                        <ContentPresenter x:Name="Cp" HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontFamily="{StaticResource Mono}"
+                                                          TextElement.FontSize="11" TextElement.Foreground="#66EDE9E4" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#8038BDF8" />
+                                            <Setter TargetName="Bd" Property="Background" Value="#1A38BDF8" />
+                                            <Setter TargetName="Cp" Property="TextElement.Foreground" Value="#E038BDF8" />
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
                     </StackPanel>
 
                     <!-- Voice commands: sleep banner, the notice of a command, and the command list -->

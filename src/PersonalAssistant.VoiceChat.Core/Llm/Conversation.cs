@@ -63,6 +63,9 @@ public sealed class Conversation
 
     /// <summary>The latest whole turns whose total length fits in <paramref name="maxChars"/>,
     /// oldest first. A latest turn larger than the cap is left out; 0 gives no turns.</summary>
+    /// <summary>The user side of a turn made of a relance the assistant said on its own: it keeps the roles alternating.</summary>
+    public const string SilenceMarker = "(silence)";
+
     public static IReadOnlyList<ConversationTurn> Window(IReadOnlyList<ConversationTurn> turns, int maxChars)
     {
         var start = turns.Count;
