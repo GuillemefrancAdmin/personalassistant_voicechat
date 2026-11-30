@@ -1185,11 +1185,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal IReadOnlyList<ServerSetting> ListServerSettings() => _serverEditor.List();
 
     /// <summary>Saves <paramref name="changes"/> (null = back to .env or the default) with the startup rules; returns the
-    /// problems, empty when saved. The window's « Enregistrer » and an agent's set_server_settings.</summary>
-    internal IReadOnlyList<string> SaveServerSettings(IReadOnlyDictionary<string, string?> changes)
+    /// problems, empty when saved. The window's « Enregistrer » and an agent's set_server_settings. Only the window's own
+    /// saves (<paramref name="fromWindow"/>) show their problems in the Serveur view: an agent gets them in its reply.</summary>
+    internal IReadOnlyList<string> SaveServerSettings(IReadOnlyDictionary<string, string?> changes, bool fromWindow = true)
     {
         var errors = _serverEditor.Save(changes);
-        ServerSettingsErrors = string.Join(Environment.NewLine, errors);
+        if (fromWindow) ServerSettingsErrors = string.Join(Environment.NewLine, errors);
         if (errors.Count > 0)
         {
             AppLog.Write($"server settings refused: {string.Join(" | ", errors)}");

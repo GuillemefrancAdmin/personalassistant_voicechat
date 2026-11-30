@@ -352,7 +352,7 @@ public sealed class AssistantControlAdapter : IAssistantController
     public Task<ServerSettingsResult> SetServerSettingsAsync(IReadOnlyDictionary<string, string?> values, CancellationToken ct) => OnUi(() =>
     {
         if (values.Count == 0) throw new ControlException("Give at least one setting: {\"KEY\": \"value\"}, or null to reset it.");
-        var errors = _vm.SaveServerSettings(values);
+        var errors = _vm.SaveServerSettings(values, fromWindow: false);
         if (errors.Count > 0) throw new ControlException("Nothing was saved: " + string.Join(" ", errors));
         return ServerSettings();
     });
