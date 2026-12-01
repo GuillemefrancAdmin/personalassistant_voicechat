@@ -120,6 +120,7 @@ public sealed class AssistantControlAdapter : IAssistantController
                 ?? throw new ControlException($"new_voice_mode \"{newVoiceMode}\" is not valid: use one of {string.Join(", ", NewVoiceModes.All.Select(m => m.Id))}.");
         if (o.StartupGreeting is { } greeting) _vm.StartupGreeting = greeting;
         if (o.Nudges is { } nudges) _vm.NudgesEnabled = nudges;
+        if (o.AutoUpdate is { } autoUpdate) _vm.AutoUpdate = autoUpdate;
         if (o.AssistantName is { } assistantName) _vm.AssistantName = assistantName;
         if (o.AssistantSex is { } assistantSex) _vm.AssistantSex = assistantSex;
         if (o.AssistantCharacter is { } assistantCharacter) _vm.AssistantCharacter = assistantCharacter;
@@ -430,6 +431,28 @@ public sealed class AssistantControlAdapter : IAssistantController
         return Task.CompletedTask;
     }
 
+    /// <summary>« Vérifier maintenant ».</summary>
+    public async Task<UpdateCheckInfo> CheckUpdatesAsync(CancellationToken ct)
+    {
+        var result = await _dispatcher.InvokeAsync(_vm.CheckUpdatesAsync).Task.Unwrap().ConfigureAwait(false);
+        var outcome = result.Kind switch
+        {
+            Core.Updates.UpdateCheckKind.UpToDate => "up_to_date",
+            Core.Updates.UpdateCheckKind.Ready => "ready",
+            Core.Updates.UpdateCheckKind.NotConfigured => "not_configured",
+            _ => "failed",
+        };
+        return new UpdateCheckInfo(outcome, result.Status, result.Ready?.Version, await OnUi(State).ConfigureAwait(false));
+    }
+
+    /// <summary>« Mettre à jour »: the same start as the banner's button; the install itself waits for a quiet moment and
+    /// begins after this call has answered.</summary>
+    public Task<ControlState> InstallUpdateAsync(CancellationToken ct) => OnUi(() =>
+    {
+        if (_vm.BeginInstallUpdate() is { } refusal) throw new ControlException(refusal);
+        return State();
+    });
+
     public Task<ControlState> SetWebViewExpandedAsync(bool expanded, CancellationToken ct) => OnUi(() =>
     {
         if (!_vm.SetWebViewExpanded(expanded)) throw new ControlException("No page is shown in the web view.");
@@ -591,5 +614,10 @@ public sealed class AssistantControlAdapter : IAssistantController
         ChecksAt = _vm.ChecksRun?.At,
         ChecksFailed = _vm.ChecksRun?.FailedCount ?? 0,
         ChecksFailedNames = [.. _vm.ChecksRun?.Steps.Where(s => !s.Ok && !s.Skipped).Select(s => DiagnosticsLabels.For(s.Id)) ?? []],
+        AutoUpdate = _vm.AutoUpdate,
+        UpdateReady = _vm.UpdateReadyVersion,
+        UpdateLastCheck = _vm.UpdateLastCheck,
+        UpdateStatus = _vm.UpdateStatus,
+        UpdateInstalling = _vm.UpdateInstalling,
     };
 }

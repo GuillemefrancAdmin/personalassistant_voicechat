@@ -39,6 +39,7 @@ public static class SettingsCatalog
     public const string Web = "Recherche et pages web";
     public const string Recognition = "Reconnaissance";
     public const string Control = "Contrôle IA";
+    public const string Updates = "Mises à jour";
     public const string Prompts = "Prompts et phrases";
     /// <summary>The computer's own assistant identity, in « Serveur »: what the guest and a person who chose nothing get. Each
     /// person (and the guest) changes theirs at once in the « Assistant » view.</summary>
@@ -129,6 +130,10 @@ public static class SettingsCatalog
         new("CONTROL_MCP_ENABLED", Control, "Point de contrôle pour une IA", SettingKind.Bool, s => B(s.ControlMcpEnabled)),
         new("CONTROL_MCP_PORT", Control, "Port du point de contrôle", SettingKind.Number, s => N(s.ControlMcpPort)),
         new("CONTROL_MCP_TOKEN", Control, "Jeton du point de contrôle", SettingKind.Secret, s => s.ControlMcpToken),
+
+        new("GITHUB_UPDATE_REPO", Updates, "Dépôt GitHub des versions (owner/nom)", SettingKind.Text, s => s.GitHubUpdateRepo),
+        new("GITHUB_UPDATE_TOKEN", Updates, "Jeton GitHub de lecture des versions", SettingKind.Secret, s => s.GitHubUpdateToken),
+        new("UPDATE_CHECK_HOURS", Updates, "Vérifier les mises à jour toutes les (heures, 0 : jamais seul)", SettingKind.Number, s => N(s.UpdateCheckHours)),
 
         new("OPENER_PROMPT", Prompts, "Première phrase (Gemma)", SettingKind.Prompt, s => s.OpenerPrompt),
         new("CONTINUE_PROMPT", Prompts, "Suite (modèle avancé)", SettingKind.Prompt, s => s.ContinuePrompt),
