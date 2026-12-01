@@ -362,3 +362,47 @@ public class UpdateCheckerTests
         Assert.Null(c.Ready);
     }
 }
+
+public class UpdateBannerTests
+{
+    [Fact]
+    public void Nothing_ready_shows_nothing()
+    {
+        Assert.False(new UpdateBanner().Shows(null, installing: false));
+    }
+
+    [Fact]
+    public void A_ready_version_shows_until_plus_tard()
+    {
+        var banner = new UpdateBanner();
+        Assert.True(banner.Shows("0.1.47", installing: false));
+        banner.Dismiss("0.1.47"); // « Plus tard »
+        Assert.False(banner.Shows("0.1.47", installing: false));
+        Assert.Equal("0.1.47", banner.Dismissed);
+    }
+
+    [Fact]
+    public void A_newer_version_shows_again_after_plus_tard()
+    {
+        var banner = new UpdateBanner();
+        banner.Dismiss("0.1.47");
+        Assert.True(banner.Shows("0.1.48", installing: false));
+    }
+
+    [Fact]
+    public void Starting_again_shows_the_banner_again()
+    {
+        var before = new UpdateBanner();
+        before.Dismiss("0.1.47");
+        // A restart is a new object: the choice is not kept.
+        Assert.True(new UpdateBanner().Shows("0.1.47", installing: false));
+    }
+
+    [Fact]
+    public void An_install_in_progress_keeps_the_banner_visible()
+    {
+        var banner = new UpdateBanner();
+        banner.Dismiss("0.1.47");
+        Assert.True(banner.Shows("0.1.47", installing: true));
+    }
+}

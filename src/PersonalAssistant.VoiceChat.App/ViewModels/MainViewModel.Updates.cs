@@ -20,8 +20,8 @@ public partial class MainViewModel
     public const string NoUpdateReadyText = "aucune mise à jour prête";
 
     private UpdateChecker _updates = null!;
-    /// <summary>« Plus tard » hid the banner for this version, until the next start or a newer version.</summary>
-    private string? _dismissedUpdate;
+    /// <summary>« Plus tard » hides the banner for the version shown, until the next start or a newer version.</summary>
+    private readonly UpdateBanner _banner = new();
 
     public static string UpdatesFolder => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PersonalAssistantVoiceChat", "updates");
@@ -72,7 +72,7 @@ public partial class MainViewModel
     /// <summary>The version ready to install, or null.</summary>
     public string? UpdateReadyVersion => _updates?.Ready?.Version;
 
-    public bool ShowUpdateBanner => UpdateReadyVersion is { } v && (v != _dismissedUpdate || UpdateInstalling);
+    public bool ShowUpdateBanner => _banner.Shows(UpdateReadyVersion, UpdateInstalling);
 
     public string UpdateBannerText => UpdateInstalling
         ? $"Version {UpdateReadyVersion} : installation dès que l'assistant a fini…"
@@ -138,7 +138,7 @@ public partial class MainViewModel
     [RelayCommand]
     private void DismissUpdate()
     {
-        _dismissedUpdate = UpdateReadyVersion;
+        _banner.Dismiss(UpdateReadyVersion);
         RefreshUpdates();
     }
 
