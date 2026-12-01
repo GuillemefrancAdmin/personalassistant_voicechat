@@ -6,7 +6,7 @@ Gets to know a newly registered person by voice: who they are, how they want the
 ## Requirements
 
 ### Requirement: Onboarding starts after a new profile
-When a voice profile has just been created, by spoken enrolment or in the window, the assistant SHALL start the onboarding for that person, who SHALL be the active profile. It SHALL announce it in one sentence that says it can be skipped, then start the first unfinished step.
+When a voice profile has just been created, by spoken enrolment with the three sentences or in the window, the assistant SHALL start the onboarding for that person, who SHALL be the active profile. It SHALL announce it in one sentence that says it can be skipped, then start the first unfinished step.
 
 #### Scenario: After a spoken enrolment
 - **WHEN** Marie finishes reading the three enrolment sentences
@@ -15,6 +15,13 @@ When a voice profile has just been created, by spoken enrolment or in the window
 #### Scenario: After an enrolment in the window
 - **WHEN** Paul is added in Voix reconnues and his three recordings are saved
 - **THEN** Paul becomes the active profile and the onboarding starts by voice
+
+### Requirement: Onboarding put off for a profile made from the conversation
+A profile created from the conversation in « Demander le prénom » mode SHALL NOT start the onboarding right away. Its onboarding SHALL count as paused, and SHALL be offered as an unfinished onboarding is, from the next session in which that person is recognised.
+
+#### Scenario: After a profile made from the conversation
+- **WHEN** Marie's profile has just been saved after she gave her name
+- **THEN** the onboarding does not start in this session, and the next time she is recognised after the app restarts, after the welcome, the assistant asks whether to get to know each other
 
 ### Requirement: Ordered steps
 The onboarding SHALL run its steps in this order: about you, your assistant, voice commands. Each step SHALL be marked done for the profile when it ends, whether it was completed or skipped. A step already done SHALL NOT be asked again unless the person starts it again by hand.

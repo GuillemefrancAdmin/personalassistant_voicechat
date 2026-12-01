@@ -11,7 +11,13 @@ public sealed record SpeakerProfile(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("embedding")] float[] Embedding,
     [property: JsonPropertyName("samples")] int Samples,
-    [property: JsonPropertyName("created")] DateTimeOffset Created);
+    [property: JsonPropertyName("created")] DateTimeOffset Created,
+    [property: JsonPropertyName("source")] [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null)
+{
+    /// <summary><see cref="Source"/> of a profile made from what the person said in the conversation (its print is
+    /// refined by later recognitions). Null: made from the three enrolment sentences.</summary>
+    public const string ConversationSource = "conversation";
+}
 
 public enum ProfileError { EmptyName, NameTooLong, DuplicateName, NotFound, ModelMismatch }
 
@@ -141,7 +147,7 @@ public sealed class SpeakerProfileStore
         return sb.ToString().Normalize(NormalizationForm.FormC).ToLowerInvariant();
     }
 
-    public SpeakerProfile Add(string name, float[] embedding, int samples = 3)
+    public SpeakerProfile Add(string name, float[] embedding, int samples = 3, string? source = null)
     {
         lock (_lock)
         {
@@ -149,7 +155,7 @@ public sealed class SpeakerProfileStore
             var clean = CleanName(name);
             if (_profiles.Any(p => NameKey(p.Name) == NameKey(clean)))
                 throw new SpeakerProfileException(ProfileError.DuplicateName, $"Le prénom « {clean} » est déjà utilisé.");
-            var profile = new SpeakerProfile(Guid.NewGuid().ToString("N"), clean, embedding, samples, DateTimeOffset.UtcNow);
+            var profile = new SpeakerProfile(Guid.NewGuid().ToString("N"), clean, embedding, samples, DateTimeOffset.UtcNow, source);
             _profiles.Add(profile);
             Save();
             return profile;
@@ -169,6 +175,26 @@ public sealed class SpeakerProfileStore
             _profiles[index] = renamed;
             Save();
             return renamed;
+        }
+    }
+
+    /// <summary>Adds one recording's print to a profile's: the running mean of <c>samples</c> prints, normalised, with
+    /// <c>samples</c> raised by one, up to <paramref name="maxSamples"/> (then nothing changes).</summary>
+    public SpeakerProfile Refine(string id, float[] embedding, int maxSamples)
+    {
+        lock (_lock)
+        {
+            EnsureUsable();
+            var index = IndexOf(id);
+            var p = _profiles[index];
+            if (p.Samples >= maxSamples || embedding.Length != p.Embedding.Length) return p;
+            var n = Math.Max(1, p.Samples);
+            var mean = new float[embedding.Length];
+            for (var i = 0; i < mean.Length; i++) mean[i] = (p.Embedding[i] * n + embedding[i]) / (n + 1);
+            var refined = p with { Embedding = VectorMath.Normalize(mean), Samples = n + 1 };
+            _profiles[index] = refined;
+            Save();
+            return refined;
         }
     }
 

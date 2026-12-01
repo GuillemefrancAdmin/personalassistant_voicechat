@@ -269,3 +269,123 @@ public class NameExtractionTests
     public void Capitals_inside_a_name_are_kept(string word, string expected) =>
         Assert.Equal(expected, NameExtraction.Capitalize(word));
 }
+
+/// <summary>The name asked right away (« Demander le prénom »): no yes/no offer, no sentences, the print from the
+/// conversation.</summary>
+public class VoiceRegistrationAskNameTests
+{
+    private static VoiceRegistration New(params string[] takenNames) =>
+        new(["Un.", "Deux.", "Trois."], name => takenNames.Contains(name, StringComparer.OrdinalIgnoreCase) ? $"Le prénom « {name} » est déjà utilisé." : null);
+
+    [Fact]
+    public void The_name_is_asked_right_away()
+    {
+        var r = New();
+        var turn = r.AskName();
+        Assert.Equal(RegistrationLines.AskNameDirect, turn.Say);
+        Assert.Equal(RegistrationStep.AskingName, r.Step);
+        Assert.Equal(RegistrationMode.AskName, r.Mode);
+        Assert.True(r.IsAwaitingFirstReply);
+    }
+
+    [Fact]
+    public void Name_confirmed_with_enough_speech_enrols_without_sentences_and_says_welcome()
+    {
+        var r = New();
+        r.AskName();
+        Assert.Equal(RegistrationLines.Confirm("Marie"), r.HearName("Marie").Say);
+        var turn = r.Reply(RegistrationReply.Yes, enoughSpeech: true);
+        Assert.True(turn.Enroll);
+        Assert.Null(turn.Say);
+        Assert.Equal(RegistrationStep.Enrolling, r.Step);
+        var done = r.Enrolled();
+        Assert.Equal(RegistrationOutcome.Created, done.Ended);
+        Assert.Equal("Enchanté, Marie.", done.Say);
+    }
+
+    [Fact]
+    public void Too_little_speech_asks_one_extra_sentence_then_enrols()
+    {
+        var r = New();
+        r.AskName();
+        r.HearName("Marie");
+        var turn = r.Reply(RegistrationReply.Yes, enoughSpeech: false);
+        Assert.Equal(RegistrationLines.ExtraSentence, turn.Say);
+        Assert.Equal(RegistrationStep.ExtraSentence, r.Step);
+        Assert.True(r.ExtraChecked(true).Enroll);
+    }
+
+    [Fact]
+    public void Still_too_little_after_the_extra_sentence_ends_without_a_profile()
+    {
+        var r = New();
+        r.AskName();
+        r.HearName("Marie");
+        r.Reply(RegistrationReply.Yes, enoughSpeech: false);
+        var turn = r.ExtraChecked(false);
+        Assert.Equal(RegistrationOutcome.NotEnoughSpeech, turn.Ended);
+        Assert.Equal(RegistrationLines.NotEnoughSpeech, turn.Say);
+        Assert.False(r.IsOpen);
+    }
+
+    [Fact]
+    public void A_first_reply_with_no_name_is_an_ordinary_question()
+    {
+        var r = New();
+        r.AskName();
+        var turn = r.HearName(null);
+        Assert.Equal(RegistrationOutcome.Question, turn.Ended);
+        Assert.Null(turn.Say);
+    }
+
+    [Fact]
+    public void After_a_refused_name_a_missing_name_is_asked_again()
+    {
+        var r = New("François");
+        r.AskName();
+        Assert.Null(r.HearName("François").Ended);
+        Assert.Equal(RegistrationStep.AskingName, r.Step);
+        Assert.Equal(RegistrationLines.NameRetry, r.HearName(null).Say);
+    }
+
+    [Theory]
+    [InlineData(RegistrationReply.No, RegistrationOutcome.Declined)]
+    [InlineData(RegistrationReply.Never, RegistrationOutcome.Never)]
+    [InlineData(RegistrationReply.Cancel, RegistrationOutcome.Cancelled)]
+    public void A_refusal_of_the_name_question_ends_it(RegistrationReply reply, RegistrationOutcome outcome)
+    {
+        var r = New();
+        r.AskName();
+        Assert.Equal(outcome, r.Reply(reply).Ended);
+    }
+
+    [Fact]
+    public void No_reply_to_the_name_question_ends_in_silence_but_a_later_step_says_so()
+    {
+        var r = New();
+        r.AskName();
+        var t = r.TimedOut();
+        Assert.Equal(RegistrationOutcome.Timeout, t.Ended);
+        Assert.Null(t.Say);
+
+        r.AskName();
+        r.HearName("Marie");
+        Assert.Equal(RegistrationLines.Timeout, r.TimedOut().Say);
+    }
+
+    [Fact]
+    public void The_sentence_mode_is_unchanged_after_an_ask_name_flow()
+    {
+        var r = New();
+        r.AskName();
+        r.Reply(RegistrationReply.No);
+        r.Offer();
+        Assert.Equal(RegistrationMode.Sentences, r.Mode);
+        r.Reply(RegistrationReply.Yes);
+        r.HearName("Marie");
+        var turn = r.Reply(RegistrationReply.Yes);
+        Assert.Equal(RegistrationStep.Reading, r.Step);
+        Assert.False(turn.Enroll);
+        Assert.Null(r.HearName(null).Ended); // not at the name step: nothing happens
+    }
+}

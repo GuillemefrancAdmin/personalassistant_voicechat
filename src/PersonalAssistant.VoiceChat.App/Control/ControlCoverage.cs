@@ -104,6 +104,7 @@ public static class ControlCoverage
         ["Conversation"] = new Option("conversation"),
         ["RecognizeSpeakers"] = new Option("recognize_speakers"),
         ["OfferProfiles"] = new Option("offer_profiles"),
+        ["NewVoiceMode"] = new Option("new_voice_mode"),
         ["StartupGreeting"] = new Option("startup_greeting"),
         ["Nudges"] = new Option("nudges"),
         ["AssistantName"] = new Option("assistant_name"),

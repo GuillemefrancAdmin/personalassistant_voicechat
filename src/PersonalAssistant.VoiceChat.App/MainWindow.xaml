@@ -618,7 +618,14 @@
                                               ToolTip="L'assistant reconnaît ta voix (parmi celles enregistrées dans les réglages, « Voix reconnues ») et t'appelle par ton prénom : en début de conversation et quand la personne change. Une voix inconnue reçoit quand même une réponse, sans prénom. Les empreintes vocales restent sur cet ordinateur." />
                                     <CheckBox Content="Proposer un profil aux nouvelles voix" IsChecked="{Binding OfferProfiles}" Style="{StaticResource SideCheck}"
                                               Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                                              ToolTip="Quand une voix que l'assistant ne reconnaît pas pose une question, il y répond puis propose (à voix haute) de créer un profil : il demande le prénom, puis la personne lit trois phrases. Une fois par session ; « non » arrête jusqu'au prochain démarrage. Les réglages sont ensuite mémorisés pour cette personne. Commun à l'ordinateur." />
+                                              ToolTip="Quand une voix que l'assistant ne reconnaît pas pose une question, il y répond puis apprend à la connaître, comme choisi dans « Accueil d'une nouvelle voix ». Les réglages sont ensuite mémorisés pour cette personne. Commun à l'ordinateur." />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
+                                                Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}" IsEnabled="{Binding OfferProfiles}"
+                                                ToolTip="« Demander le prénom » : l'assistant demande tout de suite « Comment t'appelles-tu ? » et retient la voix à partir de ce que la personne a dit, sans phrases à lire ; chaque nouvelle voix est interrogée une fois par session. « Proposer un profil (trois phrases) » : il demande d'abord s'il faut créer un profil, puis la personne lit trois phrases ; une fois par session.">
+                                        <TextBlock Text="Accueil d'une nouvelle voix" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding NewVoiceModeOptions}" DisplayMemberPath="Label"
+                                                  SelectedValuePath="Id" SelectedValue="{Binding NewVoiceMode}" MinWidth="200" />
+                                    </StackPanel>
                                     <CheckBox Content="Transcription Whisper" IsChecked="{Binding UseWhisper}" Style="{StaticResource SideCheck}"
                                               IsEnabled="{Binding WhisperAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding WhisperTooltip}" />
                                     </StackPanel>
@@ -1470,10 +1477,10 @@
                                         Visibility="{Binding RegistrationIsOffer, Converter={StaticResource Visible}}"
                                         ToolTip="Même chose que dire « oui » : l'assistant te demande ton prénom, puis tu lis trois phrases" />
                                 <Button Content="Plus tard" Command="{Binding DeclineRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
-                                        Visibility="{Binding RegistrationIsOffer, Converter={StaticResource Visible}}"
+                                        Visibility="{Binding RegistrationShowsLater, Converter={StaticResource Visible}}"
                                         ToolTip="Ne plus proposer jusqu'au prochain démarrage de l'application" />
                                 <Button Content="Ne plus demander" Command="{Binding NeverRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
-                                        Visibility="{Binding RegistrationIsOffer, Converter={StaticResource Visible}}"
+                                        Visibility="{Binding RegistrationShowsLater, Converter={StaticResource Visible}}"
                                         ToolTip="Ne plus jamais proposer de créer un profil (réglable dans Réglages, « Proposer un profil aux nouvelles voix »)" />
                                 <Button Content="Oui" Command="{Binding AcceptRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
                                         Visibility="{Binding RegistrationIsConfirm, Converter={StaticResource Visible}}" />

@@ -2700,6 +2700,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         }
                         Report("speaker", new { id = msg.Id, name = who.Result.Known ? who.Result.Name : null, score = who.Result.Score, skipped = who.Result.Skipped, error = who.Result.Error });
                         AppLog.Write($"speaker: {(who.Result.Known ? who.Result.Name : "unknown")} score={who.Result.Score} skipped={who.Result.Skipped} error={who.Result.Error} in {who.Result.Ms} ms");
+                        if (mode == PipelineMode.Answer) RefineSpeakerInBackground(who.Result);
                         break;
                     case SearchStarted started:
                         searches = searches with { Searches = [.. searches.Searches, started.Query] };
@@ -2789,7 +2790,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (mode == PipelineMode.Answer && ask.Generation == _conversation.Generation)
                     _previousSpeakerId = SpeakerTracking.Next(_previousSpeakerId, speaker);
                 if (mode == PipelineMode.Answer && !answerState.Interrupted && ShouldOfferRegistration(speaker, request.AudioMs, textQuestion is null && question.Trim().Length > 0))
-                    _ = OfferRegistrationWhenQuietAsync(msg.Id);
+                    _ = OfferRegistrationWhenQuietAsync(msg.Id, speaker, questionWav);
                 else if (mode == PipelineMode.Answer && !answerState.Interrupted && ShouldOfferOnboarding(speaker))
                     _ = OfferOnboardingWhenQuietAsync(speaker!.Id!, speaker.Name ?? "", msg.Id);
                 var entry = mode == PipelineMode.Answer
@@ -2907,6 +2908,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ShowWebView = ShowWebView,
                 RecognizeSpeakers = RecognizeSpeakers,
                 OfferProfiles = OfferProfiles,
+                NewVoiceMode = NewVoiceMode,
                 StartupGreeting = StartupGreeting,
                 Nudges = NudgesEnabled,
                 LastGreeting = _lastGreeting,

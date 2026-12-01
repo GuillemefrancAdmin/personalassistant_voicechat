@@ -25,7 +25,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "side_bar", "history_pane",
         "cite_memory", "browse_pages", "auto_search", "show_web_view", "voice_commands", "transcription", "voices_url", "acknowledge", "minimize_to_tray",
-        "offer_profiles", "startup_greeting", "voice_display", "voice_display_color", "nudges",
+        "offer_profiles", "new_voice_mode", "startup_greeting", "voice_display", "voice_display_color", "nudges",
         "assistant_name", "assistant_sex", "assistant_character", "tutoiement",
     ];
 
@@ -69,7 +69,8 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Accusé de réception »: when a hands-free question is submitted, a short spoken reaction (« Mm. », « Alors… », « Voyons. »…, in the selected voice, never the same twice in a row) plays at once, before the answer's first word. Not played for voice commands, push-to-record or text questions. Needs reading aloud and Répondre mode. Remembered; on by default.")] bool? acknowledge = null,
         [Description("« Transcription »: who turns recordings into text, \"whisper\" (Whisper large-v3-turbo through faster-whisper: the transcript in Transcrire, the question in Répondre; Gemma still writes the answer) or \"gemma\" (Gemma 4 E4B, as before). Whisper needs WHISPER_URL (state's whisper_available); without it Gemma transcribes.")] string? transcription = null,
         [Description("The address the voice list is read from: the LiteLLM proxy's root by default (it serves /v1/audio/voices like the speech), or another one such as Voice Studio's own, e.g. \"http://100.105.126.85:3900\": an absolute http(s) URL. Remembered; takes effect at the next refresh_voices. An empty or malformed value is refused.")] string? voices_url = null,
-        [Description("« Proposer un profil aux nouvelles voix »: after answering the first question a voice that is not recognised asks in a session, the assistant offers (aloud) to create a profile for that person, who can then register by voice. Off: never offered. Shared by the whole computer, remembered; on by default.")] bool? offer_profiles = null,
+        [Description("« Proposer un profil aux nouvelles voix »: after answering a question from a voice that is not recognised, the assistant gets to know that person aloud, as new_voice_mode says. Off: never. Shared by the whole computer, remembered; on by default.")] bool? offer_profiles = null,
+        [Description("« Accueil d'une nouvelle voix », one of the state's new_voice_mode_options: \"ask_name\" (default: the assistant asks « Comment t'appelles-tu ? » right away, confirms the name and makes the voice print from what the person said, no sentences to read; each new voice is asked once per session) or \"sentences\" (it offers « Veux-tu créer un profil ? », then the person reads three sentences; once per session). Case and spaces ignored. Shared by the computer, remembered.")] string? new_voice_mode = null,
         [Description("« Saluer au démarrage »: when the app has started, the assistant says a short introduction (« Bonsoir, je suis Georges. J'attends tes questions. ») that invites the person to talk, so the first reply identifies them. Not said after a restart. Shared by the whole computer, remembered; on by default.")] bool? startup_greeting = null,
         [Description("« Affichage de la voix »: what the record card shows, one of the state's voice_display_options: \"face\" (the 3D head), \"eye\" (a glowing lens), \"orb\" (a sphere of light), \"ring\" (a ring of bars) or \"waveform\" (the level waveform). Case and spaces ignored; the French names (Visage, Œil, Orbe, Anneau, Onde) work too. Belongs to the active person, applies at once and is remembered.")] string? voice_display = null,
         [Description("The colour of the \"eye\", \"orb\" and \"ring\" displays, one of the state's voice_display_color_options: \"auto\" (each style's own: red eye, blue-violet orb, orange-magenta ring), \"red\", \"amber\", \"blue\", \"violet\" or \"green\". Belongs to the active person, applies at once and is remembered.")] string? voice_display_color = null,
@@ -107,6 +108,8 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             ?? throw new McpException($"voice_display_color \"{voice_display_color}\" is not valid: use one of {string.Join(", ", VoiceDisplayColors.Ids)}.");
         var assistantSex = assistant_sex is null ? null : Sexes.Parse(assistant_sex)
             ?? throw new McpException($"assistant_sex \"{assistant_sex}\" is not valid: use \"{Sexes.Man}\" or \"{Sexes.Woman}\".");
+        var newVoiceMode = new_voice_mode is null ? null : NewVoiceModes.Normalize(new_voice_mode)
+            ?? throw new McpException($"new_voice_mode \"{new_voice_mode}\" is not valid: use one of {string.Join(", ", NewVoiceModes.All.Select(m => m.Id))}.");
         var transcriber = transcription?.Trim().ToLowerInvariant();
         if (transcriber is not null && !Transcribers.IsKnown(transcriber))
             throw new McpException($"transcription \"{transcription}\" is not valid: use \"whisper\" or \"gemma\".");
@@ -120,7 +123,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             FaceModel = face_model?.Trim(), SideView = view, SideBar = side_bar, HistoryPane = history_pane,
             CiteMemory = cite_memory, MinimizeToTray = minimize_to_tray, Acknowledge = acknowledge, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view,
             VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
-            OfferProfiles = offer_profiles, StartupGreeting = startup_greeting,
+            OfferProfiles = offer_profiles, NewVoiceMode = newVoiceMode, StartupGreeting = startup_greeting,
             VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor, Nudges = nudges,
             AssistantName = assistant_name?.Trim(), AssistantSex = assistantSex, AssistantCharacter = assistant_character, AssistantTutoiement = tutoiement,
         };

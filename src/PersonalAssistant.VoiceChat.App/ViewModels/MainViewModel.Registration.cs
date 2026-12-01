@@ -8,6 +8,7 @@ using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Llm;
+using PersonalAssistant.VoiceChat.Core.Onboarding;
 using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Text;
 using PersonalAssistant.VoiceChat.Core.Tts;
@@ -27,6 +28,14 @@ public sealed partial class MainViewModel
     /// <summary>The offer was made in this session (it is made once; « Plus tard » stops it until the next start).</summary>
     private bool _registrationOffered;
 
+    /// <summary>« Demander le prénom »: the voice prints of the voices asked in this session that did not get a profile, so
+    /// each is asked once (memory only, never written).</summary>
+    private readonly List<float[]> _askedVoices = [];
+    /// <summary>« Demander le prénom »: the voice print of the question that started the flow (whose voice the others must
+    /// match), and the prints of that person's recordings kept for the new profile.</summary>
+    private float[]? _registrationRef;
+    private readonly List<SpeakerEmbedding> _registrationPrints = [];
+
     /// <summary>How long the offer waits for a reply, and each later step.</summary>
     private static readonly TimeSpan OfferWait = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan StepWait = TimeSpan.FromSeconds(120);
@@ -37,7 +46,7 @@ public sealed partial class MainViewModel
     // ---- What the window shows ------------------------------------------------------------------------------------
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RegistrationOpen), nameof(RegistrationCanCancel), nameof(RegistrationIsOffer), nameof(RegistrationIsConfirm),
-        nameof(RegistrationIsReading), nameof(RegistrationTitle), nameof(RegistrationCounter))]
+        nameof(RegistrationIsReading), nameof(RegistrationTitle), nameof(RegistrationCounter), nameof(RegistrationIsNameQuestion), nameof(RegistrationShowsLater))]
     public partial RegistrationStep RegistrationState { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RegistrationTitle))]
@@ -54,8 +63,11 @@ public sealed partial class MainViewModel
     public bool HasRegistrationSaid => RegistrationSaid.Length > 0;
     public bool RegistrationOpen => RegistrationState is not (RegistrationStep.Idle or RegistrationStep.Ended);
     /// <summary>« Annuler » is shown once the offer is accepted (until then « Plus tard » says the same).</summary>
-    public bool RegistrationCanCancel => RegistrationOpen && !RegistrationIsOffer;
+    public bool RegistrationCanCancel => RegistrationOpen && !RegistrationIsOffer && !RegistrationIsNameQuestion;
     public bool RegistrationIsOffer => RegistrationState == RegistrationStep.Offered;
+    /// <summary>« Demander le prénom »: the name is being asked (« Plus tard » and « Ne plus demander » are shown).</summary>
+    public bool RegistrationIsNameQuestion => RegistrationState == RegistrationStep.AskingName && _registration.Mode == RegistrationMode.AskName;
+    public bool RegistrationShowsLater => RegistrationIsOffer || RegistrationIsNameQuestion;
     public bool RegistrationIsConfirm => RegistrationState == RegistrationStep.ConfirmingName;
     public bool RegistrationIsReading => RegistrationState is RegistrationStep.Reading or RegistrationStep.Enrolling;
     public string RegistrationCounter => $"{Math.Min(_registration.SentenceIndex + 1, EnrollSentences.Count)}/{EnrollSentences.Count}";
@@ -67,6 +79,7 @@ public sealed partial class MainViewModel
         RegistrationStep.ConfirmingName => $"Je t'appelle {RegistrationName}, c'est bien ça ?",
         RegistrationStep.Reading => $"{RegistrationName} : lis la phrase {RegistrationCounter}.",
         RegistrationStep.Enrolling => $"{RegistrationName} : je retiens ta voix…",
+        RegistrationStep.ExtraSentence => $"{RegistrationName} : dis une phrase sur toi.",
         _ => "",
     };
 
@@ -78,6 +91,7 @@ public sealed partial class MainViewModel
             RegistrationStep.AskingName => "name",
             RegistrationStep.ConfirmingName => "confirm_name",
             RegistrationStep.Reading => "sentence",
+            RegistrationStep.ExtraSentence => "extra_sentence",
             _ => "saving",
         },
         _registration.Name, _registration.CurrentSentence,
@@ -90,6 +104,9 @@ public sealed partial class MainViewModel
         RegistrationState = _registration.Step;
         OnPropertyChanged(nameof(RegistrationCounter));
         OnPropertyChanged(nameof(RegistrationTitle));
+        OnPropertyChanged(nameof(RegistrationIsNameQuestion));
+        OnPropertyChanged(nameof(RegistrationShowsLater));
+        OnPropertyChanged(nameof(RegistrationCanCancel));
     }
 
     // ---- The banner's buttons (and the same replies, said aloud, take the same road) ------------------------------
@@ -124,31 +141,62 @@ public sealed partial class MainViewModel
 
     // ---- The offer --------------------------------------------------------------------------------------------------
 
+    private bool AskNameMode => NewVoiceModes.ToMode(NewVoiceMode) == RegistrationMode.AskName;
+
     /// <summary>After an answer to a voice question: whether a person the app does not know has just spoken, so a profile is
-    /// offered (once per session, when recognition and the option are on).</summary>
+    /// offered (when recognition and the option are on): once per session with the sentences, once per new voice when the
+    /// name is asked right away.</summary>
     private bool ShouldOfferRegistration(SpeakerResult? speaker, double audioMs, bool voiceQuestion) =>
-        voiceQuestion && OfferProfiles && RecognizeSpeakers && !_registrationOffered
+        voiceQuestion && OfferProfiles && RecognizeSpeakers
+        && (AskNameMode ? !WasAsked(speaker?.Embedding) : !_registrationOffered)
         && !_registration.IsOpen && !_onboarding.IsOpen && !IsEnrolling && _speakers.Available
         && (speaker is { Known: false, Score: not null, Skipped: null, Error: null }
             || (speaker is null && !_speakers.HasProfiles && audioMs >= Settings.SpeakerMinAudioMs));
 
-    /// <summary>Waits for the answer to be said, then makes the offer, unless another question came meanwhile.</summary>
-    private async Task OfferRegistrationWhenQuietAsync(string answerId)
+    /// <summary>Whether this voice was already asked in this session without getting a profile.</summary>
+    private bool WasAsked(float[]? print) =>
+        print is not null && _askedVoices.Any(v => VectorMath.Cosine(v, print) >= _speakers.Threshold);
+
+    /// <summary>Waits for the answer to be said, then makes the offer (or asks the name), unless another question came
+    /// meanwhile. <paramref name="speaker"/> and <paramref name="questionWav"/>: the question that started it, whose voice
+    /// print the name is asked for.</summary>
+    private async Task OfferRegistrationWhenQuietAsync(string answerId, SpeakerResult? speaker, byte[]? questionWav)
     {
+        SpeakerEmbedding? reference = null;
+        if (AskNameMode)
+        {
+            reference = speaker?.Embedding is { } v ? new SpeakerEmbedding(v, speaker.SpeechMs)
+                : questionWav is null ? null : await Task.Run(() => _speakers.Embed(questionWav));
+            if (reference is null) return; // nothing to know the voice by
+        }
         await Task.Delay(300);
         var until = _time.GetTimestamp() + 90 * _time.TimestampFrequency;
         while (_speech.IsSpeaking && _time.GetTimestamp() < until) await Task.Delay(200);
         await _dispatcher.InvokeAsync(async () =>
         {
-            if (_registrationOffered || _registration.IsOpen || IsEnrolling || IsProcessing || IsRecording
+            var askName = reference is not null && AskNameMode;
+            if ((askName ? WasAsked(reference!.Vector) : _registrationOffered) || _registration.IsOpen || IsEnrolling || IsProcessing || IsRecording
                 || VadState == VadState.Speech || _currentMessageId != answerId || !OfferProfiles) return;
             await _registrationGate.WaitAsync();
             try
             {
-                _registrationOffered = true;
-                var turn = _registration.Offer();
-                AppLog.Write("registration: offered");
-                Report("registration_offered", new { line = turn.Say });
+                RegistrationTurn turn;
+                _registrationPrints.Clear();
+                if (askName)
+                {
+                    _registrationRef = reference!.Vector;
+                    _registrationPrints.Add(reference);
+                    turn = _registration.AskName();
+                }
+                else
+                {
+                    _registrationOffered = true;
+                    _registrationRef = null;
+                    turn = _registration.Offer();
+                }
+                var mode = askName ? NewVoiceModes.AskName : NewVoiceModes.Sentences;
+                AppLog.Write($"registration: offered ({mode})");
+                Report("registration_offered", new { line = turn.Say, mode });
                 await ApplyRegistrationTurnAsync(turn);
             }
             finally
@@ -194,6 +242,8 @@ public sealed partial class MainViewModel
             }
             else
             {
+                // « Demander le prénom »: what the person says is also kept for their voice print, when it is their voice.
+                if (_registration.Mode == RegistrationMode.AskName && frames is not null) await KeepRegistrationPrintAsync(frames, sampleRate);
                 if (heard is null)
                 {
                     transcript ??= StartTranscript(frames!, sampleRate);
@@ -215,11 +265,15 @@ public sealed partial class MainViewModel
                     return (true, transcript);
                 }
                 AppLog.Write($"registration: heard \"{heard}\" at step {step}");
-                if (RegistrationReplies.Quick(heard) == RegistrationReply.Cancel) turn = _registration.Cancel();
+                var quick = RegistrationReplies.Quick(heard);
+                if (quick == RegistrationReply.Cancel) turn = _registration.Cancel();
+                else if (step == RegistrationStep.ExtraSentence) turn = _registration.ExtraChecked(EnoughRegistrationSpeech());
+                else if (step == RegistrationStep.AskingName && _registration.Mode == RegistrationMode.AskName && quick is RegistrationReply.No or RegistrationReply.Never)
+                    turn = _registration.Reply(quick.Value);
                 else if (step == RegistrationStep.AskingName)
                     turn = _registration.HearName(await _pipeline.ExtractFirstNameAsync(heard, CancellationToken.None));
                 else
-                    turn = _registration.Reply(await _pipeline.ClassifyRegistrationReplyAsync(heard, CancellationToken.None));
+                    turn = _registration.Reply(await _pipeline.ClassifyRegistrationReplyAsync(heard, CancellationToken.None), EnoughRegistrationSpeech());
             }
             await ApplyRegistrationTurnAsync(turn);
             if (turn.Ended == RegistrationOutcome.Question) return (false, transcript); // an ordinary question after all
@@ -230,6 +284,45 @@ public sealed partial class MainViewModel
         {
             _registrationGate.Release();
         }
+    }
+
+    /// <summary>Keeps the voice print of a reply when it holds enough speech and is the voice that started the flow (someone
+    /// answering for the person is left out).</summary>
+    private async Task KeepRegistrationPrintAsync(List<float[]> frames, int sampleRate)
+    {
+        if (_registrationRef is not { } reference) return;
+        var print = await Task.Run(() => _speakers.Embed(WavEncoder.Encode16BitMono(Resampler.To16kMono(frames, sampleRate), Resampler.ModelSampleRate)));
+        if (print is null)
+        {
+            AppLog.Write("registration: reply too short for the voice print");
+            return;
+        }
+        var score = VectorMath.Cosine(reference, print.Vector);
+        var same = score >= _speakers.Threshold;
+        if (same) _registrationPrints.Add(print);
+        AppLog.Write($"registration: reply {(same ? "kept" : "not the same voice")} for the voice print (score={score:0.000}, {print.SpeechMs / 1000:0.0} s; {RegistrationSpeechMs() / 1000:0.0} s in all)");
+    }
+
+    private double RegistrationSpeechMs() => _registrationPrints.Sum(p => p.SpeechMs);
+
+    private bool EnoughRegistrationSpeech() => RegistrationSpeechMs() >= SpeakerIdentifier.ConversationMinSpeechMs;
+
+    /// <summary>A recognised person whose profile was made from the conversation: their print learns from this clear
+    /// recognition, in the background.</summary>
+    private void RefineSpeakerInBackground(SpeakerResult result)
+    {
+        if (!_speakers.ShouldRefine(result)) return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (_speakers.Refine(result) is { } refined) AppLog.Write($"speaker: print of {refined.Name} refined ({refined.Samples} recordings)");
+            }
+            catch (Exception e)
+            {
+                AppLog.Write($"speaker: refining the print failed: {e.Message}");
+            }
+        });
     }
 
     // ---- Turns ------------------------------------------------------------------------------------------------------
@@ -249,9 +342,17 @@ public sealed partial class MainViewModel
         if (turn.Ended is { } outcome)
         {
             var created = outcome == RegistrationOutcome.Created ? _registrationCreated : null;
+            var askName = _registration.Mode == RegistrationMode.AskName;
             FinishRegistration(outcome);
+            if (created is not null && askName)
+            {
+                // Met in the middle of a conversation: the onboarding waits, and is offered from the next session.
+                ChangeSettingsOf(created.Id, s => s with { Onboarding = (s.Onboarding ?? new()) with { State = OnboardingProgress.Paused } });
+                _onboardingOffered.Add(created.Id);
+                AppLog.Write($"registration: onboarding of {created.Name} put off to a later session");
+            }
             // The new person is met right after their voice is saved.
-            if (created is not null) await StartOnboardingForNewProfileAsync(created.Id);
+            else if (created is not null) await StartOnboardingForNewProfileAsync(created.Id);
             return;
         }
         if (!_registration.IsOpen) return;
@@ -266,6 +367,27 @@ public sealed partial class MainViewModel
     {
         var name = _registration.Name!;
         var wavs = _registrationWavs.ToList();
+        if (_registration.Mode == RegistrationMode.AskName)
+        {
+            var prints = _registrationPrints.ToList();
+            try
+            {
+                var profile = await Task.Run(() => _speakers.EnrollFrom(name, prints));
+                AppLog.Write($"registration: voice print of {profile.Name} made from {prints.Count} recordings ({prints.Sum(p => p.SpeechMs) / 1000:0.0} s of speech)");
+                AddEnrolledVoice(profile, "conversation");
+                _registrationCreated = profile;
+                return _registration.Enrolled();
+            }
+            catch (SpeakerProfileException e)
+            {
+                return _registration.EnrollFailed(e.Message);
+            }
+            catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                AppLog.Write($"registration: saving failed: {e.Message}");
+                return _registration.EnrollFailed($"Impossible d'enregistrer la voix : {e.Message}");
+            }
+        }
         try
         {
             var result = await Task.Run(() => _speakers.Enroll(name, wavs));
@@ -299,9 +421,14 @@ public sealed partial class MainViewModel
         _registrationWavs.Clear();
         var created = outcome == RegistrationOutcome.Created ? _registrationCreated : null;
         _registrationCreated = null;
+        // « Demander le prénom »: a voice that did not get a profile is not asked again in this session.
+        if (_registration.Mode == RegistrationMode.AskName && created is null && _registrationRef is { } asked) _askedVoices.Add(asked);
+        _registrationRef = null;
+        _registrationPrints.Clear();
         SyncRegistration();
-        AppLog.Write($"registration: ended ({outcome.ToString().ToLowerInvariant()})");
-        Report("registration_ended", new { outcome = outcome.ToString().ToLowerInvariant(), id = created?.Id, name = created?.Name });
+        var outcomeName = outcome == RegistrationOutcome.NotEnoughSpeech ? "not_enough_speech" : outcome.ToString().ToLowerInvariant();
+        AppLog.Write($"registration: ended ({outcomeName})");
+        Report("registration_ended", new { outcome = outcomeName, id = created?.Id, name = created?.Name });
         if (outcome == RegistrationOutcome.Never) OfferProfiles = false;
         if (created is not null)
         {
@@ -315,7 +442,7 @@ public sealed partial class MainViewModel
     {
         _registrationTimer ??= new DispatcherTimer();
         _registrationTimer.Stop();
-        _registrationTimer.Interval = _registration.Step == RegistrationStep.Offered ? OfferWait : StepWait;
+        _registrationTimer.Interval = _registration.IsAwaitingFirstReply ? OfferWait : StepWait;
         _registrationTimer.Tick -= OnRegistrationTimeout;
         _registrationTimer.Tick += OnRegistrationTimeout;
         _registrationTimer.Start();
