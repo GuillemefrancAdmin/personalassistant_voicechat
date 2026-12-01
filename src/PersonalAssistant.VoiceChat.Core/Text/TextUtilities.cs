@@ -419,8 +419,10 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
 /// <summary>Token usage reported in an OpenAI-style stream.</summary>
 public sealed record TokenUsage(int? PromptTokens, int? CompletionTokens);
 
-/// <summary>One parsed OpenAI-style SSE line.</summary>
-public readonly record struct SseChunk(bool IsDone, string? Delta, TokenUsage? Usage);
+/// <summary>One parsed OpenAI-style SSE line; <paramref name="Created"/>: the notebooks the proxy reports it created
+/// (<c>notebooklm_created</c>), or null.</summary>
+public readonly record struct SseChunk(bool IsDone, string? Delta, TokenUsage? Usage,
+    IReadOnlyList<Notebooks.CreatedNotebook>? Created = null);
 
 public static class SseLineParser
 {
@@ -446,7 +448,11 @@ public static class SseLineParser
                 && choices[0].TryGetProperty("delta", out var d) && d.ValueKind == JsonValueKind.Object
                 && d.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String)
                 delta = c.GetString();
-            return new SseChunk(false, delta, usage);
+            IReadOnlyList<Notebooks.CreatedNotebook>? created = null;
+            if (root.TryGetProperty(Notebooks.CreatedNotebooks.StreamField, out var nc)
+                && Notebooks.CreatedNotebooks.FromElement(nc) is { Count: > 0 } list)
+                created = list;
+            return new SseChunk(false, delta, usage, created);
         }
         catch (JsonException)
         {

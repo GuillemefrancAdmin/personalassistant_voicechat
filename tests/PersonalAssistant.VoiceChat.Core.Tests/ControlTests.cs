@@ -47,7 +47,7 @@ internal sealed class FakeController : IAssistantController
             throw new ControlException($"voice \"{v}\" is not offered.");
         LastOptions = options;
         State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, MinimizeToTray = options.MinimizeToTray ?? State.MinimizeToTray, Acknowledge = options.Acknowledge ?? State.Acknowledge, BrowsePages = options.BrowsePages ?? State.BrowsePages,
-            AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView,
+            AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView, Notebooks = options.Notebooks ?? State.Notebooks,
             VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription,
             Reactivity = options.Reactivity ?? State.Reactivity, VoicesUrl = options.VoicesUrl ?? State.VoicesUrl,
             OfferProfiles = options.OfferProfiles ?? State.OfferProfiles, NewVoiceMode = options.NewVoiceMode ?? State.NewVoiceMode, StartupGreeting = options.StartupGreeting ?? State.StartupGreeting,
@@ -273,6 +273,18 @@ internal sealed class FakeController : IAssistantController
         return Task.FromResult(State);
     }
 
+    /// <summary>The notebooks open_notebook knows (id, title).</summary>
+    public List<(string Id, string Title)> NotebookList = [("n1", "Plan de rénovation"), ("ad76", "etape de gestion de projet")];
+
+    public Task<NotebookOpened> OpenNotebookAsync(string notebook, CancellationToken ct)
+    {
+        Calls.Add("open-notebook:" + notebook);
+        var n = NotebookList.FirstOrDefault(x => x.Id == notebook || x.Title == notebook);
+        if (n.Id is null)
+            throw new ControlException($"notebook \"{notebook}\" is not known: use one of {string.Join(", ", NotebookList.Select(x => $"\"{x.Title}\""))}.");
+        return Task.FromResult(new NotebookOpened(n.Id, n.Title, $"https://notebooklm.google.com/notebook/{n.Id}", true));
+    }
+
     public WebViewImage? WebViewShown { get; set; }
 
     public Task<CommandOutcome> RunCommandAsync(string name, CancellationToken ct)
@@ -487,7 +499,7 @@ public sealed class ControlServerTests : IAsyncLifetime
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
         Assert.Equal(["ask_audio", "ask_text", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
-            "hide_web_view", "hide_window", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "quit", "record", "refresh_voices",
+            "hide_web_view", "hide_window", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
             "rename_speaker", "replay", "restart", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "show_window", "start_onboarding", "stop", "train_command", "turn_head"], names);
     }
 
@@ -1389,6 +1401,47 @@ public sealed class ControlServerTests : IAsyncLifetime
         _app.LastOptions = null;
         Assert.True((await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["auto_search"] = "peut-être" })).IsError);
         Assert.Null(_app.LastOptions);
+    }
+
+    [Fact]
+    public async Task Set_options_passes_notebooks_and_get_state_reports_them()
+    {
+        await using var client = await Connect();
+        _app.State = _app.State with { NotebooksAvailable = true, NotebookTitles = ["etape de gestion de projet", "Plan de rénovation"] };
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["notebooks"] = false });
+        Assert.NotEqual(true, r.IsError);
+        Assert.False(_app.LastOptions!.Notebooks);
+        var state = Json(r);
+        Assert.False(state.GetProperty("notebooks").GetBoolean());
+        Assert.True(state.GetProperty("notebooksAvailable").GetBoolean());
+        Assert.Equal(2, state.GetProperty("notebookTitles").GetArrayLength());
+        Assert.Contains("notebooks", ControlTools.OptionNames);
+
+        _app.LastOptions = null;
+        Assert.True((await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["notebooks"] = "souvent" })).IsError);
+        Assert.Null(_app.LastOptions);
+    }
+
+    [Fact]
+    public async Task Open_notebook_by_id_or_title_and_refuses_an_unknown_one()
+    {
+        await using var client = await Connect();
+        var byTitle = await client.CallToolAsync("open_notebook", new Dictionary<string, object?> { ["notebook"] = "Plan de rénovation" });
+        Assert.NotEqual(true, byTitle.IsError);
+        var opened = Json(byTitle);
+        Assert.Equal("n1", opened.GetProperty("id").GetString());
+        Assert.Equal("https://notebooklm.google.com/notebook/n1", opened.GetProperty("address").GetString());
+        Assert.True(opened.GetProperty("chrome").GetBoolean());
+
+        var byId = await client.CallToolAsync("open_notebook", new Dictionary<string, object?> { ["notebook"] = "ad76" });
+        Assert.Equal("etape de gestion de projet", Json(byId).GetProperty("title").GetString());
+
+        var unknown = await client.CallToolAsync("open_notebook", new Dictionary<string, object?> { ["notebook"] = "Cuisine" });
+        Assert.True(unknown.IsError);
+        Assert.Contains("Plan de rénovation", string.Concat(unknown.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(c => c.Text)));
+
+        Assert.True((await client.CallToolAsync("open_notebook", new Dictionary<string, object?> { ["notebook"] = "  " })).IsError);
+        Assert.Equal(["open-notebook:Plan de rénovation", "open-notebook:ad76", "open-notebook:Cuisine"], _app.Calls.Where(c => c.StartsWith("open-notebook:")));
     }
 
     [Fact]

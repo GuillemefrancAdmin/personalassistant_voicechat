@@ -89,6 +89,11 @@ public interface IAssistantController
     /// <summary>Same as the × of the web view panel: hides it for the current answer.</summary>
     Task<ControlState> HideWebViewAsync(CancellationToken ct);
 
+    /// <summary>Opens a notebook's NotebookLM page (by id or title: the notebooks of the current conversation's answers,
+    /// then those the proxy lists) as clicking its « 📓 Carnet » line does: Chrome, else the default browser, NotebookLM
+    /// addresses only. Refused for an unknown notebook, naming the known ones.</summary>
+    Task<NotebookOpened> OpenNotebookAsync(string notebook, CancellationToken ct);
+
     /// <summary>Brings the window back in front (from the notification area, or from behind other windows).</summary>
     Task<ControlState> ShowWindowAsync(CancellationToken ct);
 
@@ -219,6 +224,15 @@ public sealed record ControlState
     public bool AutoSearch { get; init; }
     /// <summary>« Afficher la page web »: the panel showing the page being read.</summary>
     public bool ShowWebView { get; init; }
+    /// <summary>« Carnets NotebookLM »: questions about the user's notebooks are answered from NotebookLM (relay only).</summary>
+    public bool Notebooks { get; init; }
+    /// <summary>Whether the proxy gives the notebooks; when not, <see cref="NotebooksStatus"/> says why.</summary>
+    public bool NotebooksAvailable { get; init; }
+    public string? NotebooksStatus { get; init; }
+    /// <summary>The notebook titles known now (read from the proxy, kept a few minutes).</summary>
+    public IReadOnlyList<string> NotebookTitles { get; init; } = [];
+    /// <summary>A question about the notebooks waiting for the user to say which notebook, or null.</summary>
+    public string? PendingNotebook { get; init; }
     /// <summary>« Transcription »: "whisper" or "gemma", as chosen; Gemma transcribes whenever Whisper is unavailable.</summary>
     public string Transcription { get; init; } = "gemma";
     /// <summary>WHISPER_URL is set, so choosing "whisper" takes effect.</summary>
@@ -388,6 +402,7 @@ public sealed record ControlOptions
     public bool? BrowsePages { get; init; }
     public bool? AutoSearch { get; init; }
     public bool? ShowWebView { get; init; }
+    public bool? Notebooks { get; init; }
     public bool? VoiceCommands { get; init; }
     /// <summary>« Transcription »: "whisper" or "gemma" (checked by the tool).</summary>
     public string? Transcription { get; init; }
@@ -417,6 +432,9 @@ public sealed record ControlOptions
     public bool? HistoryPane { get; init; }
 }
 
+/// <summary>A notebook opened by <c>open_notebook</c>: which one, the address opened, and whether Chrome opened it.</summary>
+public sealed record NotebookOpened(string Id, string Title, string Address, bool Chrome);
+
 /// <summary>A submitted question: its id, and the task that ends with its outcome.</summary>
 public sealed record QuestionTicket(string Id, Task<QuestionResult> Completion);
 
@@ -438,6 +456,10 @@ public sealed record QuestionResult
     public IReadOnlyList<CitedMemory> Memories { get; init; } = [];
     /// <summary>The web pages read for this answer (« Lire les pages web »): title and address.</summary>
     public IReadOnlyList<Core.Browsing.PageVisit> Pages { get; init; } = [];
+    /// <summary>The notebook asked for this answer (« Carnets NotebookLM »), or null.</summary>
+    public string? Notebook { get; init; }
+    /// <summary>The notebook lines of the answer: the notebook asked, the sources cited, the notebooks created.</summary>
+    public IReadOnlyList<Core.Notebooks.NotebookLine> Notebooks { get; init; } = [];
 }
 
 /// <summary>The current conversation as <c>get_history</c> returns it.</summary>

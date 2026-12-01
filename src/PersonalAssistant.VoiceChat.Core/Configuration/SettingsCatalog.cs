@@ -112,6 +112,13 @@ public static class SettingsCatalog
         new("BROWSE_TOTAL_TIMEOUT_MS", Web, "Délai total de lecture (ms)", SettingKind.Number, s => N(s.BrowseTotalTimeoutMs)),
         new("BROWSE_MAX_CHARS", Web, "Caractères lus par page", SettingKind.Number, s => N(s.BrowseMaxChars)),
         new("BROWSE_SCREENSHOTS", Web, "Captures d'écran des pages au modèle", SettingKind.Bool, s => B(s.BrowseScreenshots)),
+        new("NOTEBOOK_SERVER", Web, "Serveur MCP NotebookLM du proxy", SettingKind.Text, s => s.NotebookServer),
+        new("NOTEBOOK_LIST_TOOL", Web, "Outil qui liste les carnets (vide : carnets désactivés)", SettingKind.Text, s => s.NotebookListTool),
+        new("NOTEBOOK_ASK_TOOL", Web, "Outil qui interroge un carnet (vide : carnets désactivés)", SettingKind.Text, s => s.NotebookAskTool),
+        new("NOTEBOOK_TIMEOUT_MS", Web, "Attente maximale d'un carnet (ms)", SettingKind.Number, s => N(s.NotebookTimeoutMs)),
+        new("NOTEBOOK_LIST_CACHE_S", Web, "Liste des carnets relue après (secondes)", SettingKind.Number, s => N(s.NotebookListCacheS)),
+        new("NOTEBOOK_WAIT_AFTER_MS", Web, "Première phrase d'attente d'un carnet après (ms)", SettingKind.Number, s => N(s.NotebookWaitAfterMs)),
+        new("NOTEBOOK_WAIT_REPEAT_MS", Web, "Phrase d'attente répétée toutes les (ms, 0 : une fois)", SettingKind.Number, s => N(s.NotebookWaitRepeatMs)),
 
         new("SPEAKER_MODEL", Recognition, "Modèle de reconnaissance des voix", SettingKind.Text, s => s.SpeakerModel),
         new("SPEAKER_PROFILES_PATH", Recognition, "Fichier des voix (vide : à côté des préférences)", SettingKind.Text, s => s.SpeakerProfilesPath),
@@ -152,6 +159,14 @@ public static class SettingsCatalog
         new("SEARCH_AUTO_TEXT", Prompts, "Dit avant une recherche automatique", SettingKind.Prompt, s => s.SearchAutoText),
         new("BROWSE_WAIT_TEXT", Prompts, "Dit pendant une lecture longue", SettingKind.Prompt, s => s.BrowseWaitText),
         new("BROWSE_OPEN_TEXT", Prompts, "Dit avant d'ouvrir un site demandé", SettingKind.Prompt, s => s.BrowseOpenText),
+        new("NOTEBOOK_DECIDE_PROMPT", Prompts, "Décider si la question porte sur un carnet", SettingKind.Prompt, s => s.NotebookDecidePrompt),
+        new("NOTEBOOK_ANSWER_PROMPT", Prompts, "Dire la réponse d'un carnet", SettingKind.Prompt, s => s.NotebookAnswerPrompt),
+        new("NOTEBOOK_START_TEXT", Prompts, "Dit quand un carnet est interrogé", SettingKind.Prompt, s => s.NotebookStartText),
+        new("NOTEBOOK_WAIT_TEXT", Prompts, "Dit pendant l'attente d'un carnet", SettingKind.Prompt, s => s.NotebookWaitText),
+        new("NOTEBOOK_WHICH_TEXT", Prompts, "Demander quel carnet", SettingKind.Prompt, s => s.NotebookWhichText),
+        new("NOTEBOOK_NOT_FOUND_TEXT", Prompts, "Dit quand le carnet est introuvable", SettingKind.Prompt, s => s.NotebookNotFoundText),
+        new("NOTEBOOK_TIMEOUT_TEXT", Prompts, "Dit quand le carnet tarde trop", SettingKind.Prompt, s => s.NotebookTimeoutText),
+        new("NOTEBOOK_FAILED_TEXT", Prompts, "Dit quand le carnet échoue", SettingKind.Prompt, s => s.NotebookFailedText),
     ];
 
     private static readonly Dictionary<string, SettingInfo> ByKey = All.ToDictionary(s => s.Key, StringComparer.Ordinal);

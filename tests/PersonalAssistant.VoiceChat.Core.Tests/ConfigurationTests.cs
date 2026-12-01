@@ -275,6 +275,24 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void Notebook_settings_defaults_and_invalid_timeout()
+    {
+        var d = AppSettings.FromValues(new Dictionary<string, string>());
+        Assert.True(d.NotebooksConfigured);
+        Assert.Equal("notebooklm", d.NotebookServer);
+        Assert.Equal(90000, d.NotebookTimeoutMs);
+        Assert.Equal(300, d.NotebookListCacheS);
+        Assert.Equal(15000, d.NotebookWaitAfterMs);
+        Assert.Equal(30000, d.NotebookWaitRepeatMs);
+
+        var bad = AppSettings.FromValues(new Dictionary<string, string> { ["NOTEBOOK_TIMEOUT_MS"] = "long" });
+        Assert.Contains(bad.Validate(), e => e.Contains("NOTEBOOK_TIMEOUT_MS"));
+        Assert.Equal(90000, bad.NotebookTimeoutMs);
+
+        Assert.False(AppSettings.FromValues(new Dictionary<string, string> { ["NOTEBOOK_LIST_TOOL"] = "" }).NotebooksConfigured);
+    }
+
+    [Fact]
     public void Control_mcp_defaults_off()
     {
         var s = AppSettings.FromValues(new Dictionary<string, string>());

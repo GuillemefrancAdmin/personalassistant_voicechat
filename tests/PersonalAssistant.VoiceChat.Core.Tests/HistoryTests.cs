@@ -31,7 +31,30 @@ public class SavedConversationTests
             Tts: new TtsStats("v1", 2, [300, 280], 2100, 700, 15)),
         QuestionAudio = "q3.wav", AnswerAudio = "a3.wav",
         Memories = [new UsedMemory("M1", "Habite au Saguenay"), new UsedMemory("M2", "Aime le café noir")],
+        Notebooks =
+        [
+            new Notebooks.NotebookLine(Notebooks.NotebookLine.Asked, "etape de gestion de projet", "ad76", "https://notebooklm.google.com/notebook/ad76"),
+            new Notebooks.NotebookLine(Notebooks.NotebookLine.Source, "ISO 21502", null, "https://iso.org/21502"),
+            new Notebooks.NotebookLine(Notebooks.NotebookLine.Created, "Plan de rénovation", "n1", "https://notebooklm.google.com/notebook/n1"),
+        ],
     };
+
+    [Fact]
+    public async Task Notebook_lines_are_saved_and_shown_again()
+    {
+        using var tmp = new TempFolder();
+        var c = SavedConversation.New(DateTimeOffset.UtcNow) with { Entries = [FullEntry()] };
+        using (var store = new ConversationStore(tmp.Path)) await store.SaveAsync(c);
+        using var again = new ConversationStore(tmp.Path);
+        var lines = again.Load(c.Id)!.Entries[0].Notebooks;
+        Assert.Equal(3, lines.Count);
+        Assert.Equal("📓 Carnet créé : ", lines[2].Label);
+        Assert.True(lines[2].CanOpen);
+        Assert.Equal("n1", lines[2].NotebookId);
+        Assert.False(lines[1].CanOpen); // a source is shown, not opened
+        Assert.Equal("📓 Carnet : ", lines[0].Label);
+        Assert.Empty(System.Text.Json.JsonSerializer.Deserialize<SavedEntry>("{\"Kind\":\"exchange\",\"Answer\":\"A\"}")!.Notebooks);
+    }
 
     [Fact]
     public void An_entry_saved_before_memories_loads_with_none()

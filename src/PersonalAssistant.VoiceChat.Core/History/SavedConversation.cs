@@ -38,6 +38,8 @@ public sealed record SavedEntry
     public IReadOnlyList<UsedMemory> Memories { get; init; } = [];
     /// <summary>The web pages read for this answer (« Lire les pages web »): title and address, not the content.</summary>
     public IReadOnlyList<Browsing.PageVisit> Pages { get; init; } = [];
+    /// <summary>The notebook asked, the sources its answer cites, and the notebooks created during this answer.</summary>
+    public IReadOnlyList<Notebooks.NotebookLine> Notebooks { get; init; } = [];
 
     [JsonIgnore]
     public bool IsExchange => Kind == ExchangeKind;
