@@ -132,6 +132,12 @@ public sealed class ChatStream(HttpResponseMessage response, Stream body) : IAsy
     /// <summary>The long-term memories the proxy gave the model for this answer (none when it reported none).</summary>
     public IReadOnlyList<UsedMemory> Memories { get; } = MemoryHeaders.From(response);
 
+    /// <summary>The notebooks the proxy reports in its response header as created for this answer (none when it reported none).</summary>
+    public IReadOnlyList<Notebooks.CreatedNotebook> CreatedNotebooks { get; } =
+        response.Headers.TryGetValues(Notebooks.CreatedNotebooks.Header, out var values)
+            ? [.. values.SelectMany(Notebooks.CreatedNotebooks.Parse)]
+            : [];
+
     public async IAsyncEnumerable<SseChunk> ReadAsync([EnumeratorCancellation] CancellationToken ct)
     {
         // Disposing the response on cancellation unblocks a pending read on any transport.

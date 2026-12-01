@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using PersonalAssistant.VoiceChat.Core.Browsing;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Notebooks;
 using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Stt;
@@ -55,6 +56,9 @@ public static class Transcribers
 /// assistant's previous turn, so the user's short reply makes sense, and the memory proxy gets it as context.</param>
 /// <param name="LastAnswer">The assistant's last answer (when it is recent): its last sentence goes to the memory proxy
 /// as context, even when the conversation option is off. <see cref="Preceding"/> wins.</param>
+/// <param name="Notebooks">« Carnets NotebookLM »: Gemma decides whether the question is about one of the user's notebooks
+/// (relay only).</param>
+/// <param name="PendingNotebook">A question about the notebooks waiting for the user to say which notebook, taken once.</param>
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
@@ -62,7 +66,7 @@ public sealed record AnswerRequest(
     bool CiteMemory = false, bool BrowsePages = false, bool AutoSearch = false, bool WebView = false,
     bool Whisper = false, Task<CompletionResult>? Transcript = null, Func<string, PersonalSettings?>? SettingsFor = null,
     bool SpokenWelcome = false, string? WelcomedSpeakerId = null, string? Preceding = null, string? LastAnswer = null,
-    Persona? Person = null, Func<string, Persona?>? PersonaFor = null);
+    Persona? Person = null, Func<string, Persona?>? PersonaFor = null, bool Notebooks = false, PendingNotebook? PendingNotebook = null);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -88,6 +92,22 @@ public sealed record PageSkipped(Uri Url, string Reason) : PipelineEvent;
 public sealed record PageLoading(Uri Url) : PipelineEvent;
 /// <summary>A live picture of a page being read (only when the web view is on).</summary>
 public sealed record PageFrameReady(Uri Url, byte[] Jpeg) : PipelineEvent;
+/// <summary>A notebook is asked (shown on the answer as « 📓 Carnet : … », never spoken).</summary>
+public sealed record NotebookStarted(string Notebook, string? NotebookId, string Question) : PipelineEvent;
+/// <summary>A wait line was said while the notebook had not answered.</summary>
+public sealed record NotebookWaiting(string Text) : PipelineEvent;
+/// <summary>The sources the notebook's answer cites, in citation order (shown, never spoken).</summary>
+public sealed record NotebookSourcesCited(IReadOnlyList<NotebookSource> Sources) : PipelineEvent;
+/// <summary>The question is about the notebooks but none fits: the assistant asked which one. Keep <see cref="Pending"/>
+/// and pass it with the next question.</summary>
+public sealed record NotebookAskedWhich(IReadOnlyList<string> Titles, PendingNotebook Pending) : PipelineEvent;
+/// <summary>The named notebook does not exist: the assistant said so and named the notebooks. Keep <see cref="Pending"/>.</summary>
+public sealed record NotebookNotFound(IReadOnlyList<string> Titles, PendingNotebook Pending) : PipelineEvent;
+/// <summary>The notebook did not answer: <c>timeout</c> or <c>error</c> (a stop ends the answer without this event).</summary>
+public sealed record NotebookFailed(string Reason) : PipelineEvent;
+/// <summary>The proxy created this notebook while answering (shown as « 📓 Carnet créé : … », never spoken).
+/// <see cref="Address"/> is its NotebookLM page, checked.</summary>
+public sealed record NotebookCreated(string Id, string Title, string? Address) : PipelineEvent;
 /// <summary>Timing and token stats, sent once at the end.</summary>
 public sealed record Completed(AnswerStats Stats) : PipelineEvent;
 
@@ -152,6 +172,20 @@ public sealed class AnswerStats
     public string? BrowseError { get; set; }
     /// <summary>The site the user named (opened without confirmation).</summary>
     public string? BrowseSite { get; set; }
+
+    /// <summary>Notebook answers offered for this answer (relay + option + notebooks known).</summary>
+    public bool Notebooks { get; set; }
+    /// <summary>Time of Gemma's notebook decision.</summary>
+    public double? NotebookDecisionMs { get; set; }
+    /// <summary>The notebook asked, and the standalone question sent to it.</summary>
+    public string? Notebook { get; set; }
+    public string? NotebookQuestion { get; set; }
+    /// <summary>How long the notebook took to answer.</summary>
+    public double? NotebookMs { get; set; }
+    /// <summary>Sources the notebook's answer cites.</summary>
+    public int? NotebookSources { get; set; }
+    /// <summary><c>timeout</c>, <c>not_found</c>, <c>error: …</c> or the decision's failure.</summary>
+    public string? NotebookError { get; set; }
 }
 
 /// <summary>Transcribes a recording or answers the spoken question, streaming
@@ -159,7 +193,8 @@ public sealed class AnswerStats
 public sealed class AnswerPipeline(
     LiteLlmClient client, AppSettings settings, TimeProvider? timeProvider = null, WebSearchClient? searchClient = null,
     SpeakerIdentifier? speakers = null, IPageBrowser? pageBrowser = null, ILinkChooser? linkChooser = null,
-    ISpeechToText? whisper = null, string reactivity = Reactif.Equilibre)
+    ISpeechToText? whisper = null, string reactivity = Reactif.Equilibre,
+    NotebookClient? notebookClient = null, NotebookCatalog? notebookCatalog = null)
 {
     /// <summary>How long browsing runs before <c>BROWSE_WAIT_TEXT</c> is said.</summary>
     public static readonly TimeSpan BrowseWaitAfter = TimeSpan.FromSeconds(3);
@@ -272,6 +307,29 @@ public sealed class AnswerPipeline(
             Pending = null;
             return m is { Count: > 0 } ? new MemoriesUsed(m) : null;
         }
+
+        // Notebooks the proxy reported as created by any of the answer's streams, each once (by id).
+        private readonly List<CreatedNotebook> _created = [];
+        private readonly HashSet<string> _createdIds = [];
+
+        public void AddCreated(IEnumerable<CreatedNotebook>? created)
+        {
+            if (created is null) return;
+            lock (_created)
+                foreach (var n in created)
+                    if (_createdIds.Add(n.Id)) _created.Add(n);
+        }
+
+        public IReadOnlyList<CreatedNotebook> TakeCreated()
+        {
+            lock (_created)
+            {
+                if (_created.Count == 0) return [];
+                var taken = _created.ToList();
+                _created.Clear();
+                return taken;
+            }
+        }
     }
 
     private TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;
@@ -288,11 +346,12 @@ public sealed class AnswerPipeline(
 
         /// <summary>The speculation's deltas: the live stream (the route kept generating while the opener
         /// ran). Ends at [DONE], on cancel, or on a failure.</summary>
-        public async IAsyncEnumerable<string> DeltasAsync([EnumeratorCancellation] CancellationToken ct)
+        public async IAsyncEnumerable<string> DeltasAsync(Action<IReadOnlyList<CreatedNotebook>> created, [EnumeratorCancellation] CancellationToken ct)
         {
             await using var e = Stream.ReadAsync(ct).GetAsyncEnumerator();
             while (await TryMoveNextAsync(e, ct).ConfigureAwait(false))
             {
+                if (e.Current.Created is { } c) created(c);
                 if (e.Current.IsDone) yield break;
                 if (e.Current.Delta is { Length: > 0 } d) yield return d;
             }
@@ -470,6 +529,25 @@ public sealed class AnswerPipeline(
         var searchSpeakerName = speakerName; // a « oui » is too short to be identified: keep who asked
         var browse = req.BrowsePages && pageBrowser is not null && settings.BrowseMaxPages > 0;
         Uri? siteUrl = null; // a site the user named, opened without confirmation
+        // « Carnets NotebookLM »: Gemma decides, alongside the search decision, whether the question is about a notebook.
+        IReadOnlyList<NotebookInfo> notebookList =
+            relay && req.Notebooks && settings.NotebooksConfigured && notebookClient is not null && notebookCatalog is not null
+                ? notebookCatalog.Current : [];
+        stats.Notebooks = notebookList.Count > 0;
+        // A short message is the reply naming a notebook (« Celui sur la gestion de projet. »); a longer one is a new question.
+        var pendingNotebook = req.PendingNotebook is { } pn && pn.ExpiresAt >= Time.GetUtcNow() && IsShortReply(question) ? pn : null;
+        var tNotebookDecide = Time.GetTimestamp();
+        var notebookDecisionTask = stats.Notebooks ? DecideNotebookAsync(question, history, notebookList, pendingNotebook, ct) : null;
+        NotebookDecision? notebookDecision = null;
+        async Task<NotebookDecision> AwaitNotebookDecisionAsync()
+        {
+            if (notebookDecision is not null) return notebookDecision;
+            if (notebookDecisionTask is null) return notebookDecision = NotebookDecision.None;
+            var (decided, decisionError) = await notebookDecisionTask.ConfigureAwait(false);
+            stats.NotebookDecisionMs = MsSince(tNotebookDecide);
+            if (decisionError is not null) stats.NotebookError = decisionError;
+            return notebookDecision = decided;
+        }
         if (search && req.Pending is { } pending && pending.ExpiresAt >= Time.GetUtcNow())
         {
             var tDecide = Time.GetTimestamp();
@@ -496,6 +574,11 @@ public sealed class AnswerPipeline(
             var (query, site, error) = await DecideSearchAsync(question, history, ct).ConfigureAwait(false);
             stats.SearchDecisionMs = Math.Round((stats.SearchDecisionMs ?? 0) + MsSince(tDecide), 1);
             if (error is not null) stats.WebSearchError = error;
+            if ((await AwaitNotebookDecisionAsync().ConfigureAwait(false)).Kind != NotebookDecisionKind.None)
+            {
+                query = ""; // the notebooks take this question: no search proposed or run
+                site = null;
+            }
             pendingQuery = query;
             if (query.Length > 0 && site is null && req.AutoSearch)
             {
@@ -520,9 +603,54 @@ public sealed class AnswerPipeline(
             if (pendingQuery.Length > 0) stats.SearchPending = pendingQuery;
         }
 
+        // The notebook path: the notebook is asked at once behind a fixed line, or the user is asked which notebook.
+        Task<NotebookAnswer>? notebookAsk = null;
+        Task<IReadOnlyList<NotebookSource>>? notebookSourcesTask = null;
+        NotebookInfo? notebookAsked = null;
+        var notebookQuestion = "";
+        long tNotebookAsk = 0;
+        PipelineEvent? notebookPrompt = null; // asked which notebook, or not found: the answer ends after the line
+        if (fixedText is null && stats.Notebooks)
+        {
+            var decided = await AwaitNotebookDecisionAsync().ConfigureAwait(false);
+            var keptQuestion = pendingNotebook?.Question ?? question;
+            var titles = notebookList.Select(n => n.Title).ToList();
+            if (decided.Kind == NotebookDecisionKind.Pick)
+            {
+                notebookAsked = notebookList[decided.Index];
+                notebookQuestion = decided.Question.Length > 0 ? decided.Question : keptQuestion;
+                answerQuestion = keptQuestion;
+                searchSpeakerName ??= pendingNotebook?.SpeakerName;
+                stats.Notebook = notebookAsked.Title;
+                stats.NotebookQuestion = notebookQuestion;
+                var start = settings.NotebookStartText.Trim().Length > 0 ? settings.NotebookStartText : new AppSettings().NotebookStartText;
+                fixedText = start.Trim().Replace("{notebook}", notebookAsked.Title);
+                tNotebookAsk = Time.GetTimestamp();
+                notebookAsk = notebookClient!.AskAsync(notebookQuestion, notebookAsked.Title, TimeSpan.FromMilliseconds(settings.NotebookTimeoutMs), ct);
+                notebookSourcesTask = notebookClient.GetSourcesAsync(notebookAsked.Id, ct);
+            }
+            else if (decided.Kind is NotebookDecisionKind.Which or NotebookDecisionKind.Unknown)
+            {
+                var which = decided.Kind == NotebookDecisionKind.Which;
+                var kept = new PendingNotebook(keptQuestion, Time.GetUtcNow() + PendingSearchTtl,
+                    pendingNotebook?.SpeakerId ?? known?.Id, pendingNotebook?.SpeakerName ?? speakerName);
+                fixedText = (which ? settings.NotebookWhichText : settings.NotebookNotFoundText).Trim()
+                    .Replace("{notebooks}", NotebookReplies.Spoken(titles));
+                notebookPrompt = which ? new NotebookAskedWhich(titles, kept) : new NotebookNotFound(titles, kept);
+                if (!which) stats.NotebookError = "not_found";
+            }
+        }
+
         // Answer streams made from the question's text name it to the proxy's Mem0 hook, and ask for citations when on.
         var aboutUser = answerMode && PersonalQuestions.IsAboutUser(question);
         var memories = new MemorySink(answerMode && question.Length > 0, req.CiteMemory, memoryContext, aboutUser);
+        // Notebooks the proxy created while answering: shown at once, and the notebook list is read again.
+        IEnumerable<NotebookCreated> TakeCreated()
+        {
+            var created = memories.TakeCreated();
+            if (created.Count > 0) notebookCatalog?.Invalidate();
+            return created.Select(n => new NotebookCreated(n.Id, n.Title, NotebookLinks.Address(n.Id, n.Url)));
+        }
         JsonObject payload;
         if (question.Length > 0)
         {
@@ -632,7 +760,9 @@ public sealed class AnswerPipeline(
         int? heldFrom = null; // where the held plain opener starts in answer (not yet sent)
         if (speaker is not null) yield return new SpeakerIdentified(speaker);
         if (searchTask is not null && siteUrl is null) yield return new SearchStarted(TextNormalizer.OneLine(searchQuery));
+        if (notebookAsked is not null) yield return new NotebookStarted(notebookAsked.Title, notebookAsked.Id, notebookQuestion);
         if (answerMode && upstream is { Memories.Count: > 0 }) yield return new MemoriesUsed(upstream.Memories);
+        memories.AddCreated(upstream?.CreatedNotebooks);
         if (fixedText is not null)
         {
             // A trailing space marks the sentence as complete, so it is spoken at once
@@ -708,6 +838,8 @@ public sealed class AnswerPipeline(
                     // The question arrived while the opener streams: open the speculation now.
                     StartSpeculation();
                 }
+                memories.AddCreated(chunk.Created);
+                foreach (var created in TakeCreated()) yield return created;
                 if (chunk.IsDone) break; // the stream ended on its own: no read is pending, so nothing to drain
                 usage = chunk.Usage ?? usage;
                 var delta = chunk.Delta;
@@ -809,7 +941,7 @@ public sealed class AnswerPipeline(
 
         // A cut opener still ends on a sentence end (RelayCutter), so the speculation stays valid: dropping it
         // made the serial continuation wait behind the dropped generation on the relay model (11-17 s measured).
-        if (pendingQuery.Length > 0 || answer.Trim().Length == 0 || stats.ConfirmReply == ConfirmReply.No)
+        if (pendingQuery.Length > 0 || answer.Trim().Length == 0 || stats.ConfirmReply == ConfirmReply.No || notebookPrompt is not null)
         {
             // No continuation will run from the speculation (a search is proposed, nothing was said, or the
             // search was declined): cancel it without reading its text.
@@ -819,7 +951,12 @@ public sealed class AnswerPipeline(
         spec = await TakeSpeculationAsync(use: true).ConfigureAwait(false);
         if (spec is null && specCts is not null) stats.ContinueOpenMs = null; // it never opened: the serial path runs
 
-        if (pendingQuery.Length > 0 && answer.Trim().Length > 0)
+        if (notebookPrompt is not null)
+        {
+            // The assistant asked which notebook, or said the notebook does not exist: wait for the user's reply.
+            yield return notebookPrompt;
+        }
+        else if (pendingQuery.Length > 0 && answer.Trim().Length > 0)
         {
             // Wait for the user's spoken reply instead of answering.
             yield return new SearchProposed(new PendingSearch(
@@ -840,6 +977,63 @@ public sealed class AnswerPipeline(
                 yield return new TextDelta(" ");
             }
             if (fastRelaySerial) stats.SpeculationSkipped = true;
+            NotebookAnswer? notebookAnswer = null;
+            var notebookEnded = false; // the notebook did not answer: the answer ends with a short line
+            if (notebookAsk is not null)
+            {
+                // Wait lines from NOTEBOOK_WAIT_AFTER_MS after the start line, then every NOTEBOOK_WAIT_REPEAT_MS.
+                var waitText = settings.NotebookWaitText.Trim();
+                var due = TimeSpan.FromMilliseconds(settings.NotebookWaitAfterMs);
+                using var notebookWaitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                while (waitText.Length > 0 && !notebookAsk.IsCompleted && !ct.IsCancellationRequested)
+                {
+                    var left = due - Time.GetElapsedTime(tNotebookAsk);
+                    if (left > TimeSpan.Zero)
+                        await Task.WhenAny(notebookAsk, Task.Delay(left, Time, notebookWaitCts.Token)).ConfigureAwait(false);
+                    if (notebookAsk.IsCompleted || ct.IsCancellationRequested) break;
+                    // A trailing space marks the sentence as complete, so it is spoken at once.
+                    var add = (answer.EndsWith(' ') ? "" : " ") + waitText + " ";
+                    answer += add;
+                    yield return new TextDelta(TextNormalizer.OneLine(add));
+                    yield return new NotebookWaiting(waitText);
+                    if (settings.NotebookWaitRepeatMs <= 0) break;
+                    due += TimeSpan.FromMilliseconds(settings.NotebookWaitRepeatMs);
+                }
+                await notebookWaitCts.CancelAsync().ConfigureAwait(false);
+                notebookAnswer = await notebookAsk.ConfigureAwait(false); // a stop cancels the call and ends the answer here
+                stats.NotebookMs = Math.Round(notebookAnswer.ElapsedMs, 1);
+                string? endLine = null;
+                if (notebookAnswer.Status == NotebookStatus.Success)
+                {
+                    var cited = await SourcesCitedAsync(notebookSourcesTask!, notebookAnswer.CitedSourceIds).ConfigureAwait(false);
+                    stats.NotebookSources = cited.Count;
+                    if (cited.Count > 0) yield return new NotebookSourcesCited(cited);
+                }
+                else if (notebookAnswer.Status == NotebookStatus.NotFound)
+                {
+                    stats.NotebookError = "not_found";
+                    endLine = settings.NotebookNotFoundText.Replace("{notebooks}", NotebookReplies.Spoken(notebookAnswer.Notebooks));
+                    yield return new NotebookNotFound(notebookAnswer.Notebooks, new PendingNotebook(
+                        answerQuestion, Time.GetUtcNow() + PendingSearchTtl, known?.Id ?? pendingNotebook?.SpeakerId, searchSpeakerName));
+                }
+                else
+                {
+                    var timedOut = notebookAnswer.Status == NotebookStatus.Timeout;
+                    stats.NotebookError = timedOut ? "timeout" : $"error: {notebookAnswer.Error}";
+                    endLine = timedOut ? settings.NotebookTimeoutText : settings.NotebookFailedText;
+                    yield return new NotebookFailed(timedOut ? "timeout" : "error");
+                }
+                if (endLine is not null)
+                {
+                    notebookEnded = true;
+                    if (endLine.Trim().Length > 0)
+                    {
+                        var add = (answer.EndsWith(' ') ? "" : " ") + endLine.Trim() + " ";
+                        answer += add;
+                        yield return new TextDelta(TextNormalizer.OneLine(add));
+                    }
+                }
+            }
             SearchOutcome? outcome = null;
             var browsed = BrowseResult.None;
             if (searchTask is not null)
@@ -897,30 +1091,39 @@ public sealed class AnswerPipeline(
             // The speculation was opened from the question alone, so it repeats what the opener said in
             // Gemma's words; deduplicate against the opener as spoken, not against the raw stream.
             var filter = new ContinuationFilter(leadingSpace: !answer.EndsWith(' '), alreadySaid: answer);
-            if (spec is not null && outcome is not null) await spec.DiscardAsync().ConfigureAwait(false); // search continuation wins
+            if (spec is not null && (outcome is not null || notebookAsk is not null)) await spec.DiscardAsync().ConfigureAwait(false); // search or notebook wins
             // Only the opener greets; the continuation gets the name as context.
-            var deltas = outcome is not null
+            var deltas = notebookEnded
+                ? NoDeltas()
+                : notebookAnswer is not null
+                ? NotebookContinuationAsync(notebookQuestion, answer, notebookAsked!.Title, NotebookText.Clean(notebookAnswer.Answer), expressive, searchSpeakerName, persona, history, stats, memories, ct)
+                : outcome is not null
                 ? SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, persona, searchQuery, outcome, browsed, history, stats, memories, ct)
                 : spec is not null // opened before the opener existed: read it now (D1)
                     ? SpeculatedAsync(spec, stats, memories, ct)
                     : ContinuationAsync(answerQuestion, answer, expressive, speakerName, persona, history, stats, memories, fastModel, ct);
+            // A notebook's answer is full of citation marks and markdown: none of it may reach the voice.
+            var citations = notebookAnswer is not null ? new CitationStreamFilter() : null;
             try
             {
                 await foreach (var delta in deltas.ConfigureAwait(false))
                 {
                     if (memories.Take() is { } used) yield return used;
-                    var output = filter.Push(delta);
+                    foreach (var created in TakeCreated()) yield return created;
+                    var output = filter.Push(citations is null ? delta : citations.Push(delta));
                     if (output.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(output));
                     // A model reasoning in its answer (despite reasoning_effort none) can run for minutes: stop
                     // reading; Flush keeps a final answer it already gave, else the answer ends with the opener.
                     if (filter.Thinking && filter.ThinkingChars > MaxThinkingChars) break;
                 }
                 if (memories.Take() is { } usedLate) yield return usedLate; // a continuation that wrote nothing
+                if (citations?.Flush() is { Length: > 0 } held && filter.Push(held) is { Length: > 0 } heldOut)
+                    yield return new TextDelta(TextNormalizer.OneLine(heldOut));
                 var tail = filter.Flush();
                 if (tail.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(tail));
                 stats.Continued ??= filter.Continued;
                 // Only CONTINUE_MODEL's own continuations tell how fast it starts (not a search, not the fast route).
-                if (outcome is null && fastModel is null && stats.ContinueFirstTokenMs is { } startMs) RecordRelayStart(startMs);
+                if (outcome is null && notebookAnswer is null && fastModel is null && stats.ContinueFirstTokenMs is { } startMs) RecordRelayStart(startMs);
             }
             finally
             {
@@ -932,6 +1135,7 @@ public sealed class AnswerPipeline(
             }
         }
 
+        foreach (var created in TakeCreated()) yield return created;
         stats.PromptTokens = usage.PromptTokens;
         stats.CompletionTokens = usage.CompletionTokens;
         if (tFirst is { } first && tLast is { } last)
@@ -951,7 +1155,63 @@ public sealed class AnswerPipeline(
     {
         yield break;
     }
+
+    private static async IAsyncEnumerable<string> NoDeltas()
+    {
+        yield break;
+    }
 #pragma warning restore CS1998
+
+    public const int NotebookDecideMaxTokens = 120;
+
+    /// <summary>The most words a reply naming a notebook has: a longer message is a new question, not that reply.</summary>
+    public const int NotebookReplyMaxWords = 8;
+
+    internal static bool IsShortReply(string text) =>
+        text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length <= NotebookReplyMaxWords;
+
+    /// <summary>The notebook decision's user text: as for the search decision, or, when the assistant just asked which
+    /// notebook, the kept question with the user's reply.</summary>
+    public static string NotebookDecisionText(string question, IReadOnlyList<ConversationTurn> history, PendingNotebook? pending) =>
+        pending is null
+            ? SearchDecisionText(question, history)
+            : $"L'assistant vient de demander dans quel carnet chercher, pour la question : « {pending.Question} ».\n" +
+              $"Réponse de l'utilisateur : {question}";
+
+    /// <summary>Gemma's notebook decision; an error means no notebook.</summary>
+    private async Task<(NotebookDecision Decision, string? Error)> DecideNotebookAsync(
+        string question, IReadOnlyList<ConversationTurn> history, IReadOnlyList<NotebookInfo> notebooks, PendingNotebook? pending,
+        CancellationToken ct)
+    {
+        var system = settings.NotebookDecidePrompt
+            .Replace("{date}", FrenchDates.Date(Today))
+            .Replace("{notebooks}", NotebookReplies.Numbered(notebooks));
+        try
+        {
+            var line = await GemmaLineAsync(system, NotebookDecisionText(question, history, pending), NotebookDecideMaxTokens, ct)
+                .ConfigureAwait(false);
+            return (NotebookReplies.Parse(line, notebooks.Count), null);
+        }
+        catch (ModelException e)
+        {
+            return (NotebookDecision.None, $"decision failed: {e.Message}");
+        }
+    }
+
+    /// <summary>The cited sources' titles, in citation order (at most 8); none when the sources could not be read.</summary>
+    private static async Task<IReadOnlyList<NotebookSource>> SourcesCitedAsync(Task<IReadOnlyList<NotebookSource>> sourcesTask, IReadOnlyList<string> cited)
+    {
+        var sources = await sourcesTask.ConfigureAwait(false);
+        var byId = sources.GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First());
+        return cited.Select(id => byId.GetValueOrDefault(id)).OfType<NotebookSource>()
+            .DistinctBy(s => s.Title).Take(MaxNotebookSources).ToList();
+    }
+
+    public const int MaxNotebookSources = 8;
+
+    /// <summary>The relay model's user message for a notebook's answer: the question, then the answer as marked data.</summary>
+    public static string NotebookUserMessage(string question, string answer) =>
+        $"{question}\n\n<<<CARNET>>>\n{answer}\n<<<CARNET>>>";
 
     /// <summary>One short, deterministic Gemma answer (20 s at most).</summary>
     private async Task<string> GemmaLineAsync(string system, string text, int maxTokens, CancellationToken ct)
@@ -1148,8 +1408,9 @@ public sealed class AnswerPipeline(
         [EnumeratorCancellation] CancellationToken ct)
     {
         if (spec.Stream.Memories is { Count: > 0 } m) memories.Pending = m;
+        memories.AddCreated(spec.Stream.CreatedNotebooks);
         var first = true;
-        await foreach (var d in spec.DeltasAsync(ct).ConfigureAwait(false))
+        await foreach (var d in spec.DeltasAsync(memories.AddCreated, ct).ConfigureAwait(false))
         {
             if (first)
             {
@@ -1202,6 +1463,19 @@ public sealed class AnswerPipeline(
             yield return delta;
     }
 
+    /// <summary>The relay model says the notebook's (cleaned) answer, continuing the start line already spoken.</summary>
+    private async IAsyncEnumerable<string> NotebookContinuationAsync(
+        string question, string opener, string notebook, string notebookAnswer, bool expressive, string? speakerName, Persona persona,
+        IReadOnlyList<ConversationTurn> history, AnswerStats stats, MemorySink memories, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var (system, _) = ContinuationSystem(expressive, speakerName, persona, question);
+        system = $"{system} {settings.NotebookAnswerPrompt.Replace("{notebook}", notebook)} {FrenchDates.Sentence(Today)}";
+        var payload = ChatPayloads.Continuation(settings.ContinueModel, system, NotebookUserMessage(question, notebookAnswer), opener,
+            settings.ContinueReasoningEffort, history);
+        await foreach (var delta in StreamContinuationAsync(payload, memories.HeadersFor(question), stats, memories, ct).ConfigureAwait(false))
+            yield return delta;
+    }
+
     /// <summary>Streams one continuation request's raw deltas; failures end it quietly.</summary>
     private async IAsyncEnumerable<string> StreamContinuationAsync(
         JsonObject payload, IReadOnlyDictionary<string, string>? headers, AnswerStats stats, MemorySink memories,
@@ -1221,6 +1495,7 @@ public sealed class AnswerPipeline(
         [EnumeratorCancellation] CancellationToken ct)
     {
         if (stream.Memories.Count > 0) memories.Pending = stream.Memories;
+        memories.AddCreated(stream.CreatedNotebooks);
         await using (stream.ConfigureAwait(false))
         {
             var e = stream.ReadAsync(ct).GetAsyncEnumerator(ct);
@@ -1228,6 +1503,7 @@ public sealed class AnswerPipeline(
             {
                 while (await TryMoveNextAsync(e, ct).ConfigureAwait(false))
                 {
+                    if (e.Current.Created is { } created) memories.AddCreated(created);
                     if (e.Current.IsDone) break;
                     var delta = e.Current.Delta;
                     if (string.IsNullOrEmpty(delta)) continue;

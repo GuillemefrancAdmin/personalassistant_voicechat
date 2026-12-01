@@ -88,3 +88,38 @@ prices or availability, and ignore one that conflicts with the question or searc
 extracted from the user's message only, never from the assistant's answer. `X-Mem0-Readonly: 1` gives memories but
 stores nothing (used by `tools/answer-eval` and by the app's startup checks, whose « Dis bonjour. » was stored as « the
 user greeted the assistant » at every launch).
+
+## NotebookLM notebooks
+
+The app uses the proxy's `notebooklm` MCP server in two ways.
+
+**Asking a notebook** (« Carnets NotebookLM »). The app calls the tools itself through LiteLLM's REST route, with the
+app's key and `X-Assistant-Name`:
+
+```
+POST {proxy}/mcp-rest/tools/call        (the proxy root, not /v1)
+{"server_id": "notebooklm", "name": "notebook_list" | "notebook_ask" | "notebook_get", "arguments": {...}}
+```
+
+The reply is `{"content": [{"type": "text", "text": "<tool JSON>"}], "structuredContent": <tool JSON>}`, and the app
+reads `structuredContent` first. `notebook_list` takes about 0.5 s. `notebook_ask(question, notebook)` takes 25 to
+35 s and gives `answer` (markdown with `[1, 2]` marks) and the cited source ids. When no single notebook matches, it
+answers at once with `status: "error"` and `notebooks` (every title). `notebook_get(notebook_id)` gives the sources'
+titles. The server name and tool names are `NOTEBOOK_SERVER`, `NOTEBOOK_LIST_TOOL` and `NOTEBOOK_ASK_TOOL`.
+
+**Notebooks the model creates** while it answers. The proxy runs the model's NotebookLM tools itself, so the app
+never sees a `notebook_create` call. The proxy reports each notebook it created for the answer in one of two places:
+
+| Where | Name | Value |
+| --- | --- | --- |
+| response header | `X-NotebookLM-Created` | Percent-encoded UTF-8 JSON `[{"id": "…", "title": "…", "url": "…"}]` (`url` optional) |
+| stream chunk | `notebooklm_created` | The same array (or the same percent-encoded string), in a chunk of the SSE stream, normally the last before `[DONE]` |
+
+The header alone is not enough for streamed answers: LiteLLM sends response headers
+(`async_post_call_response_headers_hook`) before the first token, and a notebook created during generation is only
+known after that. So a notebook created mid-answer goes in the stream field. The app reads both, counts a notebook
+reported twice once (by id), ignores and logs a malformed report, and shows each notebook on the answer as
+« 📓 Carnet créé : <titre> ». Clicking the line opens it in Chrome. The app only ever opens
+`https://notebooklm.google.com` addresses: any other `url` (the server currently writes `notebook.google.com`) is
+replaced by `https://notebooklm.google.com/notebook/<id>`. Until the proxy sends this report, no « Carnet créé » line
+appears and nothing else changes.

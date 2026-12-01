@@ -87,6 +87,8 @@ public sealed record UserPreferences
     public bool VoiceCommands { get; init; } = true;
     /// <summary>« Afficher la page web »: the panel showing the page being read (default on).</summary>
     public bool ShowWebView { get; init; } = true;
+    /// <summary>« Carnets NotebookLM »: questions about the user's notebooks are answered from NotebookLM (relay only).</summary>
+    public bool Notebooks { get; init; } = true;
     /// <summary>« Lire les pages web »: a confirmed search opens and reads the result pages (default on).</summary>
     public bool BrowsePages { get; init; } = true;
     /// <summary>« Citer la mémoire »: ask the proxy for memory citation tags in answers (default on).</summary>

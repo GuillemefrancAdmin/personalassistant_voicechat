@@ -109,6 +109,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.BrowsePages is { } browse) _vm.BrowsePages = browse;
         if (o.AutoSearch is { } auto) _vm.AutoSearch = auto;
         if (o.ShowWebView is { } showView) _vm.ShowWebView = showView;
+        if (o.Notebooks is { } notebooks) _vm.Notebooks = notebooks;
         if (o.VoiceCommands is { } commands) _vm.VoiceCommandsEnabled = commands;
         if (o.Transcription is { } transcription) _vm.UseWhisper = transcription == Transcribers.Whisper;
         if (o.Conversation is { } conversation) _vm.ConversationEnabled = conversation;
@@ -369,6 +370,15 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
+    public Task<NotebookOpened> OpenNotebookAsync(string notebook, CancellationToken ct) => OnUi(() =>
+    {
+        var line = _vm.FindNotebook(notebook)
+            ?? throw new ControlException($"notebook \"{notebook}\" is not known: use one of {string.Join(", ", _vm.KnownNotebookTitles().Select(t => $"\"{t}\""))}.");
+        var opened = _vm.OpenNotebookLine(line)
+            ?? throw new ControlException($"notebook \"{line.Title}\" has no NotebookLM address.");
+        return new NotebookOpened(line.NotebookId!, line.Title, opened.Address, opened.Chrome);
+    });
+
     public Task<ControlState> ShowWindowAsync(CancellationToken ct) => OnUi(() =>
     {
         _vm.ShowWindowCommand.Execute(null);
@@ -510,6 +520,11 @@ public sealed class AssistantControlAdapter : IAssistantController
         BrowsePages = _vm.BrowsePages,
         AutoSearch = _vm.AutoSearch,
         ShowWebView = _vm.ShowWebView,
+        Notebooks = _vm.Notebooks,
+        NotebooksAvailable = _vm.NotebooksAvailable,
+        NotebooksStatus = _vm.NotebooksAvailable ? null : _vm.NotebooksStatus,
+        NotebookTitles = _vm.NotebookTitles,
+        PendingNotebook = _vm.PendingNotebookQuestion,
         Transcription = _vm.UseWhisper ? Transcribers.Whisper : Transcribers.Gemma,
         WhisperAvailable = _vm.WhisperAvailable,
         WebView = new WebViewState(_vm.WebView.Visible, _vm.WebView.Title, _vm.WebView.Url, _vm.WebView.Expanded),

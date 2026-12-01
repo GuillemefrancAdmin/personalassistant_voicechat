@@ -18,6 +18,7 @@ using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Face3D;
 using PersonalAssistant.VoiceChat.Core.History;
 using PersonalAssistant.VoiceChat.Core.Llm;
+using PersonalAssistant.VoiceChat.Core.Notebooks;
 using PersonalAssistant.VoiceChat.Core.Presentation;
 using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.Core.Speakers;
@@ -85,6 +86,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // The search Gemma proposed in the last answer: the next recording is the user's reply.
     private PendingSearch? _pendingSearch;
 
+    // « Carnets NotebookLM »: the proxy's NotebookLM tools, the notebook titles, and a question waiting for the user to
+    // say which notebook.
+    private readonly NotebookClient? _notebookClient;
+    private readonly NotebookCatalog? _notebookCatalog;
+    private PendingNotebook? _pendingNotebook;
+    private readonly NotebookOpener _notebookOpener = new(ChromeLocator.Find, info => Process.Start(info)?.Dispose());
+
     // Speaker recognition: who spoke in the last completed answer (greeting only when it changes), and
     // the voice enrolment in progress.
     private readonly SpeakerIdentifier _speakers;
@@ -135,7 +143,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // Whisper uses the LLM client's HttpClient (same timeouts); null when WHISPER_URL is empty.
         var whisper = settings.WhisperConfigured ? new WhisperClient(llmHttp, settings) : null;
         WhisperAvailable = whisper is not null;
-        _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser, whisper: whisper);
+        _notebookClient = settings.NotebooksConfigured
+            ? new NotebookClient(llmHttp, settings.LiteLlmBaseUrl, settings.LiteLlmApiKey, settings.NotebookServer,
+                settings.NotebookListTool, settings.NotebookAskTool, () => AssistantName)
+            : null;
+        _notebookCatalog = _notebookClient is null ? null
+            : new NotebookCatalog(_notebookClient.ListAsync, TimeSpan.FromSeconds(settings.NotebookListCacheS));
+        if (_notebookCatalog is not null) _notebookCatalog.Changed += () => Post(UpdateNotebooks);
+        _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser, whisper: whisper,
+            notebookClient: _notebookClient, notebookCatalog: _notebookCatalog);
         InitNudges(llm);
         _voiceStudio = new VoiceStudioClient(voiceHttp, settings);
         _ack = new Acknowledgements(_voiceStudio);
@@ -200,6 +216,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AutoSearch = prefs.AutoSearch;
         UseWhisper = prefs.Transcriber != Transcribers.Gemma;
         ShowWebView = prefs.ShowWebView;
+        Notebooks = prefs.Notebooks;
         WebView.Enabled = ShowWebView;
         CiteMemory = prefs.CiteMemory;
         AcknowledgeEnabled = prefs.Acknowledge;
@@ -234,6 +251,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _saveTimer.Tick += (_, _) => SavePreferences();
         _initialized = true;
         _ = CheckBrowserAsync();
+        if (_notebookCatalog is not null) _ = _notebookCatalog.RefreshAsync(); // the titles, read in the background
+        else NotebooksStatus = "NOTEBOOK_SERVER, NOTEBOOK_LIST_TOOL ou NOTEBOOK_ASK_TOOL est vide dans .env";
     }
 
     private readonly bool _initialized;
@@ -971,6 +990,86 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         });
     }
 
+    /// <summary>« Carnets NotebookLM »: a question that refers to the user's notebooks is answered from NotebookLM (relay only).</summary>
+    [ObservableProperty]
+    public partial bool Notebooks { get; set; } = true;
+
+    /// <summary>The proxy gave at least one notebook.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NotebooksTooltip))]
+    public partial bool NotebooksAvailable { get; set; }
+
+    /// <summary>Why notebook answers are unavailable, or "" (shown in the option's tooltip).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NotebooksTooltip))]
+    public partial string NotebooksStatus { get; set; } = "Lecture de la liste des carnets…";
+
+    /// <summary>The notebook titles known now.</summary>
+    public IReadOnlyList<string> NotebookTitles => _notebookCatalog is null ? [] : [.. _notebookCatalog.Current.Select(n => n.Title)];
+
+    public string NotebooksTooltip => NotebooksAvailable
+        ? $"Quand ta question parle de tes carnets (« Qu'est-ce que dit mon carnet sur… », « Regarde dans mes carnets… »), l'assistant interroge NotebookLM et te répond à partir de ses sources. Il le dit tout de suite ; la réponse prend 25 à 90 s. Carnets : {string.Join(", ", NotebookTitles)}."
+        : $"Carnets NotebookLM indisponibles : {NotebooksStatus}";
+
+    /// <summary>A question about the notebooks waiting for the user to say which notebook.</summary>
+    internal string? PendingNotebookQuestion => _pendingNotebook?.Question;
+
+    /// <summary>A « 📓 Carnet » or « 📓 Carnet créé » line clicked: its notebook opens in Chrome (else the default browser).</summary>
+    [RelayCommand]
+    private void OpenNotebook(NotebookLine? line)
+    {
+        if (line is not null) OpenNotebookLine(line);
+    }
+
+    /// <summary>Opens a notebook line's NotebookLM page; null when it has no usable address.</summary>
+    internal (string Address, bool Chrome)? OpenNotebookLine(NotebookLine line)
+    {
+        try
+        {
+            var opened = _notebookOpener.Open(line.NotebookId, line.Url);
+            AppLog.Write(opened is { } o ? $"notebook opened: \"{line.Title}\" {o.Address} ({(o.Chrome ? "Chrome" : "default browser")})" : $"notebook not opened: \"{line.Title}\" has no address");
+            return opened;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            AppLog.Write($"notebook not opened: {e.Message}");
+            Error = $"Impossible d'ouvrir le carnet : {e.Message}";
+            return null;
+        }
+    }
+
+    /// <summary>The notebooks an agent can open: those on the current conversation's answers (asked or created), then
+    /// those the proxy lists.</summary>
+    private IEnumerable<NotebookLine> KnownNotebooks() =>
+        StreamingSearches.NotebookLines
+            .Concat(Exchanges.SelectMany(x => x.Searches.NotebookLines))
+            .Where(l => l.CanOpen)
+            .Concat((_notebookCatalog?.Current ?? []).Select(n => new NotebookLine(NotebookLine.Asked, n.Title, n.Id)));
+
+    internal IReadOnlyList<string> KnownNotebookTitles() => [.. KnownNotebooks().Select(l => l.Title).Distinct()];
+
+    /// <summary>A known notebook by id, else exact title, else title ignoring case and accents.</summary>
+    internal NotebookLine? FindNotebook(string idOrTitle)
+    {
+        var key = idOrTitle.Trim();
+        var known = KnownNotebooks().ToList();
+        return known.FirstOrDefault(l => l.NotebookId == key)
+            ?? known.FirstOrDefault(l => l.Title == key)
+            ?? known.FirstOrDefault(l => string.Compare(l.Title, key, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) == 0);
+    }
+
+    private void UpdateNotebooks()
+    {
+        if (_notebookCatalog is null) return;
+        var available = _notebookCatalog.Available;
+        var status = _notebookCatalog.UnavailableReason ?? "";
+        if (available != NotebooksAvailable || status != NotebooksStatus)
+            AppLog.Write(available ? $"notebooks: {_notebookCatalog.Current.Count} ({string.Join(", ", NotebookTitles)})" : $"notebooks unavailable: {status}");
+        NotebooksAvailable = available;
+        NotebooksStatus = status;
+        OnPropertyChanged(nameof(NotebookTitles));
+        OnPropertyChanged(nameof(NotebooksTooltip));
+    }
+
     /// <summary>« Citer la mémoire »: answers ask the LiteLLM proxy to tag the long-term memories (Mem0) it gives the
     /// model, and the model to cite them ([M1]). The memories are listed under each answer either way.</summary>
     [ObservableProperty]
@@ -1400,6 +1499,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
     partial void OnBrowsePagesChanged(bool value) => QueueSave();
     partial void OnAutoSearchChanged(bool value) => QueueSave();
+    partial void OnNotebooksChanged(bool value) => QueueSave();
     partial void OnUseWhisperChanged(bool value) => QueueSave();
 
     partial void OnShowWebViewChanged(bool value)
@@ -2600,6 +2700,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // A proposed search is answered by the next recording only.
         var pending = _pendingSearch;
         _pendingSearch = null;
+        // A question about the notebooks waiting for « which notebook » is answered by the next question only.
+        var pendingNotebook = _pendingNotebook;
+        _pendingNotebook = null;
+        var notebookStarted = false; // a notebook was asked and has not answered yet
         var searches = SearchLines.Empty;
         var speak = mode == PipelineMode.Answer && SpeakAnswers;
         var msg = new SpeechMessage($"{DateTime.UtcNow.Ticks:x}-{Random.Shared.Next(0x10000):x4}", stopTimestamp);
@@ -2634,6 +2738,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Answer = full.Length > 0 ? Shown() : null,
                 Searches = searches.Searches, ProposedSearch = searches.HasProposed ? searches.Proposed : null,
                 Error = error, Stats = serverStats, Memories = MemoryTags.Mark(memories, Shown()), Pages = searches.PagesRead,
+                Notebook = searches.NotebookLines.FirstOrDefault(l => l.Kind == NotebookLine.Asked)?.Title,
+                Notebooks = searches.NotebookLines,
             });
             return status;
         }
@@ -2656,6 +2762,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 CiteMemory = mode == PipelineMode.Answer && CiteMemory,
                 BrowsePages = relay && WebSearch && BrowsePages && BrowserAvailable,
                 AutoSearch = AutoSearch,
+                Notebooks = relay && Notebooks && NotebooksAvailable,
+                PendingNotebook = pendingNotebook,
                 WebView = ShowWebView,
                 Whisper = UseWhisper,
                 Transcript = transcript,
@@ -2714,6 +2822,46 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         AppLog.Write($"search proposed: {proposed.Pending.Query}");
                         Report("search_proposed", new { id = msg.Id, query = proposed.Pending.Query });
                         break;
+                    case NotebookStarted nb:
+                        notebookStarted = true;
+                        searches = searches with { Notebooks = [.. searches.NotebookLines, new NotebookLine(NotebookLine.Asked, nb.Notebook, nb.NotebookId, NotebookLinks.Address(nb.NotebookId, null))] };
+                        StreamingSearches = searches;
+                        AppLog.Write($"notebook asked: \"{nb.Notebook}\" question=\"{nb.Question}\"");
+                        Report("notebook_started", new { id = msg.Id, notebook = nb.Notebook, notebook_id = nb.NotebookId, question = nb.Question });
+                        break;
+                    case NotebookWaiting:
+                        Report("notebook_wait", new { id = msg.Id });
+                        break;
+                    case NotebookSourcesCited cited:
+                        notebookStarted = false;
+                        searches = searches with
+                        {
+                            Notebooks = [.. searches.NotebookLines, .. cited.Sources.Select(src => new NotebookLine(NotebookLine.Source, src.Title, null, src.Url))],
+                        };
+                        StreamingSearches = searches;
+                        AppLog.Write($"notebook sources: {cited.Sources.Count}");
+                        break;
+                    case NotebookAskedWhich which:
+                        _pendingNotebook = which.Pending;
+                        Report("notebook_asked_which", new { id = msg.Id, notebooks = which.Titles });
+                        break;
+                    case NotebookNotFound notFound:
+                        notebookStarted = false;
+                        _pendingNotebook = notFound.Pending;
+                        AppLog.Write($"notebook not found; notebooks: {string.Join(", ", notFound.Titles)}");
+                        Report("notebook_not_found", new { id = msg.Id, notebooks = notFound.Titles });
+                        break;
+                    case NotebookCreated created:
+                        searches = searches with { Notebooks = [.. searches.NotebookLines, new NotebookLine(NotebookLine.Created, created.Title, created.Id, created.Address)] };
+                        StreamingSearches = searches;
+                        AppLog.Write($"notebook created: \"{created.Title}\" ({created.Id})");
+                        Report("notebook_created", new { id = msg.Id, notebook_id = created.Id, title = created.Title, url = created.Address });
+                        break;
+                    case NotebookFailed failed:
+                        notebookStarted = false;
+                        AppLog.Write($"notebook failed: {failed.Reason}");
+                        Report("notebook_failed", new { id = msg.Id, reason = failed.Reason });
+                        break;
                     case PageLoading loading:
                         WebView.Started(loading.Url);
                         break;
@@ -2759,6 +2907,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 await cts.CancelAsync(); // the answer is not made
                 _pendingSearch ??= pending; // a proposed search was not answered by this
+                _pendingNotebook ??= pendingNotebook;
                 _recorder.Discard(msg.Id);
                 SetStreamingText("");
                 StreamingQuestion = "";
@@ -2799,6 +2948,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         Kind = SavedEntry.ExchangeKind, Question = question, Answer = shown, SearchProposed = searches.Proposed,
                         Searches = searches.Searches, Speaker = speaker is { Known: true } ? speaker.Name : null,
                         FromControl = control is not null, Stats = stats.Stats, Memories = memories, Pages = searches.PagesRead,
+                        Notebooks = searches.NotebookLines,
                     }
                     : new SavedEntry { Kind = SavedEntry.TranscriptKind, Text = full, FromControl = control is not null, Stats = stats.Stats };
                 var saved = _library.AddEntry(ask, entry, turn, ConversationEnabled, questionWav);
@@ -2837,6 +2987,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             // Replaced by a newer question, or stopped.
             AppLog.Write("answer cancelled");
+            if (notebookStarted) Report("notebook_failed", new { id = msg.Id, reason = "stopped" });
             _recorder.Discard(msg.Id);
             var status = Finish(_currentMessageId is { } current && current != msg.Id ? "replaced" : "stopped");
             Report("failed", new { id = msg.Id, control_id = control?.Id, status });
@@ -2906,6 +3057,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 TrayNoticeShown = _trayNoticeShown,
                 VoiceCommands = VoiceCommandsEnabled,
                 ShowWebView = ShowWebView,
+                Notebooks = Notebooks,
                 RecognizeSpeakers = RecognizeSpeakers,
                 OfferProfiles = OfferProfiles,
                 NewVoiceMode = NewVoiceMode,

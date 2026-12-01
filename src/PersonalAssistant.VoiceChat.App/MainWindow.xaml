@@ -190,6 +190,25 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <ItemsControl ItemsSource="{Binding NotebookLines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <TextBlock Style="{StaticResource MonoLabel}" FontSize="11" Foreground="#D934D399" TextWrapping="Wrap" Margin="0,0,0,2"
+                                           Visibility="{Binding CanOpen, Converter={StaticResource Visible}}"
+                                           ToolTip="Ouvrir ce carnet NotebookLM dans Chrome">
+                                    <Run Text="{Binding Label, Mode=OneWay}" /><Hyperlink Foreground="#FF34D399"
+                                        Command="{Binding DataContext.OpenNotebookCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}"><Run Text="{Binding Title, Mode=OneWay}" /></Hyperlink>
+                                </TextBlock>
+                                <TextBlock Style="{StaticResource MonoLabel}" FontSize="11" Foreground="#D934D399" TextWrapping="Wrap" Margin="0,0,0,2"
+                                           Visibility="{Binding IsPlain, Converter={StaticResource Visible}}" ToolTip="{Binding Url}">
+                                    <Run Text="{Binding Label, Mode=OneWay}" /><Run Text="{Binding Title, Mode=OneWay}" />
+                                </TextBlock>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </DataTemplate>
         <!-- Enregistrer / Écouter: the round button under the talking head in the centre pane -->
@@ -698,6 +717,9 @@
                                               IsEnabled="{Binding BrowserAvailable}"
                                               Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
                                               ToolTip="Une petite fenêtre en bas à gauche montre la page que l'assistant est en train de lire, en direct. Rien n'est enregistré." />
+                                    <CheckBox Content="Carnets NotebookLM" IsChecked="{Binding Notebooks}" Style="{StaticResource SideCheck}"
+                                              IsEnabled="{Binding NotebooksAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding NotebooksTooltip}"
+                                              Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

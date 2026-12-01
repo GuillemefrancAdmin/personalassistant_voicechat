@@ -181,6 +181,33 @@ public sealed record AppSettings
     /// <summary>Said when the user named a site, before it is opened.</summary>
     public string BrowseOpenText { get; init; } = "Je vais voir sur ce site.";
 
+    /// <summary>The proxy's MCP server holding the NotebookLM tools (<c>server_id</c> of <c>/mcp-rest/tools/call</c>).</summary>
+    public string NotebookServer { get; init; } = "notebooklm";
+    /// <summary>Tool listing the notebooks; empty turns notebook answers off.</summary>
+    public string NotebookListTool { get; init; } = "notebook_list";
+    /// <summary>Tool asking one notebook; empty turns notebook answers off.</summary>
+    public string NotebookAskTool { get; init; } = "notebook_ask";
+    /// <summary>Longest wait for a notebook's answer (ms).</summary>
+    public int NotebookTimeoutMs { get; init; } = 90000;
+    /// <summary>How long the notebook titles are kept before they are read again (seconds).</summary>
+    public int NotebookListCacheS { get; init; } = 300;
+    /// <summary>Wait before the first wait line (ms).</summary>
+    public int NotebookWaitAfterMs { get; init; } = 15000;
+    /// <summary>Wait between wait lines (ms); 0 = said once.</summary>
+    public int NotebookWaitRepeatMs { get; init; } = 30000;
+    public string NotebookDecidePrompt { get; init; } = DefaultPrompts.NotebookDecide;
+    public string NotebookAnswerPrompt { get; init; } = DefaultPrompts.NotebookAnswer;
+    /// <summary>Said at once when a notebook is asked; {notebook} is its title.</summary>
+    public string NotebookStartText { get; init; } = "Je regarde dans le carnet « {notebook} ».";
+    /// <summary>Said while the notebook has not answered; empty = no wait line.</summary>
+    public string NotebookWaitText { get; init; } = "Je cherche encore dans le carnet…";
+    /// <summary>Said when the question is about the notebooks but none fits; {notebooks} lists the titles.</summary>
+    public string NotebookWhichText { get; init; } = "Dans quel carnet faut-il regarder ? Les carnets sont : {notebooks}.";
+    /// <summary>Said when the named notebook does not exist; {notebooks} lists the titles.</summary>
+    public string NotebookNotFoundText { get; init; } = "Je ne trouve pas ce carnet. Les carnets sont : {notebooks}.";
+    public string NotebookTimeoutText { get; init; } = "Le carnet met trop de temps à répondre. On pourra réessayer plus tard.";
+    public string NotebookFailedText { get; init; } = "Je n'ai pas pu consulter le carnet.";
+
     /// <summary>Level (dBFS) a recording must reach for 250 ms to be sent; fainter ones are dropped
     /// so Gemma does not make up a sentence for a breath or a distant noise.</summary>
     public double VadMinVoiceDb { get; init; } = VoiceActivityDetector.DefaultMinVoiceDb;
@@ -435,6 +462,21 @@ public sealed record AppSettings
             BrowseScreenshots = screenshots,
             BrowseWaitText = Str("BROWSE_WAIT_TEXT", d.BrowseWaitText),
             BrowseOpenText = Str("BROWSE_OPEN_TEXT", d.BrowseOpenText),
+            NotebookServer = Str("NOTEBOOK_SERVER", d.NotebookServer).Trim(),
+            NotebookListTool = Str("NOTEBOOK_LIST_TOOL", d.NotebookListTool).Trim(),
+            NotebookAskTool = Str("NOTEBOOK_ASK_TOOL", d.NotebookAskTool).Trim(),
+            NotebookTimeoutMs = AtLeast("NOTEBOOK_TIMEOUT_MS", d.NotebookTimeoutMs, 1000),
+            NotebookListCacheS = AtLeast("NOTEBOOK_LIST_CACHE_S", d.NotebookListCacheS, 1),
+            NotebookWaitAfterMs = NonNegative("NOTEBOOK_WAIT_AFTER_MS", d.NotebookWaitAfterMs),
+            NotebookWaitRepeatMs = NonNegative("NOTEBOOK_WAIT_REPEAT_MS", d.NotebookWaitRepeatMs),
+            NotebookDecidePrompt = Str("NOTEBOOK_DECIDE_PROMPT", d.NotebookDecidePrompt),
+            NotebookAnswerPrompt = Str("NOTEBOOK_ANSWER_PROMPT", d.NotebookAnswerPrompt),
+            NotebookStartText = Str("NOTEBOOK_START_TEXT", d.NotebookStartText),
+            NotebookWaitText = Str("NOTEBOOK_WAIT_TEXT", d.NotebookWaitText),
+            NotebookWhichText = Str("NOTEBOOK_WHICH_TEXT", d.NotebookWhichText),
+            NotebookNotFoundText = Str("NOTEBOOK_NOT_FOUND_TEXT", d.NotebookNotFoundText),
+            NotebookTimeoutText = Str("NOTEBOOK_TIMEOUT_TEXT", d.NotebookTimeoutText),
+            NotebookFailedText = Str("NOTEBOOK_FAILED_TEXT", d.NotebookFailedText),
             ControlMcpEnabled = controlEnabled,
             ControlMcpPort = controlPort,
             ControlMcpToken = controlToken,
@@ -456,6 +498,9 @@ public sealed record AppSettings
     public bool RelayAvailable => ContinueModel.Length > 0;
 
     public bool WebSearchConfigured => WebSearchTool.Length > 0;
+
+    /// <summary>Notebook answers can be offered: the server and both NotebookLM tools are named.</summary>
+    public bool NotebooksConfigured => NotebookServer.Length > 0 && NotebookListTool.Length > 0 && NotebookAskTool.Length > 0;
 
     /// <summary>The LiteLLM proxy's root (<see cref="LiteLlmBaseUrl"/> without its « /v1 »).</summary>
     public string LiteLlmRoot => LiteLlmBaseUrl.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? LiteLlmBaseUrl[..^3] : LiteLlmBaseUrl;
