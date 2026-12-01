@@ -68,7 +68,8 @@ public sealed record UserPreferences
     public bool Conversation { get; init; }
     /// <summary>"Reconnaître les voix": Répondre answers call a recognised speaker by name.</summary>
     public bool RecognizeSpeakers { get; init; } = true;
-    public bool HandsFree { get; init; }
+    /// <summary>« Mains libres »: on by default, so a first start listens at once (listening resumes at launch while it is on).</summary>
+    public bool HandsFree { get; init; } = true;
     public bool LiveEnabled { get; init; } = true;
     /// <summary>The talking face in the record card (off: the level waveform). Kept equal to
     /// <c>VoiceDisplay == "face"</c> so an older build reading this file sees a sensible value; the style is
