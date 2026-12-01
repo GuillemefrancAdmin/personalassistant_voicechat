@@ -46,6 +46,14 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void ToggleProfileMenu() => ProfileMenuOpen = !ProfileMenuOpen;
 
+    /// <summary>The choices above the active profile at the bottom of the side bar are unfolded.</summary>
+    [ObservableProperty]
+    public partial bool BottomProfileMenuOpen { get; set; }
+
+    /// <summary>Unfolds or folds the active-profile choices at the bottom of the side bar.</summary>
+    [RelayCommand]
+    private void ToggleBottomProfileMenu() => BottomProfileMenuOpen = !BottomProfileMenuOpen;
+
     /// <summary>The voices the active-profile menu offers (« Invité » comes first, in the window).</summary>
     public ObservableCollection<SpeakerProfileViewModel> ProfileChoices => SpeakerProfiles;
 
@@ -189,6 +197,7 @@ public sealed partial class MainViewModel
     private void SetActiveProfile(string? id)
     {
         ProfileMenuOpen = false;
+        BottomProfileMenuOpen = false;
         if (SetActiveProfileById(id, "window") is { } problem) Error = problem;
     }
 
