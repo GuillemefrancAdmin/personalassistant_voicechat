@@ -124,7 +124,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Path.Combine(appDirectory ?? AppContext.BaseDirectory, AppSettings.DotEnvFileName),
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(preferencesPath))!, ServerSettingsEditor.OverridesFileName),
             AppSettings.ProcessEnvironment(), settings);
-        var llm = new LiteLlmClient(llmHttp, settings.LiteLlmBaseUrl, settings.LiteLlmApiKey);
+        var llm = new LiteLlmClient(llmHttp, settings.LiteLlmBaseUrl, settings.LiteLlmApiKey, () => AssistantName);
         _llm = llm;
         var search = settings.WebSearchConfigured
             ? new WebSearchClient(llmHttp, settings.LiteLlmBaseUrl, settings.LiteLlmApiKey, settings.WebSearchTool, settings.WebSearchMaxResults)

@@ -106,6 +106,33 @@ public class LiteLlmClientTests
         Assert.Equal("Quelle heure est-il ?", r.Text);
         Assert.Equal(7, r.Usage.CompletionTokens);
     }
+
+    [Fact]
+    public async Task Every_request_carries_the_assistant_s_current_name_percent_encoded()
+    {
+        var name = "Hélène";
+        var h = new FakeHandler((_, _) => Task.FromResult(Completion("x")));
+        var client = new LiteLlmClient(new HttpClient(h), "http://llm:4000/v1", "sk-test", () => name);
+
+        await client.CompleteAsync(ChatPayloads.Text("m", "s", "q", false), default);
+        name = "Georges";
+        await using (var s = await client.OpenStreamAsync(ChatPayloads.Text("m", "s", "q", true), default)) { }
+
+        Assert.Equal("H%C3%A9l%C3%A8ne", h.Requests[0].Header(LiteLlmClient.AssistantNameHeader));
+        Assert.Equal("Georges", h.Requests[1].Header(LiteLlmClient.AssistantNameHeader));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public async Task No_assistant_name_sends_no_header(string? name)
+    {
+        var h = new FakeHandler((_, _) => Task.FromResult(Completion("x")));
+        await new LiteLlmClient(new HttpClient(h), "http://llm:4000/v1", "sk-test", () => name)
+            .CompleteAsync(ChatPayloads.Text("m", "s", "q", false), default);
+
+        Assert.Null(h.Requests[0].Header(LiteLlmClient.AssistantNameHeader));
+    }
 }
 
 public class AnswerPipelineTests
