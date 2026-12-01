@@ -2703,6 +2703,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // A question about the notebooks waiting for « which notebook » is answered by the next question only.
         var pendingNotebook = _pendingNotebook;
         _pendingNotebook = null;
+        // Reading the list refreshes it in the background when it is stale: notebooks that were unavailable (the proxy's
+        // NotebookLM login expired) come back without a restart.
+        _ = _notebookCatalog?.Current;
         var notebookStarted = false; // a notebook was asked and has not answered yet
         var searches = SearchLines.Empty;
         var speak = mode == PipelineMode.Answer && SpeakAnswers;

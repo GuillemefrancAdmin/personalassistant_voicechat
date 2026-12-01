@@ -1,10 +1,11 @@
-; Inno Setup 6 script for the Personal Assistant Voicechat desktop app (client only: LiteLLM,
+﻿; Inno Setup 6 script for the Personal Assistant Voicechat desktop app (client only: LiteLLM,
 ; Voice Studio, SearXNG and LM Studio run elsewhere and are not installed here).
 ; Built by installer\build-installer.ps1, which publishes the app and passes:
 ;   /DAppVersion=<x.y.z>  /DSourceDir=<published app folder>  /DOutputDir=<folder>
 ;
 ; Per-user install (no administrator rights) in %LOCALAPPDATA%\Programs\PersonalAssistantVoiceChat.
-; No question asked: the developer's settings (env.template = their .env, keys included,
+; One question only, when a copy is already installed: upgrade to this version (or reinstall / go back to it)?
+; A silent install (/SILENT, /VERYSILENT) does not ask. Otherwise nothing is asked: the developer's settings (env.template = their .env, keys included,
 ; server host set to their Tailscale address by the build script) are installed as .env,
 ; so the app works at once. Reinstalling replaces .env with those settings and keeps the
 ; previous one as .env.previous.
@@ -20,10 +21,12 @@
 #endif
 
 #define AppName "Personal Assistant Voicechat"
+; Setup's id: also names the uninstall entry Setup reads the installed version from.
+#define AppGuid "6F1E8C2A-4B7D-4E39-9A51-3C2D7B8E9F10"
 #define AppExe "PersonalAssistant.VoiceChat.App.exe"
 
 [Setup]
-AppId={{6F1E8C2A-4B7D-4E39-9A51-3C2D7B8E9F10}
+AppId={{{#AppGuid}}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -89,6 +92,40 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app
 Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+// The version installed now (the uninstall entry's DisplayVersion), or '' when none.
+function InstalledVersion(): String;
+var
+  Key: String;
+begin
+  Result := '';
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{' + '{#AppGuid}' + '}_is1';
+  if not RegQueryStringValue(HKCU, Key, 'DisplayVersion', Result) then
+    if not RegQueryStringValue(HKLM, Key, 'DisplayVersion', Result) then
+      Result := '';
+end;
+
+// A copy is installed: ask whether to upgrade to this version (or reinstall it, or go back to it). No: Setup ends.
+function InitializeSetup(): Boolean;
+var
+  Installed, Question: String;
+  Old, New: Int64;
+  Order: Integer;
+begin
+  Result := True;
+  Installed := Trim(InstalledVersion());
+  if (Installed = '') or WizardSilent() then Exit;
+  Order := 1;
+  if StrToVersion(Installed, Old) and StrToVersion('{#AppVersion}', New) then
+    Order := ComparePackedVersion(New, Old);
+  if Order > 0 then
+    Question := Format('{#AppName} %s est installé.'#13#10#13#10'Mettre à jour vers la version %s ?', [Installed, '{#AppVersion}'])
+  else if Order = 0 then
+    Question := Format('{#AppName} %s est déjà installé.'#13#10#13#10'Le réinstaller ?', [Installed])
+  else
+    Question := Format('Une version plus récente de {#AppName} est installée (%s).'#13#10#13#10'La remplacer par la version %s, plus ancienne ?', [Installed, '{#AppVersion}']);
+  Result := MsgBox(Question, mbConfirmation, MB_YESNO) = IDYES;
+end;
+
 // Keep the previous settings (they may have been edited by hand) before .env is replaced.
 procedure CurStepChanged(CurStep: TSetupStep);
 var
