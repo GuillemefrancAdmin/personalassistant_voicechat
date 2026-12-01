@@ -512,6 +512,12 @@
                         <TextBlock DockPanel.Dock="Top" Text="Aucune conversation enregistrée : pose une question pour commencer." FontSize="12"
                                    Foreground="#59EDE9E4" TextWrapping="Wrap" Margin="4,0,0,0"
                                    Visibility="{Binding Conversations.Count, Converter={x:Static vm:ZeroToVisibility.Instance}}" />
+                        <!-- « Tout supprimer » under the list -->
+                        <Button DockPanel.Dock="Bottom" Content="Tout supprimer" Command="{Binding DeleteAllConversationsCommand}" Style="{StaticResource FlatButton}"
+                                HorizontalAlignment="Left" Padding="12,6" Margin="0,8,0,0" FontSize="12" Foreground="#CCF87171"
+                                IsEnabled="{Binding ModeEnabled}" Visibility="{Binding HasConversations, Converter={StaticResource Visible}}"
+                                AutomationProperties.Name="Supprimer toutes les conversations"
+                                ToolTip="Supprimer toutes les conversations et leurs enregistrements (une confirmation est demandée)" />
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding Source={StaticResource GroupedConversations}}">
                                 <ItemsControl.GroupStyle>
@@ -671,18 +677,6 @@
                                     <StackPanel>
                                     <CheckBox Content="Réduire dans la zone de notification" IsChecked="{Binding MinimizeToTray}" Style="{StaticResource SideCheck}"
                                               ToolTip="Réduire ou fermer la fenêtre la cache dans la zone de notification (à côté de l'horloge) : l'assistant continue d'écouter et de répondre. Pour le quitter : clic droit sur son icône › Quitter. Décoché : réduire laisse un bouton dans la barre des tâches et fermer quitte l'application." />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                            <StackPanel Margin="0,0,0,6" Visibility="{Binding HasConversations, Converter={StaticResource Visible}}">
-                                <TextBlock Text="Conversations" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
-                                <Border Style="{StaticResource SettingsGroup}">
-                                    <StackPanel>
-                                    <Button Content="Tout supprimer" Command="{Binding DeleteAllConversationsCommand}" Style="{StaticResource FlatButton}"
-                                            HorizontalAlignment="Left" Padding="12,6" Margin="0,6,0,6" FontSize="12" Foreground="#CCF87171"
-                                            IsEnabled="{Binding ModeEnabled}"
-                                            AutomationProperties.Name="Supprimer toutes les conversations"
-                                            ToolTip="Supprimer toutes les conversations et leurs enregistrements (une confirmation est demandée)" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
