@@ -456,6 +456,15 @@ public class UserPreferencesTests
     }
 
     [Fact]
+    public void Hands_free_turned_off_stays_off_after_a_save()
+    {
+        var path = TempPath();
+        new UserPreferences { HandsFree = false }.Save(path);
+        Assert.False(UserPreferences.Load(path).HandsFree);
+        Assert.True(UserPreferences.Load(TempPath()).HandsFree); // nothing saved: on
+    }
+
+    [Fact]
     public void Missing_file_gives_defaults()
     {
         var p = UserPreferences.Load(TempPath());
@@ -466,7 +475,7 @@ public class UserPreferencesTests
         Assert.True(p.WebSearch);
         Assert.False(p.Conversation);
         Assert.True(p.RecognizeSpeakers);
-        Assert.False(p.HandsFree);
+        Assert.True(p.HandsFree); // a first start listens at once
         Assert.Equal(TtsChunking.Sentences, p.Chunking);
         Assert.Equal(300, p.ListPaneWidth);
         Assert.Equal("conversations", p.SideView);
