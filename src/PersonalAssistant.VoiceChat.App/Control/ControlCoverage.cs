@@ -31,6 +31,7 @@ public static class ControlCoverage
         ["MainViewModel.ShowSideViewCommand"] = new Option("side_view"),
         ["MainViewModel.SetActiveProfileCommand"] = new Tool("set_active_profile"),
         ["MainViewModel.ToggleProfileMenuCommand"] = new Exempt("only unfolds the profile menu on screen; set_active_profile chooses directly"),
+        ["MainViewModel.ToggleBottomProfileMenuCommand"] = new Exempt("only unfolds the profile choices at the bottom of the side bar; set_active_profile chooses directly"),
         // The registration banner's buttons say what a spoken reply says: an agent answers the offer, the name and the
         // sentences with ask_text / ask_audio / record, or turns the offer off for good with offer_profiles.
         ["MainViewModel.AcceptRegistrationCommand"] = new Tool("ask_text"),

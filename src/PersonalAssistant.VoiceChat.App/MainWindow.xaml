@@ -424,6 +424,36 @@
                 <!-- Bottom menu: Réglages, Voix reconnues, and the tools folded under « Outils » -->
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                     <Border Height="1" Background="#14FFFFFF" Margin="4,0,4,8" />
+                    <!-- Whose settings are in force (also at the top): the choices unfold above it -->
+                    <Border Visibility="{Binding BottomProfileMenuOpen, Converter={StaticResource Visible}}" Background="#0AFFFFFF" BorderBrush="{StaticResource Hairline}"
+                            BorderThickness="1" CornerRadius="9" Padding="4" Margin="0,0,0,6">
+                        <StackPanel>
+                            <Button Style="{StaticResource NavItem}" Padding="8,5" Margin="0" Command="{Binding SetActiveProfileCommand}" CommandParameter=""
+                                    AutomationProperties.Name="Invité" ToolTip="Sans profil : les réglages de l'ordinateur">
+                                <TextBlock Text="Invité" FontSize="12" />
+                            </Button>
+                            <ItemsControl ItemsSource="{Binding ProfileChoices}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:SpeakerProfileViewModel}">
+                                        <Button Style="{StaticResource NavItem}" Padding="8,5" Margin="0" AutomationProperties.Name="{Binding Name}"
+                                                Command="{Binding DataContext.SetActiveProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding Id}">
+                                            <TextBlock Text="{Binding Name}" FontSize="12" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <Button Style="{StaticResource NavItem}" Command="{Binding ToggleBottomProfileMenuCommand}" AutomationProperties.Name="Profil actif (menu)"
+                            ToolTip="Qui parle : les réglages de cette personne sont utilisés. L'assistant change de profil tout seul quand il reconnaît une voix ; clique pour choisir sans parler.">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0" Text="&#xE70E;" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource NavIcon}" Text="&#xE77B;" /><TextBlock Text="{Binding ActiveProfileLabel}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
                     <Button Style="{StaticResource NavItem}" Tag="{Binding AssistantActive}" Command="{Binding ShowSideViewCommand}" CommandParameter="assistant"
                             AutomationProperties.Name="Assistant" ToolTip="Assistant : son prénom, son caractère, tu ou vous, ses phrases, sa voix, son visage et sa façon de répondre">
                         <StackPanel Orientation="Horizontal">
