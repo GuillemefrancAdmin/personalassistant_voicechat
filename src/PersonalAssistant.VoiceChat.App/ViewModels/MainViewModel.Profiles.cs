@@ -55,6 +55,25 @@ public sealed partial class MainViewModel
 
     partial void OnOfferProfilesChanged(bool value) => QueueSave();
 
+    /// <summary>« Accueil d'une nouvelle voix »: <c>ask_name</c> or <c>sentences</c> (shared by the computer).</summary>
+    [ObservableProperty]
+    public partial string NewVoiceMode { get; set; } = NewVoiceModes.Default;
+
+    partial void OnNewVoiceModeChanged(string value)
+    {
+        var id = NewVoiceModes.Normalize(value) ?? NewVoiceModes.Default;
+        if (id != value)
+        {
+            NewVoiceMode = id;
+            return;
+        }
+        QueueSave();
+    }
+
+    /// <summary>The choices of « Accueil d'une nouvelle voix ».</summary>
+    public IReadOnlyList<ChunkingOption> NewVoiceModeOptions { get; } =
+        [.. NewVoiceModes.All.Select(m => new ChunkingOption(m.Id, m.Label, ""))];
+
     /// <summary>« Saluer au démarrage » (shared by the computer, on by default).</summary>
     [ObservableProperty]
     public partial bool StartupGreeting { get; set; } = true;
@@ -67,6 +86,7 @@ public sealed partial class MainViewModel
     private void InitProfiles(UserPreferences prefs, string preferencesPath)
     {
         OfferProfiles = prefs.OfferProfiles;
+        NewVoiceMode = NewVoiceModes.Normalize(prefs.NewVoiceMode) ?? NewVoiceModes.Default;
         StartupGreeting = prefs.StartupGreeting;
         NudgesEnabled = prefs.Nudges;
         _lastGreeting = prefs.LastGreeting;

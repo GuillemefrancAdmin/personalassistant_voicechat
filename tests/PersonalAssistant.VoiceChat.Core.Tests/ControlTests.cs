@@ -50,7 +50,7 @@ internal sealed class FakeController : IAssistantController
             AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView,
             VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription,
             Reactivity = options.Reactivity ?? State.Reactivity, VoicesUrl = options.VoicesUrl ?? State.VoicesUrl,
-            OfferProfiles = options.OfferProfiles ?? State.OfferProfiles, StartupGreeting = options.StartupGreeting ?? State.StartupGreeting,
+            OfferProfiles = options.OfferProfiles ?? State.OfferProfiles, NewVoiceMode = options.NewVoiceMode ?? State.NewVoiceMode, StartupGreeting = options.StartupGreeting ?? State.StartupGreeting,
             AssistantName = options.AssistantName is { } an ? (an.Length > 0 ? an : "Georges") : State.AssistantName,
             AssistantSex = options.AssistantSex ?? State.AssistantSex, AssistantCharacter = options.AssistantCharacter ?? State.AssistantCharacter,
             AssistantTutoiement = options.AssistantTutoiement ?? State.AssistantTutoiement };
@@ -782,6 +782,31 @@ public sealed class ControlServerTests : IAsyncLifetime
         var bad = await client.CallToolAsync("set_active_profile", new Dictionary<string, object?> { ["id"] = "nope" });
         Assert.True(bad.IsError);
         Assert.Contains("nope", Text(bad));
+    }
+
+    [Fact]
+    public async Task The_new_voice_mode_is_an_option()
+    {
+        Assert.Contains("new_voice_mode", ControlTools.OptionNames);
+        await using var client = await Connect();
+        var state = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["new_voice_mode"] = " Sentences " }));
+        Assert.Equal("sentences", _app.LastOptions!.NewVoiceMode);
+        Assert.Equal("sentences", state.GetProperty("newVoiceMode").GetString());
+
+        state = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["new_voice_mode"] = "ask_name" }));
+        Assert.Equal("ask_name", state.GetProperty("newVoiceMode").GetString());
+    }
+
+    [Fact]
+    public async Task An_unknown_new_voice_mode_is_refused_and_nothing_changes()
+    {
+        await using var client = await Connect();
+        var calls = _app.Calls.Count;
+        var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["new_voice_mode"] = "always", ["offer_profiles"] = false });
+        Assert.True(bad.IsError);
+        Assert.Contains("new_voice_mode", Text(bad));
+        Assert.Contains("ask_name", Text(bad));
+        Assert.Equal(calls, _app.Calls.Count);
     }
 
     [Fact]

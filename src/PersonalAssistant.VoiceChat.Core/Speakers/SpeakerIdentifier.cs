@@ -8,6 +8,15 @@ namespace PersonalAssistant.VoiceChat.Core.Speakers;
 public sealed record SpeakerResult(string? Id, string? Name, double? Score, double Ms, string? Skipped = null, string? Error = null)
 {
     public bool Known => Id is not null;
+
+    /// <summary>The recording's voice print, when one was computed. Kept in memory only: never in stats, logs or the
+    /// control point.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public float[]? Embedding { get; init; }
+
+    /// <summary>The speech the print was computed from, in ms (0 when none was).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double SpeechMs { get; init; }
 }
 
 /// <summary>What recognition runs on: the model, the profiles, or why neither is usable.</summary>
@@ -22,6 +31,15 @@ public sealed class SpeakerIdentifier : IDisposable
 {
     public const int EnrollmentRecordings = 3;
     public const int EnrollmentMinSpeechMs = 2000;
+
+    /// <summary>Speech needed, in all, to make a profile from what the person said in the conversation.</summary>
+    public const int ConversationMinSpeechMs = 3000;
+    /// <summary>A conversation profile is refined only from a recognition this far above the threshold…</summary>
+    public const double RefineMargin = 0.2;
+    /// <summary>…holding at least this much speech…</summary>
+    public const int RefineMinSpeechMs = 2000;
+    /// <summary>…until its print counts this many recordings.</summary>
+    public const int RefineMaxSamples = 10;
 
     private readonly Lazy<SpeakerComponents> _loaded;
 
@@ -92,9 +110,9 @@ public sealed class SpeakerIdentifier : IDisposable
                 if (score > bestScore) (best, bestScore) = (p, score);
             }
             var rounded = Math.Round(bestScore, 3);
-            return bestScore >= Threshold
+            return (bestScore >= Threshold
                 ? new SpeakerResult(best!.Id, best.Name, rounded, Ms())
-                : new SpeakerResult(null, null, rounded, Ms());
+                : new SpeakerResult(null, null, rounded, Ms())) with { Embedding = embedding.Vector, SpeechMs = embedding.SpeechMs };
         }
         catch (Exception e)
         {
@@ -128,4 +146,57 @@ public sealed class SpeakerIdentifier : IDisposable
             for (var i = 0; i < mean.Length; i++) mean[i] += v[i] / vectors.Count;
         return new EnrollResult(store.Add(clean, VectorMath.Normalize(mean), recordings.Count), []);
     }
+
+    /// <summary>The voice print of a recording, or null when recognition is unavailable or the recording holds less
+    /// speech than <paramref name="minSpeechMs"/> (default: <see cref="MinAudioMs"/>). Never throws.</summary>
+    public SpeakerEmbedding? Embed(byte[] wav, double? minSpeechMs = null)
+    {
+        var embedderInUse = Embedder;
+        if (embedderInUse is null) return null;
+        try
+        {
+            if (SpeakerAudio.Prepare(wav).SpeechMs < (minSpeechMs ?? MinAudioMs)) return null;
+            var e = embedderInUse.Embed(wav);
+            return e.Vector.Length == 0 ? null : e;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Makes a profile from voice prints of what the person said in the conversation (any number, any
+    /// length). The print is their speech-weighted, normalised mean, and the profile is marked as made from the
+    /// conversation, so later recognitions refine it. Throws <see cref="SpeakerProfileException"/> for a name the
+    /// profiles refuse, <see cref="InvalidOperationException"/> when there is less than
+    /// <paramref name="minTotalSpeechMs"/> of speech in all or recognition is unavailable.</summary>
+    public SpeakerProfile EnrollFrom(string name, IReadOnlyList<SpeakerEmbedding> prints, int minTotalSpeechMs = ConversationMinSpeechMs)
+    {
+        var store = Store ?? throw new InvalidOperationException(UnavailableReason ?? "La reconnaissance vocale n'est pas disponible.");
+        var clean = SpeakerProfileStore.CleanName(name);
+        if (store.Profiles.Any(p => SpeakerProfileStore.NameKey(p.Name) == SpeakerProfileStore.NameKey(clean)))
+            throw new SpeakerProfileException(ProfileError.DuplicateName, $"Le prénom « {clean} » est déjà utilisé.");
+        var total = prints.Sum(p => p.SpeechMs);
+        if (prints.Count == 0 || total < minTotalSpeechMs)
+            throw new InvalidOperationException($"Pas assez de parole ({total / 1000:0.0} s sur {minTotalSpeechMs / 1000.0:0.0} s).");
+        var mean = new float[prints[0].Vector.Length];
+        foreach (var p in prints)
+            for (var i = 0; i < mean.Length; i++) mean[i] += (float)(p.Vector[i] * p.SpeechMs / total);
+        return store.Add(clean, VectorMath.Normalize(mean), prints.Count, SpeakerProfile.ConversationSource);
+    }
+
+    /// <summary>Whether a recognition should refine the recognised profile: it was made from the conversation, the
+    /// match is clear, the recording long enough, and the print not yet full.</summary>
+    public bool ShouldRefine(SpeakerResult result)
+    {
+        if (!result.Known || result.Embedding is null || result.Score is not { } score) return false;
+        if (score < Threshold + RefineMargin || result.SpeechMs < RefineMinSpeechMs) return false;
+        var profile = Store?.Profiles.FirstOrDefault(p => p.Id == result.Id);
+        return profile is { Source: SpeakerProfile.ConversationSource } && profile.Samples < RefineMaxSamples;
+    }
+
+    /// <summary>Refines the recognised profile with this recording's print when <see cref="ShouldRefine"/> allows it.
+    /// Returns the updated profile, or null when nothing changed.</summary>
+    public SpeakerProfile? Refine(SpeakerResult result) =>
+        ShouldRefine(result) ? Store!.Refine(result.Id!, result.Embedding!, RefineMaxSamples) : null;
 }

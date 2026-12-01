@@ -113,6 +113,10 @@ public sealed record UserPreferences
     /// <summary>« Proposer un profil aux nouvelles voix »: an unrecognised voice is offered a profile once per session
     /// (default on, shared by the computer).</summary>
     public bool OfferProfiles { get; init; } = true;
+    /// <summary>« Accueil d'une nouvelle voix »: <c>ask_name</c> (default: the name is asked right away and the voice print
+    /// made from the conversation) or <c>sentences</c> (a profile is offered, then three sentences are read). Shared by the
+    /// computer.</summary>
+    public string NewVoiceMode { get; init; } = Speakers.NewVoiceModes.Default;
     /// <summary>« Saluer au démarrage »: the assistant says a short introduction when the app has started (default on).</summary>
     public bool StartupGreeting { get; init; } = true;
     /// <summary>« Relances »: the assistant invites the user to talk at launch and after a long silence (default on, shared by

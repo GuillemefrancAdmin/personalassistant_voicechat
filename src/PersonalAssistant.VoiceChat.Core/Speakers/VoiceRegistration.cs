@@ -3,14 +3,41 @@ using PersonalAssistant.VoiceChat.Core.Search;
 
 namespace PersonalAssistant.VoiceChat.Core.Speakers;
 
-public enum RegistrationStep { Idle, Offered, AskingName, ConfirmingName, Reading, Enrolling, Ended }
+public enum RegistrationStep { Idle, Offered, AskingName, ConfirmingName, Reading, Enrolling, ExtraSentence, Ended }
+
+/// <summary>How a new voice is greeted: <see cref="Sentences"/> offers a profile (yes/no) and has the three sentences
+/// read; <see cref="AskName"/> asks the name right away and makes the voice print from what the person said.</summary>
+public enum RegistrationMode { Sentences, AskName }
+
+/// <summary>The « Accueil d'une nouvelle voix » choice, as it is remembered and given to the control point.</summary>
+public static class NewVoiceModes
+{
+    public const string AskName = "ask_name";
+    public const string Sentences = "sentences";
+    public const string Default = AskName;
+
+    public static IReadOnlyList<(string Id, string Label)> All { get; } =
+    [
+        (AskName, "Demander le prénom"),
+        (Sentences, "Proposer un profil (trois phrases)"),
+    ];
+
+    /// <summary>The id for a value (case and spaces ignored), or null when it is neither.</summary>
+    public static string? Normalize(string? value)
+    {
+        var v = (value ?? "").Trim().Replace(' ', '_').Replace('-', '_').ToLowerInvariant();
+        return All.Any(m => m.Id == v) ? v : null;
+    }
+
+    public static RegistrationMode ToMode(string? id) => Normalize(id) == Sentences ? RegistrationMode.Sentences : RegistrationMode.AskName;
+}
 
 /// <summary>How the person answered a yes/no step of the registration.</summary>
 public enum RegistrationReply { Yes, No, Never, Cancel, Other }
 
 /// <summary>How a registration ended. <see cref="Question"/>: the reply to the offer was an ordinary question, which goes
 /// back to the answer path.</summary>
-public enum RegistrationOutcome { Created, Declined, Never, Cancelled, Timeout, Question }
+public enum RegistrationOutcome { Created, Declined, Never, Cancelled, Timeout, Question, NotEnoughSpeech }
 
 /// <summary>What to do after a step: the line to say (null: nothing), whether the registration ended, and whether the
 /// three recordings are in and the voice is to be enrolled now.</summary>
@@ -30,6 +57,11 @@ public static class RegistrationLines
     public const string Timeout = "On reprendra plus tard.";
     public const string Saving = "Merci, je retiens ta voix.";
 
+    public const string AskNameDirect = "Je ne reconnais pas ta voix. Comment t'appelles-tu ?";
+    public const string ExtraSentence = "Dis-moi une phrase sur toi, pour que je retienne ta voix.";
+    public const string NotEnoughSpeech = "Je n'ai pas assez entendu ta voix. On réessaiera une autre fois.";
+
+    public static string Welcome(string name) => $"Enchanté, {name}.";
     public static string Confirm(string name) => $"Je t'appelle {name}, c'est bien ça ?";
     public static string ConfirmRetry(string name) => $"Réponds par oui ou non : je t'appelle {name}, c'est bien ça ?";
     public static string NameProblem(string problem) => $"{problem} Quel autre prénom veux-tu utiliser ?";
@@ -47,8 +79,12 @@ public sealed class VoiceRegistration(IReadOnlyList<string> sentences, Func<stri
     public const int MaxNameAttempts = 3;
 
     private int _nameAttempts;
+    /// <summary>The name question has not been answered yet (in <see cref="RegistrationMode.AskName"/>, a reply with no
+    /// name in it is then an ordinary question).</summary>
+    private bool _firstAsk;
 
     public RegistrationStep Step { get; private set; } = RegistrationStep.Idle;
+    public RegistrationMode Mode { get; private set; } = RegistrationMode.Sentences;
     public string? Name { get; private set; }
     /// <summary>The sentence being read (0-based).</summary>
     public int SentenceIndex { get; private set; }
@@ -58,16 +94,41 @@ public sealed class VoiceRegistration(IReadOnlyList<string> sentences, Func<stri
     /// <summary>Starts: the offer is made.</summary>
     public RegistrationTurn Offer()
     {
+        Start(RegistrationMode.Sentences);
         Step = RegistrationStep.Offered;
-        Name = null;
-        SentenceIndex = 0;
-        _nameAttempts = 0;
         return new(Say: RegistrationLines.Offer);
     }
 
-    /// <summary>The reply to the offer or to « je t'appelle … ? ».</summary>
-    public RegistrationTurn Reply(RegistrationReply reply)
+    /// <summary>Starts in <see cref="RegistrationMode.AskName"/>: the name is asked right away.</summary>
+    public RegistrationTurn AskName()
     {
+        Start(RegistrationMode.AskName);
+        _firstAsk = true;
+        return Ask(RegistrationLines.AskNameDirect);
+    }
+
+    private void Start(RegistrationMode mode)
+    {
+        Mode = mode;
+        Name = null;
+        SentenceIndex = 0;
+        _nameAttempts = 0;
+        _firstAsk = false;
+    }
+
+    /// <summary>The reply to the offer or to « je t'appelle … ? » (and, when the name is asked right away, a « non » or
+    /// « ne plus demander » to the name question). <paramref name="enoughSpeech"/>: in
+    /// <see cref="RegistrationMode.AskName"/>, whether the person's recordings so far make enough for the voice print.</summary>
+    public RegistrationTurn Reply(RegistrationReply reply, bool enoughSpeech = false)
+    {
+        if (Mode == RegistrationMode.AskName && Step == RegistrationStep.AskingName)
+            return reply switch
+            {
+                RegistrationReply.No => End(RegistrationOutcome.Declined, RegistrationLines.Declined),
+                RegistrationReply.Never => End(RegistrationOutcome.Never, RegistrationLines.Never),
+                RegistrationReply.Cancel => End(RegistrationOutcome.Cancelled, RegistrationLines.Cancelled),
+                _ => new(),
+            };
         if (Step == RegistrationStep.Offered)
             return reply switch
             {
@@ -80,6 +141,14 @@ public sealed class VoiceRegistration(IReadOnlyList<string> sentences, Func<stri
         if (Step != RegistrationStep.ConfirmingName) return new();
         switch (reply)
         {
+            case RegistrationReply.Yes when Mode == RegistrationMode.AskName:
+                if (enoughSpeech)
+                {
+                    Step = RegistrationStep.Enrolling;
+                    return new(Enroll: true);
+                }
+                Step = RegistrationStep.ExtraSentence;
+                return new(Say: RegistrationLines.ExtraSentence);
             case RegistrationReply.Yes:
                 Step = RegistrationStep.Reading;
                 SentenceIndex = 0;
@@ -99,7 +168,11 @@ public sealed class VoiceRegistration(IReadOnlyList<string> sentences, Func<stri
     public RegistrationTurn HearName(string? name)
     {
         if (Step != RegistrationStep.AskingName) return new();
+        var first = _firstAsk;
+        _firstAsk = false;
         name = name?.Trim();
+        // Asked right away, a first reply with no name in it is an ordinary question.
+        if (string.IsNullOrEmpty(name) && first && Mode == RegistrationMode.AskName) return End(RegistrationOutcome.Question, null);
         if (string.IsNullOrEmpty(name)) return NameFailed(RegistrationLines.NameRetry);
         if (nameProblem(name) is { } problem) return NameFailed(RegistrationLines.NameProblem(problem));
         Name = name;
@@ -118,9 +191,20 @@ public sealed class VoiceRegistration(IReadOnlyList<string> sentences, Func<stri
         return new(Say: RegistrationLines.Saving, Enroll: true);
     }
 
+    /// <summary>The extra sentence asked when the conversation did not hold enough speech: whether there is enough now.</summary>
+    public RegistrationTurn ExtraChecked(bool enoughSpeech)
+    {
+        if (Step != RegistrationStep.ExtraSentence) return new();
+        if (!enoughSpeech) return End(RegistrationOutcome.NotEnoughSpeech, RegistrationLines.NotEnoughSpeech);
+        Step = RegistrationStep.Enrolling;
+        return new(Enroll: true);
+    }
+
     /// <summary>The voice was saved.</summary>
     public RegistrationTurn Enrolled() =>
-        Step == RegistrationStep.Enrolling ? End(RegistrationOutcome.Created, RegistrationLines.Done(Name!)) : new();
+        Step == RegistrationStep.Enrolling
+            ? End(RegistrationOutcome.Created, Mode == RegistrationMode.AskName ? RegistrationLines.Welcome(Name!) : RegistrationLines.Done(Name!))
+            : new();
 
     /// <summary>Saving failed (the name was taken at the last moment, say): the name is asked for again, and the sentences
     /// are read again.</summary>
@@ -135,9 +219,13 @@ public sealed class VoiceRegistration(IReadOnlyList<string> sentences, Func<stri
     public RegistrationTurn Cancel() =>
         IsOpen ? End(RegistrationOutcome.Cancelled, RegistrationLines.Cancelled) : new();
 
-    /// <summary>No reply came in time: the offer closes in silence, a later step with a short line.</summary>
+    /// <summary>No reply came in time: the offer (or the name asked right away) closes in silence, a later step with a
+    /// short line.</summary>
     public RegistrationTurn TimedOut() =>
-        !IsOpen ? new() : End(RegistrationOutcome.Timeout, Step == RegistrationStep.Offered ? null : RegistrationLines.Timeout);
+        !IsOpen ? new() : End(RegistrationOutcome.Timeout, IsAwaitingFirstReply ? null : RegistrationLines.Timeout);
+
+    /// <summary>Waiting for the reply to the offer, or to the name asked right away.</summary>
+    public bool IsAwaitingFirstReply => Step == RegistrationStep.Offered || (Step == RegistrationStep.AskingName && _firstAsk);
 
     private RegistrationTurn Ask(string line)
     {

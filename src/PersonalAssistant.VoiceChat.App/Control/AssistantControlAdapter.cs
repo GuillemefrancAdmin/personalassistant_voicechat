@@ -1,6 +1,7 @@
 using System.Windows.Threading;
 using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Control;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Face;
@@ -113,6 +114,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.Conversation is { } conversation) _vm.ConversationEnabled = conversation;
         if (o.RecognizeSpeakers is { } recognize) _vm.RecognizeSpeakers = recognize;
         if (o.OfferProfiles is { } offer) _vm.OfferProfiles = offer;
+        if (o.NewVoiceMode is { } newVoiceMode)
+            _vm.NewVoiceMode = NewVoiceModes.Normalize(newVoiceMode)
+                ?? throw new ControlException($"new_voice_mode \"{newVoiceMode}\" is not valid: use one of {string.Join(", ", NewVoiceModes.All.Select(m => m.Id))}.");
         if (o.StartupGreeting is { } greeting) _vm.StartupGreeting = greeting;
         if (o.Nudges is { } nudges) _vm.NudgesEnabled = nudges;
         if (o.AssistantName is { } assistantName) _vm.AssistantName = assistantName;
@@ -557,6 +561,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         ActiveProfileId = _vm.ActiveProfileId,
         ActiveProfileName = _vm.ActiveProfileName,
         OfferProfiles = _vm.OfferProfiles,
+        NewVoiceMode = _vm.NewVoiceMode,
+        NewVoiceModeOptions = [.. NewVoiceModes.All.Select(m => m.Id)],
         StartupGreeting = _vm.StartupGreeting,
         AssistantName = _vm.AssistantName,
         AssistantSex = _vm.AssistantSex,

@@ -306,6 +306,10 @@ public sealed record ControlState
     public bool AssistantTutoiement { get; init; } = true;
     /// <summary>« Proposer un profil aux nouvelles voix »: an unrecognised voice is offered a profile once per session.</summary>
     public bool OfferProfiles { get; init; }
+    /// <summary>« Accueil d'une nouvelle voix »: "ask_name" (the name is asked right away) or "sentences" (a profile is offered, then
+    /// three sentences are read).</summary>
+    public string NewVoiceMode { get; init; } = "ask_name";
+    public IReadOnlyList<string> NewVoiceModeOptions { get; init; } = [];
     /// <summary>« Saluer au démarrage »: the assistant says a short introduction when the app has started.</summary>
     public bool StartupGreeting { get; init; }
     /// <summary>« Relances »: the assistant invites the user to talk at launch and after a long silence.</summary>
@@ -366,6 +370,8 @@ public sealed record ControlOptions
     public bool? Conversation { get; init; }
     public bool? RecognizeSpeakers { get; init; }
     public bool? OfferProfiles { get; init; }
+    /// <summary>"ask_name" or "sentences" (checked by the tool).</summary>
+    public string? NewVoiceMode { get; init; }
     public bool? StartupGreeting { get; init; }
     /// <summary>The active person's assistant name (empty: back to the computer's), sex (« homme » or « femme », checked by the tool),
     /// character (a prompt; empty: none) and « tu » (false: « vous »).</summary>

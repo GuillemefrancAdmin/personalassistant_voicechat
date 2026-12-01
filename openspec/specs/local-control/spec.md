@@ -630,17 +630,36 @@ Options changed with `set_options` that are per-person settings SHALL change the
 
 ### Requirement: Registration offer reachable by an agent
 `set_options` SHALL accept `offer_profiles` (on/off), remembered as the Réglages option is. An agent SHALL answer an open offer or enrolment step the way a user does, with `ask_audio`, `ask_text` or `record`. Events SHALL follow the flow:
-- `registration_offered`;
+- `registration_offered`, with the mode;
 - `registration_step`, with the step and, for the sentences, the sentence to read;
-- `registration_ended`, with its outcome: created (with the voice id and name), declined, never, cancelled or timeout.
+- `registration_ended`, with its outcome (created, with the voice id and name, or why not).
 
 #### Scenario: Agent turns the offer off
 - **WHEN** an agent sets `offer_profiles` off
 - **THEN** the Réglages option is unchecked, no offer is made to an unknown voice, and it is still off after a restart
 
 #### Scenario: Agent follows a registration
-- **WHEN** an unknown voice asked through `ask_audio` gets the offer, and the agent answers « oui », a first name, « oui », and three recordings through `ask_audio`
+- **WHEN** `new_voice_mode` is `sentences`, an unknown voice asked through `ask_audio` gets the offer, and the agent answers « oui », a first name, « oui », and three recordings through `ask_audio`
 - **THEN** the agent receives `registration_offered`, a `registration_step` for each step, and `registration_ended` with outcome created, and `list_speakers` shows the new voice
+
+### Requirement: New voice mode reachable by an agent
+`set_options` SHALL accept `new_voice_mode` (`ask_name` or `sentences`, case and spaces ignored), remembered as the Réglages choice is, and `get_state` SHALL report `newVoiceMode` and `newVoiceModeOptions`. Any other value SHALL be refused with nothing changed.
+
+#### Scenario: Agent picks the mode
+- **WHEN** an agent calls `set_options` with `new_voice_mode: "sentences"`
+- **THEN** the Réglages choice shows « Proposer un profil (trois phrases) », `get_state` reports `newVoiceMode: "sentences"`, and it is kept after a restart
+
+#### Scenario: Unknown mode
+- **WHEN** an agent calls `set_options` with `new_voice_mode: "always"`
+- **THEN** the call fails naming `new_voice_mode` and its accepted values, and nothing changes
+
+#### Scenario: Agent follows a name asked directly
+- **WHEN** `new_voice_mode` is `ask_name`, an unknown voice asks a 3-second question through `ask_audio`, and the agent answers « Je m'appelle Marie » then « Oui » through `ask_audio` in the same voice
+- **THEN** the agent receives `registration_offered` with mode `ask_name`, `registration_step` `name` then `confirm_name`, and `registration_ended` with outcome created and the name « Marie », and `list_speakers` shows her
+
+#### Scenario: Agent sees why no profile was made
+- **WHEN** a flow ends without a profile
+- **THEN** `registration_ended` gives the outcome declined, never, cancelled, timeout, question or not_enough_speech, and a name asked again shows as `registration_step` `name`, with `extra_sentence` when one more sentence is asked
 
 ### Requirement: Welcome reported to an agent
 A `welcomed` event SHALL report each spoken welcome, with the person's id, first name and the phrase.

@@ -1,3 +1,4 @@
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 
 namespace PersonalAssistant.VoiceChat.Core.Tests;
@@ -16,12 +17,25 @@ public sealed class ProfileSettingsTests : IDisposable
         File.WriteAllText(path, "{\"voice\":\"Narrateur\",\"relayV2\":false,\"reactivity\":\"rapide\"}");
         var p = UserPreferences.Load(path);
         Assert.True(p.OfferProfiles);
+        Assert.Equal("ask_name", p.NewVoiceMode);
         Assert.True(p.StartupGreeting);
         Assert.Null(p.LastGreeting);
         var guest = p.ToPersonal();
         Assert.Equal("Narrateur", guest.Voice);
         Assert.False(guest.Relay);
         Assert.Equal(Reactif.Rapide, guest.Reactivity);
+    }
+
+    [Fact]
+    public void The_new_voice_mode_round_trips_and_is_shared_by_the_computer()
+    {
+        var path = Path.Combine(_dir, "preferences.json");
+        new UserPreferences { NewVoiceMode = "sentences" }.Save(path);
+        Assert.Equal("sentences", UserPreferences.Load(path).NewVoiceMode);
+        var merged = new PersonalSettings { Voice = "B" }.ApplyTo(new UserPreferences { NewVoiceMode = "sentences" });
+        Assert.Equal("sentences", merged.NewVoiceMode);
+        Assert.Equal("sentences", NewVoiceModes.Normalize(" Sentences "));
+        Assert.Null(NewVoiceModes.Normalize("always"));
     }
 
     [Fact]
