@@ -223,6 +223,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         MinimizeToTray = prefs.MinimizeToTray;
         _trayNoticeShown = prefs.TrayNoticeShown;
         InitVoiceCommands(appDirectory ?? AppContext.BaseDirectory, prefs.VoiceCommands);
+        InitUpdates(prefs);
         ConversationEnabled = prefs.Conversation;
         RecognizeSpeakers = prefs.RecognizeSpeakers;
         HandsFree = prefs.HandsFree;
@@ -3066,6 +3067,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 NewVoiceMode = NewVoiceMode,
                 StartupGreeting = StartupGreeting,
                 Nudges = NudgesEnabled,
+                AutoUpdate = AutoUpdate,
                 LastGreeting = _lastGreeting,
                 HandsFree = HandsFree,
                 LiveEnabled = LiveEnabled,

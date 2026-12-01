@@ -125,6 +125,9 @@ public sealed record UserPreferences
     /// <summary>« Relances »: the assistant invites the user to talk at launch and after a long silence (default on, shared by
     /// the computer).</summary>
     public bool Nudges { get; init; } = true;
+    /// <summary>« Vérifier les mises à jour »: versions published on GitHub are looked for, downloaded and offered (default on,
+    /// shared by the computer). Nothing is installed without « Mettre à jour ».</summary>
+    public bool AutoUpdate { get; init; } = true;
     /// <summary>The last phrase said at launch, so two launches in a row differ: an internal value, not a setting.</summary>
     public string? LastGreeting { get; init; }
     /// <summary>Width of the side bar in pixels (the divider's position).</summary>

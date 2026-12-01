@@ -5,7 +5,8 @@
 ;
 ; Per-user install (no administrator rights) in %LOCALAPPDATA%\Programs\PersonalAssistantVoiceChat.
 ; One question only, when a copy is already installed: upgrade to this version (or reinstall / go back to it)?
-; A silent install (/SILENT, /VERYSILENT) does not ask. Otherwise nothing is asked: the developer's settings (env.template = their .env, keys included,
+; A silent install (/SILENT, /VERYSILENT) does not ask. /UPDATE (what the app's « Mettre à jour » passes, with /VERYSILENT):
+; wait up to 30 s for the app to quit, and start the new version once installed. Otherwise nothing is asked: the developer's settings (env.template = their .env, keys included,
 ; server host set to their Tailscale address by the build script) are installed as .env,
 ; so the app works at once. Reinstalling replaces .env with those settings and keeps the
 ; previous one as .env.previous.
@@ -90,8 +91,35 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app
 
 [Run]
 Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; An update started by the app (« Mettre à jour », /UPDATE): start the new version, without the startup greeting.
+Filename: "{app}\{#AppExe}"; Parameters: "--restart"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: IsUpdate
 
 [Code]
+// /UPDATE: the app started this installer (silently) and is quitting to let it run.
+function IsUpdate(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/UPDATE') = 0 then
+      Result := True;
+end;
+
+// Waits up to 30 s for the closing app to release its single-instance mutex. InitializeSetup runs before Setup's own
+// AppMutex check (checked on a real build), so that check then finds the app gone.
+procedure WaitForAppToClose();
+var
+  I: Integer;
+begin
+  for I := 1 to 60 do
+  begin
+    if not CheckForMutexes('PersonalAssistantVoiceChat') then Exit;
+    Sleep(500);
+  end;
+  Log('/UPDATE: the app still holds its mutex after 30 s');
+end;
+
 // The version installed now (the uninstall entry's DisplayVersion), or '' when none.
 function InstalledVersion(): String;
 var
@@ -112,6 +140,7 @@ var
   Order: Integer;
 begin
   Result := True;
+  if IsUpdate() then WaitForAppToClose();
   Installed := Trim(InstalledVersion());
   if (Installed = '') or WizardSilent() then Exit;
   Order := 1;

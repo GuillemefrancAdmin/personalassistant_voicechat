@@ -218,6 +218,14 @@ public sealed record AppSettings
     /// <summary>Bearer token every control request must carry; required when enabled.</summary>
     public string ControlMcpToken { get; init; } = "";
 
+    public const string DefaultUpdateRepo = "GuillemefrancAdmin/personalassistant_voicechat";
+    /// <summary>The GitHub repo (<c>owner/name</c>) whose releases the app offers as updates.</summary>
+    public string GitHubUpdateRepo { get; init; } = DefaultUpdateRepo;
+    /// <summary>Read-only token for that repo's releases; empty turns update checks off.</summary>
+    public string GitHubUpdateToken { get; init; } = "";
+    /// <summary>Hours between two update checks; 0 = only « Vérifier maintenant ».</summary>
+    public int UpdateCheckHours { get; init; } = 6;
+
     /// <summary>Problems found while loading (bad numbers, bad URLs), one message per setting.</summary>
     public IReadOnlyList<string> Errors { get; init; } = [];
 
@@ -477,6 +485,9 @@ public sealed record AppSettings
             NotebookNotFoundText = Str("NOTEBOOK_NOT_FOUND_TEXT", d.NotebookNotFoundText),
             NotebookTimeoutText = Str("NOTEBOOK_TIMEOUT_TEXT", d.NotebookTimeoutText),
             NotebookFailedText = Str("NOTEBOOK_FAILED_TEXT", d.NotebookFailedText),
+            GitHubUpdateRepo = Str("GITHUB_UPDATE_REPO", d.GitHubUpdateRepo).Trim() is { Length: > 0 } repo ? repo : d.GitHubUpdateRepo,
+            GitHubUpdateToken = Str("GITHUB_UPDATE_TOKEN", d.GitHubUpdateToken).Trim(),
+            UpdateCheckHours = NonNegative("UPDATE_CHECK_HOURS", d.UpdateCheckHours),
             ControlMcpEnabled = controlEnabled,
             ControlMcpPort = controlPort,
             ControlMcpToken = controlToken,
@@ -498,6 +509,9 @@ public sealed record AppSettings
     public bool RelayAvailable => ContinueModel.Length > 0;
 
     public bool WebSearchConfigured => WebSearchTool.Length > 0;
+
+    /// <summary>Update checks can run: a token is set (and the repo is named <c>owner/name</c>).</summary>
+    public bool UpdatesConfigured => GitHubUpdateToken.Length > 0 && GitHubUpdateRepo.Contains('/');
 
     /// <summary>Notebook answers can be offered: the server and both NotebookLM tools are named.</summary>
     public bool NotebooksConfigured => NotebookServer.Length > 0 && NotebookListTool.Length > 0 && NotebookAskTool.Length > 0;

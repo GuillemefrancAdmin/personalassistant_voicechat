@@ -137,7 +137,19 @@ public interface IAssistantController
 
     /// <summary>Trains one command from two WAV recordings, as « Entraîner les commandes ».</summary>
     Task<TrainOutcome> TrainCommandAsync(string name, IReadOnlyList<byte[]> wavs, CancellationToken ct);
+
+    /// <summary>« Vérifier maintenant »: looks for a newer version at once (option on or off), downloads and verifies it.</summary>
+    Task<UpdateCheckInfo> CheckUpdatesAsync(CancellationToken ct);
+
+    /// <summary>« Mettre à jour »: sends <c>update_installing</c>, then (once nothing is recorded, generated, spoken or replayed)
+    /// starts the installer and quits. Returns at once. Throws <see cref="ControlException"/> « aucune mise à jour prête »
+    /// when no verified installer is ready.</summary>
+    Task<ControlState> InstallUpdateAsync(CancellationToken ct);
 }
+
+/// <summary>A check's outcome: "up_to_date", "ready", "failed" or "not_configured", its text (as Réglages shows it), the
+/// version ready to install (or null) and the state after it.</summary>
+public sealed record UpdateCheckInfo(string Outcome, string Status, string? UpdateReady, ControlState State);
 
 /// <summary>A voice command: its name, notice label, the phrases the command model hears, those only heard in Gemma's
 /// transcript, and the confidence threshold in use (trained or the default).</summary>
@@ -342,6 +354,16 @@ public sealed record ControlState
     public int ChecksFailed { get; init; }
     /// <summary>The French labels of those failed checks.</summary>
     public IReadOnlyList<string> ChecksFailedNames { get; init; } = [];
+    /// <summary>« Vérifier les mises à jour »: new versions are looked for on their own.</summary>
+    public bool AutoUpdate { get; init; }
+    /// <summary>The version downloaded, verified and ready to install (install_update), or null.</summary>
+    public string? UpdateReady { get; init; }
+    /// <summary>When the last update check ended, when there was one.</summary>
+    public DateTimeOffset? UpdateLastCheck { get; init; }
+    /// <summary>The last check's outcome (« À jour », « Version x.y.z prête », the error), or why checks are off.</summary>
+    public string? UpdateStatus { get; init; }
+    /// <summary>An update was asked for and waits for a quiet moment to install.</summary>
+    public bool UpdateInstalling { get; init; }
 }
 
 /// <summary>What <c>run_checks</c> answers: the same lines and wording as the « Vérifications » view, plus the summary.</summary>
@@ -395,6 +417,8 @@ public sealed record ControlOptions
     public bool? AssistantTutoiement { get; init; }
     /// <summary>« Relances » on (true) or off (false).</summary>
     public bool? Nudges { get; init; }
+    /// <summary>« Vérifier les mises à jour » on (true) or off (false).</summary>
+    public bool? AutoUpdate { get; init; }
     public bool? Expressive { get; init; }
     public bool? CiteMemory { get; init; }
     public bool? MinimizeToTray { get; init; }

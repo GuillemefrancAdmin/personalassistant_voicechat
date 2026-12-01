@@ -258,6 +258,8 @@ public class AppSettingsTests
     [InlineData("WEB_SEARCH_MAX_RESULTS", "abc")]
     [InlineData("WEB_SEARCH_MAX_RESULTS", "")]
     [InlineData("WEB_SEARCH_MAX_CALLS", "deux")]
+    [InlineData("UPDATE_CHECK_HOURS", "souvent")]
+    [InlineData("UPDATE_CHECK_HOURS", "-1")]
     public void Invalid_values_are_reported_by_name(string key, string value)
     {
         var s = AppSettings.FromValues(new Dictionary<string, string> { [key] = value });
@@ -450,7 +452,7 @@ public class UserPreferencesTests
     public void Round_trip()
     {
         var path = TempPath();
-        var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true, RecognizeSpeakers = false, ListPaneWidth = 320, SideView = "server", SideBarOpen = false, HistoryPaneWidth = 512, HistoryOpen = false, Face = false, VoiceDisplay = "waveform", FaceModelPath = @"D:\Avatars\Aiko.vrm", FaceBuiltIn = "female", CiteMemory = false, Acknowledge = false, MinimizeToTray = false, TrayNoticeShown = true };
+        var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true, RecognizeSpeakers = false, ListPaneWidth = 320, SideView = "server", SideBarOpen = false, HistoryPaneWidth = 512, HistoryOpen = false, Face = false, VoiceDisplay = "waveform", FaceModelPath = @"D:\Avatars\Aiko.vrm", FaceBuiltIn = "female", CiteMemory = false, Acknowledge = false, MinimizeToTray = false, TrayNoticeShown = true, AutoUpdate = false };
         p.Save(path);
         Assert.Equal(p, UserPreferences.Load(path));
     }
@@ -462,6 +464,15 @@ public class UserPreferencesTests
         new UserPreferences { HandsFree = false }.Save(path);
         Assert.False(UserPreferences.Load(path).HandsFree);
         Assert.True(UserPreferences.Load(TempPath()).HandsFree); // nothing saved: on
+    }
+
+    [Fact]
+    public void Auto_update_is_on_by_default_and_stays_off_once_turned_off()
+    {
+        Assert.True(UserPreferences.Load(TempPath()).AutoUpdate);
+        var path = TempPath();
+        new UserPreferences { AutoUpdate = false }.Save(path);
+        Assert.False(UserPreferences.Load(path).AutoUpdate);
     }
 
     [Fact]

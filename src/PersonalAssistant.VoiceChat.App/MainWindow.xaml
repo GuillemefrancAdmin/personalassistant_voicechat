@@ -732,6 +732,19 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
+                            <StackPanel Margin="0,0,0,6">
+                                <TextBlock Text="Mises à jour" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}">
+                                    <StackPanel>
+                                    <CheckBox Content="Vérifier les mises à jour" IsChecked="{Binding AutoUpdate}" Style="{StaticResource SideCheck}"
+                                              IsEnabled="{Binding UpdatesAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding AutoUpdateTooltip}" />
+                                    <TextBlock Text="{Binding UpdateSummary}" FontSize="11" Foreground="#99EDE9E4" TextWrapping="Wrap" Margin="10,4,6,4" />
+                                    <Button Content="Vérifier maintenant" Command="{Binding CheckUpdatesCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12"
+                                            HorizontalAlignment="Left" Margin="10,2,0,6"
+                                            ToolTip="Cherche tout de suite une nouvelle version, la télécharge et la vérifie" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
 
@@ -1507,6 +1520,24 @@
             </Border>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel VerticalAlignment="Center" MaxWidth="580" Margin="28">
+                    <!-- A newer version downloaded and verified: install it now, or later -->
+                    <Border Visibility="{Binding ShowUpdateBanner, Converter={StaticResource Visible}}" Background="#1F7C3AED" BorderBrush="#667C3AED"
+                            BorderThickness="1" CornerRadius="14" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Mise à jour prête">
+                        <StackPanel>
+                            <TextBlock Text="{Binding UpdateBannerText}" FontFamily="{StaticResource Display}" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding UpdateError}" FontSize="12" Foreground="#FFF87171" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Visibility="{Binding HasUpdateError, Converter={StaticResource Visible}}" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Mettre à jour" Command="{Binding InstallUpdateCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        IsEnabled="{Binding UpdateInstalling, Converter={x:Static vm:InvertBool.Instance}}"
+                                        ToolTip="Attend que l'assistant ait fini de parler, installe la nouvelle version et la redémarre" />
+                                <Button Content="Plus tard" Command="{Binding DismissUpdateCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        IsEnabled="{Binding UpdateInstalling, Converter={x:Static vm:InvertBool.Instance}}"
+                                        ToolTip="Ne plus afficher jusqu'au prochain démarrage ou à une version plus récente" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                     <!-- Spoken registration of a new voice: the offer, the name, the sentences to read -->
                     <Border Visibility="{Binding RegistrationOpen, Converter={StaticResource Visible}}" Background="#1A2563EB" BorderBrush="#402563EB"
                             BorderThickness="1" CornerRadius="14" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Création d'un profil">

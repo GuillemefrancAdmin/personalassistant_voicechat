@@ -69,6 +69,20 @@ public sealed class ServerSettingsTests : IDisposable
     }
 
     [Fact]
+    public void Update_token_is_a_secret_never_reported_nor_logged()
+    {
+        var s = AppSettings.FromValues(new Dictionary<string, string> { ["GITHUB_UPDATE_TOKEN"] = " github_pat_abc " });
+        Assert.Equal("github_pat_abc", s.GitHubUpdateToken);
+        Assert.True(s.UpdatesConfigured);
+        // get_server_settings sends no value for a secret (AssistantControlAdapter: Info.Secret ? null : value).
+        Assert.True(SettingsCatalog.Find("GITHUB_UPDATE_TOKEN")!.Secret);
+        Assert.Contains("github_pat_abc", PersonalAssistant.VoiceChat.Core.Diagnostics.LogRedaction.SecretValues(s));
+        Assert.Equal(AppSettings.DefaultUpdateRepo, SettingsCatalog.Find("GITHUB_UPDATE_REPO")!.Read(s));
+        Assert.Equal("6", SettingsCatalog.Find("UPDATE_CHECK_HOURS")!.Read(s));
+        Assert.False(AppSettings.FromValues(new Dictionary<string, string>()).UpdatesConfigured);
+    }
+
+    [Fact]
     public void Overrides_win_over_dotenv()
     {
         File.WriteAllLines(EnvPath, ["LITELLM_MODEL=b", "CONTINUE_MODEL=keep"]);

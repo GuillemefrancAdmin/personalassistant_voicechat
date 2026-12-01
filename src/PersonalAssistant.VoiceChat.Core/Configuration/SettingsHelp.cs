@@ -80,6 +80,11 @@ public static class SettingsHelp
         ["CONTROL_MCP_PORT"] = "Port local du point de contrôle (de 1 à 65535). Défaut : 8765.",
         ["CONTROL_MCP_TOKEN"] = "Jeton que l'IA doit envoyer avec chaque demande. Obligatoire quand le point de contrôle est activé ; garde-le secret.",
 
+        // Mises à jour
+        ["GITHUB_UPDATE_REPO"] = "Dépôt GitHub (owner/nom) dont les versions publiées (GitHub Releases) sont proposées comme mises à jour. Défaut : GuillemefrancAdmin/personalassistant_voicechat.",
+        ["GITHUB_UPDATE_TOKEN"] = "Jeton GitHub « fine-grained » limité à ce dépôt, Contents en lecture seule, pour lire les versions publiées. Vide : aucune vérification des mises à jour. Garde-le secret.",
+        ["UPDATE_CHECK_HOURS"] = "Intervalle (heures) entre deux vérifications des mises à jour ; la première a lieu 1 minute après le démarrage. 0 : seulement « Vérifier maintenant ». Défaut : 6.",
+
         // Prompts et phrases
         ["OPENER_PROMPT"] = "Consigne donnée à Gemma pour la première phrase de la réponse, dite tout de suite pendant que le modèle avancé prépare la suite.",
         ["CONTINUE_PROMPT"] = "Consigne donnée au modèle avancé pour continuer la réponse après la première phrase de Gemma, sans la répéter.",

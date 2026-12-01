@@ -55,6 +55,7 @@ internal sealed class FakeController : IAssistantController
             AssistantSex = options.AssistantSex ?? State.AssistantSex, AssistantCharacter = options.AssistantCharacter ?? State.AssistantCharacter,
             AssistantTutoiement = options.AssistantTutoiement ?? State.AssistantTutoiement };
         if (options.Nudges is { } nudges) State = State with { Nudges = nudges, NextNudgeSeconds = nudges ? 600 : null };
+        if (options.AutoUpdate is { } autoUpdate) State = State with { AutoUpdate = autoUpdate };
         var display = options.VoiceDisplay ?? (options.Face is { } face ? VoiceDisplays.ForFaceOption(face) : State.VoiceDisplay);
         State = State with { VoiceDisplay = display, Face = display == VoiceDisplays.Face, VoiceDisplayColor = options.VoiceDisplayColor ?? State.VoiceDisplayColor };
         return Task.FromResult(State);
@@ -62,6 +63,24 @@ internal sealed class FakeController : IAssistantController
 
     /// <summary>Why the next nudge is refused (null: it is said).</summary>
     public string? NudgeRefusal;
+
+    /// <summary>The version check_updates finds (null: up to date).</summary>
+    public string? PublishedUpdate;
+
+    public Task<UpdateCheckInfo> CheckUpdatesAsync(CancellationToken ct)
+    {
+        Calls.Add("check-updates");
+        State = State with { UpdateReady = PublishedUpdate, UpdateStatus = PublishedUpdate is { } v ? $"Version {v} prête" : "À jour", UpdateLastCheck = DateTimeOffset.UnixEpoch };
+        return Task.FromResult(new UpdateCheckInfo(PublishedUpdate is null ? "up_to_date" : "ready", State.UpdateStatus!, PublishedUpdate, State));
+    }
+
+    public Task<ControlState> InstallUpdateAsync(CancellationToken ct)
+    {
+        if (State.UpdateReady is null) throw new ControlException("aucune mise à jour prête");
+        Calls.Add("install-update");
+        State = State with { UpdateInstalling = true };
+        return Task.FromResult(State);
+    }
 
     public Task<ControlNudge> NudgeAsync(CancellationToken ct)
     {
@@ -498,8 +517,8 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
-            "hide_web_view", "hide_window", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
+        Assert.Equal(["ask_audio", "ask_text", "check_updates", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
+            "hide_web_view", "hide_window", "install_update", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
             "rename_speaker", "replay", "restart", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "show_window", "start_onboarding", "stop", "train_command", "turn_head"], names);
     }
 
@@ -1216,6 +1235,55 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.False(_app.LastOptions!.Nudges!.Value);
         Assert.False(off.GetProperty("nudges").GetBoolean());
         Assert.False(off.TryGetProperty("nextNudgeSeconds", out _)); // none planned: left out
+    }
+
+    [Fact]
+    public async Task Auto_update_option_is_set_and_reported()
+    {
+        await using var client = await Connect();
+        Assert.Contains("auto_update", ControlTools.OptionNames);
+        var off = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["auto_update"] = false }));
+        Assert.False(_app.LastOptions!.AutoUpdate!.Value);
+        Assert.False(off.GetProperty("autoUpdate").GetBoolean());
+        var on = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["auto_update"] = true }));
+        Assert.True(on.GetProperty("autoUpdate").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Check_updates_reports_the_outcome_and_the_version_ready()
+    {
+        await using var client = await Connect();
+        var current = Json(await client.CallToolAsync("check_updates", new Dictionary<string, object?>()));
+        Assert.Equal("up_to_date", current.GetProperty("outcome").GetString());
+        Assert.Equal("À jour", current.GetProperty("status").GetString());
+
+        _app.PublishedUpdate = "0.1.46";
+        var ready = Json(await client.CallToolAsync("check_updates", new Dictionary<string, object?>()));
+        Assert.Equal("ready", ready.GetProperty("outcome").GetString());
+        Assert.Equal("0.1.46", ready.GetProperty("updateReady").GetString());
+        var state = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+        Assert.Equal("0.1.46", state.GetProperty("updateReady").GetString());
+        Assert.Equal("Version 0.1.46 prête", state.GetProperty("updateStatus").GetString());
+    }
+
+    [Fact]
+    public async Task Install_update_needs_confirm_and_a_ready_update()
+    {
+        await using var client = await Connect();
+        var unconfirmed = await client.CallToolAsync("install_update", new Dictionary<string, object?>());
+        Assert.True(unconfirmed.IsError);
+        Assert.Contains("confirm=true", Text(unconfirmed));
+
+        var none = await client.CallToolAsync("install_update", new Dictionary<string, object?> { ["confirm"] = true });
+        Assert.True(none.IsError);
+        Assert.Contains("aucune mise à jour prête", Text(none));
+        Assert.DoesNotContain("install-update", _app.Calls);
+
+        _app.State = _app.State with { UpdateReady = "0.1.46" };
+        var started = await client.CallToolAsync("install_update", new Dictionary<string, object?> { ["confirm"] = true });
+        Assert.NotEqual(true, started.IsError);
+        Assert.Contains("install-update", _app.Calls);
+        Assert.True(Json(started).GetProperty("updateInstalling").GetBoolean());
     }
 
     [Fact]
