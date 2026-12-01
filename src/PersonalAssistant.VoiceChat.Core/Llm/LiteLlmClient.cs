@@ -17,8 +17,13 @@ public sealed class ModelException(string message, Exception? inner = null) : Ex
 public sealed record CompletionResult(string Text, TokenUsage Usage, double ElapsedMs, IReadOnlyList<UsedMemory>? Memories = null);
 
 /// <summary>OpenAI-compatible chat completions through the LiteLLM proxy.</summary>
-public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey)
+/// <param name="assistantName">The assistant's current name, sent with every request as <see cref="AssistantNameHeader"/>
+/// (the proxy files the NotebookLM notebooks the assistant creates into a collection of that name). Null or blank: not sent.</param>
+public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey, Func<string?>? assistantName = null)
 {
+    /// <summary>The assistant's name, percent-encoded UTF-8 (header values must be ASCII).</summary>
+    public const string AssistantNameHeader = "X-Assistant-Name";
+
     private Uri Endpoint => new($"{baseUrl.TrimEnd('/')}/chat/completions");
 
     private HttpRequestMessage Request(JsonObject payload, IReadOnlyDictionary<string, string>? headers)
@@ -30,6 +35,8 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
         };
         if (headers is not null)
             foreach (var (name, value) in headers) request.Headers.TryAddWithoutValidation(name, value);
+        if (assistantName?.Invoke()?.Trim() is { Length: > 0 } assistant)
+            request.Headers.TryAddWithoutValidation(AssistantNameHeader, Uri.EscapeDataString(assistant));
         return request;
     }
 

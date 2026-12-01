@@ -211,3 +211,14 @@ The bottom menu of the side bar SHALL start with the active profile, above « As
 #### Scenario: Pick from the bottom menu
 - **WHEN** the user clicks the profile in the bottom menu and picks « Invité »
 - **THEN** the guest becomes the active profile, the bottom menu shows « Invité », and the choices fold
+
+### Requirement: Assistant name sent to the proxy
+Every chat request to the LiteLLM proxy SHALL carry the header `X-Assistant-Name` with the active person's assistant name, percent-encoded UTF-8, read when the request is sent. A blank name SHALL send no header.
+
+#### Scenario: Accented name
+- **WHEN** the active person named the assistant « Hélène » and asks a question
+- **THEN** the request carries `X-Assistant-Name: H%C3%A9l%C3%A8ne`
+
+#### Scenario: Renamed assistant
+- **WHEN** the assistant is renamed « Georges » between two questions
+- **THEN** the second request carries `X-Assistant-Name: Georges`
