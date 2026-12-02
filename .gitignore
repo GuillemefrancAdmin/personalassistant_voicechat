@@ -21,3 +21,17 @@ speakers.json
 # Copilot-generated files, kept locally
 .github/copilot-instructions.md
 .github/copilot-toolbox-mcp-skills-awareness.md
+
+# Local-only tooling and run output (root-anchored so nested names are unaffected)
+/.venv/
+/.pytest_cache/
+/TestResults/
+/x/
+/profiles/
+
+# OpenSpec local UI state: audit and workbench run logs
+/.openspec-ui/
+
+# Local GPU model-split cache written by Model load\Load-Gemma26B-Split.ps1
+Model load/gpu-split-cache.json
+

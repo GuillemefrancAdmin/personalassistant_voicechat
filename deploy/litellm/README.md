@@ -55,7 +55,7 @@ under each answer (« Mémoire »):
 
 Both work for streamed and non-streamed chat completions (LiteLLM's `async_post_call_response_headers_hook`). Only
 keys with `metadata: {"mem0": true}` get memories; groups listed in `MEM0_EXCLUDED_MODELS` (by default
-`gemma-audio`, `gemma-stt`, `voicestudio-tts`, `router-judge`, `embed-model`) never do, so in this app only the relay
+`gemma-audio`, `voicestudio-tts`, `router-judge`, `embed-model`) never do, so in this app only the relay
 continuation (`CONTINUE_MODEL`) receives them. The master key is recognised by its alias and LiteLLM's admin user id,
 not by the caller's role: a personal key owned by an admin user gets its memories.
 
