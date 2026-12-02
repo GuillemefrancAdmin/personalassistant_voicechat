@@ -1,10 +1,10 @@
 # build-verification Specification
 
 ## Purpose
-Keeps the solution provably working before a change reaches `main`: one Windows GitHub Actions job builds the whole
+Keeps the solution provably working on `main`: one Windows GitHub Actions job builds the whole
 solution with warnings treated as errors, runs both test projects, and reports the line coverage the Core tests reach
 across `src/`. A failing build or a failing test is therefore visible on the commit itself, and a test that only passes
-on one machine is caught rather than discovered after the merge. The gate runs on direct pushes to `main`: the branch is
+on one machine is caught rather than left broken on `main`. The gate runs on direct pushes to `main`: the branch is
 deliberately not protected, so a red run does not stop a push — it marks that commit failed, and the fix goes in as the
 next push.
 
