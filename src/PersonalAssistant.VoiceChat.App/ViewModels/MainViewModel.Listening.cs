@@ -87,7 +87,7 @@ public partial class MainViewModel
         lock (_framesLock) _frames = [];
         try
         {
-            _mic.Start();
+            _startCapture(_mic);
             AppLog.Write($"record start: rate={_mic.SampleRate} comms={_mic.CommunicationsMode}");
         }
         catch (MicrophoneUnavailableException e)
@@ -406,7 +406,7 @@ public partial class MainViewModel
             ApplyPauses(_vad);
             _echo.Reset(); // the input device may be another one than last time
             _vad.EarlyTranscriptAfterMs = Settings.EarlyTranscriptAfterMs;
-            _mic.Start();
+            _startCapture(_mic);
             AppLog.Write($"listen start: rate={_mic.SampleRate} comms={_mic.CommunicationsMode}");
             VadState = VadState.Listening;
         }

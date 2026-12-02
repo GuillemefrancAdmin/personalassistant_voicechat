@@ -53,6 +53,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly SpeechQueue _speech;
     private readonly PlaybackEngine _playback;
     private readonly MicrophoneCapture _mic = new();
+    private readonly Action<MicrophoneCapture> _startCapture; // how the microphone starts; the window's own capture when null
     private readonly string _preferencesPath;
     private readonly TimeProvider _time = TimeProvider.System;
     private readonly Dictionary<string, MessageStatsViewModel> _statsById = [];
@@ -92,7 +93,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly NotebookClient? _notebookClient;
     private readonly NotebookCatalog? _notebookCatalog;
     private PendingNotebook? _pendingNotebook;
-    private readonly NotebookOpener _notebookOpener = new(ChromeLocator.Find, info => Process.Start(info)?.Dispose());
+    private readonly NotebookOpener _notebookOpener;
 
     // Speaker recognition: who spoke in the last completed answer (greeting only when it changes), and
     // the voice enrolment in progress.
@@ -125,9 +126,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <param name="conversationsRoot">Where conversations are saved; <see cref="ConversationStore.DefaultRoot"/> when null.</param>
     /// <param name="updateSource">Where new versions are read from; GitHub's releases of <c>GITHUB_UPDATE_REPO</c> when null.</param>
     /// <param name="updatesFolder">Where a ready installer is kept; <see cref="UpdatesFolder"/> when null.</param>
+    /// <param name="notebookOpener">How a « 📓 Carnet » line opens its notebook; Google Chrome, else the default browser,
+    /// when null.</param>
+    /// <param name="microphoneStarter">How the microphone starts; the window's own capture when null.</param>
     public MainViewModel(AppSettings settings, HttpClient llmHttp, HttpClient voiceHttp, string preferencesPath,
         string? appDirectory = null, string? conversationsRoot = null, IReleaseSource? updateSource = null,
-        string? updatesFolder = null)
+        string? updatesFolder = null, NotebookOpener? notebookOpener = null,
+        Action<MicrophoneCapture>? microphoneStarter = null)
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
         Settings = settings;
@@ -147,6 +152,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // Whisper uses the LLM client's HttpClient (same timeouts); null when WHISPER_URL is empty.
         var whisper = settings.WhisperConfigured ? new WhisperClient(llmHttp, settings) : null;
         WhisperAvailable = whisper is not null;
+        // A notebook opener given from outside (a test's) replaces the one that finds Chrome and starts a process.
+        _notebookOpener = notebookOpener ?? new NotebookOpener(ChromeLocator.Find, info => Process.Start(info)?.Dispose());
+        _startCapture = microphoneStarter ?? ((microphones) => microphones.Start());
         _notebookClient = settings.NotebooksConfigured
             ? new NotebookClient(llmHttp, settings.LiteLlmBaseUrl, settings.LiteLlmApiKey, settings.NotebookServer,
                 settings.NotebookListTool, settings.NotebookAskTool, () => AssistantName)

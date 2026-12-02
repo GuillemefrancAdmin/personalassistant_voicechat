@@ -1,11 +1,6 @@
 using System.IO;
-using System.Net;
-using System.Net.Http;
-using System.Security.Cryptography;
-using System.Text;
 using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.App.ViewModels;
-using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Updates;
 
 namespace PersonalAssistant.VoiceChat.App.Tests;
@@ -25,7 +20,7 @@ public sealed class UpdateCommandTests
     [Fact]
     public void InstallUpdate_refuses_when_no_version_is_ready()
     {
-        using var window = new Window(withReleases: false);
+        using var window = new TestWindow(withReleases: false);
         Assert.False(window.View.UpdatesAvailable);
 
         window.View.InstallUpdateCommand.Execute(null);
@@ -40,7 +35,7 @@ public sealed class UpdateCommandTests
     [Fact]
     public async Task InstallUpdate_refuses_when_the_ready_installer_is_no_longer_there()
     {
-        using var window = new Window(withReleases: true);
+        using var window = new TestWindow(withReleases: true);
         window.Releases.Publish(Tag);
         await window.View.CheckUpdatesAsync();
         Assert.Equal(VersionText, window.View.UpdateReadyVersion);
@@ -56,7 +51,7 @@ public sealed class UpdateCommandTests
     [Fact]
     public async Task CheckUpdates_checks_once_and_reports_the_ready_version()
     {
-        using var window = new Window(withReleases: true);
+        using var window = new TestWindow(withReleases: true);
         window.Releases.Publish(Tag);
 
         await window.View.CheckUpdatesCommand.ExecuteAsync(null);
@@ -74,7 +69,7 @@ public sealed class UpdateCommandTests
     [Fact]
     public async Task CheckUpdates_says_checks_are_off_without_a_token()
     {
-        using var window = new Window(withReleases: false);
+        using var window = new TestWindow(withReleases: false);
 
         var result = await window.View.CheckUpdatesAsync();
 
@@ -88,7 +83,7 @@ public sealed class UpdateCommandTests
     [Fact]
     public async Task DismissUpdate_hides_the_banner_until_a_newer_version_is_ready()
     {
-        using var window = new Window(withReleases: true);
+        using var window = new TestWindow(withReleases: true);
         window.Releases.Publish(Tag);
         await window.View.CheckUpdatesAsync();
         Assert.True(window.View.ShowUpdateBanner);
@@ -109,7 +104,7 @@ public sealed class UpdateCommandTests
     [Fact]
     public async Task The_banner_stays_while_an_installation_waits()
     {
-        using var window = new Window(withReleases: true);
+        using var window = new TestWindow(withReleases: true);
         window.Releases.Publish(Tag);
         await window.View.CheckUpdatesAsync();
         window.View.DismissUpdateCommand.Execute(null);
@@ -121,88 +116,5 @@ public sealed class UpdateCommandTests
         Assert.True(window.View.ShowUpdateBanner);
         Assert.Contains("installation dès que l'assistant a fini", window.View.UpdateBannerText);
         Assert.Equal(0, window.GithubCalls);
-    }
-
-    // ---- The harness -------------------------------------------------------------------------------------------
-
-    /// <summary>A real view model on temporary folders. The waveform display keeps the 3D head's model out, an empty
-    /// <c>.env</c> keeps the browser, the voice commands' model and the speaker model out (their files are simply absent,
-    /// which is reported as unavailable rather than loaded), and the releases' source is <see cref="FakeReleases"/>.
-    /// Every folder the constructor writes to is under <c>root</c>, including the ready installer.</summary>
-    private sealed class Window : IDisposable
-    {
-        public readonly FakeReleases Releases = new();
-        public int GithubCalls = 0; // the only host the update path could reach
-        public readonly MainViewModel View;
-        private readonly string root = Path.Combine(Path.GetTempPath(), "pa-vc-update-tests-" + Guid.NewGuid().ToString("N"));
-        public readonly string Updates;
-
-        public Window(bool withReleases)
-        {
-            Updates = Path.Combine(root, "updates");
-            Directory.CreateDirectory(root);
-            var preferencesPath = Path.Combine(root, "preferences.json");
-            File.WriteAllText(preferencesPath, """{ "voiceDisplay": "waveform", "face": false }""");
-            var http = new HttpClient(new NeverUsedHandler(this));
-            View = new MainViewModel(AppSettings.FromValues(new Dictionary<string, string>()), http, http, preferencesPath,
-                appDirectory: Path.Combine(root, "app"), conversationsRoot: Path.Combine(root, "conversations"),
-                updateSource: withReleases ? Releases : null, updatesFolder: Path.Combine(root, "updates"));
-        }
-
-        public void Dispose()
-        {
-            View.Dispose();
-            try { Directory.Delete(root, true); }
-            catch (Exception) { } // a leftover temporary folder must not fail a test
-        }
-    }
-
-    /// <summary>A published release whose installer stays in memory: the bytes and their SHA-256, given the way GitHub's
-    /// asset <c>digest</c> gives it. Nothing goes over the network.</summary>
-    private sealed class FakeReleases : IReleaseSource
-    {
-        private readonly byte[] installer = Encoding.ASCII.GetBytes("not a real installer");
-        private ReleaseCheck latest = new(ReleaseStatus.NotFound, null, "aucune version publiée");
-
-        public int Checks = 0;
-        public int Downloads = 0;
-        public string? DownloadedTo;
-
-        public void Publish(string tag)
-        {
-            var name = $"PersonalAssistantVoiceChat-Setup-{tag[1..]}.exe";
-            var digest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(installer));
-            latest = new(ReleaseStatus.Ok, new GitHubRelease(tag, ReleaseVersion.FromTag(tag),
-                new[] { new ReleaseAsset(1, name, installer.Length, digest) }), null);
-        }
-
-        public Task<ReleaseCheck> GetLatestAsync(CancellationToken ct)
-        {
-            Checks++;
-            return Task.FromResult(latest);
-        }
-
-        public async Task<DownloadOutcome> DownloadAsync(ReleaseAsset asset, string path, CancellationToken ct)
-        {
-            Downloads++;
-            DownloadedTo = path;
-            await File.WriteAllBytesAsync(path + ".partial", installer, ct).ConfigureAwait(false);
-            File.Move(path + ".partial", path, overwrite: true);
-            return new(ReleaseStatus.Ok, null);
-        }
-
-        public Task<string?> ReadTextAsync(ReleaseAsset asset, CancellationToken ct) => Task.FromResult<string?>(null);
-    }
-
-    /// <summary>Answers every request with 503, never reaching the internet, and counts the requests to GitHub's API: the
-    /// only host the update path could reach. The assistant's own warm-up probe of the local LLM goes through here as
-    /// well, which is why the count is scoped to GitHub rather than to "any request at all".</summary>
-    private sealed class NeverUsedHandler(Window owner) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            if (request.RequestUri?.Host == "api.github.com") owner.GithubCalls++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-        }
     }
 }
