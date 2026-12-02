@@ -173,10 +173,10 @@ public class SpeechQueueTests
         await WaitUntil(() => synth.Calls.Count == 2);
         await Task.Delay(30);
         Assert.Equal(2, synth.Calls.Count);
-        synth.Get(0).Result.SetResult(Tone(100));
+        ByText(synth, "Un.").Result.SetResult(Tone(100));
         await WaitUntil(() => synth.Calls.Count == 3);
-        Assert.Equal("Trois. Quatre. Cinq.", synth.Get(2).Text);
-        Assert.Equal("v", synth.Get(2).Voice);
+        Assert.Equal("Trois. Quatre. Cinq.", ByText(synth, "Trois. Quatre. Cinq.").Text);
+        Assert.Equal("v", ByText(synth, "Trois. Quatre. Cinq.").Voice);
     }
 
     [Fact]
@@ -235,10 +235,10 @@ public class SpeechQueueTests
         q.Enqueue("Premier,", m);
         q.Enqueue("Second.", m);
         await WaitUntil(() => synth.Calls.Count == 2);
-        synth.Get(1).Result.SetResult(Tone(4800));
+        ByText(synth, "Second.").Result.SetResult(Tone(4800));
         await Task.Delay(50);
         Assert.Empty(sched.Scheduled);
-        synth.Get(0).Result.SetResult(Tone(2400));
+        ByText(synth, "Premier,").Result.SetResult(Tone(2400));
         await WaitUntil(() => sched.Scheduled.Count == 2);
         var s = sched.Scheduled.ToArray();
         Assert.Equal(2400, s[0].Length);
