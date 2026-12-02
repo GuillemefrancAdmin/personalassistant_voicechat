@@ -1,6 +1,8 @@
 dist/
 build/
 .env
+# Local backups of a real .env - never commit one of these either
+*.env.bak*
 bin/
 obj/
 .vs/
