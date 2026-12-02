@@ -73,7 +73,8 @@ public sealed class CommandTraining
         if (threshold is { } t)
         {
             Thresholds[command.Name] = t;
-            Trained = DateTimeOffset.Now;
+            // Stored as UTC, like every other timestamp the app writes (SpeakerProfile.Created).
+            Trained = DateTimeOffset.UtcNow;
         }
         return new Result(command, samples, threshold);
     }

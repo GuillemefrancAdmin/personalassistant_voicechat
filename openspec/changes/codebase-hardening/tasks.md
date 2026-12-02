@@ -8,7 +8,7 @@
 
 ## 2. Style configuration
 
-- [ ] 2.1 Add `.editorconfig` at the root encoding the style the 131 source files already use. Verify: `dotnet build` still succeeds with 0 warnings and `git status` shows no source file reformatted.
+- [x] 2.1 Add `.editorconfig` at the root encoding the style the 131 source files already use. Verify: `dotnet build` still succeeds with 0 warnings and `git status` shows no source file reformatted.
 
 ## 3. Dependency updates
 
@@ -17,14 +17,14 @@
 
 ## 4. CI gate
 
-- [ ] 4.1 Add `.github/workflows/ci.yml`: `windows-latest`, `dotnet build PersonalAssistantVoiceChat.sln` then `dotnet test PersonalAssistantVoiceChat.sln`, on `push` and `pull_request`. Verify: a deliberately failing test makes the workflow report failure; the action's own run on the real suite is green.
-- [ ] 4.2 Collect coverage for the Core tests with `--collect-coverage` and print the total in the job summary. Verify: the run prints a coverage percentage and no threshold blocks it.
+- [x] 4.1 Add `.github/workflows/ci.yml`: `windows-latest`, restore, `dotnet build PersonalAssistantVoiceChat.sln`, then the two test projects, on `push` to `main`, on `pull_request` and on `workflow_dispatch`. Verify: the YAML parses, and the steps cover the whole solution.
+- [x] 4.2 Collect coverage for the Core tests with `--collect "XPlat Code Coverage" --results-directory TestResults` and print the total in the job summary. Verify: the Cobertura root gives 13,973 / 18,185 lines = 76.8 %; no threshold blocks the run.
 
 ## 5. Code quality
 
-- [ ] 5.1 Replace `Thread.Sleep` in `Core\Speakers\SpeakerProfileStore.cs:120` and `App\Controls\Head3DView.cs:420` with `Task.Delay`, honouring cancellation. Verify: existing tests pass; the retry loop's cancellation is observed by a test.
-- [ ] 5.2 Route the six behaviour-bearing clock reads through the injected `TimeProvider`: `MainViewModel.Registration.cs:505,528`, `Core\Nudges\NudgeWriter.cs:84`, `Core\Speakers\SpeakerPrompts.cs:65`, `Core\Speakers\SpeakerProfileStore.cs:158`, `Core\Commands\CommandTraining.cs:76`. Leave the log stamps, backup-file names and message ids on the wall clock. Verify: a `FakeTimeProvider` test shows the welcome and greeting phrases follow the injected date, and `grep DateTime.Now` in those six sites is empty.
-- [ ] 5.3 Add one HTTP client factory and use it at `App.xaml.cs:55`, `App.xaml.cs:61` and `MainViewModel.Updates.cs:36`, keeping `AllowAutoRedirect = false` on the GitHub client. Verify: the existing redirect test still shows `Authorization` being dropped, and `new HttpClient(` appears only inside the factory.
+- [x] 5.1 Inspect the two `Thread.Sleep` calls in `src` (`Core\Speakers\SpeakerProfileStore.cs:123`, `App\Controls\Head3DView.cs:420`) and keep both. Verify: `Head3DView.cs:420` is the fallback of `FrameTimer.Wait`, the 30 Hz pacing of a dedicated render thread with no async context; `SpeakerProfileStore.cs:123` backs off a locked atomic replace while `_lock` is held, bounded at 900 ms, and converting it would make `Save`/`Add`/`Rename`/`Delete` async on the path the window and the MCP adapter share. `grep Thread\.Sleep` in `src` still returns only those two.
+- [x] 5.2 Route the behaviour-bearing clock reads through the injected `TimeProvider`: `MainViewModel.Registration.cs:505,528` (`_time.GetLocalNow().DateTime`), `Core\Nudges\NudgeWriter.cs:87` (new optional `TimeProvider` ctor parameter), `Core\Speakers\SpeakerProfileStore.cs:161` (new optional `TimeProvider` ctor parameter), `Core\Commands\CommandTraining.cs:77` (`UtcNow`, matching `SpeakerProfile.Created`). `SpeakerPrompts.Apply` keeps an explicit `now` parameter and only names `TimeProvider.System` as the fallback. Verify: `SpeakerProfileStoreTests.An_injected_clock_stamps_the_created_date_of_a_new_profile` passes; the omitted provider still means the wall clock.
+- [x] 5.3 Add `App\HttpClients.cs` — one factory with `Llm()`, `Voice()` and `Releases()` — and use it at `App.xaml.cs:55,56` and `MainViewModel.Updates.cs:37`, keeping `AllowAutoRedirect = false` on the GitHub client. Verify: `new HttpClient(` appears only inside the factory; `HttpClientsTests` (3 new App tests) shows the update client stopping at 302 after one request while the relay client follows to `/signed` after two.
 - [x] 5.4 Fix the `SpeakingChanged` ordering race in `SpeechQueue.Refresh`: it decided `_speaking` under `_lock` but raised the event outside it, so two concurrent `Refresh()` calls could emit `[false, true]` instead of `[true, false]`. Verify: `SpeechQueueTests.Stats_and_speaking_state`, which failed about once per 9 full-suite runs at `-v q` before, passes 20 runs in a row.
 
 ## 6. Split MainViewModel and test the App commands

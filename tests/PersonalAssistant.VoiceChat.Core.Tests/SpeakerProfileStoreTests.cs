@@ -16,6 +16,22 @@ public class SpeakerProfileStoreTests
     private static float[] Vec(params float[] v) => v;
 
     [Fact]
+    public void An_injected_clock_stamps_the_created_date_of_a_new_profile()
+    {
+        using var dir = new TempDir();
+        var path = dir.File("speakers.json");
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(
+            new DateTimeOffset(2026, 11, 22, 15, 0, 0, TimeSpan.Zero));
+        var store = new SpeakerProfileStore(path, Model, 3, clock);
+        var added = store.Add("François", Vec(1, 0, 0));
+        Assert.Equal(new DateTimeOffset(2026, 11, 22, 15, 0, 0, TimeSpan.Zero), added.Created);
+
+        // The default stays the system clock: an omitted provider is not a frozen one.
+        var wall = new SpeakerProfileStore(dir.File("wall.json"), Model, 3).Add("Marie", Vec(0, 1, 0));
+        Assert.True(wall.Created < DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
     public void Two_profiles_round_trip_through_the_file()
     {
         using var dir = new TempDir();

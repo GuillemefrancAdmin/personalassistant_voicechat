@@ -58,7 +58,8 @@ public static class NudgePhrases
 /// <see cref="MemoryHeaders.Profile"/>, and nothing stored from this request) and asked for one friendly question about it.
 /// When the proxy gave no memory, the model says there is nothing to ask, it fails, or takes too long, a general invitation is
 /// said instead. Never throws for a model failure.</summary>
-public sealed class NudgeWriter(LiteLlmClient client, AppSettings settings, TimeSpan? timeout = null, Random? random = null)
+public sealed class NudgeWriter(LiteLlmClient client, AppSettings settings, TimeSpan? timeout = null, Random? random = null,
+    TimeProvider? time = null)
 {
     /// <summary>How long the model has before the general invitation is said instead.</summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(8);
@@ -69,6 +70,8 @@ public sealed class NudgeWriter(LiteLlmClient client, AppSettings settings, Time
     private const string ProfileQuery = "What do you know about the user: their name, family, projects, interests and plans?";
 
     private TimeSpan Timeout => timeout ?? DefaultTimeout;
+    // The clock for "how long the assistant has served this person"; null means the system clock.
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     /// <summary>The system prompt: <c>NUDGE_PROMPT</c> with the assistant's name, tu or vous, and the recent relances to avoid.</summary>
     internal string SystemPrompt(IReadOnlyList<string> recent, Persona? person = null)
@@ -81,7 +84,7 @@ public sealed class NudgeWriter(LiteLlmClient client, AppSettings settings, Time
         if (settings.AssistantSexPrompt.Trim().Length > 0)
             parts.Add(settings.AssistantSexPrompt.Replace("{genre}", Sexes.Genre(identity.Sex)).Replace("{accord}", Sexes.Agreement(identity.Sex)));
         // Who the relance is for: their sex, card and how long the assistant has served them.
-        if (SpeakerPrompts.About(person, settings, DateTimeOffset.UtcNow) is { Length: > 0 } about) parts.Add(about);
+        if (SpeakerPrompts.About(person, settings, _time.GetUtcNow()) is { Length: > 0 } about) parts.Add(about);
         if (recent.Count > 0)
             parts.Add("Do not repeat or rephrase these earlier sentences: " + string.Join(" / ", recent.Select(r => $"\"{r}\"")));
         return string.Join(' ', parts);

@@ -21,10 +21,10 @@ carries local-only artefacts (`.venv`, `TestResults`, `.openspec-ui` logs) that 
 - NuGet updates: `org.k2fsa.sherpa.onnx`, `Microsoft.Playwright`, `Microsoft.NET.Test.Sdk`,
   `xunit.runner.visualstudio`, `coverlet.collector`, `Microsoft.Extensions.TimeProvider.Testing`.
 - An `.editorconfig` at the root, matching the style the 131 source files already use.
-- Code quality: the two blocking `Thread.Sleep` retry/wait loops become `Task.Delay`; the clock reads that change
-  behaviour (the startup greeting and the welcome phrase, the speaker-profile timestamps, the nudge prompt date) go
-  through the injected `TimeProvider` instead of `DateTime.Now`. Log stamps, backup-file names and message ids keep
-  the wall clock on purpose — they are not behaviour.
+- Code quality: the clock reads that change behaviour (the startup greeting and the welcome phrase, the speaker-profile
+  timestamps, the nudge prompt date) go through the injected `TimeProvider` instead of `DateTime.Now`. Log stamps,
+  backup-file names and message ids keep the wall clock on purpose — they are not behaviour. The two `Thread.Sleep`
+  calls are inspected and kept: both park a dedicated thread that is being paced or is retrying a locked file (D6).
 - One shared HTTP client factory for the three `HttpClient` instances, keeping the GitHub client's
   `AllowAutoRedirect = false`.
 - `.gitignore` declares the local-only directories, and the machine-generated `.openspec-ui` logs and

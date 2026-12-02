@@ -62,7 +62,7 @@ public static class SpeakerPrompts
         var template = greet ? settings.SpeakerGreetPrompt : settings.SpeakerContextPrompt;
         var text = $"{system} {template.Replace("{name}", clean)}";
         // What is known of the person goes after their name, under the name the recognition gave.
-        var about = About(person?.Named(clean), settings, now ?? DateTimeOffset.UtcNow);
+        var about = About(person?.Named(clean), settings, now ?? TimeProvider.System.GetUtcNow());
         return about.Length > 0 ? $"{text} {about}" : text;
     }
 }

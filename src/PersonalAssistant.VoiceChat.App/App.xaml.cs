@@ -52,20 +52,8 @@ public partial class App : Application
         var settings = AppSettings.Load(settingsDir, overridesPath);
         AppLog.Write($"settings from {settingsDir}: model={settings.LiteLlmModel} at {settings.LiteLlmBaseUrl}, errors={settings.Validate().Count}");
         // Settings are read once at startup: restart the app after changing .env.
-        var llmHttp = new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(10) })
-        {
-            Timeout = TimeSpan.FromSeconds(300),
-        };
-        // Voice Studio closes idle keep-alive connections after a few seconds: never reuse one
-        // that has been idle longer than that.
-        var voiceHttp = new HttpClient(new SocketsHttpHandler
-        {
-            ConnectTimeout = TimeSpan.FromSeconds(10),
-            PooledConnectionIdleTimeout = TimeSpan.FromSeconds(2),
-        })
-        {
-            Timeout = TimeSpan.FromSeconds(120),
-        };
+        var llmHttp = HttpClients.Llm();
+        var voiceHttp = HttpClients.Voice();
         _viewModel = new MainViewModel(settings, llmHttp, voiceHttp, UserPreferences.DefaultPath, settingsDir);
         _viewModel.LaunchedByRestart = e.Args.Contains(RestartArgument) && !e.Args.Contains(GreetArgument);
         var window = new MainWindow { DataContext = _viewModel };

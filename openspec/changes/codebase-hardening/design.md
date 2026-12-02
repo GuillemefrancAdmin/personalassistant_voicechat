@@ -42,11 +42,24 @@ redirect off the GitHub API host would drop the `Authorization` header and leak 
 404. The factory keeps that per-client choice explicit and centralises only the defaults (connect timeout, user agent).
 Pooling stays per-client on purpose: the three hosts are unrelated, and sharing one pool across them would buy nothing.
 
-### D6 — `Thread.Sleep` only where a thread is being held
-`SpeakerProfileStore.cs:120` retries a file write in a loop and `Head3DView.cs:420` waits for the head animation.
-Both become `Task.Delay` with the caller's cancellation honoured. The bounded `.Wait(TimeSpan)` calls at
-`App.xaml.cs:221`, `MainViewModel.cs:3102` and `ConversationStore.cs:174` are left alone: they run on a synchronous
-exit path, where an async dispose cannot be awaited and a bounded wait is the intended behaviour.
+### D6 — `Thread.Sleep` stays where a dedicated thread is being held
+
+The two `Thread.Sleep` calls in `src` were inspected rather than converted, and both are correct as written.
+
+`Head3DView.cs:420` is the fallback of `FrameTimer.Wait`, the pacing of a render loop that runs on its own
+background thread at 30 Hz. `Task.Delay` there would allocate a state machine and a timer 30 times a second on a
+thread that has no async context, and would add jitter to a loop whose whole purpose is a precise wait. The fast
+path is already a high-resolution waitable timer; the sleep only runs when that handle could not be created.
+
+`SpeakerProfileStore.cs:123` backs off while retrying an atomic file replace that an antivirus or the search indexer
+is holding. Converting it would make `Save` async, then `Add`, `Rename` and `Delete`, which are the same code path the
+window and the MCP control adapter call — a wide refactor of the command surface for a wait that is bounded at 900 ms
+and only occurs under that race. The sleep also happens while `_lock` is held, so an async version would not release
+anything either.
+
+What is left alone for the same reason: the bounded `.Wait(TimeSpan)` calls at `App.xaml.cs:221`,
+`MainViewModel.cs:3102` and `ConversationStore.cs:174`, which run on synchronous exit paths where an async dispose
+cannot be awaited.
 
 ### D7 — `.editorconfig` describes the existing style, it does not impose a new one
 No `.editorconfig` exists. The new one encodes what the 131 source files already do (UTF-8, CRLF on Windows, four

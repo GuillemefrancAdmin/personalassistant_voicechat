@@ -32,12 +32,9 @@ public partial class MainViewModel
         IReleaseSource? source = null;
         if (Settings.UpdatesConfigured)
         {
-            // Redirects are followed by the client itself, so the token never goes to the signed storage address.
-            var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(15) })
-            {
-                Timeout = Timeout.InfiniteTimeSpan, // each call has its own limit
-            };
-            source = new GitHubReleaseClient(http, Settings.GitHubUpdateRepo, Settings.GitHubUpdateToken);
+            // Redirects are followed by the caller, not the client, so the token never goes to the signed storage
+            // address (see HttpClients.Releases).
+            source = new GitHubReleaseClient(HttpClients.Releases(), Settings.GitHubUpdateRepo, Settings.GitHubUpdateToken);
         }
         var running = Core.Updates.ReleaseVersion.FromAppVersion(AppVersion) ?? new Version(0, 0, 0);
         _updates = new UpdateChecker(source, running, UpdatesFolder, _time, () => AutoUpdate,

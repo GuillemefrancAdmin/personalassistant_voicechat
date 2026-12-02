@@ -502,7 +502,7 @@ public sealed partial class MainViewModel
     private void WelcomeSpeaker(string id, string name, SpeechMessage? answer)
     {
         _welcomedSpeakerId = id;
-        var phrase = Core.Text.Welcome.Pick(DateTime.Now, name, _lastWelcome, PersonaOf(id).Assistant.Name, Settings.WelcomeText);
+        var phrase = Core.Text.Welcome.Pick(_time.GetLocalNow().DateTime, name, _lastWelcome, PersonaOf(id).Assistant.Name, Settings.WelcomeText);
         _lastWelcome = phrase;
         AppLog.Write($"welcome: \"{phrase}\"");
         Report("welcomed", new { id, name, phrase });
@@ -525,7 +525,7 @@ public sealed partial class MainViewModel
             Report("greeted", new { phrase = (string?)null, skipped });
             return;
         }
-        var phrase = GreetingPhrases.Pick(DateTime.Now, _lastGreeting, ComputerIdentity().Name, Settings.StartupGreetingText);
+        var phrase = GreetingPhrases.Pick(_time.GetLocalNow().DateTime, _lastGreeting, ComputerIdentity().Name, Settings.StartupGreetingText);
         _lastGreeting = phrase;
         QueueSave();
         AppLog.Write($"greeting: \"{phrase}\"");

@@ -38,6 +38,7 @@ public sealed class SpeakerProfileStore
     private readonly string _path;
     private readonly string _modelName;
     private readonly int _dim;
+    private readonly TimeProvider _time;
     private readonly object _lock = new();
     private List<SpeakerProfile> _profiles = [];
     private List<SpeakerProfile> _foreign = [];
@@ -45,11 +46,13 @@ public sealed class SpeakerProfileStore
     /// <param name="path">The profile file.</param>
     /// <param name="modelName">File name of the model in use.</param>
     /// <param name="dim">Length of its vectors.</param>
-    public SpeakerProfileStore(string path, string modelName, int dim)
+    /// <param name="time">Clock for a profile's creation stamp; null means the system clock.</param>
+    public SpeakerProfileStore(string path, string modelName, int dim, TimeProvider? time = null)
     {
         _path = path;
         _modelName = modelName;
         _dim = dim;
+        _time = time ?? TimeProvider.System;
         Load();
     }
 
@@ -155,7 +158,7 @@ public sealed class SpeakerProfileStore
             var clean = CleanName(name);
             if (_profiles.Any(p => NameKey(p.Name) == NameKey(clean)))
                 throw new SpeakerProfileException(ProfileError.DuplicateName, $"Le prénom « {clean} » est déjà utilisé.");
-            var profile = new SpeakerProfile(Guid.NewGuid().ToString("N"), clean, embedding, samples, DateTimeOffset.UtcNow, source);
+            var profile = new SpeakerProfile(Guid.NewGuid().ToString("N"), clean, embedding, samples, _time.GetUtcNow(), source);
             _profiles.Add(profile);
             Save();
             return profile;
