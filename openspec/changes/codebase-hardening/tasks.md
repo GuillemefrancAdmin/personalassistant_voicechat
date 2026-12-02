@@ -2,9 +2,9 @@
 
 ## 1. Repository hygiene
 
-- [ ] 1.1 Add the local-only directories to `.gitignore`: `.venv/`, `.pytest_cache/`, `TestResults/`, `x/`, `profiles/`, `.openspec-ui/`. Verify: after `dotnet test` writes `TestResults`, `git status --porcelain` shows no entry for it.
-- [ ] 1.2 Stop tracking `.openspec-ui/audit.jsonl`, `.openspec-ui/runs/8e2c8f00-95d6-44a0-8e06-0d7d5bde645e.jsonl`, `.openspec-ui/workbench-runs.json` and `Model load/gpu-split-cache.json` (`git rm --cached`), keeping the files on disk. Verify: `git ls-files` no longer lists them, the files still exist, and `git status` shows them as ignored.
-- [ ] 1.3 Commit the pending `deploy/litellm/README.md` edit (`gemma-stt` removed from `MEM0_EXCLUDED_MODELS`) so the tree is clean. Verify: `git status --porcelain` is empty and `installer\publish-release.ps1` no longer refuses on a dirty tree.
+- [x] 1.1 Add the local-only directories to `.gitignore`: `.venv/`, `.pytest_cache/`, `TestResults/`, `x/`, `profiles/`, `.openspec-ui/`. Verify: after `dotnet test` writes `TestResults`, `git status --porcelain` shows no entry for it.
+- [x] 1.2 Stop tracking `.openspec-ui/audit.jsonl`, `.openspec-ui/runs/8e2c8f00-95d6-44a0-8e06-0d7d5bde645e.jsonl`, `.openspec-ui/workbench-runs.json` and `Model load/gpu-split-cache.json` (`git rm --cached`), keeping the files on disk. Verify: `git ls-files` no longer lists them, the files still exist, and `git status` shows them as ignored.
+- [x] 1.3 Commit the pending `deploy/litellm/README.md` edit (`gemma-stt` removed from `MEM0_EXCLUDED_MODELS`) so the tree is clean. Verify: `git status --porcelain` is empty and `installer\publish-release.ps1` no longer refuses on a dirty tree.
 
 ## 2. Style configuration
 

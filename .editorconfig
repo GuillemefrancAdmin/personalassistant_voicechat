@@ -1,0 +1,39 @@
+# Editor configuration. Describes the style the code base already uses; adding it changes no file.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = crlf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.cs]
+# Using directives: the 130 source files put usings after the file-scoped namespace declaration.
+dotnet_using_position = file_bottom
+# File-scoped namespace declarations, as used throughout src/.
+dotnet_namespace_style = file_scoped
+# var is used for locals (~2,000 sites); explicit types are kept for public members.
+csharp.var_presentation = allow
+# Prefer the interpolated/nameof forms already in use.
+dotnet_generate_method_members_with_xml_docs = false
+
+[*.{xaml,xml,csproj,props,targets}]
+indent_size = 2
+
+# Visual Studio writes these with tabs.
+[*.{sln,vsixmanifest}]
+indent_style = tab
+
+[*.{md,json,yml,yaml}]
+indent_size = 2
+max_line_length = off
+
+[*.{ps1,psm1}]
+indent_size = 4
+
+# Generated: never hand-edited.
+[Model load/**]
+charset = unset
+insert_final_newline = unset
