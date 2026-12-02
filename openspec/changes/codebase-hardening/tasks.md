@@ -29,7 +29,12 @@
 
 ## 6. Split MainViewModel and test the App commands
 
-- [ ] 6.1 Move the listening/VAD, answer-pipeline and speech-playback members out of `MainViewModel.cs` into `MainViewModel.Listening.cs`, `MainViewModel.Pipeline.cs` and `MainViewModel.Speech.cs`, following the existing `partial` convention. Verify: `dotnet build` succeeds, the test count is unchanged, and no member changed access level.
+- [x] 6.1 Move the listening/VAD, answer-pipeline and speech-playback members out of `MainViewModel.cs` into `MainViewModel.Listening.cs`, `MainViewModel.Pipeline.cs` and `MainViewModel.Speech.cs`, following the existing `partial` convention. Verify: `dotnet build` succeeds, the test count is unchanged, and no member changed access level.
+  - Cut on the existing `// ---- Section ----` banners, so every range starts and ends on a member boundary: `MainViewModel.Speech.cs` took the original lines 1663-1796 (`// ---- Replay ----` through the answer-audio members), `MainViewModel.Listening.cs` 2229-2623 (`// ---- Push-to-record ----` through `StopListening`), `MainViewModel.Pipeline.cs` 2624-3042 (`// ---- Transcription / answer ----` through the streaming-text dispatcher). `MainViewModel.cs` went 3,105 → 2,157 lines.
+  - Each new file repeats the 27-line `using` block and the file-scoped `namespace PersonalAssistant.VoiceChat.App.ViewModels;`, carries one `/// <summary>` naming its concern, and declares `public partial class MainViewModel`; the primary file keeps `sealed` and its base list. No member moved to a different access level — the move is byte-identical.
+  - Lossless invariant: every non-blank trimmed line of the original class body appears exactly once across the four files — 1,818 + 119 + 370 + 409 = 2,716 = the original 2,716, with `Compare-Object` reporting no difference.
+  - Encoding kept as it was: `MainViewModel.cs` retains its UTF-8 BOM, the three new files are BOM-less like the other `MainViewModel.*.cs` partials, all CRLF.
+  - `dotnet build` succeeds with 0 warnings; `dotnet test` is unchanged at 21 App + 1,456 Core passing.
 - [ ] 6.2 Add App tests for the update commands (`InstallUpdate`, `DismissUpdate`, `CheckUpdates`) against the existing `FakeController` harness: refused without a ready version, banner hidden by « Plus tard » until restart. Verify: the new tests fail before the code path is wired and pass after.
 - [ ] 6.3 Add App tests for the notebook commands (`OpenNotebookCommand`) and the listening toggles (`ToggleListening`, hands-free on/off) against `FakeController`. Verify: `ControlCoverageTests` still passes and the new tests cover each command's observable state change.
 
