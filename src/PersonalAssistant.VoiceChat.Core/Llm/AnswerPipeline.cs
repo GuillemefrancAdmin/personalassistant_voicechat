@@ -194,7 +194,8 @@ public sealed class AnswerPipeline(
     LiteLlmClient client, AppSettings settings, TimeProvider? timeProvider = null, WebSearchClient? searchClient = null,
     SpeakerIdentifier? speakers = null, IPageBrowser? pageBrowser = null, ILinkChooser? linkChooser = null,
     ISpeechToText? whisper = null, string reactivity = Reactif.Equilibre,
-    NotebookClient? notebookClient = null, NotebookCatalog? notebookCatalog = null)
+    NotebookClient? notebookClient = null, NotebookCatalog? notebookCatalog = null,
+    TimeSpan? speakerGrace = null)
 {
     /// <summary>How long browsing runs before <c>BROWSE_WAIT_TEXT</c> is said.</summary>
     public static readonly TimeSpan BrowseWaitAfter = TimeSpan.FromSeconds(3);
@@ -283,6 +284,11 @@ public sealed class AnswerPipeline(
 
     /// <summary>How long the answer waits for the speaker's identification once the question is transcribed.</summary>
     public static readonly TimeSpan SpeakerGrace = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>The grace this pipeline actually gives the identification: <see cref="SpeakerGrace"/> unless the caller
+    /// replaces it. The race is against a wall clock, so a test that needs the identification to finish gives it room
+    /// instead of betting on the machine being fast; the one that studies the timeout keeps the production value.</summary>
+    private readonly TimeSpan _speakerGrace = speakerGrace ?? SpeakerGrace;
 
     private static readonly TimeSpan GemmaLineTimeout = TimeSpan.FromSeconds(20);
 
@@ -1338,11 +1344,11 @@ public sealed class AnswerPipeline(
         }
     }
 
-    /// <summary>The identification if it is ready within <see cref="SpeakerGrace"/> of <paramref name="graceFrom"/>,
+    /// <summary>The identification if it is ready within <see cref="_speakerGrace"/> of <paramref name="graceFrom"/>,
     /// otherwise an unknown speaker with the error "timeout" (the work finishes in the background and is dropped).</summary>
     private async Task<SpeakerResult> AwaitSpeakerAsync(Task<SpeakerResult> task, long graceFrom, long started, CancellationToken ct)
     {
-        var remaining = SpeakerGrace - Time.GetElapsedTime(graceFrom);
+        var remaining = _speakerGrace - Time.GetElapsedTime(graceFrom);
         if (!task.IsCompleted && remaining > TimeSpan.Zero)
             await Task.WhenAny(task, Task.Delay(remaining, ct)).ConfigureAwait(false);
         if (task.IsCompletedSuccessfully) return task.Result;

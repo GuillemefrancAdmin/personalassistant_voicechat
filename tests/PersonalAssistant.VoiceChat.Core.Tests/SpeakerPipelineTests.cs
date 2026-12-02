@@ -76,12 +76,18 @@ public class SpeakerPipelineTests
         return (new SpeakerIdentifier(fake, store, 0.5, 1000), fake, dir);
     }
 
-    private static async Task<List<PipelineEvent>> Run(Router r, AnswerRequest req, SpeakerIdentifier? speakers, AppSettings? settings = null)
+    /// <summary>Runs one answer. The identification is given room to finish (5 s) instead of the production 50 ms:
+    /// the race is against a wall clock, and on a loaded machine a task that costs 1 ms of CPU can still lose it.
+    /// The test that studies losing the race passes <see cref="AnswerPipeline.SpeakerGrace"/> as
+    /// <paramref name="grace"/>.</summary>
+    private static async Task<List<PipelineEvent>> Run(Router r, AnswerRequest req, SpeakerIdentifier? speakers,
+        AppSettings? settings = null, TimeSpan? grace = null)
     {
         var s = settings ?? Settings();
         var http = new HttpClient(r.Handler);
         var pipeline = new AnswerPipeline(new LiteLlmClient(http, s.LiteLlmBaseUrl, ""), s, new FakeTimeProvider(Now),
-            new WebSearchClient(http, s.LiteLlmBaseUrl, "", s.WebSearchTool, 5), speakers, reactivity: Reactif.Qualite);
+            new WebSearchClient(http, s.LiteLlmBaseUrl, "", s.WebSearchTool, 5), speakers, reactivity: Reactif.Qualite,
+            speakerGrace: grace ?? TimeSpan.FromSeconds(5));
         var events = new List<PipelineEvent>();
         await foreach (var e in pipeline.RunAsync(req)) events.Add(e);
         return events;
@@ -118,7 +124,8 @@ public class SpeakerPipelineTests
         fake.Delay = TimeSpan.FromMilliseconds(600);
         var router = new Router();
         var clock = Stopwatch.StartNew();
-        var events = await Run(router, Ask(), id);
+        // This test is about losing the race, so it keeps the production grace rather than the harness's room.
+        var events = await Run(router, Ask(), id, grace: AnswerPipeline.SpeakerGrace);
         clock.Stop();
 
         Assert.True(clock.ElapsedMilliseconds < 450, $"the answer waited {clock.ElapsedMilliseconds} ms");

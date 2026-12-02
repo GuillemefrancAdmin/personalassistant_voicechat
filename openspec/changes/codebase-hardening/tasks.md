@@ -54,8 +54,17 @@
 
 ## 7. End to end
 
-- [ ] 7.1 Run `dotnet build` and `dotnet test` for the solution. Verify: all pass, 0 warnings.
+- [x] 7.1 Run `dotnet build` and `dotnet test` for the solution. Verify: all pass, 0 warnings.
+  - `dotnet build --nologo -v m` on the solution: `Build succeeded.` with `0 Warning(s)`, `0 Error(s)`. The warning count is a gate, not a courtesy: `Directory.Build.props` sets `TreatWarningsAsErrors`, so a warning would have failed the step.
+  - `dotnet test --nologo -v m`: `Passed! - Failed: 0, Passed: 35 … PersonalAssistant.VoiceChat.App.Tests.dll (net10.0)` and `Passed! - Failed: 0, Passed: 1456 … PersonalAssistant.VoiceChat.Core.Tests.dll (net10.0)`. The App total is the 18 tests the change started from, plus the 3 HTTP-client tests (5.3), the 6 update-command tests (6.2) and the 8 notebook-and-listening tests (6.3); Core is 1,456, one above the 1,455 the proposal counted.
+  - Local pitfall found while verifying: `dotnet build` and `dotnet test` started as two concurrent invocations race on the WPF `PersonalAssistant.VoiceChat.App_*_wpftmp.csproj` and report one spurious `Build FAILED / 1 Error(s)` with no compiler error line. Run them in sequence; the sequential run is clean.
 - [ ] 7.2 Confirm the CI workflow on GitHub runs green for the branch, and that a pushed failing test turns it red. Verify: the Actions run shows both projects and a coverage total.
+  - Blocked on the account, not on the code: the two newest runs (`46869850235`, `46865809482`) never started — annotation « The job was not started because recent account payments have failed or your spending limit needs to be increased ». `gh api` reports the repository private with no plan, so Actions is metered; the limit has to be raised in the account's Billing & plans before any run can execute.
+  - The two runs that did execute failed on `SpeakerPipelineTests`, not on anything this change touched: `46817546346` Failed 3 (`Slow_identification_gives_an_unknown_speaker_without_delaying_the_answer`, `A_recognised_voice_answers_with_its_own_relay_choice` Expected False/Actual True, `Short_yes_after_a_proposed_search_keeps_the_name_of_who_asked` Expected "short"/Actual null); `46820319962` Failed 1 (`Short_yes…` at `SpeakerPipelineTests.cs:312`, `Assert.Equal("Marie", pending.SpeakerName)` got null). Set up job, Checkout, Install .NET 10, Cache, Restore and **Build (0 warnings)** all passed; Test App was never reached.
+  - Cause: `AnswerPipeline.SpeakerGrace` is 50 ms of wall clock (`Task.WhenAny(task, Task.Delay(remaining))` in `AwaitSpeakerAsync`), and every test that expects a known speaker has to win that race against `Task.Run(() => speakers.Identify(wav))`. The runner spent 24-31 s on the suite where this PC spends 6, so the identification lost and the result carried `Error: "timeout"` — which is what turns the name null and leaves the relay choice at the request's value.
+  - Fix: `AnswerPipeline` takes `TimeSpan? speakerGrace = null` defaulting to `SpeakerGrace` (production unchanged); the test harness gives the identification 5 s, and only `Slow_identification…` keeps `AnswerPipeline.SpeakerGrace` because that test is about losing the race. `dotnet build` 0 warnings, `dotnet test` 35 App + 1,456 Core.
+  - `Skipped: 2` on CI and `Skipped: 0` locally is `SpeakerEmbedderTests`, which sets `Skip = "speaker model not downloaded"` when `SpeakerFixtures.ModelPath` is null — expected, not a regression.
+  - Not reproducible on this PC: with the production grace restored in the harness, the class passed 3/3 runs even under 6 CPU-spinning jobs. The CI logs stand as the evidence.
 
 ## Workflow follow-up
 
