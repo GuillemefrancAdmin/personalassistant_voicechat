@@ -22,10 +22,10 @@ speakers.json
 .github/copilot-instructions.md
 .github/copilot-toolbox-mcp-skills-awareness.md
 
-# Local-only tooling and run output (root-anchored so nested names are unaffected)
+# Local-only tooling and run output. TestResults is unanchored: dotnet test writes one per project.
+TestResults/
 /.venv/
 /.pytest_cache/
-/TestResults/
 /x/
 /profiles/
 
