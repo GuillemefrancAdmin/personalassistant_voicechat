@@ -1,0 +1,103 @@
+# Builds the solution and runs both test projects. A failing build or test blocks the merge.
+# The App project targets net10.0-windows (WPF), so the runner must be Windows.
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_USE_POLLING_FILE_WATCHER: 1
+
+jobs:
+  build-test:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          # Any dependency line changing should miss the cache.
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore PersonalAssistantVoiceChat.sln
+
+      # Directory.Build.props sets TreatWarningsAsErrors, so this step is a real gate.
+      - name: Build
+        run: dotnet build PersonalAssistantVoiceChat.sln --no-restore --configuration Debug
+
+      # XPlat Code Coverage is the collector this SDK accepts (--collect-coverage does not exist here);
+      # it writes coverage.cobertura.xml under TestResults, which .gitignore already excludes.
+      - name: Test Core (with coverage)
+        run: >-
+          dotnet test tests/PersonalAssistant.VoiceChat.Core.Tests/PersonalAssistant.VoiceChat.Core.Tests.csproj
+          --no-build --configuration Debug
+          --collect "XPlat Code Coverage" --results-directory TestResults
+
+      - name: Test App
+        run: >-
+          dotnet test tests/PersonalAssistant.VoiceChat.App.Tests/PersonalAssistant.VoiceChat.App.Tests.csproj
+          --no-build --configuration Debug
+
+      # Reported, not enforced: the App project is barely covered today, so a threshold here would
+      # either be meaningless or block every change. The number is what has to move.
+      - name: Coverage summary
+        if: always()
+        shell: pwsh
+        run: |-
+          $files = Get-ChildItem -Recurse -File -Filter 'coverage.cobertura.xml' -Path TestResults -ErrorAction SilentlyContinue
+          if (-not $files) {
+            "No coverage.cobertura.xml produced - skipping the coverage summary." |
+              Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 0
+          }
+
+          # The Cobertura root element carries the totals for everything under src/ that the Core tests reach
+          # (Core, Control and Browser).
+          $covered = 0
+          $valid = 0
+          foreach ($file in $files) {
+            [xml] $xml = Get-Content -LiteralPath $file.FullName -Raw
+            $covered += [int64]$xml.coverage.'lines-covered'
+            $valid += [int64]$xml.coverage.'lines-valid'
+          }
+
+          if ($valid -eq 0) {
+            "Coverage: no lines reported." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 0
+          }
+
+          $percent = [math]::Round(100 * $covered / $valid, 1)
+          "## Coverage" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "src (Core, Control, Browser): **$percent %** ($covered / $valid lines)" |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "Covered $covered of $valid lines ($percent %)"
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: 'TestResults/**/*.trx'
+          if-no-files-found: ignore
