@@ -6,6 +6,8 @@
 
 The badge mirrors the last CI run on `main`: one Windows job ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds the whole solution with warnings treated as errors, runs both test projects and reports the line coverage they reach across `src/`. A red badge marks the commit that broke; the fix goes in as the next push.
 
+Before a push, a local hook ([.githooks/pre-push](.githooks/pre-push)) refuses a push whose new commits add a credential-shaped string (`ghp_…`, `AKIA…`, a private key, `sk-…`…) or a `.env` file. Enable it in a fresh clone with `git config core.hooksPath .githooks`; GitHub's own push protection is off on this repository, so this hook is the net.
+
 A Windows desktop app (.NET 10, WPF) that uses **Gemma 4's native audio understanding** to either transcribe what you say or answer your spoken question out loud. The app records the microphone, sends the audio to Gemma 4 through an OpenAI-compatible **[LiteLLM](https://github.com/BerriAI/litellm) proxy**, streams the result back, and reads answers aloud with [Voice Studio](https://github.com/debpalash/VoiceStudio).
 
 Forked from [hanneshapke/gemma4-transcribe](https://github.com/hanneshapke/gemma4-transcribe), which ran the model locally with Hugging Face Transformers. This version moved inference behind LiteLLM, added a spoken Q&A mode, and was then ported from a Python web app (FastAPI + React) to a native desktop app (see [Breaking change](#breaking-change-the-http-api-is-gone)).

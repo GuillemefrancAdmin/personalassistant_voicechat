@@ -1,0 +1,91 @@
+#!/bin/sh
+# Pre-push secret check.
+#
+# GitHub's own push protection is not enabled on this repository, so this hook is the
+# safety net: it refuses a push whose new commits add a credential-shaped string, or a
+# .env file (AGENTS.md: never commit .env).
+#
+#   bypass on purpose   git push --no-verify
+#   skip one line       ... your line, with a trailing  secret-scan:allow
+#   enable in a clone   git config core.hooksPath .githooks
+
+zero=0000000000000000000000000000000000000000
+blocked=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    # A push that only deletes a branch adds nothing to look at.
+    [ "$local_sha" = "$zero" ] && continue
+
+    if [ "$remote_sha" = "$zero" ]; then
+        # New branch: only the commits the remote does not already have.
+        commits=$(git rev-list --reverse "$local_sha" --not --remotes)
+        range="$local_sha --not --remotes"
+    else
+        commits=$(git rev-list --reverse "$remote_sha".."$local_sha")
+        range="$remote_sha..$local_sha"
+    fi
+
+    # A .env, or a backup of one, must never leave the PC.
+    for f in $(git diff --name-only --diff-filter=AM $range 2>/dev/null); do
+        case $f in
+            .env | .env.* | *.env | *.env.bak*)
+                printf 'pre-push: %s adds %s: a .env file never goes in the repository.\n' "$local_ref" "$f" >&2
+                blocked=1
+                ;;
+        esac
+    done
+
+    for commit in $commits; do
+        hits=$(git show "$commit" | awk -v commit="$commit" '
+            BEGIN {
+                n = 0
+                lab[n] = "a GitHub token";       re[n] = "ghp_[A-Za-z0-9]{36}"; n++
+                lab[n] = "a GitHub PAT";         re[n] = "github_pat_[A-Za-z0-9_]{22,}"; n++
+                lab[n] = "an AWS access key";    re[n] = "AKIA[0-9A-Z]{16}"; n++
+                lab[n] = "a private key";        re[n] = "-----BEGIN [A-Z ]*PRIVATE KEY-----"; n++
+                lab[n] = "a Google API key";     re[n] = "AIza[0-9A-Za-z_-]{35}"; n++
+                lab[n] = "a Slack token";        re[n] = "xox[baprs]-[0-9A-Za-z-]{10,}"; n++
+                lab[n] = "a Slack webhook";     re[n] = "hooks\\.slack\\.com/services/[A-Za-z0-9/]{20,}"; n++
+                lab[n] = "an OpenAI key";       re[n] = "sk-[A-Za-z0-9_-]{32,}"; n++
+                lab[n] = "an Anthropic key";    re[n] = "sk-ant-[A-Za-z0-9_-]{20,}"; n++
+                lab[n] = "a Stripe key";        re[n] = "sk_(live|test)_[A-Za-z0-9]{24,}"; n++
+                lab[n] = "a Hugging Face token"; re[n] = "hf_[A-Za-z0-9]{34,}"; n++
+                lab[n] = "a GitLab token";      re[n] = "glpat-[A-Za-z0-9_-]{20,}"; n++
+                lab[n] = "an Azure account key"; re[n] = "AccountKey=[A-Za-z0-9+/=]{24,}"; n++
+                lab[n] = "a key=value assignment"; re[n] = "(api[_-]?key|secret|password|token|credential)[ ]*[:=][ ]*[a-z0-9+/=_-]{20,}"; n++
+            }
+            /^\+\+\+ b\// { file = substr($0, 7); next }
+            /^\+/ {
+                line = substr($0, 2)
+                if (line ~ /secret-scan:allow/) next
+                low = tolower(line)
+                for (i = 0; i < n; i++) {
+                    hit = (line ~ re[i])
+                    if (lab[i] == "a key=value assignment") {
+                        # Docs and templates show key-shaped placeholders on purpose.
+                        if (file ~ /\.(example|md)$/ || file ~ /README/) continue
+                        hit = (low ~ re[i])
+                    }
+                    if (hit) {
+                        match(line, re[i])
+                        shown = substr(line, MATCH_START, 10)
+                        printf "%s: %s adds %s: %s...\n", substr(commit, 1, 8), file, lab[i], shown
+                        break
+                    }
+                }
+            }
+        ')
+        if [ -n "$hits" ]; then
+            printf '%s\n' "$hits" >&2
+            blocked=1
+        fi
+    done
+done
+
+if [ "$blocked" -ne 0 ]; then
+    printf '\npre-push: push refused. Take the secret out of the commit; if this is a false alarm,\n' >&2
+    printf 'pre-push: add "secret-scan:allow" on that line, or push with --no-verify.\n' >&2
+    exit 1
+fi
+
+exit 0
