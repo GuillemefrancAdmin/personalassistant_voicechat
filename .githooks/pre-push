@@ -27,6 +27,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 
     # A .env, or a backup of one, must never leave the PC.
     for f in $(git diff --name-only --diff-filter=AM $range 2>/dev/null); do
+        # .env.example and friends are tracked templates, meant to be edited.
+        case $f in *.example | *.template | *.sample) continue ;; esac
         case $f in
             .env | .env.* | *.env | *.env.bak*)
                 printf 'pre-push: %s adds %s: a .env file never goes in the repository.\n' "$local_ref" "$f" >&2
