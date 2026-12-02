@@ -246,6 +246,16 @@ public class EarlyTranscriptsTests
 
     private static Task<CompletionResult> NotCalled() => throw new InvalidOperationException("the fallback must not run");
 
+    private static async Task WaitUntil(Func<bool> condition, int timeoutMs = 3000)
+    {
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (!condition())
+        {
+            if (Environment.TickCount64 > deadline) throw new TimeoutException("condition not met");
+            await Task.Delay(10);
+        }
+    }
+
     [Fact]
     public async Task A_pause_that_ends_the_recording_hands_over_its_transcript_with_one_request()
     {
@@ -319,17 +329,20 @@ public class EarlyTranscriptsTests
         var stt = new FakeStt();
         var early = new EarlyTranscripts();
         var done = new List<(int, string)>();
-        early.Start(1, stt.Start, (s, r) => done.Add((s, r.Text)));
-        early.Start(2, stt.Start, (s, r) => done.Add((s, r.Text))); // cancels 1
+        var ended = new List<int>();
+        void Add(int serial, CompletionResult r) { lock (done) done.Add((serial, r.Text)); }
+        void End(int serial) { lock (ended) ended.Add(serial); }
+        early.Start(1, stt.Start, Add);
+        early.Start(2, stt.Start, Add, settled: End); // cancels 1
         stt.Pending[0].SetResult(Said("trop tard")); // pending 1 completes after its cancellation
         stt.Pending[1].SetResult(Said("Voilà."));
-        await Task.Delay(100);
+        await WaitUntil(() => { lock (done) return done.Count == 1; }); // the callback runs on the thread pool
         Assert.Equal([(2, "Voilà.")], done);
 
-        early.Start(3, stt.Start, (s, r) => done.Add((s, r.Text)));
+        early.Start(3, stt.Start, Add, settled: End);
         stt.Pending[2].SetException(new ModelException("boom"));
-        await Task.Delay(100);
-        Assert.Single(done);
+        await WaitUntil(() => { lock (ended) return ended.Count == 2; }); // #2 and #3 have both ended
+        lock (done) Assert.Single(done); // the failed transcript added nothing
     }
 
     [Fact]
