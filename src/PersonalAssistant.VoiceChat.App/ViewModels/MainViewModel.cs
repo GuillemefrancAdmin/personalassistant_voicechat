@@ -24,6 +24,7 @@ using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Stt;
 using PersonalAssistant.VoiceChat.Core.Text;
+using PersonalAssistant.VoiceChat.Core.Updates;
 using PersonalAssistant.VoiceChat.Core.Tts;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
@@ -122,8 +123,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <param name="appDirectory">Where a relative <c>SPEAKER_MODEL</c> starts (the folder holding <c>.env</c>);
     /// the application folder when null.</param>
     /// <param name="conversationsRoot">Where conversations are saved; <see cref="ConversationStore.DefaultRoot"/> when null.</param>
+    /// <param name="updateSource">Where new versions are read from; GitHub's releases of <c>GITHUB_UPDATE_REPO</c> when null.</param>
+    /// <param name="updatesFolder">Where a ready installer is kept; <see cref="UpdatesFolder"/> when null.</param>
     public MainViewModel(AppSettings settings, HttpClient llmHttp, HttpClient voiceHttp, string preferencesPath,
-        string? appDirectory = null, string? conversationsRoot = null)
+        string? appDirectory = null, string? conversationsRoot = null, IReleaseSource? updateSource = null,
+        string? updatesFolder = null)
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
         Settings = settings;
@@ -223,7 +227,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         MinimizeToTray = prefs.MinimizeToTray;
         _trayNoticeShown = prefs.TrayNoticeShown;
         InitVoiceCommands(appDirectory ?? AppContext.BaseDirectory, prefs.VoiceCommands);
-        InitUpdates(prefs);
+        InitUpdates(prefs, updateSource, updatesFolder);
         ConversationEnabled = prefs.Conversation;
         RecognizeSpeakers = prefs.RecognizeSpeakers;
         HandsFree = prefs.HandsFree;

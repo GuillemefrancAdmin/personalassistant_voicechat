@@ -26,18 +26,19 @@ public partial class MainViewModel
     public static string UpdatesFolder => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PersonalAssistantVoiceChat", "updates");
 
-    private void InitUpdates(UserPreferences prefs)
+    private void InitUpdates(UserPreferences prefs, IReleaseSource? source, string? folder)
     {
         AutoUpdate = prefs.AutoUpdate;
-        IReleaseSource? source = null;
-        if (Settings.UpdatesConfigured)
+        // A source given from outside (a test's fake) replaces GitHub's; the folder moves with it so nothing is
+        // downloaded into the user's application data.
+        if (source is null && Settings.UpdatesConfigured)
         {
             // Redirects are followed by the caller, not the client, so the token never goes to the signed storage
             // address (see HttpClients.Releases).
             source = new GitHubReleaseClient(HttpClients.Releases(), Settings.GitHubUpdateRepo, Settings.GitHubUpdateToken);
         }
         var running = Core.Updates.ReleaseVersion.FromAppVersion(AppVersion) ?? new Version(0, 0, 0);
-        _updates = new UpdateChecker(source, running, UpdatesFolder, _time, () => AutoUpdate,
+        _updates = new UpdateChecker(source, running, folder ?? UpdatesFolder, _time, () => AutoUpdate,
             TimeSpan.FromHours(Settings.UpdateCheckHours), AppLog.Write);
         _updates.UpdateReady += ready => Post(() =>
         {
