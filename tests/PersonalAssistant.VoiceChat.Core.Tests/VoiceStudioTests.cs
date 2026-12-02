@@ -180,10 +180,12 @@ public class VoiceStudioClientTests
     public async Task Busy_past_deadline_reports_error()
     {
         var h = new FakeHandler((_, _) => Task.FromResult(Json(HttpStatusCode.TooManyRequests, """{"detail":"busy"}""")));
+        // One request costs tens of ms on a loaded runner, so a 100 ms wait left room for only two
+        // attempts and the retry count became a coin toss. A second keeps the deadline test and gives room.
         var e = await Assert.ThrowsAsync<VoiceStudioException>(
-            () => Client(h, busyWait: TimeSpan.FromMilliseconds(100)).SynthesizeAsync("Bonjour.", null, default));
+            () => Client(h, busyWait: TimeSpan.FromSeconds(1)).SynthesizeAsync("Bonjour.", null, default));
         Assert.Equal("Voice Studio 429: busy", e.Message);
-        Assert.True(h.Requests.Count > 2);
+        Assert.True(h.Requests.Count >= 3, $"only {h.Requests.Count} attempts before the deadline");
     }
 
     [Fact]

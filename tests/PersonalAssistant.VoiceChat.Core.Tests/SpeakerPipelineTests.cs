@@ -121,14 +121,18 @@ public class SpeakerPipelineTests
     {
         var (id, fake, dir) = Identifier();
         using var _d = dir;
-        fake.Delay = TimeSpan.FromMilliseconds(600);
+        // Far longer than any answer the fake pipeline can take: the point is that the answer does not
+        // wait for it. At 600 ms the margin disappeared on a loaded CI runner, where the answer itself
+        // took 623 ms and the test failed on its own stopwatch.
+        fake.Delay = TimeSpan.FromSeconds(3);
         var router = new Router();
         var clock = Stopwatch.StartNew();
         // This test is about losing the race, so it keeps the production grace rather than the harness's room.
         var events = await Run(router, Ask(), id, grace: AnswerPipeline.SpeakerGrace);
         clock.Stop();
 
-        Assert.True(clock.ElapsedMilliseconds < 450, $"the answer waited {clock.ElapsedMilliseconds} ms");
+        // Roomy enough for a slow runner, still far below the 3 s the identification needs.
+        Assert.True(clock.ElapsedMilliseconds < 1_500, $"the answer waited {clock.ElapsedMilliseconds} ms");
         var speaker = events.OfType<SpeakerIdentified>().Single().Result;
         Assert.False(speaker.Known);
         Assert.Equal("timeout", speaker.Error);
