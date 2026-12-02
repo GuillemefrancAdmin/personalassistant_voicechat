@@ -13,8 +13,12 @@ internal sealed class FakePageBrowser : IPageBrowser
     public Dictionary<string, PageRead> Pages { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<Uri> Opened { get; } = [];
     public TimeSpan Delay { get; init; }
+    /// <summary>Reads that answer instantly, before the slow ones: keeps a timeout test at a fixed page count
+    /// whatever speed the machine has.</summary>
+    public int FastReads { get; init; }
     public string? Unavailable { get; init; }
     public int Sessions { get; private set; }
+    private int Reads = 0;
     /// <summary>Live pictures each page sends while it loads, when the read asks for them.</summary>
     public int FramesPerPage { get; init; } = 2;
 
@@ -36,10 +40,15 @@ internal sealed class FakePageBrowser : IPageBrowser
     {
         public async Task<PageRead> ReadAsync(Uri url, PageReadOptions options, CancellationToken ct)
         {
-            lock (owner.Opened) owner.Opened.Add(url);
+            int read;
+            lock (owner.Opened)
+            {
+                owner.Opened.Add(url);
+                read = ++owner.Reads;
+            }
             if (options.OnFrame is { } onFrame)
                 for (var i = 0; i < owner.FramesPerPage; i++) onFrame(new PageFrame(url, [0xFF, 0xD8, (byte)i]));
-            if (owner.Delay > TimeSpan.Zero) await Task.Delay(owner.Delay, ct);
+            if (owner.Delay > TimeSpan.Zero && read > owner.FastReads) await Task.Delay(owner.Delay, ct);
             return owner.Pages.TryGetValue(url.ToString(), out var p) ? p : PageRead.Failed(url, "not found");
         }
 
@@ -131,11 +140,15 @@ public class BrowsePlannerTests
     [Fact]
     public async Task The_total_timeout_ends_browsing_with_what_was_read()
     {
-        var b = new FakePageBrowser { Delay = TimeSpan.FromMilliseconds(150) };
+        // Three pages answer instantly, the fourth is slower than the whole budget: the total timeout is what
+        // stops the chain, and the page count it leaves does not depend on how fast the machine is. Ten pages were
+        // allowed, so three read means the timeout - not the limit - ended the browsing.
+        var b = new FakePageBrowser { FastReads = 3, Delay = TimeSpan.FromSeconds(30) };
         for (var i = 0; i < 10; i++)
             b.Add(FakePageBrowser.Page($"https://a.ex/{i}", $"P{i}", "…", ("suite", $"https://a.ex/{i + 1}")));
-        var (r, _) = await Run(new BrowsePlanner(b, new ScriptedChooser(_ => new LinkChoice(1)), Limits(maxPages: 10, totalMs: 400)), [new Uri("https://a.ex/0")]);
-        Assert.InRange(r.Pages.Count, 1, 3);
+        var (r, _) = await Run(new BrowsePlanner(b, new ScriptedChooser(_ => new LinkChoice(1)),
+            Limits(maxPages: 10, totalMs: 400)), [new Uri("https://a.ex/0")]);
+        Assert.Equal(3, r.Pages.Count);
         Assert.Null(r.Error);
     }
 
