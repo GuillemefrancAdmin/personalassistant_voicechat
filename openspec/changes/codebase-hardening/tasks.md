@@ -12,8 +12,8 @@
 
 ## 3. Dependency updates
 
-- [ ] 3.1 Bump `org.k2fsa.sherpa.onnx` 2.0.2 → 2.0.3 (Core) and `Microsoft.Playwright` 1.65.1 → 1.65.2 (Browser). Verify: `dotnet list package --outdated` no longer lists them, and `dotnet build` + `dotnet test` pass.
-- [ ] 3.2 Bump the test packages: `Microsoft.NET.Test.Sdk` 17.14.1 → 18.12.0, `xunit.runner.visualstudio` 3.1.4 → 4.0.1, `coverlet.collector` 6.0.4 → 10.1.1, `Microsoft.Extensions.TimeProvider.Testing` 10.0.0 → 11.0.1. Verify: the test count stays 1,455 Core + 18 App; if the runner stops discovering tests, revert that line alone.
+- [x] 3.1 Bump `org.k2fsa.sherpa.onnx` 2.0.2 → 2.0.3 (Core) and `Microsoft.Playwright` 1.65.1 → 1.65.2 (Browser). Verify: `dotnet list package --outdated` no longer lists them, and `dotnet build` + `dotnet test` pass.
+- [x] 3.2 Bump the test packages: `Microsoft.NET.Test.Sdk` 17.14.1 → 18.12.0, `xunit.runner.visualstudio` 3.1.4 → 4.0.1, `coverlet.collector` 6.0.4 → 10.1.1, `Microsoft.Extensions.TimeProvider.Testing` 10.0.0 → 11.0.1. Verify: the test count stays 1,455 Core + 18 App; if the runner stops discovering tests, revert that line alone.
 
 ## 4. CI gate
 
@@ -25,6 +25,7 @@
 - [ ] 5.1 Replace `Thread.Sleep` in `Core\Speakers\SpeakerProfileStore.cs:120` and `App\Controls\Head3DView.cs:420` with `Task.Delay`, honouring cancellation. Verify: existing tests pass; the retry loop's cancellation is observed by a test.
 - [ ] 5.2 Route the six behaviour-bearing clock reads through the injected `TimeProvider`: `MainViewModel.Registration.cs:505,528`, `Core\Nudges\NudgeWriter.cs:84`, `Core\Speakers\SpeakerPrompts.cs:65`, `Core\Speakers\SpeakerProfileStore.cs:158`, `Core\Commands\CommandTraining.cs:76`. Leave the log stamps, backup-file names and message ids on the wall clock. Verify: a `FakeTimeProvider` test shows the welcome and greeting phrases follow the injected date, and `grep DateTime.Now` in those six sites is empty.
 - [ ] 5.3 Add one HTTP client factory and use it at `App.xaml.cs:55`, `App.xaml.cs:61` and `MainViewModel.Updates.cs:36`, keeping `AllowAutoRedirect = false` on the GitHub client. Verify: the existing redirect test still shows `Authorization` being dropped, and `new HttpClient(` appears only inside the factory.
+- [x] 5.4 Fix the `SpeakingChanged` ordering race in `SpeechQueue.Refresh`: it decided `_speaking` under `_lock` but raised the event outside it, so two concurrent `Refresh()` calls could emit `[false, true]` instead of `[true, false]`. Verify: `SpeechQueueTests.Stats_and_speaking_state`, which failed about once per 9 full-suite runs at `-v q` before, passes 20 runs in a row.
 
 ## 6. Split MainViewModel and test the App commands
 

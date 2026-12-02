@@ -354,13 +354,17 @@ public sealed partial class SpeechQueue
 
     private void Refresh()
     {
-        bool changed, speaking;
+        // The event is raised inside the lock on purpose: deciding _speaking and emitting the event must be one
+        // atomic step. Doing it outside let two concurrent Refresh() calls (the one at the end of Enqueue and the
+        // one at the end of PlayAfterAsync) decide in one order and emit in the other, so a subscriber could see
+        // "stopped" before "started" and leave IsSpeaking wrong. Subscribers must not call back into SpeechQueue
+        // synchronously; the app's handler defers its work with Post.
         lock (_lock)
         {
-            speaking = _scheduler.IsPlaying || _pending.Count > 0 || _outstanding > 0;
-            changed = speaking != _speaking;
+            var speaking = _scheduler.IsPlaying || _pending.Count > 0 || _outstanding > 0;
+            if (speaking == _speaking) return;
             _speaking = speaking;
+            SpeakingChanged?.Invoke(speaking);
         }
-        if (changed) SpeakingChanged?.Invoke(speaking);
     }
 }
