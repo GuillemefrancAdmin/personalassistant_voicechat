@@ -1,5 +1,7 @@
 # Proposal
 
+> Publishing and installer configuration were subsequently revised by `publish-safe-installer-updates`: releases do not carry the publisher's `.env`, and updates preserve the client's `.env`. The reconciled `app-updates` specs describe the current behavior.
+
 ## Why
 
 Every new version means building the installer, copying it to each PC and running it by hand. That already happened

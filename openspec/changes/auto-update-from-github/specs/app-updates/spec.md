@@ -8,7 +8,7 @@ and checked by each copy, and installed when the user asks, without copying inst
 ## ADDED Requirements
 
 ### Requirement: Publish a version
-`installer\publish-release.ps1` SHALL build the installer for the version in `Directory.Build.props` and create the GitHub Release `v<version>` with the installer and a `.sha256` file. It SHALL refuse, changing nothing, when that tag already exists, the working tree has uncommitted changes, or `main` is not pushed.
+`installer\publish-release.ps1` SHALL build the installer for the version in `Directory.Build.props` and create the GitHub Release `v<version>` with the installer and a `.sha256` file. It SHALL refuse to publish when the tag or release exists, the working tree has uncommitted changes, the current branch is not `main`, or `main` is not pushed.
 
 #### Scenario: New version published
 - **WHEN** the version is 0.1.46, the work is committed and pushed, and no `v0.1.46` release exists
@@ -17,6 +17,10 @@ and checked by each copy, and installed when the user asks, without copying inst
 #### Scenario: Version already published
 - **WHEN** the script runs while `v0.1.46` already exists
 - **THEN** it stops with that reason, and nothing is built or uploaded
+
+#### Scenario: Unsafe or duplicate release
+- **WHEN** the working tree is dirty, the current branch is not `main`, HEAD differs from `origin/main`, or the version tag or release exists
+- **THEN** the command explains the problem and publishes nothing
 
 ### Requirement: Check for a new version
 When « Vérifier les mises à jour » is on and `GITHUB_UPDATE_TOKEN` is set, the app SHALL ask GitHub for the latest release of `GITHUB_UPDATE_REPO` 1 minute after startup and then every `UPDATE_CHECK_HOURS` hours (default 6; 0 = never on its own). A release is newer when its tag's version is greater than the running version. A failed check SHALL be logged and retried at the next interval, and SHALL never interrupt the user.
@@ -52,7 +56,7 @@ Once a verified installer is ready, the window SHALL show a banner « Version <x
 - **THEN** the banner goes away until the app starts again or a newer version is found
 
 ### Requirement: Install the update
-« Mettre à jour » SHALL wait until nothing is recorded, generated, spoken or replayed. It SHALL then save the preferences, start the installer silently and quit. The installer SHALL wait up to 30 s for the app to close, install, and start the new version, which says nothing at startup (as after « Redémarrer »). The `.env` replaced by the installer SHALL be kept as `.env.previous`, as with a manual install.
+« Mettre à jour » SHALL wait until nothing is recorded, generated, spoken or replayed. It SHALL then save the preferences, start the installer silently and quit. The installer SHALL wait up to 30 s for the app to close, install, and start the new version, which says nothing at startup (as after « Redémarrer »). The existing client `.env` SHALL remain unchanged.
 
 #### Scenario: Update while an answer is spoken
 - **WHEN** the user presses « Mettre à jour » while an answer is being spoken

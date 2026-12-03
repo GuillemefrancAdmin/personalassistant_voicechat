@@ -231,9 +231,23 @@ dotnet publish src\PersonalAssistant.VoiceChat.App -c Release -r win-x64 --self-
 
 Copy the contents of `src\PersonalAssistant.VoiceChat.App\bin\Release\net10.0-windows\win-x64\publish\` to any folder: the exe, plus `onnxruntime.dll` and `sherpa-onnx-c-api.dll`, which speaker recognition needs and which stay outside the single file. Put a `.env` next to them (and `models\speaker\` for speaker recognition). Without the DLLs or the model, the app still runs and answers, without names.
 
-**Installer**: `.\installer\build-installer.ps1` builds a self-contained Inno Setup installer in `publish\installer\`. It carries this repo's `.env` **with its keys** (`-StripKeys` empties them), so keep it on your own machines, and it bundles the downloaded models (Vosk commands, speaker recognition) so an install needs nothing extra -- the build stops if one was not downloaded (`-OptionalModels` builds anyway). See the script header for the options.
+**Installer**: `.\installer\build-installer.ps1` builds a self-contained Inno Setup installer in `publish\installer\`. It includes a credential-free starter configuration, never the publisher's `.env`. The old `-StripKeys`, `-ServerHost` and `-KeepServerHost` options no longer alter the configuration; set addresses and credentials on each client instead. The installer bundles the downloaded Vosk and speaker models; the build stops if either is missing (`-OptionalModels` builds without them).
 
-**Publishing a version (updates)**: `.\installer\publish-release.ps1` builds the installer for the `<Version>` in `Directory.Build.props` and creates the GitHub Release `v<version>` of this private repo with the installer and its `PersonalAssistantVoiceChat-Setup-<version>.exe.sha256`. It refuses, building nothing, when the tree has uncommitted changes, `main` is not pushed, or that release exists: bump the version, commit, push, then publish. It needs `gh` signed in, and passes the `build-installer.ps1` options through. Installed copies with « Vérifier les mises à jour » on find the release (1 minute after start, then every `UPDATE_CHECK_HOURS`, 6 by default), download it, check its SHA-256, and show « Version x.y.z prête — Mettre à jour ». They read the releases with `GITHUB_UPDATE_TOKEN` from `.env`: a fine-grained token for this repo only, **Contents: read-only**. Since the installer carries `.env`, every installer built after you add the token carries it; copies installed before need one manual install.
+**First client setup**: After a fresh install, edit the app's `.env` using the Start menu's **Edit settings** shortcut. Set `LITELLM_BASE_URL` to the server address reachable from that client, `LITELLM_API_KEY` to its key, and `GITHUB_UPDATE_TOKEN` to that client's own fine-grained GitHub token with access to this repository and **Contents: read-only**. Never share the token in a release or commit it. Restart the app after editing. Updates and reinstalls preserve the client's `.env` and saved settings. If an older installer replaced `.env`, inspect `.env.previous` locally and restore the needed settings before restarting; do not upload either file.
+
+**Publishing a version (updates)**:
+
+1. Change `<Version>` in `Directory.Build.props` to a new version.
+2. Commit the intended changes on `main` and push `main` to `origin` (never commit `.env`).
+3. With Inno Setup 6 installed and `gh` authenticated with repository write access, run:
+
+   ```powershell
+   .\installer\publish-release.ps1
+   ```
+
+The command builds the installer and publishes the private GitHub Release `v<version>` with `PersonalAssistantVoiceChat-Setup-<version>.exe` and its `.sha256` file. It refuses a dirty tree, an unpushed `main`, or an existing tag or release. If publication fails partway, inspect the tag and release on GitHub and resolve the partial publication before retrying; do not overwrite an existing version.
+
+Installed clients with a valid token and « Vérifier les mises à jour » enabled check after one minute and then every `UPDATE_CHECK_HOURS` hours (six by default), download and verify the checksum, and offer « Version x.y.z prête — Mettre à jour ». Installation requires the user's approval. Without a token, Réglages explains why checking is unavailable; a refused token is reported by **Vérifier maintenant**. Give each client its own revocable token and restart after changing it. A client without a working updater or token needs an authenticated manual download and install once before it can receive updates this way.
 
 **Logs**: `%LOCALAPPDATA%\PersonalAssistantVoiceChat\app.log` (startup, warm-up, model and Voice Studio errors).
 

@@ -6,10 +6,8 @@
 ; Per-user install (no administrator rights) in %LOCALAPPDATA%\Programs\PersonalAssistantVoiceChat.
 ; One question only, when a copy is already installed: upgrade to this version (or reinstall / go back to it)?
 ; A silent install (/SILENT, /VERYSILENT) does not ask. /UPDATE (what the app's « Mettre à jour » passes, with /VERYSILENT):
-; wait up to 30 s for the app to quit, and start the new version once installed. Otherwise nothing is asked: the developer's settings (env.template = their .env, keys included,
-; server host set to their Tailscale address by the build script) are installed as .env,
-; so the app works at once. Reinstalling replaces .env with those settings and keeps the
-; previous one as .env.previous.
+; wait up to 30 s for the app to quit, and start the new version once installed.
+; A fresh install receives a credential-free .env; an existing one is never replaced.
 
 #ifndef AppVersion
   #define AppVersion "0.1.0"
@@ -69,7 +67,7 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "{#SourceDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\.env.example"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\env.template"; DestDir: "{app}"; DestName: ".env.example"; Flags: ignoreversion
 ; « Lire les pages web »: Playwright's driver (node), run from disk next to the exe; it drives the installed Edge.
 Source: "{#SourceDir}\.playwright\*"; DestDir: "{app}\.playwright"; Flags: ignoreversion recursesubdirs
 ; « Commandes vocales »: Vosk's native library and its runtime, kept next to the exe (not packed in the single file).
@@ -80,8 +78,8 @@ Source: "{#SourceDir}\models\commands\*"; DestDir: "{app}\models\commands"; Flag
 Source: "{#SourceDir}\models\speaker\*"; DestDir: "{app}\models\speaker"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist
 ; The built-in 3D head of the talking face.
 Source: "{#SourceDir}\assets\face\*"; DestDir: "{app}\assets\face"; Flags: ignoreversion recursesubdirs
-; The developer's settings, keys included: installed as .env, replacing any previous one.
-Source: "{#SourceDir}\env.template"; DestDir: "{app}"; DestName: ".env"; Flags: ignoreversion
+; Keep any client-specific configuration on updates and reinstalls.
+Source: "{#SourceDir}\env.template"; DestDir: "{app}"; DestName: ".env"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
@@ -153,20 +151,4 @@ begin
   else
     Question := Format('Une version plus récente de {#AppName} est installée (%s).'#13#10#13#10'La remplacer par la version %s, plus ancienne ?', [Installed, '{#AppVersion}']);
   Result := MsgBox(Question, mbConfirmation, MB_YESNO) = IDYES;
-end;
-
-// Keep the previous settings (they may have been edited by hand) before .env is replaced.
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  Env: String;
-begin
-  if CurStep = ssInstall then
-  begin
-    Env := ExpandConstant('{app}\.env');
-    if FileExists(Env) then
-    begin
-      DeleteFile(Env + '.previous');
-      RenameFile(Env, Env + '.previous');
-    end;
-  end;
 end;

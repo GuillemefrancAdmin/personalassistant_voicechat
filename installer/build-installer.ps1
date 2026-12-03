@@ -2,20 +2,13 @@
 #   publish\installer\PersonalAssistantVoiceChat-Setup-<version>.exe
 #
 # The app is published self-contained (the .NET runtime is bundled), so the target PC
-# needs nothing installed first. The installer carries this repository's .env (or
-# .env.example when there is none) AS IS, keys included, and installs it without asking
-# anything: the installed app works at once with the same settings as this PC.
-# The keys are therefore inside the installer: keep it on your own machines.
-# -StripKeys empties every *_API_KEY instead.
-#
-# The server addresses (LITELLM_BASE_URL, VOICE_STUDIO_VOICES_URL, WHISPER_URL) get this PC's Tailscale IPv4
-# as their host, so an install on another PC of the tailnet reaches the servers even when
-# the name used here (for example localaitools, from this PC's hosts file) doesn't exist
-# there. -ServerHost picks another host; -KeepServerHost keeps the addresses unchanged.
+# needs nothing installed first. Only the credential-free installer\env.template is
+# packaged; configure server addresses and credentials locally on each client.
+# -ServerHost, -KeepServerHost and -StripKeys are retained for compatibility but
+# do not change the template or read the publisher's .env.
 #
 #   .\installer\build-installer.ps1
 #   .\installer\build-installer.ps1 -Version 0.2.0   # default: <Version> in Directory.Build.props
-#   .\installer\build-installer.ps1 -ServerHost guillemeai
 #   ... -OptionalModels                    # build even when those models were not downloaded
 param(
     [string]$Version = '',
@@ -61,42 +54,35 @@ if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 Write-Host '== models' -ForegroundColor Cyan
 # Both are git-ignored downloads; copy them in so an install needs nothing extra.
 $models = @(
-    @{ Dir = 'models\commands'; Mark = 'vosk-model-small-fr-0.22\am'; Get = 'deploy\command-model\download.ps1';
-       Note = '« Commandes vocales » will use the transcript only' },
-    @{ Dir = 'models\speaker'; Mark = 'wespeaker_en_voxceleb_resnet34_LM.onnx'; Get = 'deploy\speaker-model\download.ps1';
-       Note = '« Reconnaître les voix » will not work (modèle introuvable)' }
+    @{ Dir = 'models\commands\vosk-model-small-fr-0.22'; Get = 'deploy\command-model\download.ps1';
+       Note = '« Commandes vocales » will use the transcript only';
+       Files = @('am\final.mdl', 'conf\mfcc.conf', 'conf\model.conf', 'graph\disambig_tid.int', 'graph\Gr.fst',
+           'graph\HCLr.fst', 'graph\phones\word_boundary.int', 'ivector\final.dubm', 'ivector\final.ie',
+           'ivector\final.mat', 'ivector\global_cmvn.stats', 'ivector\online_cmvn.conf', 'ivector\splice.conf') },
+    @{ Dir = 'models\speaker'; Get = 'deploy\speaker-model\download.ps1';
+       Note = '« Reconnaître les voix » will not work (modèle introuvable)';
+       Files = @('wespeaker_en_voxceleb_resnet34_LM.onnx') }
 )
 foreach ($m in $models) {
     $src = Join-Path $root $m.Dir
-    if (-not (Test-Path (Join-Path $src $m.Mark))) {
-        if ($OptionalModels) { Write-Host "  $($m.Dir) not downloaded: $($m.Note)" -ForegroundColor Yellow; continue }
-        throw "$($m.Dir) is missing (looked for $($m.Mark)): run $($m.Get) first, or pass -OptionalModels to build without it."
+    $missing = @($m.Files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $src $_) -PathType Leaf) })
+    if ($missing) {
+        if ($OptionalModels) { Write-Host "  $($m.Dir) incomplete: $($m.Note)" -ForegroundColor Yellow; continue }
+        throw "$($m.Dir) is incomplete (missing $($missing -join ', ')): run $($m.Get) first, or pass -OptionalModels to build without it."
     }
-    Copy-Item $src (Join-Path $appOut $m.Dir) -Recurse -Force
+    foreach ($file in $m.Files) {
+        $destination = Join-Path (Join-Path $appOut $m.Dir) $file
+        New-Item -ItemType Directory -Force -Path (Split-Path $destination -Parent) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $src $file) -Destination $destination
+    }
     Write-Host "  $($m.Dir) copied"
 }
 
-Write-Host "== settings ($(if ($StripKeys) { 'keys removed' } else { 'keys included' }))" -ForegroundColor Cyan
-$source = Join-Path $root '.env'
-if (-not (Test-Path $source)) { $source = Join-Path $root '.env.example' }
-if (-not $KeepServerHost -and -not $ServerHost) {
-    $tailscale = (Get-Command tailscale -ErrorAction SilentlyContinue).Source
-    if (-not $tailscale -and (Test-Path 'C:\Program Files\Tailscale\tailscale.exe')) { $tailscale = 'C:\Program Files\Tailscale\tailscale.exe' }
-    if ($tailscale) { $ServerHost = (& $tailscale ip -4 2>$null | Select-Object -First 1) }
-    if (-not $ServerHost) { Write-Host '  no Tailscale address found: server addresses kept as they are' -ForegroundColor Yellow }
+Write-Host '== settings (credential-free template)' -ForegroundColor Cyan
+if ($ServerHost -or $KeepServerHost -or $StripKeys) {
+    Write-Warning 'ServerHost, KeepServerHost and StripKeys no longer change installer settings. Configure each client locally.'
 }
-$lines = Get-Content $source -Encoding UTF8 | ForEach-Object {
-    if ($StripKeys -and $_ -match '^\s*([A-Z0-9_]*_API_KEY)\s*=') { "$($Matches[1])=" }
-    elseif (-not $KeepServerHost -and $ServerHost -and $_ -match '^\s*(LITELLM_BASE_URL|VOICE_STUDIO_VOICES_URL|WHISPER_URL)\s*=\s*(https?://)([^:/]+)(.*)$') {
-        "$($Matches[1])=$($Matches[2])$ServerHost$($Matches[4])"
-    }
-    else { $_ }
-}
-$lines | Where-Object { $_ -match '^(LITELLM_BASE_URL|VOICE_STUDIO_VOICES_URL|WHISPER_URL)=' } | ForEach-Object { Write-Host "  $_" }
-$template = Join-Path $appOut 'env.template'
-# UTF-8 with BOM: Inno Setup reads it as UTF-8, and the app's .env reader accepts the BOM.
-[IO.File]::WriteAllLines($template, [string[]]$lines, (New-Object Text.UTF8Encoding $true))
-Write-Host "  from $source"
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'env.template') -Destination (Join-Path $appOut 'env.template') -Force
 
 Write-Host '== installer' -ForegroundColor Cyan
 $ErrorActionPreference = 'Continue'

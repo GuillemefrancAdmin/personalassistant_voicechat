@@ -1,5 +1,7 @@
 # Design
 
+> Historical design: `publish-safe-installer-updates` supersedes the decisions below about embedding the publisher's `.env` and replacing client settings. Its design and the reconciled `app-updates` specs describe the current behavior.
+
 ## Context
 
 See proposal.md for the motivation. What exists today:
