@@ -528,6 +528,27 @@
                                 <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE7C3;" /><TextBlock Text="Journal" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="ToolsUpdateButton" Style="{StaticResource NavItem}" Padding="10,6" Command="{Binding CheckUpdatesCommand}"
+                                AutomationProperties.Name="Vérifier les mises à jour"
+                                ToolTip="Cherche une nouvelle version, la télécharge et la vérifie sans l'installer">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE72C;" />
+                                <TextBlock Text="Vérifier les mises à jour" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Button>
+                        <TextBlock x:Name="ToolsUpdateStatus" FontSize="11" Foreground="#99EDE9E4" TextWrapping="Wrap" Margin="10,0,6,4"
+                                   AutomationProperties.LiveSetting="Polite">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="{Binding UpdateSummary}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CheckingUpdates}" Value="True">
+                                            <Setter Property="Text" Value="Vérification en cours…" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <Button Style="{StaticResource NavItem}" Padding="10,6" Command="{Binding RestartFreshCommand}"
                                 AutomationProperties.Name="Redémarrer l'application"
                                 ToolTip="Ferme et relance l'application, comme si tu l'ouvrais : elle repart sur « Invité », dit sa phrase d'accueil, et ta première question à voix haute te fait reconnaître.">

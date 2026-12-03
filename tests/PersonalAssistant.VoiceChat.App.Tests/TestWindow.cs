@@ -70,6 +70,7 @@ internal sealed class TestWindow : IDisposable
         public int Checks = 0;
         public int Downloads = 0;
         public string? DownloadedTo;
+        public TaskCompletionSource<ReleaseCheck>? PendingCheck;
 
         public void Publish(string tag)
         {
@@ -82,7 +83,7 @@ internal sealed class TestWindow : IDisposable
         public Task<ReleaseCheck> GetLatestAsync(CancellationToken ct)
         {
             Checks++;
-            return Task.FromResult(latest);
+            return PendingCheck?.Task ?? Task.FromResult(latest);
         }
 
         public async Task<DownloadOutcome> DownloadAsync(ReleaseAsset asset, string path, CancellationToken ct)

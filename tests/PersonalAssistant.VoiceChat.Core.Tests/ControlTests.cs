@@ -66,10 +66,16 @@ internal sealed class FakeController : IAssistantController
 
     /// <summary>The version check_updates finds (null: up to date).</summary>
     public string? PublishedUpdate;
+    public bool UpdatesConfigured = true;
 
     public Task<UpdateCheckInfo> CheckUpdatesAsync(CancellationToken ct)
     {
         Calls.Add("check-updates");
+        if (!UpdatesConfigured)
+        {
+            State = State with { UpdateStatus = "GITHUB_UPDATE_TOKEN manque dans .env" };
+            return Task.FromResult(new UpdateCheckInfo("not_configured", State.UpdateStatus, null, State));
+        }
         State = State with { UpdateReady = PublishedUpdate, UpdateStatus = PublishedUpdate is { } v ? $"Version {v} prête" : "À jour", UpdateLastCheck = DateTimeOffset.UnixEpoch };
         return Task.FromResult(new UpdateCheckInfo(PublishedUpdate is null ? "up_to_date" : "ready", State.UpdateStatus!, PublishedUpdate, State));
     }
@@ -1264,6 +1270,20 @@ public sealed class ControlServerTests : IAsyncLifetime
         var state = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
         Assert.Equal("0.1.46", state.GetProperty("updateReady").GetString());
         Assert.Equal("Version 0.1.46 prête", state.GetProperty("updateStatus").GetString());
+    }
+
+    [Fact]
+    public async Task Check_updates_reports_missing_configuration()
+    {
+        await using var client = await Connect();
+        _app.UpdatesConfigured = false;
+
+        var result = Json(await client.CallToolAsync("check_updates", new Dictionary<string, object?>()));
+        var state = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+
+        Assert.Equal("not_configured", result.GetProperty("outcome").GetString());
+        Assert.Contains("GITHUB_UPDATE_TOKEN", result.GetProperty("status").GetString());
+        Assert.Equal(result.GetProperty("status").GetString(), state.GetProperty("updateStatus").GetString());
     }
 
     [Fact]

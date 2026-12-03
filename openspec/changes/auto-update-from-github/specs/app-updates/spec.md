@@ -34,8 +34,8 @@ When « Vérifier les mises à jour » is on and `GITHUB_UPDATE_TOKEN` is set, t
 - **THEN** nothing is downloaded or shown
 
 #### Scenario: GitHub unreachable or token refused
-- **WHEN** the check fails (no network, 401, 404)
-- **THEN** the log names the reason, the window shows nothing, and the next check runs at the next interval
+- **WHEN** an automatic check fails (no network, 401, 404)
+- **THEN** the log names the reason, no interruption or update banner is shown for the failure, the status can be read in the window, and the next check runs at the next interval
 
 ### Requirement: Download and verify
 The app SHALL download the release's installer into its own `updates` folder and check its SHA-256 against the release's `.sha256` file, or against GitHub's asset digest when there is no such file. An installer that does not match SHALL be deleted and never run.
