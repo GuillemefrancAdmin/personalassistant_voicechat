@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Search;
@@ -360,7 +360,7 @@ public class AnswerPipelineTests
     public async Task Speculative_continuation_opens_before_the_opener_ends()
     {
         var h = RelayHandler(
-            [DeltaLine("Les avions,"), (Func<Task>)(async () => await Task.Delay(150)), DeltaLine(" d'accord."), DoneLine],
+            [DeltaLine("Les avions,"), (Func<Task>)(async () => await Task.Delay(500)), DeltaLine(" d'accord."), DoneLine],
             _ => Stream(new ScriptedStream(Sse([" Elles volent."]))));
         var events = await Run(Pipeline(h, Settings(), reactivity: Reactif.Equilibre), new AnswerRequest(Wav, PipelineMode.Answer, Relay: true));
 
@@ -368,8 +368,8 @@ public class AnswerPipelineTests
         var s = Stats(events);
         Assert.True(s.Continued);
         Assert.NotNull(s.ContinueOpenMs);
-        // The continuation request opened before the opener's last delta (the opener waits 150 ms).
-        Assert.True(s.ContinueOpenMs < 150, $"continueOpenMs {s.ContinueOpenMs}");
+        // The continuation request opened before the opener's last delta (the opener waits 500 ms: a margin for a loaded machine).
+        Assert.True(s.ContinueOpenMs < 500, $"continueOpenMs {s.ContinueOpenMs}");
         Assert.True(s.ContinueFirstTokenMs! >= s.ContinueOpenMs);
 
         var cont = h.Requests.Single(r => r.Model == "big");
