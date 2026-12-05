@@ -24,7 +24,7 @@
 
 - [x] 5.1 Run `dotnet build` and `dotnet test`. Verify: all pass.
 - [x] 5.2 After you add `GITHUB_UPDATE_TOKEN` to `.env`: bump the version, commit, push, run `publish-release.ps1`, and install that version on this PC. Then bump again and publish once more. Through the control MCP: `check_updates` finds it, `update_available` arrives, `get_state` reports `update_ready`, and `install_update` with `confirm: true` installs it and the new version answers `get_state` with its version.
-- [ ] 5.3 You check on the remote PC that, after the manual install of the first version with updates, the next published version appears as the banner and installs with « Mettre à jour ».
+- [x] 5.3 You check on the remote PC that, after the manual install of the first version with updates, the next published version appears as the banner and installs with « Mettre à jour ».
 
 ## Workflow follow-up
 
