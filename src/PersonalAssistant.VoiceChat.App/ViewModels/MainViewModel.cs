@@ -162,7 +162,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _notebookCatalog = _notebookClient is null ? null
             : new NotebookCatalog(_notebookClient.ListAsync, TimeSpan.FromSeconds(settings.NotebookListCacheS));
         if (_notebookCatalog is not null) _notebookCatalog.Changed += () => Post(UpdateNotebooks);
-        _notebookSignIn = notebookSignIn ?? (_notebookClient is { } signInClient ? new NotebookSignIn(signInClient.SaveAuthTokensAsync) : null);
+        _notebookSignIn = notebookSignIn ?? (_notebookClient is not null ? new NotebookSignIn(log: AppLog.Write) : null);
         _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser, whisper: whisper,
             notebookClient: _notebookClient, notebookCatalog: _notebookCatalog);
         InitNudges(llm);
@@ -2227,6 +2227,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_saveTimer.IsEnabled) SavePreferences();
         _answerCts?.Cancel();
+        CancelSignIn(); // stops nlm with its children: a quit leaves no sign-in running
         _liveCts?.Cancel();
         _replay.Dispose();
         _speech.Stop();

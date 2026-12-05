@@ -28,6 +28,8 @@ internal sealed class TestWindow : IDisposable
     public string? ChromePath = null;
     /// <summary>Answers the proxy's NotebookLM calls (<c>/mcp-rest/tools/call</c>) with this tool JSON, given the tool's
     /// name; null keeps the 503 every other request gets.</summary>
+    /// <summary>The proxy NotebookLM tools the window called, by name (while <see cref="NotebookTool"/> is set).</summary>
+    public readonly List<string> ToolsCalled = [];
     public volatile Func<string, string?>? NotebookTool; // what the fake Chrome finder answers; null means "no Chrome on this PC"
     public readonly MainViewModel View;
     public readonly string Root;
@@ -117,6 +119,7 @@ internal sealed class TestWindow : IDisposable
             if (owner.NotebookTool is { } tool && request.RequestUri?.AbsolutePath.EndsWith("/mcp-rest/tools/call") == true && request.Content is not null)
             {
                 var name = System.Text.Json.Nodes.JsonNode.Parse(request.Content.ReadAsStringAsync(ct).GetAwaiter().GetResult())?["name"]?.GetValue<string>() ?? "";
+                lock (owner.ToolsCalled) owner.ToolsCalled.Add(name);
                 if (tool(name) is { } json)
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                     {

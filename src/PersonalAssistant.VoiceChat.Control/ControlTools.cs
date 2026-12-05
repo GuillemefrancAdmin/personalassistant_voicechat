@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -436,11 +436,13 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public Task<UpdateCheckInfo> CheckUpdates(CancellationToken ct = default) => Run("check_updates", () => app.CheckUpdatesAsync(ct));
 
     [McpServerTool(Name = "google_sign_in")]
-    [Description("Sign in to Google again for the NotebookLM notebooks, as « Se connecter à Google » in the window's banner (shown when get_state's notebooks_auth is \"expired\"). Needs confirm=true. It runs `nlm login` on this PC, which opens Google's sign-in in Chrome for the user, waits up to 5 minutes, then gives the proxy's notebooklm server the new login (its save_auth_tokens tool, which must be allowed for the app's key) and reads the notebooks again. Returns outcome (\"restored\", \"tool_missing\" when nlm is not installed, \"cancelled\", \"timeout\", \"proxy_refused\" or \"failed\"), message (the French text the banner shows) and the state. A sign-in already running is joined. Events notebooks_sign_in_started and notebooks_sign_in_ended. No cookie value is ever returned.")]
+    [Description("Sign in to Google again for the NotebookLM notebooks, as « Se connecter à Google » in the window's banner (shown when get_state's notebooks_auth is \"expired\"). Needs confirm=true. It runs `nlm login` on this PC, which opens Google's sign-in in Chrome for the user when needed, waits up to 5 minutes, checks the login with `nlm login --check`, then reads the notebooks again through the proxy, whose notebooklm server shares this PC's ~/.notebooklm-mcp-cli. Nothing is sent to the proxy. cancel=true stops a running sign-in, as « Annuler » (no confirm needed). Returns outcome (\"restored\", \"tool_missing\" when nlm is not installed, \"cancelled\", \"timeout\", \"invalid\" when the login on this PC failed its check, \"not_shared\" when the login here is valid but the proxy still says it expired, \"failed\", or \"none_running\" for a cancel with nothing to stop), message (the French text the banner shows) and the state. A sign-in already running is joined. Events notebooks_sign_in_started and notebooks_sign_in_ended. No cookie value is ever returned.")]
     public async Task<GoogleSignInResult> GoogleSignIn(
         [Description("Must be true: a browser window opens on the user's desktop for the Google sign-in.")] bool confirm = false,
+        [Description("True: stop the running sign-in instead (« Annuler »); confirm is not needed.")] bool cancel = false,
         CancellationToken ct = default)
     {
+        if (cancel) return await Run("google_sign_in", () => app.CancelGoogleSignInAsync(ct));
         if (!confirm) throw new McpException("The Google sign-in opens a browser window on the user's desktop: call again with confirm=true.");
         return await Run("google_sign_in", () => app.GoogleSignInAsync(ct));
     }

@@ -1136,7 +1136,10 @@
                             <WrapPanel Margin="0,12,0,0">
                                 <Button x:Name="SignInButton" Content="Se connecter à Google" Command="{Binding SignInToGoogleCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
                                         IsEnabled="{Binding SigningIn, Converter={x:Static vm:InvertBool.Instance}}"
-                                        ToolTip="Ouvre la connexion Google dans Chrome ; une fois connecté, l'application transmet la connexion au proxy et relit tes carnets" />
+                                        ToolTip="Ouvre la connexion Google dans Chrome si besoin ; une fois connecté, l'application vérifie la connexion et relit tes carnets" />
+                                <Button Content="Annuler" Command="{Binding CancelGoogleSignInCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        Visibility="{Binding SigningIn, Converter={StaticResource Visible}}"
+                                        ToolTip="Arrête la connexion Google en cours" />
                                 <Button Content="Plus tard" Command="{Binding DismissSignInCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
                                         ToolTip="Ne plus afficher jusqu'au prochain démarrage" />
                             </WrapPanel>

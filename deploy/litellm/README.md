@@ -110,18 +110,35 @@ titles. The server name and tool names are `NOTEBOOK_SERVER`, `NOTEBOOK_LIST_TOO
 ### Google sign-in from the app
 
 The `notebooklm` server works with a Google login (cookies) that expires. Then every tool answers « Authentication
-expired. Run 'nlm login'… », and the app shows « Connexion Google requise pour tes carnets ». Its **Se connecter à
-Google** (or the control tool `google_sign_in`) runs `nlm login` on the user's PC and pushes the cookies it got:
+expired. Run 'nlm login'… », and the app shows « Connexion Google requise pour tes carnets ». The server reads this PC's
+`~/.notebooklm-mcp-cli` (mounted as `/data`, see `docker-compose.yml`) on every call, so `nlm login` on this PC renews
+its login without a restart. The app's **Se connecter à Google** (or the control tool `google_sign_in`) does exactly
+that: `nlm login`, `nlm login --check`, then `notebook_list` again. Its endings: `restored`, `tool_missing` (no `nlm`:
+`uv tool install notebooklm-mcp-cli`), `cancelled`, `timeout`, `invalid` (the check failed), `not_shared` (the login
+here is valid but the server still says it expired: it doesn't use this PC's folder, so run `nlm login` where it runs)
+and `failed`.
 
-```
-POST {proxy}/mcp-rest/tools/call
-{"server_id": "notebooklm", "name": "save_auth_tokens", "arguments": {"cookies": "SID=…; HSID=…; …"}}
-```
+**Never push cookies with `save_auth_tokens`.** That server tool keeps only the "essential" cookies (SID, HSID, …), and
+Google no longer accepts that set: on 2026-12-05 each push replaced the full login (30 to 57 cookies) and cut
+NotebookLM off, for the proxy and for `nlm` on this PC alike. `nlm login` repaired it. The tool is left out of the
+server's `allowed_tools`, and `notebooklm_tools_callback.py` refuses it anyway to keys without
+`metadata.notebooklm_auth` (no key has it).
 
-The proxy must allow `save_auth_tokens` for the app's key, next to `notebook_list`, `notebook_ask` and `notebook_get`.
-Until it does, LiteLLM answers 403 « Tool save_auth_tokens is not allowed for server notebooklm » and the app ends the
-sign-in with `proxy_refused` (« … l'outil save_auth_tokens du serveur notebooklm doit être autorisé pour la clé de l'application »). The other endings are `restored`,
-`tool_missing` (no `nlm` on the PC: `uv tool install notebooklm-mcp-cli`), `cancelled`, `timeout` and `failed`.
+### The app key's settings
+
+Set with `/key/update` and the master key. Keep the key's other `metadata` (`mem0`) when you change it, because
+`metadata` is replaced as a whole.
+
+| Setting | Value | For |
+|---|---|---|
+| `metadata.notebooklm` | `true` | `notebooklm_tools_callback.py` gives the model the NotebookLM tools in chat, so « Crée un carnet… » creates one |
+| `object_permission.mcp_servers` | `["notebooklm"]` | Without it, LiteLLM refuses a chat request that carries the NotebookLM tool (403) |
+| `allowed_routes` | `["llm_api_routes", "/v1/audio/voices", "/audio/voices"]` | The voice list |
+
+`NOTEBOOKLM_TOOL_MODELS` (litellm service, `docker-compose.yml`) lists the models that get the chat tool:
+`relay-gemma-26b,reasoning-fast`, the answer models. The app makes several requests per question (the one-line search
+and notebook decisions and Gemma's opener use `gemma-audio`). With the tool on all of them, one « crée un carnet »
+created the notebook twice. Empty means every model.
 
 **Notebooks the model creates** while it answers. The proxy runs the model's NotebookLM tools itself, so the app
 never sees a `notebook_create` call. The proxy reports each notebook it created for the answer in one of two places:

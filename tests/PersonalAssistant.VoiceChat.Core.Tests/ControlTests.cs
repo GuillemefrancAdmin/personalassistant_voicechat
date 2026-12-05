@@ -104,12 +104,27 @@ internal sealed class FakeController : IAssistantController
         }
     }
 
+    private bool _signInCancelled;
+
     private async Task<GoogleSignInResult> SignInCore()
     {
+        _signInCancelled = false;
         State = State with { NotebooksAuth = "signing_in" };
         if (SignInGate is { } gate) await gate.Task;
-        State = State with { NotebooksAuth = SignInOutcomeNext == "restored" ? "ok" : "expired" };
-        return new GoogleSignInResult(SignInOutcomeNext, SignInOutcomeNext == "restored" ? "Connexion Google rétablie" : "refusé", State);
+        var outcome = _signInCancelled ? "cancelled" : SignInOutcomeNext;
+        State = State with { NotebooksAuth = outcome == "restored" ? "ok" : "expired" };
+        return new GoogleSignInResult(outcome, outcome == "restored" ? "Connexion Google rétablie" : "refusé", State);
+    }
+
+    public async Task<GoogleSignInResult> CancelGoogleSignInAsync(CancellationToken ct)
+    {
+        Task<GoogleSignInResult>? running;
+        lock (_signInLock) running = _signIn is { IsCompleted: false } r ? r : null;
+        Calls.Add("google-sign-in-cancel");
+        if (running is null) return new GoogleSignInResult("none_running", "Aucune connexion Google en cours.", State);
+        _signInCancelled = true;
+        SignInGate?.TrySetResult();
+        return await running;
     }
 
     public Task<ControlState> InstallUpdateAsync(CancellationToken ct)
@@ -1076,7 +1091,7 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.Equal("restored", b.GetProperty("outcome").GetString());
         Assert.Equal("ok", a.GetProperty("state").GetProperty("notebooksAuth").GetString());
 
-        foreach (var outcome in new[] { "tool_missing", "cancelled", "timeout", "proxy_refused", "failed" })
+        foreach (var outcome in new[] { "tool_missing", "cancelled", "timeout", "invalid", "not_shared", "failed" })
         {
             _app.SignInGate = null;
             _app.SignInOutcomeNext = outcome;
@@ -1084,6 +1099,23 @@ public sealed class ControlServerTests : IAsyncLifetime
             Assert.Equal(outcome, r.GetProperty("outcome").GetString());
             Assert.Equal("expired", r.GetProperty("state").GetProperty("notebooksAuth").GetString());
         }
+    }
+
+    [Fact]
+    public async Task Google_sign_in_cancel_stops_a_running_one_without_confirm_and_says_when_none_runs()
+    {
+        await using var client = await Connect();
+        var none = Json(await client.CallToolAsync("google_sign_in", new Dictionary<string, object?> { ["cancel"] = true }));
+        Assert.Equal("none_running", none.GetProperty("outcome").GetString());
+        Assert.DoesNotContain("google-sign-in", _app.Calls); // nothing opened
+
+        _app.SignInGate = new TaskCompletionSource();
+        var running = client.CallToolAsync("google_sign_in", new Dictionary<string, object?> { ["confirm"] = true }).AsTask();
+        await Task.Delay(200);
+        var cancel = Json(await client.CallToolAsync("google_sign_in", new Dictionary<string, object?> { ["cancel"] = true }));
+        Assert.Equal("cancelled", cancel.GetProperty("outcome").GetString());
+        Assert.Equal("cancelled", Json(await running).GetProperty("outcome").GetString());
+        Assert.Equal("expired", cancel.GetProperty("state").GetProperty("notebooksAuth").GetString());
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
@@ -177,6 +177,8 @@ public sealed class AnswerStats
     public bool Notebooks { get; set; }
     /// <summary>Time of Gemma's notebook decision.</summary>
     public double? NotebookDecisionMs { get; set; }
+    /// <summary>The question asked to create a notebook: no notebook decision, the usual answer.</summary>
+    public bool NotebookCreateRequest { get; set; }
     /// <summary>The notebook asked, and the standalone question sent to it.</summary>
     public string? Notebook { get; set; }
     public string? NotebookQuestion { get; set; }
@@ -543,7 +545,10 @@ public sealed class AnswerPipeline(
         // A short message is the reply naming a notebook (« Celui sur la gestion de projet. »); a longer one is a new question.
         var pendingNotebook = req.PendingNotebook is { } pn && pn.ExpiresAt >= Time.GetUtcNow() && IsShortReply(question) ? pn : null;
         var tNotebookDecide = Time.GetTimestamp();
-        var notebookDecisionTask = stats.Notebooks ? DecideNotebookAsync(question, history, notebookList, pendingNotebook, ct) : null;
+        // A request to create a notebook is not a question to one: the usual answer, where the proxy's tools create it.
+        var createsNotebook = stats.Notebooks && NotebookRequests.IsCreate(question);
+        if (createsNotebook) stats.NotebookCreateRequest = true;
+        var notebookDecisionTask = stats.Notebooks && !createsNotebook ? DecideNotebookAsync(question, history, notebookList, pendingNotebook, ct) : null;
         NotebookDecision? notebookDecision = null;
         async Task<NotebookDecision> AwaitNotebookDecisionAsync()
         {

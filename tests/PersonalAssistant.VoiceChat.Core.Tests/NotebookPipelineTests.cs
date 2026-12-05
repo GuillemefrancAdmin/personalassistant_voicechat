@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Time.Testing;
 using PersonalAssistant.VoiceChat.Core.Configuration;
@@ -282,6 +282,21 @@ public class NotebookPipelineTests
         Assert.Contains($"« {Notebook} »", Said(events));
         Assert.Single(events.OfType<NotebookNotFound>());
         Assert.Equal("not_found", events.OfType<Completed>().Single().Stats.NotebookError);
+    }
+
+    [Fact]
+    public async Task A_request_to_create_a_notebook_never_reaches_the_notebook_path()
+    {
+        // 2026-12-05: Gemma answered CARNET INCONNU for a creation; the proxy created it, the app said « introuvable ».
+        var rig = await Build(new Proxy { Decision = "CARNET INCONNU" });
+        var events = await Run(rig, Ask("Crée un nouveau carnet NotebookLM intitulé « Test connexion Google »."));
+        Assert.Empty(rig.Proxy.Decisions); // Gemma is not asked
+        Assert.Empty(rig.Proxy.Asks);
+        Assert.Empty(events.OfType<NotebookNotFound>());
+        Assert.Empty(events.OfType<NotebookAskedWhich>());
+        var stats = events.OfType<Completed>().Single().Stats;
+        Assert.True(stats.NotebookCreateRequest);
+        Assert.Null(stats.NotebookError);
     }
 
     [Fact]

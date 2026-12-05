@@ -1,46 +1,54 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using PersonalAssistant.VoiceChat.Core.Notebooks;
 
 namespace PersonalAssistant.VoiceChat.App.Tests;
 
-/// <summary>« Se connecter à Google »: each way it can end, with a fake <c>nlm</c>, fake cookies and a fake proxy.
-/// No process is started and nothing goes over the network.</summary>
+/// <summary>« Se connecter à Google »: each way it can end, with a fake <c>nlm</c> (and two real-process tests with stand-in
+/// scripts). Nothing goes over the network: the sign-in sends nothing to the proxy.</summary>
 public sealed class NotebookSignInTests
 {
-    private const string Cookies = """[{"name": "SID", "value": "secret-canary", "domain": ".google.com"}]""";
-
     private sealed class Fakes
     {
         public string? Tool = @"C:\tools\nlm.exe";
         public int? Exit = 0;
-        public string? CookiesJson = Cookies;
-        public SaveTokensResult Save = new(true, false, null);
+        public int? CheckExit = 0;
+        public string[] CheckOutput = ["✓ Authentication valid!"];
+        public readonly List<string> Logged = [];
         public readonly List<ProcessStartInfo> Started = [];
-        public readonly List<string> Sent = [];
         public TimeSpan? Limit;
 
         public NotebookSignIn Build() => new(
-            (header, _) => { Sent.Add(header); return Task.FromResult(Save); },
             () => Tool,
-            (start, limit, _) => { Started.Add(start); Limit = limit; return Task.FromResult(Exit); },
-            () => CookiesJson);
+            (start, limit, _) =>
+            {
+                Started.Add(start);
+                if (start.Arguments == "login") Limit = limit;
+                return Task.FromResult(start.Arguments == "login"
+                    ? new ProcessRun(Exit, ["Opening Chrome…"])
+                    : new ProcessRun(CheckExit, CheckOutput));
+            },
+            log: Logged.Add);
     }
 
     [Fact]
-    public async Task A_sign_in_runs_nlm_login_and_pushes_the_cookies()
+    public async Task A_sign_in_runs_nlm_login_then_checks_it()
     {
         var f = new Fakes();
         var outcome = await f.Build().SignInAsync(CancellationToken.None);
 
         Assert.Equal(SignInOutcome.Restored, outcome.Outcome);
-        var start = Assert.Single(f.Started);
+        Assert.Equal(["login", "login --check"], f.Started.Select(s => s.Arguments));
+        var start = f.Started[0];
         Assert.Equal(@"C:\tools\nlm.exe", start.FileName);
-        Assert.Equal("login", start.Arguments);
         Assert.True(start.CreateNoWindow);
+        Assert.True(start.RedirectStandardInput); // closed at once: nlm never waits for the keyboard
+        Assert.True(start.RedirectStandardOutput);
+        Assert.Equal("utf-8", start.Environment["PYTHONIOENCODING"]);
+        Assert.Contains("notebooks: nlm | Opening Chrome…", f.Logged);
+        Assert.Contains("notebooks: nlm login --check exited 0", f.Logged);
+
         Assert.Equal(NotebookSignIn.DefaultLimit, f.Limit);
-        Assert.Equal("SID=secret-canary", Assert.Single(f.Sent));
-        Assert.DoesNotContain("secret-canary", outcome.Message);
     }
 
     [Fact]
@@ -51,40 +59,76 @@ public sealed class NotebookSignInTests
         Assert.Equal(SignInOutcome.ToolMissing, outcome.Outcome);
         Assert.Contains(NotebookAuth.InstallCommand, outcome.Message);
         Assert.Empty(f.Started);
-        Assert.Empty(f.Sent);
     }
 
     [Fact]
-    public async Task A_closed_sign_in_is_cancelled_and_a_late_one_timed_out_and_neither_sends_anything()
+    public async Task A_closed_sign_in_is_cancelled_and_a_late_one_timed_out_and_neither_is_checked()
     {
         var cancelled = new Fakes { Exit = 1 };
         Assert.Equal(SignInOutcome.Cancelled, (await cancelled.Build().SignInAsync(CancellationToken.None)).Outcome);
-        Assert.Empty(cancelled.Sent);
+        Assert.DoesNotContain(cancelled.Started, st => st.Arguments == "login --check");
 
         var late = new Fakes { Exit = null }; // stopped at the time limit
         Assert.Equal(SignInOutcome.TimedOut, (await late.Build().SignInAsync(CancellationToken.None)).Outcome);
-        Assert.Empty(late.Sent);
+        Assert.DoesNotContain(late.Started, st => st.Arguments == "login --check");
     }
 
     [Fact]
-    public async Task A_proxy_that_does_not_allow_the_tool_is_named_and_other_failures_are_failed()
+    public async Task A_login_that_fails_its_check_is_invalid()
     {
-        var refused = new Fakes { Save = new(false, true, "HTTP 403: not allowed") };
-        var outcome = await refused.Build().SignInAsync(CancellationToken.None);
-        Assert.Equal(SignInOutcome.ProxyRefused, outcome.Outcome);
-        Assert.Contains("save_auth_tokens", outcome.Message);
+        var f = new Fakes { CheckExit = 2, CheckOutput = ["✗ Authentication failed: Authentication expired."] };
+        var outcome = await f.Build().SignInAsync(CancellationToken.None);
+        Assert.Equal(SignInOutcome.Invalid, outcome.Outcome);
+        Assert.Contains("Authentication expired", outcome.Message);
+    }
 
-        var noCookies = new Fakes { CookiesJson = null };
-        Assert.Equal(SignInOutcome.Failed, (await noCookies.Build().SignInAsync(CancellationToken.None)).Outcome);
-        Assert.Empty(noCookies.Sent);
+    [Fact]
+    public async Task A_cancelled_sign_in_is_cancelled()
+    {
+        using var cts = new CancellationTokenSource();
+        var signIn = new NotebookSignIn(findTool: () => "nlm",
+            run: async (_, _, ct) => { await Task.Delay(Timeout.Infinite, ct); return new ProcessRun(0, []); });
+        var running = signIn.SignInAsync(cts.Token);
+        cts.Cancel();
+        Assert.Equal(SignInOutcome.Cancelled, (await running).Outcome);
+    }
 
-        var broken = new Fakes { CookiesJson = "not json" };
-        Assert.Equal(SignInOutcome.Failed, (await broken.Build().SignInAsync(CancellationToken.None)).Outcome);
+    [Fact]
+    public async Task The_real_runner_never_waits_for_the_keyboard_and_stops_at_once_when_cancelled()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "pa-vc-signin-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            // A prompt: with stdin closed it reads end-of-file and the script goes on at once.
+            // The same script stands for « login » and « login --check ».
+            var prompt = Path.Combine(dir, "prompt.cmd");
+            File.WriteAllText(prompt, "@echo off" + Environment.NewLine + "set /p ANSWER=Press Enter" + Environment.NewLine
+                + "echo answered" + Environment.NewLine + "exit /b 0" + Environment.NewLine);
+            var logged = new List<string>();
+            var signIn = new NotebookSignIn(
+                findTool: () => prompt, limit: TimeSpan.FromSeconds(20), log: logged.Add);
+            var watch = Stopwatch.StartNew();
+            Assert.Equal(SignInOutcome.Restored, (await signIn.SignInAsync(CancellationToken.None)).Outcome);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
+            Assert.Contains(logged, l => l.Contains("answered"));
 
-        var rejected = new Fakes { Save = new(false, false, "invalid cookies") };
-        var failed = await rejected.Build().SignInAsync(CancellationToken.None);
-        Assert.Equal(SignInOutcome.Failed, failed.Outcome);
-        Assert.Contains("invalid cookies", failed.Message);
+            // Cancelled while it runs: stopped at once, children included.
+            var slow = Path.Combine(dir, "nlm.cmd");
+            File.WriteAllText(slow, "@ping -n 30 127.0.0.1 >nul" + Environment.NewLine);
+            using var cts = new CancellationTokenSource();
+            var stopped = new NotebookSignIn(findTool: () => slow);
+            watch.Restart();
+            var running = stopped.SignInAsync(cts.Token);
+            await Task.Delay(500);
+            cts.Cancel();
+            Assert.Equal(SignInOutcome.Cancelled, (await running).Outcome);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
     }
 
     [Fact]
@@ -97,8 +141,8 @@ public sealed class NotebookSignInTests
         File.WriteAllText(script, "@ping -n 30 127.0.0.1 >nul" + Environment.NewLine);
         try
         {
-            var signIn = new NotebookSignIn((_, _) => Task.FromResult(new SaveTokensResult(true, false, null)),
-                findTool: () => script, readCookies: () => null, limit: TimeSpan.FromMilliseconds(500));
+            var signIn = new NotebookSignIn(
+                findTool: () => script, limit: TimeSpan.FromMilliseconds(500));
             var watch = Stopwatch.StartNew();
             var outcome = await signIn.SignInAsync(CancellationToken.None);
             Assert.Equal(SignInOutcome.TimedOut, outcome.Outcome);

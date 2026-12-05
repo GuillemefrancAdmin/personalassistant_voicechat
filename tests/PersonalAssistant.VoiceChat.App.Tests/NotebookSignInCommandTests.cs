@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Windows.Threading;
 using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Core.Notebooks;
@@ -24,11 +24,19 @@ public sealed class NotebookSignInCommandTests
         }
     }
 
-    private static NotebookSignIn SignIn(SaveTokensResult save, TaskCompletionSource<int?>? gate = null, Action? onSaved = null, List<string>? runs = null) => new(
-        (_, _) => { onSaved?.Invoke(); return Task.FromResult(save); },
-        findTool: () => @"C:\tools\nlm.exe",
-        run: (start, _, _) => { runs?.Add(start.Arguments); return gate?.Task ?? Task.FromResult<int?>(0); },
-        readCookies: () => """[{"name": "SID", "value": "secret-canary", "domain": ".google.com"}]""");
+    /// <summary>A sign-in with a fake nlm: the login waits on <paramref name="gate"/> (the user signing in), the check answers
+    /// <paramref name="checkExit"/> and then runs <paramref name="onChecked"/> (the proxy sees the shared login).</summary>
+    private static NotebookSignIn SignIn(TaskCompletionSource<int?>? gate = null, Action? onChecked = null, List<string>? runs = null,
+        int checkExit = 0) => new(
+        findTool: () => "nlm",
+        run: async (start, _, ct) =>
+        {
+            runs?.Add(start.Arguments);
+            if (start.Arguments == "login")
+                return new ProcessRun(gate is not null ? await gate.Task.WaitAsync(ct) : 0, ["Opening Chrome…"]);
+            if (checkExit == 0) onChecked?.Invoke();
+            return new ProcessRun(checkExit, [checkExit == 0 ? "✓ Authentication valid!" : "✗ Authentication failed: expired"]);
+        });
 
     /// <summary>The window reads the list (as at startup) and waits for the catalog's answer to reach the view.</summary>
     private static async Task ListNow(TestWindow t, Func<bool> done, string what)
@@ -70,13 +78,40 @@ public sealed class NotebookSignInCommandTests
     });
 
     [Fact]
+    public Task Annuler_stops_a_running_sign_in_and_quitting_stops_it_too() => WpfHost.RunAsync(async () =>
+    {
+        var gate = new TaskCompletionSource<int?>(); // never set: the user never signs in
+        var checks = 0;
+        using (var t = new TestWindow(notebookSignIn: SignIn(gate, onChecked: () => checks++)))
+        {
+            t.NotebookTool = name => name == "notebook_list" ? Expired : null;
+            await ListNow(t, () => t.View.NotebooksAuth == MainViewModel.AuthExpired, "expired");
+            Assert.Equal(SignInOutcome.NoneRunning, (await t.View.CancelSignInAsync()).Outcome);
+
+            var running = t.View.SignInToGoogleAsync();
+            Assert.True(t.View.SigningIn); // « Annuler » shows
+            await t.View.CancelGoogleSignInCommand.ExecuteAsync(null);
+            var outcome = await running;
+            Assert.Equal(SignInOutcome.Cancelled, outcome.Outcome);
+            Assert.Equal(MainViewModel.AuthExpired, t.View.NotebooksAuth);
+            Assert.True(t.View.ShowSignInBanner); // « Se connecter à Google » offered again
+            Assert.Equal(0, checks);
+
+            var again = t.View.SignInToGoogleAsync();
+            t.View.Dispose(); // the app quits
+            Assert.Equal(SignInOutcome.Cancelled, (await again.WaitAsync(TimeSpan.FromSeconds(5))).Outcome);
+        }
+        Assert.Equal(0, checks);
+    });
+
+    [Fact]
     public Task Signing_in_restores_the_notebooks_and_a_second_click_joins() => WpfHost.RunAsync(async () =>
     {
         var gate = new TaskCompletionSource<int?>();
         var runs = new List<string>();
         TestWindow? window = null;
-        using var t = window = new TestWindow(notebookSignIn: SignIn(new(true, false, null), gate,
-            onSaved: () => window!.NotebookTool = name => name == "notebook_list" ? Listed : null, runs: runs));
+        using var t = window = new TestWindow(notebookSignIn: SignIn(gate,
+            onChecked: () => window!.NotebookTool = name => name == "notebook_list" ? Listed : null, runs: runs));
         t.NotebookTool = name => name == "notebook_list" ? Expired : null;
         var events = new List<(string Type, object? Data)>();
         t.View.Activity += (type, data) => events.Add((type, data));
@@ -91,7 +126,9 @@ public sealed class NotebookSignInCommandTests
         var outcome = await first;
 
         Assert.Equal(SignInOutcome.Restored, outcome.Outcome);
-        Assert.Single(runs); // one browser, not two
+        Assert.Single(runs, r => r == "login"); // one browser, not two
+        Assert.Contains("login --check", runs);
+        lock (t.ToolsCalled) Assert.DoesNotContain(t.ToolsCalled, n => n.Contains("save_auth")); // nothing pushed: the proxy shares the login
         Assert.Equal(MainViewModel.AuthOk, t.View.NotebooksAuth);
         Assert.False(t.View.ShowSignInBanner);
         Assert.True(t.View.NotebooksAvailable);
@@ -103,17 +140,30 @@ public sealed class NotebookSignInCommandTests
     });
 
     [Fact]
-    public Task A_refusing_proxy_keeps_the_banner_with_its_reason() => WpfHost.RunAsync(async () =>
+    public Task A_valid_login_the_proxy_does_not_see_is_not_shared_and_an_invalid_one_is_named() => WpfHost.RunAsync(async () =>
     {
-        using var t = new TestWindow(notebookSignIn: SignIn(new(false, true, "HTTP 403: not allowed")));
-        t.NotebookTool = name => name == "notebook_list" ? Expired : null;
-        await ListNow(t, () => t.View.NotebooksAuth == MainViewModel.AuthExpired, "expired");
+        // The check passes but the proxy still answers « expired »: it does not read this PC's login folder.
+        using (var t = new TestWindow(notebookSignIn: SignIn()))
+        {
+            t.NotebookTool = name => name == "notebook_list" ? Expired : null;
+            await ListNow(t, () => t.View.NotebooksAuth == MainViewModel.AuthExpired, "expired");
+            var outcome = await t.View.SignInToGoogleAsync();
+            Assert.Equal(SignInOutcome.NotShared, outcome.Outcome);
+            Assert.Equal(MainViewModel.AuthExpired, t.View.NotebooksAuth);
+            Assert.True(t.View.ShowSignInBanner);
+            Assert.Contains(".notebooklm-mcp-cli", t.View.SignInBannerText);
+        }
 
-        await t.View.SignInToGoogleCommand.ExecuteAsync(null);
-
-        Assert.Equal(MainViewModel.AuthExpired, t.View.NotebooksAuth);
-        Assert.True(t.View.ShowSignInBanner);
-        Assert.Contains("save_auth_tokens", t.View.SignInBannerText);
+        var listedAfter = false;
+        using (var t = new TestWindow(notebookSignIn: SignIn(onChecked: () => listedAfter = true, checkExit: 2)))
+        {
+            t.NotebookTool = name => name == "notebook_list" ? Expired : null;
+            await ListNow(t, () => t.View.NotebooksAuth == MainViewModel.AuthExpired, "expired");
+            var outcome = await t.View.SignInToGoogleAsync();
+            Assert.Equal(SignInOutcome.Invalid, outcome.Outcome);
+            Assert.Contains("pas valide", t.View.SignInBannerText);
+            Assert.False(listedAfter);
+        }
     });
 
     [Fact]

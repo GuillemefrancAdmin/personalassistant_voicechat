@@ -1,4 +1,4 @@
-using PersonalAssistant.VoiceChat.Core.Diagnostics;
+﻿using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Llm;
 
 namespace PersonalAssistant.VoiceChat.Control;
@@ -146,12 +146,16 @@ public interface IAssistantController
     /// when no verified installer is ready.</summary>
     Task<ControlState> InstallUpdateAsync(CancellationToken ct);
 
-    /// <summary>« Se connecter à Google »: runs the NotebookLM sign-in on this PC (Chrome opens on Google's sign-in), gives
-    /// the proxy the new login and reads the notebooks again. A sign-in already running is joined.</summary>
+    /// <summary>« Se connecter à Google »: runs the NotebookLM sign-in on this PC (Chrome opens on Google's sign-in when
+    /// needed), checks it and reads the notebooks again through the proxy, which shares this PC's login. A sign-in already running is joined.</summary>
     Task<GoogleSignInResult> GoogleSignInAsync(CancellationToken ct);
+
+    /// <summary>« Annuler »: stops the running sign-in and returns its outcome ("cancelled"), or "none_running".</summary>
+    Task<GoogleSignInResult> CancelGoogleSignInAsync(CancellationToken ct);
 }
 
-/// <summary>How a Google sign-in ended: "restored", "tool_missing", "cancelled", "timeout", "proxy_refused" or "failed",
+/// <summary>How a Google sign-in ended: "restored", "tool_missing", "cancelled", "timeout", "invalid", "not_shared" or
+/// "failed" ("none_running" for a cancel with nothing to stop),
 /// its French message, and the state after it. Never holds a cookie value.</summary>
 public sealed record GoogleSignInResult(string Outcome, string Message, ControlState State);
 

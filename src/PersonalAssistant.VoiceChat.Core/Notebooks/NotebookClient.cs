@@ -28,10 +28,6 @@ public sealed record NotebookListResult(IReadOnlyList<NotebookInfo>? Notebooks, 
     public bool AuthExpired => Notebooks is null && NotebookAuth.IsExpired(Error);
 }
 
-/// <summary>The outcome of <c>save_auth_tokens</c>: accepted, refused by the proxy (the tool is not allowed for the key),
-/// or failed with the error.</summary>
-public sealed record SaveTokensResult(bool Ok, bool Refused, string? Error);
-
 /// <summary>NotebookLM through the LiteLLM proxy's MCP REST route
 /// (<c>POST {proxy root}/mcp-rest/tools/call</c> with <c>server_id</c>, <c>name</c> and <c>arguments</c>).
 /// Never throws except on cancellation by the caller's token.</summary>
@@ -102,19 +98,6 @@ public sealed class NotebookClient(
         return array.OfType<JsonObject>()
             .Select(s => Str(s, "id") is { } id && Str(s, "title") is { } title ? new NotebookSource(id, title, Str(s, "url")) : null)
             .OfType<NotebookSource>().ToList();
-    }
-
-    /// <summary>Gives the proxy's NotebookLM server fresh cookies (<c>save_auth_tokens</c> with <c>cookies</c> only: the server
-    /// derives the rest). The cookie header is never logged or returned.</summary>
-    public async Task<SaveTokensResult> SaveAuthTokensAsync(string cookieHeader, CancellationToken ct)
-    {
-        var (tool, error) = await CallAsync(NotebookAuth.SaveTokensTool, new JsonObject { ["cookies"] = cookieHeader }, ListTimeout, ct).ConfigureAwait(false);
-        if (tool is null)
-            return new(false, error is not null && error.StartsWith("HTTP 403", StringComparison.Ordinal)
-                && error.Contains("not allowed", StringComparison.OrdinalIgnoreCase), error);
-        return Str(tool, "status") is { } status && status != "success"
-            ? new(false, false, Str(tool, "error") ?? status)
-            : new(true, false, null);
     }
 
     /// <summary>The cited source ids in citation order, without duplicates: <c>references</c> by citation number,

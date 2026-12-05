@@ -166,6 +166,7 @@ public static class DefaultPrompts
         "Say yes only when the user explicitly refers to their notebooks (carnet, carnets, notebook, NotebookLM, mes notes, " +
         "mes sources) or names one of the notebooks as theirs (« mon carnet sur… », « dans le carnet de… »). A question " +
         "that only shares a subject with a notebook, general knowledge, current events, a remark or chit-chat is NON. " +
+        "Asking to create, make or start a notebook is NON too: the answer creates it. " +
         "Reply with only one line:\n" +
         "NON when the message is not about the notebooks;\n" +
         "CARNET <number> : <the question, in French, rewritten so it stands alone without the conversation> when one " +
@@ -181,6 +182,7 @@ public static class DefaultPrompts
         "Regarde dans mes carnets. -> CARNET ?\n" +
         "C'est quoi la gestion des risques en projet ? -> NON\n" +
         "Comment volent les avions ? -> NON\n" +
+        "Crée un nouveau carnet sur les abeilles. -> NON\n" +
         "Que dit mon carnet de jardinage sur les tomates ? -> CARNET INCONNU";
 
     // The relay model says a notebook's answer out loud. {notebook} is the notebook's title.

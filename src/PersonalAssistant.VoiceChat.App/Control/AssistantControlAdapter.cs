@@ -1,4 +1,4 @@
-using System.Windows.Threading;
+﻿using System.Windows.Threading;
 using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Speakers;
@@ -458,6 +458,13 @@ public sealed class AssistantControlAdapter : IAssistantController
     public async Task<GoogleSignInResult> GoogleSignInAsync(CancellationToken ct)
     {
         var outcome = await _dispatcher.InvokeAsync(_vm.SignInToGoogleAsync).Task.Unwrap().ConfigureAwait(false);
+        return new GoogleSignInResult(outcome.Outcome, outcome.Message, await OnUi(State).ConfigureAwait(false));
+    }
+
+    /// <summary>« Annuler »: the window's own cancel.</summary>
+    public async Task<GoogleSignInResult> CancelGoogleSignInAsync(CancellationToken ct)
+    {
+        var outcome = await _dispatcher.InvokeAsync(_vm.CancelSignInAsync).Task.Unwrap().ConfigureAwait(false);
         return new GoogleSignInResult(outcome.Outcome, outcome.Message, await OnUi(State).ConfigureAwait(false));
     }
 
