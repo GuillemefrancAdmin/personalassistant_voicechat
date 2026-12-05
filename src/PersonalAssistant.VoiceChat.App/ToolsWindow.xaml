@@ -8,7 +8,8 @@
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="Outils" Icon="Resources/app.ico" Width="980" Height="680" MinWidth="640" MinHeight="420"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}">
+        Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}"
+        FontFamily="{StaticResource UiFont}" FontSize="{DynamicResource FontSizeCaption}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
 
@@ -28,7 +29,7 @@
         <Border Grid.Column="0" Background="{DynamicResource Raised66}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="10,16,8,12" KeyboardNavigation.DirectionalNavigation="Cycle">
-                    <TextBlock Text="Outils" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="6,0,0,12" />
+                    <TextBlock Text="Outils" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="6,0,0,12" />
                     <Button Style="{StaticResource NavItem}" Padding="10,6" Tag="{Binding ServerActive}" Command="{Binding ShowToolCommand}" CommandParameter="server"
                             AutomationProperties.Name="Serveur" ToolTip="Serveur : configuration active (.env) et aperçu en direct">
                         <StackPanel Orientation="Horizontal">
@@ -55,7 +56,7 @@
                             <TextBlock Text="Vérifier les mises à jour" TextWrapping="Wrap" VerticalAlignment="Center" />
                         </DockPanel>
                     </Button>
-                    <TextBlock x:Name="ToolsUpdateStatus" FontSize="11" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="10,0,6,4"
+                    <TextBlock x:Name="ToolsUpdateStatus" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="10,0,6,4"
                                AutomationProperties.LiveSetting="Polite">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -86,7 +87,7 @@
                     <DockPanel Visibility="{Binding ServerActive, Converter={StaticResource Visible}}">
                         <StackPanel DockPanel.Dock="Top" Margin="0,0,4,8">
                             <!-- Saved changes wait for a restart -->
-                            <Border Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
+                            <Border Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="12,10" Margin="0,0,0,8"
                                     Visibility="{Binding RestartNeeded, Converter={StaticResource Visible}}">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Command="{Binding RestartCommand}" Style="{StaticResource FlatButton}" Padding="12,5" Margin="8,0,0,0"
@@ -96,16 +97,16 @@
                                             <TextBlock Text="Redémarrer" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
-                                    <TextBlock Text="Réglages enregistrés : redémarre l'application pour les appliquer." FontFamily="{StaticResource Display}" FontSize="12.5"
+                                    <TextBlock Text="Réglages enregistrés : redémarre l'application pour les appliquer." FontSize="{DynamicResource FontSizeCaption}"
                                                Foreground="{DynamicResource WarnTextFF}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
                             <!-- Why « Enregistrer » was refused -->
-                            <Border Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger59}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
+                            <Border Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger59}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="12,10" Margin="0,0,0,8"
                                     Visibility="{Binding HasServerSettingsErrors, Converter={StaticResource Visible}}">
                                 <StackPanel>
-                                    <TextBlock Text="Rien n'a été enregistré :" FontFamily="{StaticResource Display}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource DangerTextFF}" />
-                                    <TextBlock Text="{Binding ServerSettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{DynamicResource DangerTextFF}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Rien n'a été enregistré :" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource DangerTextFF}" />
+                                    <TextBlock Text="{Binding ServerSettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextFF}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                             <DockPanel LastChildFill="False">
@@ -139,10 +140,10 @@
                                 <TextBlock Text="État" Style="{StaticResource SectionLabel}" Margin="6,16,0,6" />
                                 <Border Style="{StaticResource SettingsGroup}">
                                     <StackPanel>
-                                        <TextBlock FontFamily="{StaticResource Display}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap">
+                                        <TextBlock FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap">
                                             <Run Text="Contrôle IA : " /><Run Text="{Binding ControlStatus, Mode=OneWay}" />
                                         </TextBlock>
-                                        <TextBlock FontFamily="{StaticResource Mono}" FontSize="10" Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap" Margin="0,6,0,0">
+                                        <TextBlock FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap" Margin="0,6,0,0">
                                             <Run Text="Réglages personnalisés : " /><Run Text="{Binding ServerOverridesPath, Mode=OneWay}" />
                                         </TextBlock>
                                         <CheckBox Content="{Binding LiveLabel, Mode=OneWay}" IsChecked="{Binding LiveEnabled}" Style="{StaticResource SideCheck}" Margin="0,8,0,0" />
@@ -156,7 +157,7 @@
                     <DockPanel Visibility="{Binding DiagnosticsActive, Converter={StaticResource Visible}}">
                         <StackPanel DockPanel.Dock="Top" Margin="0,0,4,8">
                             <!-- Verdict: green, amber, red, blue while running, grey before the first run -->
-                            <Border CornerRadius="12" Padding="14,12" BorderThickness="1">
+                            <Border CornerRadius="{DynamicResource RadiusMedium}" Padding="14,12" BorderThickness="1">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="Background" Value="{DynamicResource Veil0F}" />
@@ -198,11 +199,11 @@
                                                    Foreground="{DynamicResource Bg0F0F13FF}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel>
-                                        <TextBlock Text="{Binding ChecksHeadline}" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold"
+                                        <TextBlock Text="{Binding ChecksHeadline}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource Text}" TextWrapping="Wrap" AutomationProperties.Name="Résultat des vérifications" />
-                                        <TextBlock Text="{Binding ChecksSubline}" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{DynamicResource InkBF}"
+                                        <TextBlock Text="{Binding ChecksSubline}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource InkBF}"
                                                    TextWrapping="Wrap" Margin="0,3,0,0" />
-                                        <TextBlock Text="{Binding ChecksAtLabel, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="9.5"
+                                        <TextBlock Text="{Binding ChecksAtLabel, Mode=OneWay}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}"
                                                    Foreground="{DynamicResource TextFaint}" Margin="0,6,0,0" />
                                     </StackPanel>
                                 </DockPanel>
@@ -218,18 +219,18 @@
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding ChecksSummary}">
-                                    <Border Background="{DynamicResource Ok26}" CornerRadius="10" Padding="8,2" Margin="0,0,6,0" ToolTip="Fonctionnent">
-                                        <TextBlock Foreground="{DynamicResource OkText4ADE80FF}" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
+                                    <Border Background="{DynamicResource Ok26}" CornerRadius="{DynamicResource RadiusMedium}" Padding="8,2" Margin="0,0,6,0" ToolTip="Fonctionnent">
+                                        <TextBlock Foreground="{DynamicResource OkText4ADE80FF}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold">
                                             <Run Text="✓ " /><Run Text="{Binding ChecksOkCount, Mode=OneWay}" />
                                         </TextBlock>
                                     </Border>
-                                    <Border Background="{DynamicResource Danger26}" CornerRadius="10" Padding="8,2" Margin="0,0,6,0" ToolTip="En échec">
-                                        <TextBlock Foreground="{DynamicResource DangerTextFF}" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
+                                    <Border Background="{DynamicResource Danger26}" CornerRadius="{DynamicResource RadiusMedium}" Padding="8,2" Margin="0,0,6,0" ToolTip="En échec">
+                                        <TextBlock Foreground="{DynamicResource DangerTextFF}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold">
                                             <Run Text="✕ " /><Run Text="{Binding ChecksFailedCount, Mode=OneWay}" />
                                         </TextBlock>
                                     </Border>
-                                    <Border Background="{DynamicResource Veil14}" CornerRadius="10" Padding="8,2" ToolTip="Non configurées (option désactivée ou vide dans .env)">
-                                        <TextBlock Foreground="{DynamicResource Ink99}" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
+                                    <Border Background="{DynamicResource Veil14}" CornerRadius="{DynamicResource RadiusMedium}" Padding="8,2" ToolTip="Non configurées (option désactivée ou vide dans .env)">
+                                        <TextBlock Foreground="{DynamicResource Ink99}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold">
                                             <Run Text="– " /><Run Text="{Binding ChecksSkippedCount, Mode=OneWay}" />
                                         </TextBlock>
                                     </Border>
@@ -249,7 +250,7 @@
                             <ItemsControl ItemsSource="{Binding Checks}" Margin="0,0,4,8">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border CornerRadius="10" Padding="10,7" Margin="0,0,0,4" BorderThickness="1" ToolTipService.ShowDuration="60000">
+                                        <Border CornerRadius="{DynamicResource RadiusMedium}" Padding="10,7" Margin="0,0,0,4" BorderThickness="1" ToolTipService.ShowDuration="60000">
                                             <Border.ToolTip>
                                                 <ToolTip MaxWidth="380">
                                                     <TextBlock Text="{Binding Help}" TextWrapping="Wrap" />
@@ -269,7 +270,7 @@
                                             </Border.Style>
                                             <DockPanel>
                                                 <!-- ✓ works, ✕ fails, – not configured -->
-                                                <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="11" VerticalAlignment="Top" Margin="0,0,10,0">
+                                                <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="{DynamicResource RadiusMedium}" VerticalAlignment="Top" Margin="0,0,10,0">
                                                     <Border.Style>
                                                         <Style TargetType="Border">
                                                             <Setter Property="Background" Value="{DynamicResource OkFF}" />
@@ -292,10 +293,10 @@
                                                         </TextBlock.Style>
                                                     </TextBlock>
                                                 </Border>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Duration, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="10"
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Duration, Mode=OneWay}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}"
                                                            Foreground="{DynamicResource TextFaint}" VerticalAlignment="Top" Margin="8,3,0,0" />
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding Label, Mode=OneWay}" FontFamily="{StaticResource Display}" FontSize="13" FontWeight="SemiBold"
+                                                    <TextBlock Text="{Binding Label, Mode=OneWay}" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold"
                                                                TextWrapping="Wrap">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
@@ -307,7 +308,7 @@
                                                         </TextBlock.Style>
                                                     </TextBlock>
                                                     <!-- « ok » repeats the green check: the status shows only for a failure or a check left out -->
-                                                    <TextBlock Text="{Binding Status, Mode=OneWay}" FontFamily="{StaticResource Display}" FontSize="11.5"
+                                                    <TextBlock Text="{Binding Status, Mode=OneWay}" FontSize="{DynamicResource FontSizeCaption}"
                                                                Foreground="{DynamicResource Ink8C}" TextWrapping="Wrap" Margin="0,1,0,0">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
@@ -320,7 +321,7 @@
                                                         </TextBlock.Style>
                                                     </TextBlock>
                                                     <!-- Why it failed, or the setting that leaves it out -->
-                                                    <TextBlock Text="{Binding Detail, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0">
+                                                    <TextBlock Text="{Binding Detail, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Margin="0,4,0,0">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
@@ -343,7 +344,7 @@
                     <!-- Journal: the app log, failures in red, ready to copy into another chat -->
                     <DockPanel Visibility="{Binding LogActive, Converter={StaticResource Visible}}">
                         <StackPanel DockPanel.Dock="Top" Margin="4,0,6,8">
-                            <TextBlock Text="{Binding LogPath, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="10"
+                            <TextBlock Text="{Binding LogPath, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}"
                                        Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <Button Content="Copier" Command="{Binding CopyLogCommand}" Style="{StaticResource FlatButton}"
@@ -352,13 +353,13 @@
                                         Margin="8,0,0,0" ToolTip="Relire les dernières lignes sans fermer la vue" />
                             </StackPanel>
                         </StackPanel>
-                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding LogHiddenLabel, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="9.5"
+                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding LogHiddenLabel, Mode=OneWay}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}"
                                    Foreground="{DynamicResource TextFaint}" Margin="4,6,6,0" />
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding LogLinesShown}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock FontFamily="{StaticResource Mono}" FontSize="11" TextWrapping="Wrap" Margin="4,0,6,2"
+                                        <TextBlock FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Margin="4,0,6,2"
                                                    Text="{Binding Text, Mode=OneWay}"><TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />

@@ -11,9 +11,9 @@
 
 ## 2. Type ramp, spacing and surfaces
 
-- [ ] 2.1 Define the type ramp styles and `TextScale` (from the Windows text size, refreshed on change) and spacing resources in `Styles.xaml`; verify at 150 % Windows text size that text grows and nothing clips in the main window (screenshot)
-- [ ] 2.2 Replace the 37 `FontFamily` overrides and the Serif/Mono uses with ramp styles (Mono only for version, stats, log, keys); status line, Arrêter and Relances in sentence case; verify by `grep FontFamily=` returning only style definitions and by a screenshot
-- [ ] 2.3 Unify cards, groups and banners on the surface tokens, corner radii and 4 px spacing; verify a screenshot of the main window, Outils and a history entry in both themes
+- [x] 2.1 Define the type ramp styles and `TextScale` (from the Windows text size, refreshed on change) and spacing resources in `Styles.xaml`; verify at 150 % Windows text size that text grows and nothing clips in the main window (screenshot)
+- [x] 2.2 Replace the 37 `FontFamily` overrides and the Serif/Mono uses with ramp styles (Mono only for version, stats, log, keys); status line, Arrêter and Relances in sentence case; verify by `grep FontFamily=` returning only style definitions and by a screenshot
+- [x] 2.3 Unify cards, groups and banners on the surface tokens, corner radii and 4 px spacing; verify a screenshot of the main window, Outils and a history entry in both themes
 
 ## 3. Strings in resources
 

@@ -43,7 +43,7 @@ public partial class MainViewModel
     }
 
     /// <summary>The centre toggle's text.</summary>
-    public string NudgeToggleLabel => NudgesEnabled ? "RELANCES ✓" : "RELANCES ✕";
+    public string NudgeToggleLabel => NudgesEnabled ? "Relances ✓" : "Relances ✕";
 
     /// <summary>Seconds until the next relance (0 when it waits for a free moment), or null when none is planned.</summary>
     public double? NextNudgeSeconds => _nudges?.NextDue() is { } due ? Math.Max(0, (due - _time.GetUtcNow()).TotalSeconds) : null;

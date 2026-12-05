@@ -438,7 +438,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
         .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? AppVersion;
 
-    public string VersionLabel => $"POWERED BY GEMMA 4 · V{AppVersion}";
+    public string VersionLabel => $"Propulsé par Gemma 4 · v{AppVersion}";
 
     public string VersionToolTip => $"Version {AppBuild}";
 

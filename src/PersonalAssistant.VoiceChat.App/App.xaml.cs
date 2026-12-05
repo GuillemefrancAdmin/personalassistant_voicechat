@@ -56,6 +56,7 @@ public partial class App : Application
         var llmHttp = HttpClients.Llm();
         var voiceHttp = HttpClients.Voice();
         _viewModel = new MainViewModel(settings, llmHttp, voiceHttp, UserPreferences.DefaultPath, settingsDir);
+        TypeScale.Apply(); // Windows' text size, before the first window
         // The theme is on screen before the first window: no flash of the other one.
         ThemeService.Apply(_viewModel.Theme);
         _viewModel.PropertyChanged += (_, args) =>

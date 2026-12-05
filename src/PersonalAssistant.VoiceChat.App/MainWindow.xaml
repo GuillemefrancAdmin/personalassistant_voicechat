@@ -8,7 +8,8 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="{Binding WindowTitle}" Icon="Resources/app.ico" Width="1440" Height="940" MinWidth="1000" MinHeight="600"
-        Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}">
+        Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}"
+        FontFamily="{StaticResource UiFont}" FontSize="{DynamicResource FontSizeCaption}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
         <CollectionViewSource x:Key="GroupedVoices" Source="{Binding Voices}">
@@ -35,8 +36,8 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <WrapPanel Margin="0,6,14,0">
-                            <TextBlock Text="{Binding Name, Converter={x:Static vm:UpperCase.Instance}}" Style="{StaticResource MonoLabel}"
-                                       FontSize="10.5" Foreground="{DynamicResource OrangeFaint}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource LabelText}"
+                                       FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource OrangeFaint}" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <ItemsControl ItemsSource="{Binding Chips}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -46,8 +47,8 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource ChipBorder}" BorderThickness="1"
-                                                CornerRadius="5" Padding="6,2" Margin="0,0,6,4" ToolTip="{Binding Help}" Cursor="Help">
-                                            <TextBlock FontFamily="{StaticResource Mono}" FontSize="10.5" Foreground="{DynamicResource Ink8C}">
+                                                CornerRadius="{DynamicResource RadiusSmall}" Padding="6,2" Margin="0,0,6,4" ToolTip="{Binding Help}" Cursor="Help">
+                                            <TextBlock FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink8C}">
                                                 <Run Text="{Binding Label, Mode=OneWay}" />
                                                 <Run Text="{Binding Value, Mode=OneWay}" Foreground="{DynamicResource InkE6}" />
                                             </TextBlock>
@@ -65,8 +66,8 @@
         <DataTemplate x:Key="SpeakerQuestionTemplate" DataType="{x:Type vm:QuestionBlock}">
             <Border BorderBrush="{DynamicResource Info80}" BorderThickness="2,0,0,0" Padding="12,2,0,2" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Text="{Binding Label, Converter={x:Static vm:UpperCase.Instance}}" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="{DynamicResource BlueSoft}" Margin="0,0,0,4" />
-                    <TextBlock Text="{Binding Text}" Style="{StaticResource Body}" FontSize="15" FontStyle="Italic" Foreground="{DynamicResource InkB3}" />
+                    <TextBlock Text="{Binding Label}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource BlueSoft}" Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding Text}" Style="{StaticResource Body}" FontSize="{DynamicResource FontSizeBodyLarge}" FontStyle="Italic" Foreground="{DynamicResource InkB3}" />
                 </StackPanel>
             </Border>
         </DataTemplate>
@@ -75,8 +76,8 @@
         <DataTemplate x:Key="QuestionTemplate">
             <Border BorderBrush="{DynamicResource Info80}" BorderThickness="2,0,0,0" Padding="12,2,0,2" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Text="TA QUESTION" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="{DynamicResource BlueSoft}" Margin="0,0,0,4" />
-                    <TextBlock Text="{Binding}" Style="{StaticResource Body}" FontSize="15" FontStyle="Italic" Foreground="{DynamicResource InkB3}" />
+                    <TextBlock Text="Ta question" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource BlueSoft}" Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding}" Style="{StaticResource Body}" FontSize="{DynamicResource FontSizeBodyLarge}" FontStyle="Italic" Foreground="{DynamicResource InkB3}" />
                 </StackPanel>
             </Border>
         </DataTemplate>
@@ -84,7 +85,7 @@
         <!-- Web search lines of an answer (shown, never spoken) -->
         <DataTemplate x:Key="SearchLinesTemplate" DataType="{x:Type vm:SearchLines}">
             <StackPanel Margin="0,0,0,12">
-                <TextBlock Style="{StaticResource MonoLabel}" FontSize="11" Foreground="{DynamicResource WarnTextE6}" TextWrapping="Wrap" Margin="0,0,0,2"
+                <TextBlock Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource WarnTextE6}" TextWrapping="Wrap" Margin="0,0,0,2"
                            Visibility="{Binding HasProposed, Converter={StaticResource Visible}}"
                            ToolTip="Gemma n'a pas cette information : réponds « oui » à voix haute pour lancer la recherche, « non » pour arrêter">
                     <Run Text="🔎 Recherche proposée : " /><Run Text="{Binding Proposed, Mode=OneWay}" /><Run Text=" — réponds « oui » ou « non »" />
@@ -92,7 +93,7 @@
                 <ItemsControl ItemsSource="{Binding Searches}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Style="{StaticResource MonoLabel}" FontSize="11" Foreground="{DynamicResource VioletTextD9}" TextWrapping="Wrap" Margin="0,0,0,2"
+                            <TextBlock Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource VioletTextD9}" TextWrapping="Wrap" Margin="0,0,0,2"
                                        ToolTip="Recherche web faite par le modèle avancé pour cette réponse">
                                 <Run Text="🔎 Recherche : " /><Run Text="{Binding Mode=OneWay}" />
                             </TextBlock>
@@ -102,7 +103,7 @@
                 <ItemsControl ItemsSource="{Binding PagesRead}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Style="{StaticResource MonoLabel}" FontSize="11" Foreground="{DynamicResource InfoD9}" TextWrapping="Wrap" Margin="0,0,0,2"
+                            <TextBlock Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource InfoD9}" TextWrapping="Wrap" Margin="0,0,0,2"
                                        ToolTip="{Binding Url}">
                                 <Run Text="🌐 Page lue : " /><Run Text="{Binding Title, Mode=OneWay}" /><Run Text=" — " /><Run Text="{Binding Site, Mode=OneWay}" />
                             </TextBlock>
@@ -113,14 +114,14 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Grid>
-                                <TextBlock Style="{StaticResource MonoLabel}" FontSize="11" Foreground="{DynamicResource OkTextD9}" TextWrapping="Wrap" Margin="0,0,0,2"
+                                <TextBlock Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource OkTextD9}" TextWrapping="Wrap" Margin="0,0,0,2"
                                            Visibility="{Binding CanOpen, Converter={StaticResource Visible}}"
                                            ToolTip="Ouvrir ce carnet NotebookLM dans Chrome">
                                     <Run Text="{Binding Label, Mode=OneWay}" /><Hyperlink Foreground="{DynamicResource OkTextFF}"
                                         Command="{Binding DataContext.OpenNotebookCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                         CommandParameter="{Binding}"><Run Text="{Binding Title, Mode=OneWay}" /></Hyperlink>
                                 </TextBlock>
-                                <TextBlock Style="{StaticResource MonoLabel}" FontSize="11" Foreground="{DynamicResource OkTextD9}" TextWrapping="Wrap" Margin="0,0,0,2"
+                                <TextBlock Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource OkTextD9}" TextWrapping="Wrap" Margin="0,0,0,2"
                                            Visibility="{Binding IsPlain, Converter={StaticResource Visible}}" ToolTip="{Binding Url}">
                                     <Run Text="{Binding Label, Mode=OneWay}" /><Run Text="{Binding Title, Mode=OneWay}" />
                                 </TextBlock>
@@ -165,10 +166,9 @@
                                                                     </LinearGradientBrush>
                                                                 </Ellipse.Fill>
                                                             </Ellipse>
-                                                            <Border x:Name="Square" Width="24" Height="24" CornerRadius="6" Background="{DynamicResource Red}" Visibility="Collapsed" />
+                                                            <Border x:Name="Square" Width="24" Height="24" CornerRadius="{DynamicResource RadiusSmall}" Background="{DynamicResource Red}" Visibility="Collapsed" />
                                                         </Grid>
-                                                        <TextBlock x:Name="Label" Text="{Binding RecordButtonLabel, Converter={x:Static vm:UpperCase.Instance}}"
-                                                                   FontFamily="{StaticResource Mono}" FontSize="10" Foreground="{DynamicResource InkBF}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                                        <TextBlock x:Name="Label" Text="{Binding RecordButtonLabel}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource InkBF}" HorizontalAlignment="Center" Margin="0,4,0,0" />
                                                     </StackPanel>
                                                 </Grid>
                     </Viewbox>
@@ -254,18 +254,18 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <TextBlock Text="{Binding Caption}" Style="{StaticResource MonoLabel}" FontSize="10" TextTrimming="CharacterEllipsis"
+                    <TextBlock Text="{Binding Caption}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="{Binding Url}" />
                 </DockPanel>
                 <Grid Background="{DynamicResource BgFF}" ClipToBounds="True">
                     <Image Source="{Binding Image}" Stretch="Uniform" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"
                            Visibility="{Binding HasImage, Converter={StaticResource Visible}}" />
-                    <TextBlock Text="{Binding Message}" Style="{StaticResource MonoLabel}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"
+                    <TextBlock Text="{Binding Message}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" TextAlignment="Center"
                                HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12"
                                Visibility="{Binding HasMessage, Converter={StaticResource Visible}}" />
-                    <TextBlock Text="Chargement…" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.5">
+                    <TextBlock Text="Chargement…" FontSize="{DynamicResource FontSizeCaption}" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.5">
                         <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource MonoLabel}">
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource LabelText}">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <MultiDataTrigger>
@@ -323,12 +323,12 @@
                         <TextBlock Style="{StaticResource NavIcon}" Margin="0" Text="&#xE89F;" />
                     </Button>
                     <StackPanel Margin="4,0,0,0">
-                        <TextBlock Text="Personal Assistant" FontFamily="{StaticResource Display}" FontSize="17" FontWeight="Black"
+                        <TextBlock Text="Personal Assistant" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="Black"
                                    Foreground="{StaticResource TitleGradient}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding VersionLabel}" Style="{StaticResource MonoLabel}" FontSize="9" Foreground="{DynamicResource Accent99}" Margin="0,3,0,0"
+                        <TextBlock Text="{Binding VersionLabel}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Accent99}" Margin="0,3,0,0"
                                    ToolTip="{Binding VersionToolTip, Mode=OneTime}" AutomationProperties.Name="Version" />
                         <!-- Whose settings are in force: the recognised voice, or « Invité » -->
-                        <Button Style="{StaticResource FlatButton}" HorizontalAlignment="Left" Padding="8,3" FontSize="11" Margin="0,8,0,0"
+                        <Button Style="{StaticResource FlatButton}" HorizontalAlignment="Left" Padding="8,3" FontSize="{DynamicResource FontSizeCaption}" Margin="0,8,0,0"
                                 Command="{Binding ToggleProfileMenuCommand}" AutomationProperties.Name="Profil actif"
                                 ToolTip="Qui parle : les réglages de cette personne sont utilisés (voix, réactivité, relais…). L'assistant change de profil tout seul quand il reconnaît une voix ; clique pour choisir sans parler.">
                             <StackPanel Orientation="Horizontal">
@@ -337,11 +337,11 @@
                             </StackPanel>
                         </Button>
                         <Border Visibility="{Binding ProfileMenuOpen, Converter={StaticResource Visible}}" Background="{DynamicResource Veil0A}" BorderBrush="{DynamicResource Hairline}"
-                                BorderThickness="1" CornerRadius="9" Padding="4" Margin="0,6,0,0">
+                                BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="4" Margin="0,6,0,0">
                             <StackPanel>
                                 <Button Style="{StaticResource NavItem}" Padding="8,5" Margin="0" Command="{Binding SetActiveProfileCommand}" CommandParameter=""
                                         AutomationProperties.Name="Invité" ToolTip="Sans profil : les réglages de l'ordinateur">
-                                    <TextBlock Text="Invité" FontSize="12" />
+                                    <TextBlock Text="Invité" FontSize="{DynamicResource FontSizeCaption}" />
                                 </Button>
                                 <ItemsControl ItemsSource="{Binding ProfileChoices}">
                                     <ItemsControl.ItemTemplate>
@@ -349,7 +349,7 @@
                                             <Button Style="{StaticResource NavItem}" Padding="8,5" Margin="0" AutomationProperties.Name="{Binding Name}"
                                                     Command="{Binding DataContext.SetActiveProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding Id}">
-                                                <TextBlock Text="{Binding Name}" FontSize="12" />
+                                                <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeCaption}" />
                                             </Button>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -364,11 +364,11 @@
                     <Border Height="1" Background="{DynamicResource Veil14}" Margin="4,0,4,8" />
                     <!-- Whose settings are in force (also at the top): the choices unfold above it -->
                     <Border Visibility="{Binding BottomProfileMenuOpen, Converter={StaticResource Visible}}" Background="{DynamicResource Veil0A}" BorderBrush="{DynamicResource Hairline}"
-                            BorderThickness="1" CornerRadius="9" Padding="4" Margin="0,0,0,6">
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="4" Margin="0,0,0,6">
                         <StackPanel>
                             <Button Style="{StaticResource NavItem}" Padding="8,5" Margin="0" Command="{Binding SetActiveProfileCommand}" CommandParameter=""
                                     AutomationProperties.Name="Invité" ToolTip="Sans profil : les réglages de l'ordinateur">
-                                <TextBlock Text="Invité" FontSize="12" />
+                                <TextBlock Text="Invité" FontSize="{DynamicResource FontSizeCaption}" />
                             </Button>
                             <ItemsControl ItemsSource="{Binding ProfileChoices}">
                                 <ItemsControl.ItemTemplate>
@@ -376,7 +376,7 @@
                                         <Button Style="{StaticResource NavItem}" Padding="8,5" Margin="0" AutomationProperties.Name="{Binding Name}"
                                                 Command="{Binding DataContext.SetActiveProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                 CommandParameter="{Binding Id}">
-                                            <TextBlock Text="{Binding Name}" FontSize="12" />
+                                            <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeCaption}" />
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -424,13 +424,13 @@
                             AutomationProperties.Name="Retour aux conversations" ToolTip="Retour aux conversations">
                         <TextBlock Style="{StaticResource NavIcon}" Margin="0" FontSize="13" Text="&#xE72B;" />
                     </Button>
-                    <TextBlock Text="{Binding SideViewTitle}" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding SideViewTitle}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold"
                                Foreground="{DynamicResource Text}" VerticalAlignment="Center" />
                 </DockPanel>
                 <Grid>
                     <!-- Conversations -->
                     <DockPanel Visibility="{Binding ConversationsActive, Converter={StaticResource Visible}}">
-                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Veil26}" BorderThickness="1" CornerRadius="9" Margin="0,0,0,8">
+                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Veil26}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Margin="0,0,0,8">
                             <Button Style="{StaticResource NavItem}" Margin="0" Command="{Binding NewConversationCommand}" AutomationProperties.Name="Nouvelle conversation"
                                     ToolTip="Commencer une nouvelle conversation : la prochaine question repart de zéro ; les autres restent dans la liste.">
                                 <StackPanel Orientation="Horizontal">
@@ -438,12 +438,12 @@
                                 </StackPanel>
                             </Button>
                         </Border>
-                        <TextBlock DockPanel.Dock="Top" Text="Aucune conversation enregistrée : pose une question pour commencer." FontSize="12"
+                        <TextBlock DockPanel.Dock="Top" Text="Aucune conversation enregistrée : pose une question pour commencer." FontSize="{DynamicResource FontSizeCaption}"
                                    Foreground="{DynamicResource Ink59}" TextWrapping="Wrap" Margin="4,0,0,0"
                                    Visibility="{Binding Conversations.Count, Converter={x:Static vm:ZeroToVisibility.Instance}}" />
                         <!-- « Tout supprimer » under the list -->
                         <Button DockPanel.Dock="Bottom" Content="Tout supprimer" Command="{Binding DeleteAllConversationsCommand}" Style="{StaticResource FlatButton}"
-                                HorizontalAlignment="Left" Padding="12,6" Margin="0,8,0,0" FontSize="12" Foreground="{DynamicResource DangerTextCC}"
+                                HorizontalAlignment="Left" Padding="12,6" Margin="0,8,0,0" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextCC}"
                                 IsEnabled="{Binding ModeEnabled}" Visibility="{Binding HasConversations, Converter={StaticResource Visible}}"
                                 AutomationProperties.Name="Supprimer toutes les conversations"
                                 ToolTip="Supprimer toutes les conversations et leurs enregistrements (une confirmation est demandée)" />
@@ -469,12 +469,12 @@
                                             </Button.ContextMenu>
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                                                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{DynamicResource RadiusSmall}" Padding="10,7">
                                                         <DockPanel>
                                                             <Button x:Name="Del" DockPanel.Dock="Right" Content="✕" Command="{Binding DeleteCommand}" AutomationProperties.Name="{Binding Title, StringFormat=Supprimer {0}}" Style="{StaticResource FlatButton}"
-                                                                    Padding="6,1" FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0" Opacity="0"
+                                                                    Padding="6,1" FontSize="{DynamicResource FontSizeCaption}" VerticalAlignment="Center" Margin="6,0,0,0" Opacity="0"
                                                                     ToolTip="Supprimer cette conversation et ses enregistrements" />
-                                                            <TextBlock Text="{Binding Title}" FontFamily="{StaticResource Display}" FontSize="13" Foreground="{DynamicResource InkE6}"
+                                                            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource InkE6}"
                                                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                                                 <TextBlock.ToolTip>
                                                                     <TextBlock>
@@ -513,7 +513,7 @@
                     <!-- Réglages: the options (the mode is chosen at the top of the centre pane) -->
                     <ScrollViewer Visibility="{Binding SettingsActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="0,0,4,12">
-                            <TextBlock Text="{Binding SettingsOwnerLabel}" FontSize="12" Foreground="{DynamicResource BlueSoft}" Margin="6,6,0,0" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding SettingsOwnerLabel}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource BlueSoft}" Margin="6,6,0,0" TextWrapping="Wrap"
                                        ToolTip="Ces réglages sont ceux de la personne active : la recherche web, la conversation et la transcription lui sont propres (la voix, la réactivité, le relais, l'accusé et le visage aussi, dans « Assistant »). Les autres (mains libres, panneaux, commandes vocales, serveur…) sont communs à l'ordinateur." />
                             <StackPanel Margin="0,0,0,6">
                                 <TextBlock Text="Écoute" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
@@ -526,24 +526,24 @@
                                     <StackPanel Margin="22,2,0,4" Visibility="{Binding VoiceCommandsEnabled, Converter={StaticResource Visible}}">
                                         <WrapPanel Visibility="{Binding IsTrainingCommands, Converter={x:Static vm:FalseToVisibility.Instance}}">
                                             <Button Content="Entraîner les commandes" Command="{Binding StartCommandTrainingCommand}" Style="{StaticResource FlatButton}"
-                                                    Padding="10,3" FontSize="11" Margin="0,0,6,4" IsEnabled="{Binding CommandModelAvailable}" ToolTipService.ShowOnDisabled="True"
+                                                    Padding="10,3" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4" IsEnabled="{Binding CommandModelAvailable}" ToolTipService.ShowOnDisabled="True"
                                                     ToolTip="Dis chaque commande deux fois : l'assistant ajuste sa reconnaissance à ta voix. Aucun enregistrement n'est gardé." />
-                                            <Button Content="Liste" Command="{Binding RunHelpCommand}" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="11" Margin="0,0,6,4"
+                                            <Button Content="Liste" Command="{Binding RunHelpCommand}" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                                     ToolTip="Afficher toutes les commandes (« quelles sont les commandes »)" />
                                         </WrapPanel>
                                         <!-- Training: each command twice -->
                                         <Border Visibility="{Binding IsTrainingCommands, Converter={StaticResource Visible}}" Background="{DynamicResource Veil0A}" BorderBrush="{DynamicResource Hairline}"
-                                                BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,4,0,4">
+                                                BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="12" Margin="0,4,0,4">
                                             <StackPanel>
-                                                <TextBlock Text="{Binding TrainingCounter}" Style="{StaticResource MonoLabel}" Foreground="{DynamicResource BlueSoft}" FontSize="10" Margin="0,0,0,4" />
-                                                <TextBlock Text="{Binding TrainingCommandText}" FontFamily="{StaticResource Serif}" FontSize="17" TextWrapping="Wrap"
+                                                <TextBlock Text="{Binding TrainingCounter}" Style="{StaticResource LabelText}" Foreground="{DynamicResource BlueSoft}" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,0,4" />
+                                                <TextBlock Text="{Binding TrainingCommandText}" FontSize="{DynamicResource FontSizeBodyLarge}" TextWrapping="Wrap"
                                                            Foreground="{DynamicResource Text}" Margin="0,0,0,8" />
-                                                <TextBlock Text="{Binding TrainingMessage}" FontSize="12" Foreground="{DynamicResource AccentD9}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                                <TextBlock Text="{Binding TrainingMessage}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource AccentD9}" TextWrapping="Wrap" Margin="0,0,0,8" />
                                                 <WrapPanel>
                                                     <Button Content="{Binding TrainingRecordLabel}" Command="{Binding RecordCommandSampleCommand}" Style="{StaticResource FlatButton}"
-                                                            Padding="12,4" FontSize="12" Margin="0,0,6,4" />
-                                                    <Button Content="Passer" Command="{Binding SkipCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4" />
-                                                    <Button Content="Terminer" Command="{Binding CancelCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4" />
+                                                            Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4" />
+                                                    <Button Content="Passer" Command="{Binding SkipCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4" />
+                                                    <Button Content="Terminer" Command="{Binding CancelCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4" />
                                                 </WrapPanel>
                                             </StackPanel>
                                         </Border>
@@ -557,7 +557,7 @@
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
                                                 Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}" IsEnabled="{Binding OfferProfiles}"
                                                 ToolTip="« Demander le prénom » : l'assistant demande tout de suite « Comment t'appelles-tu ? » et retient la voix à partir de ce que la personne a dit, sans phrases à lire ; chaque nouvelle voix est interrogée une fois par session. « Proposer un profil (trois phrases) » : il demande d'abord s'il faut créer un profil, puis la personne lit trois phrases ; une fois par session.">
-                                        <TextBlock Text="Accueil d'une nouvelle voix" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Accueil d'une nouvelle voix" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                         <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding NewVoiceModeOptions}" DisplayMemberPath="Label"
                                                   SelectedValuePath="Id" SelectedValue="{Binding NewVoiceMode}" MinWidth="200" />
                                     </StackPanel>
@@ -618,8 +618,8 @@
                                     <StackPanel>
                                     <CheckBox Content="Vérifier les mises à jour" IsChecked="{Binding AutoUpdate}" Style="{StaticResource SideCheck}"
                                               IsEnabled="{Binding UpdatesAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding AutoUpdateTooltip}" />
-                                    <TextBlock Text="{Binding UpdateSummary}" FontSize="11" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="10,4,6,4" />
-                                    <Button Content="Vérifier maintenant" Command="{Binding CheckUpdatesCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12"
+                                    <TextBlock Text="{Binding UpdateSummary}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="10,4,6,4" />
+                                    <Button Content="Vérifier maintenant" Command="{Binding CheckUpdatesCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}"
                                             HorizontalAlignment="Left" Margin="10,2,0,6"
                                             ToolTip="Cherche tout de suite une nouvelle version, la télécharge et la vérifie" />
                                     </StackPanel>
@@ -632,20 +632,20 @@
                          itself, its voice and face, and its way of answering (the last three per person, applied at once) -->
                     <DockPanel Visibility="{Binding AssistantActive, Converter={StaticResource Visible}}">
                         <StackPanel DockPanel.Dock="Top" Margin="0,0,4,8">
-                            <Border Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
+                            <Border Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="12,10" Margin="0,0,0,8"
                                     Visibility="{Binding RestartNeeded, Converter={StaticResource Visible}}">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Content="Redémarrer" Command="{Binding RestartCommand}" Style="{StaticResource FlatButton}" Padding="12,5" Margin="8,0,0,0"
                                             VerticalAlignment="Center" ToolTip="Redémarre l'application pour appliquer le prénom, le caractère et les phrases enregistrés" />
-                                    <TextBlock Text="Enregistré : redémarre l'application pour l'appliquer." FontFamily="{StaticResource Display}" FontSize="12.5"
+                                    <TextBlock Text="Enregistré : redémarre l'application pour l'appliquer." FontSize="{DynamicResource FontSizeCaption}"
                                                Foreground="{DynamicResource WarnTextFF}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
-                            <Border Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger59}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
+                            <Border Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger59}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="12,10" Margin="0,0,0,8"
                                     Visibility="{Binding HasServerSettingsErrors, Converter={StaticResource Visible}}">
                                 <StackPanel>
-                                    <TextBlock Text="Rien n'a été enregistré :" FontFamily="{StaticResource Display}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource DangerTextFF}" />
-                                    <TextBlock Text="{Binding ServerSettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{DynamicResource DangerTextFF}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Rien n'a été enregistré :" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource DangerTextFF}" />
+                                    <TextBlock Text="{Binding ServerSettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextFF}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                             <DockPanel LastChildFill="False" Visibility="{Binding HasServerEdits, Converter={StaticResource Visible}}">
@@ -663,29 +663,26 @@
                         </StackPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="0,0,4,12">
-                                <TextBlock Text="{Binding SettingsOwnerLabel}" FontSize="12" Foreground="{DynamicResource BlueSoft}" Margin="6,2,0,0" TextWrapping="Wrap"
+                                <TextBlock Text="{Binding SettingsOwnerLabel}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource BlueSoft}" Margin="6,2,0,0" TextWrapping="Wrap"
                                            ToolTip="La voix, le visage, l'accusé, le relais, la réactivité et l'identité de l'assistant (prénom, sexe, caractère, tu ou vous) sont propres à la personne active et s'appliquent tout de suite. Les consignes d'identité et les phrases sont communes à l'ordinateur (elles s'appliquent au prochain démarrage)." />
 
                                 <TextBlock Text="Identité" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
                                 <Border Style="{StaticResource SettingsGroup}" Margin="0,0,0,4">
                                     <StackPanel>
-                                        <TextBlock Text="Prénom" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{DynamicResource Text}"
+                                        <TextBlock Text="Prénom" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Text}"
                                                    ToolTip="Le prénom de l'assistant pour la personne active. Vide : celui de l'ordinateur. Il s'applique tout de suite." />
-                                        <TextBox Text="{Binding AssistantName, UpdateSourceTrigger=LostFocus}" MaxLength="40" Margin="0,4,0,0"
-                                                 FontFamily="{StaticResource Display}" FontSize="12" AutomationProperties.Name="Prénom de l'assistant" />
-                                        <TextBlock Text="Sexe" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{DynamicResource Text}" Margin="0,10,0,0"
+                                        <TextBox Text="{Binding AssistantName, UpdateSourceTrigger=LostFocus}" MaxLength="40" Margin="0,4,0,0" FontSize="{DynamicResource FontSizeCaption}" AutomationProperties.Name="Prénom de l'assistant" />
+                                        <TextBlock Text="Sexe" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Text}" Margin="0,10,0,0"
                                                    ToolTip="Pour que l'assistant s'accorde en français quand il parle de lui (« je suis ravi » ou « ravie »). Ne change ni la voix ni le visage." />
                                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                            <RadioButton Content="Homme" GroupName="AssistantSex" IsChecked="{Binding AssistantIsMan}" Focusable="False"
-                                                         FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,14,0"
+                                            <RadioButton Content="Homme" GroupName="AssistantSex" IsChecked="{Binding AssistantIsMan}" Focusable="False" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}" Margin="0,0,14,0"
                                                          AutomationProperties.Name="L'assistant est un homme" />
-                                            <RadioButton Content="Femme" GroupName="AssistantSex" IsChecked="{Binding AssistantIsWoman}" Focusable="False"
-                                                         FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                                            <RadioButton Content="Femme" GroupName="AssistantSex" IsChecked="{Binding AssistantIsWoman}" Focusable="False" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}"
                                                          AutomationProperties.Name="L'assistant est une femme" />
                                         </StackPanel>
-                                        <TextBlock Text="Caractère" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{DynamicResource Text}" Margin="0,10,0,0"
+                                        <TextBlock Text="Caractère" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Text}" Margin="0,10,0,0"
                                                    ToolTip="Sa personnalité, son ton, sa façon de parler. Écris-le comme une consigne ; {nom} devient son prénom. Il s'applique tout de suite." />
-                                        <TextBox Text="{Binding AssistantCharacter, UpdateSourceTrigger=LostFocus}" Margin="0,4,0,0" FontFamily="{StaticResource Display}" FontSize="12"
+                                        <TextBox Text="{Binding AssistantCharacter, UpdateSourceTrigger=LostFocus}" Margin="0,4,0,0" FontSize="{DynamicResource FontSizeCaption}"
                                                  TextWrapping="Wrap" AcceptsReturn="True" MinHeight="54" MaxHeight="160" VerticalScrollBarVisibility="Auto"
                                                  AutomationProperties.Name="Caractère de l'assistant" />
                                         <CheckBox Content="Tutoyer (décoché : vouvoyer)" IsChecked="{Binding AssistantTutoiement}" Style="{StaticResource SideCheck}" Margin="0,10,0,0"
@@ -724,10 +721,10 @@
                                                   ToolTip="Quand tu poses une question en mains libres, l'assistant fait aussitôt un petit bruit de réaction (« Mm. », « Alors… », « Voyons. »), dans la voix choisie, avant le premier mot de la réponse. Rien n'est lu pour une commande vocale ni pour une question tapée." />
                                         <DockPanel HorizontalAlignment="Stretch" Margin="0,6,0,2" LastChildFill="True"
                                                     Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}">
-                                            <TextBlock Text="Voix" Style="{StaticResource MonoLabel}" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,6,8,0"
+                                            <TextBlock Text="Voix" Style="{StaticResource LabelText}" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,6,8,0"
                                                    ToolTip="La voix de l'assistant, parmi celles de Voice Studio. ↻ relit la liste (après avoir ajouté une voix dans Voice Studio)." />
                                             <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="↻" Command="{Binding LoadVoicesCommand}" ToolTip="Recharger la liste des voix" Style="{StaticResource FlatButton}"
-                                                    Background="Transparent" BorderThickness="0" FontSize="13" Padding="8,2" Margin="4,0,0,0" />
+                                                    Background="Transparent" BorderThickness="0" FontSize="{DynamicResource FontSizeBody}" Padding="8,2" Margin="4,0,0,0" />
                                             <Grid>
                                                 <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding Source={StaticResource GroupedVoices}}"
                                                           DisplayMemberPath="Display" SelectedValuePath="Id" SelectedValue="{Binding Voice}"
@@ -737,7 +734,7 @@
                                                         <GroupStyle>
                                                             <GroupStyle.HeaderTemplate>
                                                                 <DataTemplate>
-                                                                    <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Mono}" FontSize="10" FontWeight="SemiBold"
+                                                                    <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold"
                                                                                Foreground="{DynamicResource OrangeSoft}" Margin="6,6,0,2" />
                                                                 </DataTemplate>
                                                             </GroupStyle.HeaderTemplate>
@@ -759,8 +756,7 @@
                                                             <Setter Property="Template">
                                                                 <Setter.Value>
                                                                     <ControlTemplate TargetType="ListBoxItem">
-                                                                        <RadioButton Content="{Binding Display}" GroupName="VoiceRadios" Focusable="False"
-                                                                                     FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                                                                        <RadioButton Content="{Binding Display}" GroupName="VoiceRadios" Focusable="False" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}"
                                                                                      Margin="0,0,14,0" VerticalContentAlignment="Center"
                                                                                      IsChecked="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
                                                                     </ControlTemplate>
@@ -771,7 +767,7 @@
                                                 </ListBox>
                                             </Grid>
                                         </DockPanel>
-                                        <TextBlock Text="{Binding VoicesError}" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="{DynamicResource DangerTextCC}" TextWrapping="Wrap"
+                                        <TextBlock Text="{Binding VoicesError}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextCC}" TextWrapping="Wrap"
                                                    TextAlignment="Left" HorizontalAlignment="Left" Margin="0,2,0,0">
                                             <TextBlock.Visibility>
                                                 <MultiBinding Converter="{x:Static vm:AllTrueToVisibility.Instance}">
@@ -785,7 +781,7 @@
                                                   ToolTip="Gemma ajoute dans sa réponse des balises que Voice Studio transforme en sons : rire, soupir, surprise, hésitation. Elles sont masquées dans le texte affiché." />
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
                                                     Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ChunkingHelp}">
-                                            <TextBlock Text="Découpage" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock Text="Découpage" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                             <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding ChunkingOptions}" DisplayMemberPath="Label"
                                                       SelectedValuePath="Id" SelectedValue="{Binding TtsChunkingId}" MinWidth="160" />
                                         </StackPanel>
@@ -879,7 +875,7 @@
                                         </WrapPanel>
                                         <!-- The colour of Œil, Orbe and Anneau -->
                                         <StackPanel Margin="0,2,0,6" Visibility="{Binding ShowPresence, Converter={StaticResource Visible}}">
-                                            <TextBlock Text="Couleur" Style="{StaticResource MonoLabel}" Margin="0,0,0,6" />
+                                            <TextBlock Text="Couleur" Style="{StaticResource LabelText}" Margin="0,0,0,6" />
                                             <ListBox ItemsSource="{Binding VoiceDisplayColorChoices}" SelectedValuePath="Id" SelectedValue="{Binding VoiceDisplayColor}"
                                                      Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                                      AutomationProperties.Name="Couleur de l'affichage">
@@ -896,7 +892,7 @@
                                                         <Setter Property="Template">
                                                             <Setter.Value>
                                                                 <ControlTemplate TargetType="ListBoxItem">
-                                                                    <Border x:Name="Ring" Width="30" Height="30" CornerRadius="15" BorderThickness="2" BorderBrush="Transparent" Margin="0,0,6,4">
+                                                                    <Border x:Name="Ring" Width="30" Height="30" CornerRadius="{DynamicResource RadiusLarge}" BorderThickness="2" BorderBrush="Transparent" Margin="0,0,6,4">
                                                                         <Ellipse Width="20" Height="20" Fill="{Binding Swatch}" />
                                                                     </Border>
                                                                     <ControlTemplate.Triggers>
@@ -916,17 +912,17 @@
                                         </StackPanel>
                                         <StackPanel Margin="26,0,0,8" Visibility="{Binding FaceEnabled, Converter={StaticResource Visible}}">
                                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                                <TextBlock Text="Modèle" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Text="{Binding FaceModelLabel}" FontSize="12" Foreground="{DynamicResource Text}" VerticalAlignment="Center"
+                                                <TextBlock Text="Modèle" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Text="{Binding FaceModelLabel}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Text}" VerticalAlignment="Center"
                                                            MaxWidth="200" TextTrimming="CharacterEllipsis" ToolTip="{Binding FaceModelLabel}" />
                                             </StackPanel>
                                             <WrapPanel>
                                                 <Button Content="Femme" Command="{Binding UseBuiltInFaceModelCommand}" CommandParameter="female" Style="{StaticResource FlatButton}"
-                                                        Padding="10,3" FontSize="11" Margin="0,0,6,6" ToolTip="La tête intégrée de femme." />
+                                                        Padding="10,3" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,6" ToolTip="La tête intégrée de femme." />
                                                 <Button Content="Homme" Command="{Binding UseBuiltInFaceModelCommand}" CommandParameter="male" Style="{StaticResource FlatButton}"
-                                                        Padding="10,3" FontSize="11" Margin="0,0,6,6" ToolTip="La tête intégrée d'homme." />
+                                                        Padding="10,3" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,6" ToolTip="La tête intégrée d'homme." />
                                                 <Button Content="Choisir un fichier VRM…" Command="{Binding ChooseFaceModelCommand}" Style="{StaticResource FlatButton}"
-                                                        Padding="10,3" FontSize="11" Margin="0,0,6,6"
+                                                        Padding="10,3" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,6"
                                                         ToolTip="Un avatar VRM (0.x ou 1.0) avec les expressions de bouche aa, ih, ou, ee, oh. Le fichier reste sur cet ordinateur." />
                                             </WrapPanel>
                                         </StackPanel>
@@ -943,8 +939,8 @@
                                                   ToolTip="Gemma écrit le début de la réponse (premier mot très rapide). Pendant qu'il est lu, un modèle plus intelligent (CONTINUE_MODEL dans .env) écrit la suite. Une réponse courte reste entièrement à Gemma." />
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
                                                     Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ReactivityHelp}">
-                                            <TextBlock Text="Réactivité" Style="{StaticResource MonoLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <Border Background="{DynamicResource Veil0A}" BorderBrush="{DynamicResource Veil14}" BorderThickness="1" CornerRadius="10" Padding="4">
+                                            <TextBlock Text="Réactivité" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <Border Background="{DynamicResource Veil0A}" BorderBrush="{DynamicResource Veil14}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="4">
                                                 <StackPanel Orientation="Horizontal">
                                                     <RadioButton Content="Rapide" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsRapide}" />
                                                     <RadioButton Content="Équilibré" GroupName="Reactivity" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsEquilibre}" />
@@ -962,9 +958,9 @@
                     <!-- Voix reconnues -->
                     <ScrollViewer Visibility="{Binding VoicesActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="4,0,6,12">
-                                <TextBlock Text="{Binding SpeakerStatus}" FontSize="12" Foreground="{DynamicResource DangerD9}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                <TextBlock Text="{Binding SpeakerStatus}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerD9}" TextWrapping="Wrap" Margin="0,0,0,8"
                                            Visibility="{Binding HasSpeakerStatus, Converter={StaticResource Visible}}" />
-                                <TextBlock Text="Aucune voix enregistrée." FontSize="12" Foreground="{DynamicResource Ink59}" Margin="0,0,0,8"
+                                <TextBlock Text="Aucune voix enregistrée." FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink59}" Margin="0,0,0,8"
                                            Visibility="{Binding SpeakerProfiles.Count, Converter={x:Static vm:ZeroToVisibility.Instance}}" />
                                 <ItemsControl ItemsSource="{Binding SpeakerProfiles}">
                                     <ItemsControl.ItemTemplate>
@@ -972,8 +968,8 @@
                                             <StackPanel>
                                             <DockPanel Margin="0,0,0,6">
                                                 <Button DockPanel.Dock="Right" Content="Supprimer" Command="{Binding DeleteCommand}" Style="{StaticResource FlatButton}"
-                                                        Padding="10,3" FontSize="11" Margin="6,0,0,0" />
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="11"
+                                                        Padding="10,3" FontSize="{DynamicResource FontSizeCaption}" Margin="6,0,0,0" />
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="{DynamicResource FontSizeCaption}"
                                                         Command="{Binding RenameCommand}">
                                                     <Button.Content>
                                                         <TextBlock>
@@ -991,7 +987,7 @@
                                                     </Button.Content>
                                                 </Button>
                                                 <Grid VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Name}" FontSize="14" Foreground="{DynamicResource Text}"
+                                                    <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource Text}"
                                                                Visibility="{Binding IsEditing, Converter={x:Static vm:FalseToVisibility.Instance}}" />
                                                     <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40"
                                                              Visibility="{Binding IsEditing, Converter={StaticResource Visible}}">
@@ -1004,21 +1000,21 @@
                                             </DockPanel>
                                             <DockPanel Margin="0,-2,0,4">
                                                 <Button DockPanel.Dock="Right" Content="Faire connaissance" Command="{Binding StartOnboardingCommand}" Style="{StaticResource FlatButton}"
-                                                        Padding="10,2" FontSize="10.5" Margin="6,0,0,0"
+                                                        Padding="10,2" FontSize="{DynamicResource FontSizeCaption}" Margin="6,0,0,0"
                                                         ToolTip="L'assistant pose quelques questions à cette personne, la laisse choisir comment il est, et lui montre les commandes vocales. Il devient son profil actif." />
-                                                <TextBlock Text="{Binding SinceText}" Style="{StaticResource MonoLabel}" FontSize="9.5" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding SinceText}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" />
                                             </DockPanel>
                                             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                                <TextBlock Text="Sexe :" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                <RadioButton Content="Homme" IsChecked="{Binding IsMan}" Focusable="False" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,10,0"
+                                                <TextBlock Text="Sexe :" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <RadioButton Content="Homme" IsChecked="{Binding IsMan}" Focusable="False" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}" Margin="0,0,10,0"
                                                              GroupName="{Binding Id, StringFormat=Sex-{0}}" AutomationProperties.Name="Sexe de la personne : homme" />
-                                                <RadioButton Content="Femme" IsChecked="{Binding IsWoman}" Focusable="False" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,10,0"
+                                                <RadioButton Content="Femme" IsChecked="{Binding IsWoman}" Focusable="False" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}" Margin="0,0,10,0"
                                                              GroupName="{Binding Id, StringFormat=Sex-{0}}" AutomationProperties.Name="Sexe de la personne : femme" />
-                                                <RadioButton Content="Non précisé" IsChecked="{Binding IsSexNotSaid}" Focusable="False" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                                                <RadioButton Content="Non précisé" IsChecked="{Binding IsSexNotSaid}" Focusable="False" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}"
                                                              GroupName="{Binding Id, StringFormat=Sex-{0}}" AutomationProperties.Name="Sexe de la personne : non précisé" />
                                             </StackPanel>
                                             <TextBox Text="{Binding About, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="40" MaxHeight="120"
-                                                     VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Display}" FontSize="11.5" Margin="0,0,0,10"
+                                                     VerticalScrollBarVisibility="Auto" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,0,10"
                                                      ToolTip="« À propos » : ce que cette personne dit d'elle-même. Donné à l'assistant quand elle parle."
                                                      AutomationProperties.Name="À propos de cette personne" />
                                             </StackPanel>
@@ -1026,34 +1022,33 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                                 <Button Content="Ajouter une voix" Command="{Binding StartEnrollmentCommand}" Style="{StaticResource FlatButton}"
-                                        HorizontalAlignment="Left" Padding="12,4" FontSize="12" Margin="0,6,0,0"
+                                        HorizontalAlignment="Left" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,6,0,0"
                                         Visibility="{Binding IsEnrolling, Converter={x:Static vm:FalseToVisibility.Instance}}" />
 
                                 <!-- Enrolment: first name, then three sentences -->
                                 <Border Visibility="{Binding IsEnrolling, Converter={StaticResource Visible}}" Background="{DynamicResource Veil0A}" BorderBrush="{DynamicResource Hairline}"
-                                        BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,8,0,0">
+                                        BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="14" Margin="0,8,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="Prénom" FontSize="12" Foreground="{DynamicResource Ink80}" Margin="0,0,0,4" />
+                                        <TextBlock Text="Prénom" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink80}" Margin="0,0,0,4" />
                                         <TextBox Text="{Binding EnrollName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" Margin="0,0,0,12"
                                                  IsEnabled="{Binding EnrollBusy, Converter={x:Static vm:InvertBool.Instance}}" />
-                                        <TextBlock Style="{StaticResource MonoLabel}" Foreground="{DynamicResource BlueSoft}" FontSize="10" Margin="0,0,0,6">
-                                            <Run Text="LIS CES PHRASES À VOIX HAUTE, UNE À LA FOIS · " /><Run Text="{Binding EnrollCounter, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource LabelText}" Foreground="{DynamicResource BlueSoft}" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,0,6">
+                                            <Run Text="Lis ces phrases à voix haute, une à la fois · " /><Run Text="{Binding EnrollCounter, Mode=OneWay}" />
                                         </TextBlock>
                                         <!-- All three sentences: the one to read now stands out, the ones done are ticked -->
                                         <ItemsControl ItemsSource="{Binding EnrollSentenceItems}" Margin="0,0,0,10" AutomationProperties.Name="Phrases à lire">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <DockPanel Margin="0,0,0,6">
-                                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Mark}" Width="22" FontSize="13" Margin="0,2,0,0" Foreground="{DynamicResource BlueSoft}" />
+                                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Mark}" Width="22" FontSize="{DynamicResource FontSizeBody}" Margin="0,2,0,0" Foreground="{DynamicResource BlueSoft}" />
                                                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
-                                                                    <Setter Property="FontSize" Value="13" />
+                                                                    <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
                                                                     <Setter Property="Foreground" Value="{DynamicResource Ink80}" />
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding Current}" Value="True">
-                                                                            <Setter Property="FontFamily" Value="{StaticResource Serif}" />
-                                                                            <Setter Property="FontSize" Value="17" />
+                                                                            <Setter Property="FontSize" Value="{DynamicResource FontSizeBodyLarge}" />
                                                                             <Setter Property="Foreground" Value="{DynamicResource Text}" />
                                                                         </DataTrigger>
                                                                         <DataTrigger Binding="{Binding Done}" Value="True">
@@ -1068,15 +1063,15 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        <TextBlock Text="{Binding EnrollMessage}" FontSize="12" Foreground="{DynamicResource AccentD9}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                        <TextBlock Text="{Binding EnrollMessage}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource AccentD9}" TextWrapping="Wrap" Margin="0,0,0,10"
                                                    Visibility="{Binding HasEnrollMessage, Converter={StaticResource Visible}}" />
                                         <StackPanel Orientation="Horizontal">
                                             <Button Content="{Binding EnrollRecordLabel}" Command="{Binding RecordButtonCommand}" IsEnabled="{Binding EnrollCanRecord}"
-                                                    Style="{StaticResource FlatButton}" Padding="14,5" FontSize="12" Margin="0,0,8,0" />
-                                            <Button Content="Annuler" Command="{Binding CancelEnrollmentCommand}" Style="{StaticResource FlatButton}" Padding="14,5" FontSize="12" />
+                                                    Style="{StaticResource FlatButton}" Padding="14,5" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,8,0" />
+                                            <Button Content="Annuler" Command="{Binding CancelEnrollmentCommand}" Style="{StaticResource FlatButton}" Padding="14,5" FontSize="{DynamicResource FontSizeCaption}" />
                                         </StackPanel>
                                         <TextBlock Text="Appuie sur Enregistrer une fois, puis lis les phrases : chacune s'arrête toute seule quand tu as fini, et la suivante démarre. Environ 3 secondes par phrase, dans le même environnement que d'habitude (même micro, même distance)."
-                                                   FontSize="11" Foreground="{DynamicResource Ink59}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                                                   FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink59}" TextWrapping="Wrap" Margin="0,10,0,0" />
                                     </StackPanel>
                                 </Border>
                         </StackPanel>
@@ -1098,7 +1093,7 @@
             </Grid.RowDefinitions>
             <!-- Mode selector, top centre: always in view, whatever the side bar shows -->
             <Border Grid.Row="0" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,16,0,0"
-                    Background="{DynamicResource Veil0A}" BorderBrush="{DynamicResource Veil14}" BorderThickness="1" CornerRadius="10" Padding="4"
+                    Background="{DynamicResource Veil0A}" BorderBrush="{DynamicResource Veil14}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="4"
                     IsEnabled="{Binding ModeEnabled}">
                 <StackPanel Orientation="Horizontal">
                     <RadioButton Content="Transcrire" GroupName="Mode" Style="{StaticResource ModeSegment}" IsChecked="{Binding IsTranscribeMode}" />
@@ -1109,17 +1104,17 @@
                 <StackPanel VerticalAlignment="Center" MaxWidth="580" Margin="28">
                     <!-- A newer version downloaded and verified: install it now, or later -->
                     <Border Visibility="{Binding ShowUpdateBanner, Converter={StaticResource Visible}}" Background="{DynamicResource Violet1F}" BorderBrush="{DynamicResource Violet66}"
-                            BorderThickness="1" CornerRadius="14" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Mise à jour prête">
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusLarge}" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Mise à jour prête">
                         <StackPanel>
-                            <TextBlock Text="{Binding UpdateBannerText}" FontFamily="{StaticResource Display}" FontSize="15" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding UpdateBannerText}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding UpdateError}" FontSize="12" Foreground="{DynamicResource DangerTextFF}" TextWrapping="Wrap" Margin="0,8,0,0"
+                            <TextBlock Text="{Binding UpdateError}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextFF}" TextWrapping="Wrap" Margin="0,8,0,0"
                                        Visibility="{Binding HasUpdateError, Converter={StaticResource Visible}}" />
                             <WrapPanel Margin="0,12,0,0">
-                                <Button Content="Mettre à jour" Command="{Binding InstallUpdateCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Mettre à jour" Command="{Binding InstallUpdateCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         IsEnabled="{Binding UpdateInstalling, Converter={x:Static vm:InvertBool.Instance}}"
                                         ToolTip="Attend que l'assistant ait fini de parler, installe la nouvelle version et la redémarre" />
-                                <Button Content="Plus tard" Command="{Binding DismissUpdateCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Plus tard" Command="{Binding DismissUpdateCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         IsEnabled="{Binding UpdateInstalling, Converter={x:Static vm:InvertBool.Instance}}"
                                         ToolTip="Ne plus afficher jusqu'au prochain démarrage ou à une version plus récente" />
                             </WrapPanel>
@@ -1127,50 +1122,50 @@
                     </Border>
                     <!-- The proxy's NotebookLM login expired: sign in to Google again, or later -->
                     <Border x:Name="SignInBanner" Visibility="{Binding ShowSignInBanner, Converter={StaticResource Visible}}" Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}"
-                            BorderThickness="1" CornerRadius="14" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Connexion Google requise">
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusLarge}" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Connexion Google requise">
                         <StackPanel>
-                            <TextBlock Text="Connexion Google requise pour tes carnets" FontFamily="{StaticResource Display}" FontSize="15" FontWeight="SemiBold"
+                            <TextBlock Text="Connexion Google requise pour tes carnets" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
-                            <TextBlock x:Name="SignInBannerText" Text="{Binding SignInBannerText}" FontSize="12" Foreground="{DynamicResource InkCC}" TextWrapping="Wrap" Margin="0,8,0,0"
+                            <TextBlock x:Name="SignInBannerText" Text="{Binding SignInBannerText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource InkCC}" TextWrapping="Wrap" Margin="0,8,0,0"
                                        AutomationProperties.LiveSetting="Polite" />
                             <WrapPanel Margin="0,12,0,0">
-                                <Button x:Name="SignInButton" Content="Se connecter à Google" Command="{Binding SignInToGoogleCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button x:Name="SignInButton" Content="Se connecter à Google" Command="{Binding SignInToGoogleCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         IsEnabled="{Binding SigningIn, Converter={x:Static vm:InvertBool.Instance}}"
                                         ToolTip="Ouvre la connexion Google dans Chrome si besoin ; une fois connecté, l'application vérifie la connexion et relit tes carnets" />
-                                <Button Content="Annuler" Command="{Binding CancelGoogleSignInCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Annuler" Command="{Binding CancelGoogleSignInCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding SigningIn, Converter={StaticResource Visible}}"
                                         ToolTip="Arrête la connexion Google en cours" />
-                                <Button Content="Plus tard" Command="{Binding DismissSignInCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Plus tard" Command="{Binding DismissSignInCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         ToolTip="Ne plus afficher jusqu'au prochain démarrage" />
                             </WrapPanel>
                         </StackPanel>
                     </Border>
                     <!-- Spoken registration of a new voice: the offer, the name, the sentences to read -->
                     <Border Visibility="{Binding RegistrationOpen, Converter={StaticResource Visible}}" Background="{DynamicResource Blue1A}" BorderBrush="{DynamicResource Blue40}"
-                            BorderThickness="1" CornerRadius="14" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Création d'un profil">
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusLarge}" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Création d'un profil">
                         <StackPanel>
-                            <TextBlock Text="{Binding RegistrationTitle}" FontFamily="{StaticResource Display}" FontSize="15" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding RegistrationTitle}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding RegistrationSentence}" FontFamily="{StaticResource Serif}" FontSize="18" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding RegistrationSentence}" FontSize="{DynamicResource FontSizeSubtitle}" TextWrapping="Wrap"
                                        Foreground="{DynamicResource Text}" Margin="0,10,0,0"
                                        Visibility="{Binding RegistrationIsReading, Converter={StaticResource Visible}}" />
-                            <TextBlock Text="{Binding RegistrationSaid}" FontSize="12" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="0,8,0,0"
+                            <TextBlock Text="{Binding RegistrationSaid}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="0,8,0,0"
                                        Visibility="{Binding HasRegistrationSaid, Converter={StaticResource Visible}}" />
                             <WrapPanel Margin="0,12,0,0">
-                                <Button Content="Créer un profil" Command="{Binding AcceptRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Créer un profil" Command="{Binding AcceptRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding RegistrationIsOffer, Converter={StaticResource Visible}}"
                                         ToolTip="Même chose que dire « oui » : l'assistant te demande ton prénom, puis tu lis trois phrases" />
-                                <Button Content="Plus tard" Command="{Binding DeclineRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Plus tard" Command="{Binding DeclineRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding RegistrationShowsLater, Converter={StaticResource Visible}}"
                                         ToolTip="Ne plus proposer jusqu'au prochain démarrage de l'application" />
-                                <Button Content="Ne plus demander" Command="{Binding NeverRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Ne plus demander" Command="{Binding NeverRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding RegistrationShowsLater, Converter={StaticResource Visible}}"
                                         ToolTip="Ne plus jamais proposer de créer un profil (réglable dans Réglages, « Proposer un profil aux nouvelles voix »)" />
-                                <Button Content="Oui" Command="{Binding AcceptRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Oui" Command="{Binding AcceptRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding RegistrationIsConfirm, Converter={StaticResource Visible}}" />
-                                <Button Content="Non" Command="{Binding DeclineRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Non" Command="{Binding DeclineRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding RegistrationIsConfirm, Converter={StaticResource Visible}}" />
-                                <Button Content="Annuler" Command="{Binding CancelRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Annuler" Command="{Binding CancelRegistrationCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding RegistrationCanCancel, Converter={StaticResource Visible}}"
                                         ToolTip="Abandonner la création du profil : rien n'est enregistré" />
                             </WrapPanel>
@@ -1178,27 +1173,27 @@
                     </Border>
                     <!-- Onboarding after a new profile: the step, the question, and the same replies as the voice -->
                     <Border Visibility="{Binding OnboardingOpen, Converter={StaticResource Visible}}" Background="{DynamicResource Ok1A}" BorderBrush="{DynamicResource Ok16A34A40}"
-                            BorderThickness="1" CornerRadius="14" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Faire connaissance">
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusLarge}" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Faire connaissance">
                         <StackPanel>
-                            <TextBlock Text="{Binding OnboardingTitle}" FontFamily="{StaticResource Display}" FontSize="15" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding OnboardingTitle}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding OnboardingQuestion}" FontFamily="{StaticResource Serif}" FontSize="18" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding OnboardingQuestion}" FontSize="{DynamicResource FontSizeSubtitle}" TextWrapping="Wrap"
                                        Foreground="{DynamicResource Text}" Margin="0,10,0,0" />
-                            <TextBlock Text="{Binding OnboardingSaid}" FontSize="12" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="0,8,0,0"
+                            <TextBlock Text="{Binding OnboardingSaid}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="0,8,0,0"
                                        Visibility="{Binding HasOnboardingSaid, Converter={StaticResource Visible}}" />
                             <WrapPanel Margin="0,12,0,0">
-                                <Button Content="Oui" Command="{Binding AcceptOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Oui" Command="{Binding AcceptOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding OnboardingIsOffer, Converter={StaticResource Visible}}"
                                         ToolTip="Même chose que dire « oui » : on reprend là où on s'était arrêté" />
-                                <Button Content="Plus tard" Command="{Binding LaterOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Plus tard" Command="{Binding LaterOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         ToolTip="Mettre de côté : ce qui est fait est gardé, et l'assistant le proposera de nouveau" />
-                                <Button Content="Ne plus demander" Command="{Binding NeverOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Ne plus demander" Command="{Binding NeverOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding OnboardingIsOffer, Converter={StaticResource Visible}}"
                                         ToolTip="Ne plus proposer de finir. « Faire connaissance » dans Voix reconnues le relance." />
-                                <Button Content="Passer" Command="{Binding SkipOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Passer" Command="{Binding SkipOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding OnboardingCanSkip, Converter={StaticResource Visible}}"
                                         ToolTip="Sauter cette question : rien n'est enregistré pour elle" />
-                                <Button Content="Annuler" Command="{Binding CancelOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                <Button Content="Annuler" Command="{Binding CancelOnboardingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         Visibility="{Binding OnboardingCanSkip, Converter={StaticResource Visible}}"
                                         ToolTip="Arrêter : ce qui est enregistré est gardé, et l'assistant ne le reproposera pas" />
                             </WrapPanel>
@@ -1206,8 +1201,8 @@
                     </Border>
                     <!-- Configuration errors -->
                     <Border Visibility="{Binding HasSettingsErrors, Converter={StaticResource Visible}}" Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger40}"
-                            BorderThickness="1" CornerRadius="10" Padding="18,12" Margin="0,0,0,24">
-                        <TextBlock Text="{Binding SettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="{DynamicResource DangerD9}" TextWrapping="Wrap" />
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="18,12" Margin="0,0,0,24">
+                        <TextBlock Text="{Binding SettingsErrors}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerD9}" TextWrapping="Wrap" />
                     </Border>
                     <Border Background="{DynamicResource SunkenCC}" BorderThickness="1" CornerRadius="20" Padding="32,28">
                         <Border.Style>
@@ -1239,7 +1234,7 @@
                             <controls:WaveformView Height="200" MaxWidth="480" IsActive="{Binding WaveformActive}" Microphone="{Binding Microphone}"
                                                    Visibility="{Binding ShowBigWaveform, Converter={StaticResource Visible}}" />
                             <TextBlock Text="{Binding DurationText}" Visibility="{Binding IsRecording, Converter={StaticResource Visible}}"
-                                       FontFamily="{StaticResource Mono}" FontSize="22" FontWeight="Medium" Foreground="{DynamicResource DangerE6}"
+                                       FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="Medium" Foreground="{DynamicResource DangerE6}"
                                        HorizontalAlignment="Center" Margin="0,12,0,0" />
                         </StackPanel>
                     </Border>
@@ -1250,8 +1245,7 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,16">
                         <Button Style="{StaticResource StopButton}" Command="{Binding StopAllCommand}" IsEnabled="{Binding SomethingToStop}"
                                 ToolTip="Arrêter la voix, la réponse en cours, l'enregistrement et l'écoute mains libres (Échap)" />
-                        <Button Content="{Binding PauseButtonLabel}" Command="{Binding TogglePauseAnswerCommand}" Style="{StaticResource FlatButton}"
-                                FontFamily="{StaticResource Mono}" FontSize="11" Padding="14,6" Margin="10,0,0,0" VerticalAlignment="Center"
+                        <Button Content="{Binding PauseButtonLabel}" Command="{Binding TogglePauseAnswerCommand}" Style="{StaticResource FlatButton}" FontSize="{DynamicResource FontSizeCaption}" Padding="14,6" Margin="10,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding ShowPauseButton, Converter={StaticResource Visible}}" ToolTip="{Binding PauseButtonTooltip}"
                                 AutomationProperties.AutomationId="PauseButton" />
                         <!-- Relances on / off: the assistant invites the user to talk at launch and after a long silence -->
@@ -1260,8 +1254,8 @@
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Bd" CornerRadius="999" Padding="14,6" BorderThickness="1" BorderBrush="{DynamicResource Ink33}" Background="Transparent">
-                                        <ContentPresenter x:Name="Cp" HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontFamily="{StaticResource Mono}"
-                                                          TextElement.FontSize="11" TextElement.Foreground="{DynamicResource Ink66}" />
+                                        <ContentPresenter x:Name="Cp" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          TextElement.FontSize="{DynamicResource FontSizeCaption}" TextElement.Foreground="{DynamicResource Ink66}" />
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsChecked" Value="True">
@@ -1279,28 +1273,28 @@
                     </StackPanel>
 
                     <!-- Voice commands: sleep banner, the notice of a command, and the command list -->
-                    <Border HorizontalAlignment="Center" Margin="0,0,0,12" Padding="14,6" CornerRadius="14" Background="{DynamicResource Blue26}"
+                    <Border HorizontalAlignment="Center" Margin="0,0,0,12" Padding="14,6" CornerRadius="{DynamicResource RadiusLarge}" Background="{DynamicResource Blue26}"
                             Visibility="{Binding Asleep, Converter={StaticResource Visible}}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="En veille — dis « reviens »" Style="{StaticResource MonoLabel}" FontSize="11" Foreground="{DynamicResource InkE6}" VerticalAlignment="Center" />
-                            <Button Content="Réveiller" Command="{Binding WakeUpCommand}" Style="{StaticResource FlatButton}" FontSize="11" Padding="10,2" Margin="12,0,0,0" />
+                            <TextBlock Text="En veille — dis « reviens »" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource InkE6}" VerticalAlignment="Center" />
+                            <Button Content="Réveiller" Command="{Binding WakeUpCommand}" Style="{StaticResource FlatButton}" FontSize="{DynamicResource FontSizeCaption}" Padding="10,2" Margin="12,0,0,0" />
                         </StackPanel>
                     </Border>
-                    <Border HorizontalAlignment="Center" Margin="0,0,0,12" Padding="14,6" CornerRadius="14" Background="{DynamicResource OkText26}"
+                    <Border HorizontalAlignment="Center" Margin="0,0,0,12" Padding="14,6" CornerRadius="{DynamicResource RadiusLarge}" Background="{DynamicResource OkText26}"
                             Visibility="{Binding HasCommandNotice, Converter={StaticResource Visible}}" AutomationProperties.AutomationId="CommandNotice">
-                        <TextBlock Text="{Binding CommandNotice}" Style="{StaticResource MonoLabel}" FontSize="11" Foreground="{DynamicResource OkText34D399F2}" />
+                        <TextBlock Text="{Binding CommandNotice}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource OkText34D399F2}" />
                     </Border>
-                    <Border HorizontalAlignment="Center" MaxWidth="520" Margin="0,0,0,14" Padding="14,10" CornerRadius="10" Background="{DynamicResource Veil14}"
+                    <Border HorizontalAlignment="Center" MaxWidth="520" Margin="0,0,0,14" Padding="14,10" CornerRadius="{DynamicResource RadiusMedium}" Background="{DynamicResource Veil14}"
                             BorderBrush="{DynamicResource Hairline}" BorderThickness="1" Visibility="{Binding CommandHelpOpen, Converter={StaticResource Visible}}">
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseCommandHelpCommand}" Style="{StaticResource FlatButton}" Padding="6,1" FontSize="10" />
-                                <TextBlock Text="COMMANDES VOCALES" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="{DynamicResource Ink73}" VerticalAlignment="Center" />
+                                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseCommandHelpCommand}" Style="{StaticResource FlatButton}" Padding="6,1" FontSize="{DynamicResource FontSizeCaption}" />
+                                <TextBlock Text="Commandes vocales" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink73}" VerticalAlignment="Center" />
                             </DockPanel>
                             <ItemsControl ItemsSource="{Binding CommandList}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:CommandLine}">
-                                        <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,1">
+                                        <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" Margin="0,1">
                                             <Run Text="{Binding Label, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Text}" /><Run Text="  " /><Run Text="{Binding Phrases, Mode=OneWay}" Foreground="{DynamicResource Ink99}" />
                                         </TextBlock>
                                     </DataTemplate>
@@ -1326,7 +1320,7 @@
                                 </EventTrigger>
                             </Ellipse.Triggers>
                         </Ellipse>
-                        <TextBlock Text="{Binding StatusText, Converter={x:Static vm:UpperCase.Instance}}" FontFamily="{StaticResource Mono}" FontSize="11">
+                        <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeCaption}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
@@ -1341,8 +1335,8 @@
                     </StackPanel>
                     <!-- Error -->
                     <Border Visibility="{Binding HasError, Converter={StaticResource Visible}}" Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger40}"
-                            BorderThickness="1" CornerRadius="10" Padding="18,12" Margin="0,8,0,0" MaxWidth="480">
-                        <TextBlock Text="{Binding Error}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="{DynamicResource DangerD9}" TextWrapping="Wrap" />
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="18,12" Margin="0,8,0,0" MaxWidth="480">
+                        <TextBlock Text="{Binding Error}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerD9}" TextWrapping="Wrap" />
                     </Border>
                 </StackPanel>
             </ScrollViewer>
@@ -1358,20 +1352,20 @@
                 <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" Padding="20,18,14,14">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ToggleHistoryCommand}" Style="{StaticResource FlatButton}"
-                                Padding="8,3" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Top"
+                                Padding="8,3" FontSize="{DynamicResource FontSizeCaption}" Margin="10,0,0,0" VerticalAlignment="Top"
                                 AutomationProperties.Name="Masquer l'historique" ToolTip="Masquer l'historique" />
                         <!-- Conversation header -->
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="{Binding ReplayAllLabel}" Command="{Binding ReplayAllCommand}" Style="{StaticResource FlatButton}"
-                                    Padding="12,5" FontSize="11" IsEnabled="{Binding CanReplay}"
+                                    Padding="12,5" FontSize="{DynamicResource FontSizeCaption}" IsEnabled="{Binding CanReplay}"
                                     Visibility="{Binding HasReplayableAudio, Converter={StaticResource Visible}}"
                                     ToolTip="Réécouter toute la conversation, de la plus ancienne question à la plus récente" />
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding CurrentConversationTitle}" FontFamily="{StaticResource Serif}" FontSize="18" Foreground="{DynamicResource Text}"
+                                <TextBlock Text="{Binding CurrentConversationTitle}" FontSize="{DynamicResource FontSizeSubtitle}" Foreground="{DynamicResource Text}"
                                            TextTrimming="CharacterEllipsis" />
-                                <TextBlock Style="{StaticResource MonoLabel}" Foreground="{DynamicResource Ink4D}" Margin="0,4,0,0"
+                                <TextBlock Style="{StaticResource LabelText}" Foreground="{DynamicResource Ink4D}" Margin="0,4,0,0"
                                            Visibility="{Binding ExchangeCount, Converter={x:Static vm:PositiveToVisibility.Instance}}">
-                                    <Run Text="TRANSCRIPTIONS (" /><Run Text="{Binding ExchangeCount, Mode=OneWay}" /><Run Text=")" />
+                                    <Run Text="Transcriptions (" /><Run Text="{Binding ExchangeCount, Mode=OneWay}" /><Run Text=")" />
                                 </TextBlock>
                             </StackPanel>
                         </DockPanel>
@@ -1397,7 +1391,7 @@
                                                 </EventTrigger>
                                             </Ellipse.Triggers>
                                         </Ellipse>
-                                        <TextBlock Text="LIVE PREVIEW" Style="{StaticResource CardHeader}" Foreground="{DynamicResource BlueSoft}" />
+                                        <TextBlock Text="Aperçu en direct" Style="{StaticResource CardHeader}" Foreground="{DynamicResource BlueSoft}" />
                                     </StackPanel>
                                     <TextBlock Text="{Binding LiveText}" Style="{StaticResource Body}" FontStyle="Italic" Foreground="{DynamicResource InkBF}" />
                                 </StackPanel>
@@ -1414,7 +1408,7 @@
                                                 </EventTrigger>
                                             </Ellipse.Triggers>
                                         </Ellipse>
-                                        <TextBlock Text="STREAMING…" Style="{StaticResource CardHeader}" />
+                                        <TextBlock Text="Réponse en cours…" Style="{StaticResource CardHeader}" />
                                     </StackPanel>
                                     <ContentControl Content="{Binding StreamingQuestion}" ContentTemplate="{StaticResource QuestionTemplate}"
                                                     Visibility="{Binding HasStreamingQuestion, Converter={StaticResource Visible}}" />
@@ -1450,7 +1444,7 @@
                                                             </MultiBinding>
                                                         </Button.IsEnabled>
                                                     </Button>
-                                                    <TextBlock Text="{Binding Header, Converter={x:Static vm:UpperCase.Instance}}" Style="{StaticResource CardHeader}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Header}" Style="{StaticResource CardHeader}" VerticalAlignment="Center" />
                                                 </DockPanel>
                                                 <ContentControl Content="{Binding QuestionBlock}" ContentTemplate="{StaticResource SpeakerQuestionTemplate}"
                                                                 Visibility="{Binding HasQuestion, Converter={StaticResource Visible}}" />
@@ -1460,11 +1454,11 @@
                                                 <!-- « Mémoire »: the long-term memories the proxy gave the model for this answer -->
                                                 <StackPanel Margin="0,12,0,0" Visibility="{Binding HasMemories, Converter={StaticResource Visible}}"
                                                             ToolTip="Souvenirs à long terme (Mem0) que LiteLLM a donnés au modèle pour cette réponse. « cité » : la réponse s'appuie dessus ([M1] dans le texte).">
-                                                    <TextBlock Text="MÉMOIRE" Style="{StaticResource MonoLabel}" FontSize="10" Foreground="{DynamicResource OkTextB3}" Margin="0,0,0,4" />
+                                                    <TextBlock Text="Mémoire" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource OkTextB3}" Margin="0,0,0,4" />
                                                     <ItemsControl ItemsSource="{Binding Memories}">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate DataType="{x:Type vm:MemoryLine}">
-                                                                <TextBlock x:Name="Line" Style="{StaticResource MonoLabel}" FontSize="11" Foreground="{DynamicResource OkTextE6}" TextWrapping="Wrap" Margin="0,0,0,2">
+                                                                <TextBlock x:Name="Line" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource OkTextE6}" TextWrapping="Wrap" Margin="0,0,0,2">
                                                                     <Run Text="{Binding Tag, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Text, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding CitedLabel, Mode=OneWay}" FontWeight="SemiBold" />
                                                                 </TextBlock>
                                                                 <DataTemplate.Triggers>
@@ -1490,7 +1484,7 @@
                     <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
                                   Background="Transparent" Cursor="SizeNS" ToolTip="Glisser pour agrandir ou réduire la page web"
                                   Visibility="{Binding WebViewDocked, Converter={StaticResource Visible}}" />
-                    <Border Grid.Row="2" Margin="10,0,10,10" Padding="4" CornerRadius="8" Background="{DynamicResource SunkenF2}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1"
+                    <Border Grid.Row="2" Margin="10,0,10,10" Padding="4" CornerRadius="{DynamicResource RadiusSmall}" Background="{DynamicResource SunkenF2}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1"
                             Visibility="{Binding WebViewDocked, Converter={StaticResource Visible}}"
                             AutomationProperties.AutomationId="WebView" AutomationProperties.Name="Page web lue">
                         <ContentControl Content="{Binding WebView}" ContentTemplate="{StaticResource WebViewPanel}" Focusable="False" />
@@ -1501,7 +1495,7 @@
 
         <!-- Web view floating in the bottom-right corner while the history pane is hidden -->
         <Border Grid.ColumnSpan="7" Panel.ZIndex="50" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,60,16"
-                Width="328" Height="240" Padding="4" CornerRadius="8" Background="{DynamicResource SunkenF2}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1"
+                Width="328" Height="240" Padding="4" CornerRadius="{DynamicResource RadiusSmall}" Background="{DynamicResource SunkenF2}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1"
                 Visibility="{Binding WebViewFloating, Converter={StaticResource Visible}}"
                 AutomationProperties.AutomationId="WebViewFloating" AutomationProperties.Name="Page web lue">
             <Border.Effect>
@@ -1511,7 +1505,7 @@
         </Border>
 
         <!-- Web view enlarged to the whole window (⛶) -->
-        <Border Grid.ColumnSpan="7" Panel.ZIndex="60" Margin="10" Padding="6" CornerRadius="8" Background="{DynamicResource BgFA}"
+        <Border Grid.ColumnSpan="7" Panel.ZIndex="60" Margin="10" Padding="6" CornerRadius="{DynamicResource RadiusSmall}" Background="{DynamicResource BgFA}"
                 BorderBrush="{DynamicResource Hairline}" BorderThickness="1"
                 Visibility="{Binding WebViewFull, Converter={StaticResource Visible}}"
                 AutomationProperties.AutomationId="WebViewFull" AutomationProperties.Name="Page web lue (agrandie)">
