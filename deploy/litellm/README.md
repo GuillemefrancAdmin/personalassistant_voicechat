@@ -107,6 +107,22 @@ reads `structuredContent` first. `notebook_list` takes about 0.5 s. `notebook_as
 answers at once with `status: "error"` and `notebooks` (every title). `notebook_get(notebook_id)` gives the sources'
 titles. The server name and tool names are `NOTEBOOK_SERVER`, `NOTEBOOK_LIST_TOOL` and `NOTEBOOK_ASK_TOOL`.
 
+### Google sign-in from the app
+
+The `notebooklm` server works with a Google login (cookies) that expires. Then every tool answers « Authentication
+expired. Run 'nlm login'… », and the app shows « Connexion Google requise pour tes carnets ». Its **Se connecter à
+Google** (or the control tool `google_sign_in`) runs `nlm login` on the user's PC and pushes the cookies it got:
+
+```
+POST {proxy}/mcp-rest/tools/call
+{"server_id": "notebooklm", "name": "save_auth_tokens", "arguments": {"cookies": "SID=…; HSID=…; …"}}
+```
+
+The proxy must allow `save_auth_tokens` for the app's key, next to `notebook_list`, `notebook_ask` and `notebook_get`.
+Until it does, LiteLLM answers 403 « Tool save_auth_tokens is not allowed for server notebooklm » and the app ends the
+sign-in with `proxy_refused` (« … l'outil save_auth_tokens du serveur notebooklm doit être autorisé pour la clé de l'application »). The other endings are `restored`,
+`tool_missing` (no `nlm` on the PC: `uv tool install notebooklm-mcp-cli`), `cancelled`, `timeout` and `failed`.
+
 **Notebooks the model creates** while it answers. The proxy runs the model's NotebookLM tools itself, so the app
 never sees a `notebook_create` call. The proxy reports each notebook it created for the answer in one of two places:
 

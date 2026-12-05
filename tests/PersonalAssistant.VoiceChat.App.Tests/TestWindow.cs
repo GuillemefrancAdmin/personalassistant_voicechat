@@ -25,13 +25,17 @@ internal sealed class TestWindow : IDisposable
     public int GithubCalls = 0; // the only host the update path could reach
     public readonly List<ProcessStartInfo> NotebookStarts = []; // what a « 📓 Carnet » click would have started
     public int MicrophoneStarts = 0; // how often the window asked for the microphone; nothing is ever captured
-    public string? ChromePath = null; // what the fake Chrome finder answers; null means "no Chrome on this PC"
+    public string? ChromePath = null;
+    /// <summary>Answers the proxy's NotebookLM calls (<c>/mcp-rest/tools/call</c>) with this tool JSON, given the tool's
+    /// name; null keeps the 503 every other request gets.</summary>
+    public volatile Func<string, string?>? NotebookTool; // what the fake Chrome finder answers; null means "no Chrome on this PC"
     public readonly MainViewModel View;
     public readonly string Root;
     public readonly string PreferencesPath;
     public readonly string Updates;
 
-    public TestWindow(bool withReleases = false, string? chromePath = null, bool microphoneUnavailable = false, string? sideView = null)
+    public TestWindow(bool withReleases = false, string? chromePath = null, bool microphoneUnavailable = false, string? sideView = null,
+        NotebookSignIn? notebookSignIn = null)
     {
         ChromePath = chromePath;
         Root = Path.Combine(Path.GetTempPath(), "pa-vc-command-tests-" + Guid.NewGuid().ToString("N"));
@@ -54,7 +58,7 @@ internal sealed class TestWindow : IDisposable
             appDirectory: Path.Combine(Root, "app"), conversationsRoot: Path.Combine(Root, "conversations"),
             updateSource: withReleases ? Releases : null, updatesFolder: Updates,
             notebookOpener: new NotebookOpener(() => ChromePath, info => NotebookStarts.Add(info)),
-            microphoneStarter: StartCapture);
+            microphoneStarter: StartCapture, notebookSignIn: notebookSignIn);
     }
 
     public void Dispose()
@@ -110,6 +114,15 @@ internal sealed class TestWindow : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             if (request.RequestUri?.Host == "api.github.com") owner.GithubCalls++;
+            if (owner.NotebookTool is { } tool && request.RequestUri?.AbsolutePath.EndsWith("/mcp-rest/tools/call") == true && request.Content is not null)
+            {
+                var name = System.Text.Json.Nodes.JsonNode.Parse(request.Content.ReadAsStringAsync(ct).GetAwaiter().GetResult())?["name"]?.GetValue<string>() ?? "";
+                if (tool(name) is { } json)
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent($$"""{"structuredContent": {{json}}}""", Encoding.UTF8, "application/json"),
+                    });
+            }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         }
     }

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -334,6 +334,12 @@ public partial class MainViewModel
             }
             if (full.Length > 0 && speak)
                 foreach (var chunk in chunker.Feed(full, true)) _speech.Enqueue(chunk, msg);
+            // The notebooks' login expired: said once, after the answer, so the user knows how to get them back.
+            if (mode == PipelineMode.Answer && full.Length > 0 && TakeSignInLine(question))
+            {
+                AppLog.Write("notebooks: sign-in line said");
+                if (speak) _speech.Enqueue(NotebookAuth.SpokenLine, msg);
+            }
             if (full.Length == 0)
             {
                 AppLog.Write("empty transcript: nothing to show");

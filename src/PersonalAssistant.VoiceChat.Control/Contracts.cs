@@ -145,7 +145,15 @@ public interface IAssistantController
     /// starts the installer and quits. Returns at once. Throws <see cref="ControlException"/> « aucune mise à jour prête »
     /// when no verified installer is ready.</summary>
     Task<ControlState> InstallUpdateAsync(CancellationToken ct);
+
+    /// <summary>« Se connecter à Google »: runs the NotebookLM sign-in on this PC (Chrome opens on Google's sign-in), gives
+    /// the proxy the new login and reads the notebooks again. A sign-in already running is joined.</summary>
+    Task<GoogleSignInResult> GoogleSignInAsync(CancellationToken ct);
 }
+
+/// <summary>How a Google sign-in ended: "restored", "tool_missing", "cancelled", "timeout", "proxy_refused" or "failed",
+/// its French message, and the state after it. Never holds a cookie value.</summary>
+public sealed record GoogleSignInResult(string Outcome, string Message, ControlState State);
 
 /// <summary>A check's outcome: "up_to_date", "ready", "failed" or "not_configured", its text (as Réglages shows it), the
 /// version ready to install (or null) and the state after it.</summary>
@@ -370,6 +378,8 @@ public sealed record ControlState
     public string? UpdateStatus { get; init; }
     /// <summary>An update was asked for and waits for a quiet moment to install.</summary>
     public bool UpdateInstalling { get; init; }
+    /// <summary>The proxy's NotebookLM login: "ok", "expired" (a Google sign-in is needed: google_sign_in) or "signing_in".</summary>
+    public string NotebooksAuth { get; init; } = "ok";
 }
 
 /// <summary>What <c>run_checks</c> answers: the same lines and wording as the « Vérifications » view, plus the summary.</summary>

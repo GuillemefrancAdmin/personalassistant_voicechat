@@ -1125,6 +1125,23 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
+                    <!-- The proxy's NotebookLM login expired: sign in to Google again, or later -->
+                    <Border x:Name="SignInBanner" Visibility="{Binding ShowSignInBanner, Converter={StaticResource Visible}}" Background="#1FF59E0B" BorderBrush="#66F59E0B"
+                            BorderThickness="1" CornerRadius="14" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Connexion Google requise">
+                        <StackPanel>
+                            <TextBlock Text="Connexion Google requise pour tes carnets" FontFamily="{StaticResource Display}" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="SignInBannerText" Text="{Binding SignInBannerText}" FontSize="12" Foreground="#CCEDE9E4" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button x:Name="SignInButton" Content="Se connecter à Google" Command="{Binding SignInToGoogleCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        IsEnabled="{Binding SigningIn, Converter={x:Static vm:InvertBool.Instance}}"
+                                        ToolTip="Ouvre la connexion Google dans Chrome ; une fois connecté, l'application transmet la connexion au proxy et relit tes carnets" />
+                                <Button Content="Plus tard" Command="{Binding DismissSignInCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="12" Margin="0,0,6,4"
+                                        ToolTip="Ne plus afficher jusqu'au prochain démarrage" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                     <!-- Spoken registration of a new voice: the offer, the name, the sentences to read -->
                     <Border Visibility="{Binding RegistrationOpen, Converter={StaticResource Visible}}" Background="#1A2563EB" BorderBrush="#402563EB"
                             BorderThickness="1" CornerRadius="14" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="Création d'un profil">

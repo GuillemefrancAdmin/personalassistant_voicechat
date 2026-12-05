@@ -87,6 +87,31 @@ internal sealed class FakeController : IAssistantController
         return Task.FromResult(new UpdateCheckInfo(PublishedUpdate is null ? "up_to_date" : "ready", State.UpdateStatus!, PublishedUpdate, State));
     }
 
+    /// <summary>What the next google_sign_in gives; a gate holds it so a second call can join.</summary>
+    public string SignInOutcomeNext = "restored";
+    public TaskCompletionSource? SignInGate;
+    private Task<GoogleSignInResult>? _signIn;
+
+    private readonly Lock _signInLock = new();
+
+    public Task<GoogleSignInResult> GoogleSignInAsync(CancellationToken ct)
+    {
+        lock (_signInLock) // the window runs it on its UI thread; the fake gets concurrent calls
+        {
+            if (_signIn is { IsCompleted: false } running) return running;
+            Calls.Add("google-sign-in");
+            return _signIn = SignInCore();
+        }
+    }
+
+    private async Task<GoogleSignInResult> SignInCore()
+    {
+        State = State with { NotebooksAuth = "signing_in" };
+        if (SignInGate is { } gate) await gate.Task;
+        State = State with { NotebooksAuth = SignInOutcomeNext == "restored" ? "ok" : "expired" };
+        return new GoogleSignInResult(SignInOutcomeNext, SignInOutcomeNext == "restored" ? "Connexion Google rétablie" : "refusé", State);
+    }
+
     public Task<ControlState> InstallUpdateAsync(CancellationToken ct)
     {
         if (State.UpdateReady is null) throw new ControlException("aucune mise à jour prête");
@@ -531,7 +556,7 @@ public sealed class ControlServerTests : IAsyncLifetime
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
         Assert.Equal(["ask_audio", "ask_text", "check_updates", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
-            "hide_web_view", "hide_window", "install_update", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
+            "google_sign_in", "hide_web_view", "hide_window", "install_update", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
             "rename_speaker", "replay", "restart", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "show_window", "start_onboarding", "stop", "train_command", "turn_head"], names);
     }
 
@@ -1025,6 +1050,40 @@ public sealed class ControlServerTests : IAsyncLifetime
 
         Assert.True((await client.CallToolAsync("turn_head", new Dictionary<string, object?>())).IsError);
         Assert.True((await client.CallToolAsync("turn_head", new Dictionary<string, object?> { ["reset"] = true, ["yaw"] = 10 })).IsError);
+    }
+
+    [Fact]
+    public async Task Google_sign_in_needs_confirm_joins_a_running_one_and_reports_the_outcome()
+    {
+        await using var client = await Connect();
+        _app.State = _app.State with { NotebooksAuth = "expired" };
+        Assert.Equal("expired", Json(await client.CallToolAsync("get_state")).GetProperty("notebooksAuth").GetString());
+
+        var unconfirmed = await client.CallToolAsync("google_sign_in", new Dictionary<string, object?>());
+        Assert.True(unconfirmed.IsError);
+        Assert.Contains("confirm=true", Text(unconfirmed));
+        Assert.DoesNotContain("google-sign-in", _app.Calls); // no browser opened
+
+        _app.SignInGate = new TaskCompletionSource();
+        var first = client.CallToolAsync("google_sign_in", new Dictionary<string, object?> { ["confirm"] = true }).AsTask();
+        var second = client.CallToolAsync("google_sign_in", new Dictionary<string, object?> { ["confirm"] = true }).AsTask();
+        await Task.Delay(200);
+        _app.SignInGate.SetResult();
+        var a = Json(await first);
+        var b = Json(await second);
+        Assert.Single(_app.Calls, c => c == "google-sign-in"); // joined, one sign-in
+        Assert.Equal("restored", a.GetProperty("outcome").GetString());
+        Assert.Equal("restored", b.GetProperty("outcome").GetString());
+        Assert.Equal("ok", a.GetProperty("state").GetProperty("notebooksAuth").GetString());
+
+        foreach (var outcome in new[] { "tool_missing", "cancelled", "timeout", "proxy_refused", "failed" })
+        {
+            _app.SignInGate = null;
+            _app.SignInOutcomeNext = outcome;
+            var r = Json(await client.CallToolAsync("google_sign_in", new Dictionary<string, object?> { ["confirm"] = true }));
+            Assert.Equal(outcome, r.GetProperty("outcome").GetString());
+            Assert.Equal("expired", r.GetProperty("state").GetProperty("notebooksAuth").GetString());
+        }
     }
 
     [Fact]

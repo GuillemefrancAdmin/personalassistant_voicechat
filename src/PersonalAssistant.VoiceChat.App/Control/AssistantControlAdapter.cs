@@ -454,6 +454,13 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
+    /// <summary>« Se connecter à Google »: the window's own sign-in, joined when one is running.</summary>
+    public async Task<GoogleSignInResult> GoogleSignInAsync(CancellationToken ct)
+    {
+        var outcome = await _dispatcher.InvokeAsync(_vm.SignInToGoogleAsync).Task.Unwrap().ConfigureAwait(false);
+        return new GoogleSignInResult(outcome.Outcome, outcome.Message, await OnUi(State).ConfigureAwait(false));
+    }
+
     public Task<ControlState> SetWebViewExpandedAsync(bool expanded, CancellationToken ct) => OnUi(() =>
     {
         if (!_vm.SetWebViewExpanded(expanded)) throw new ControlException("No page is shown in the web view.");
@@ -546,6 +553,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         ShowWebView = _vm.ShowWebView,
         Notebooks = _vm.Notebooks,
         NotebooksAvailable = _vm.NotebooksAvailable,
+        NotebooksAuth = _vm.NotebooksAuth,
         NotebooksStatus = _vm.NotebooksAvailable ? null : _vm.NotebooksStatus,
         NotebookTitles = _vm.NotebookTitles,
         PendingNotebook = _vm.PendingNotebookQuestion,

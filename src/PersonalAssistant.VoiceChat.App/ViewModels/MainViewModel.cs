@@ -132,7 +132,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public MainViewModel(AppSettings settings, HttpClient llmHttp, HttpClient voiceHttp, string preferencesPath,
         string? appDirectory = null, string? conversationsRoot = null, IReleaseSource? updateSource = null,
         string? updatesFolder = null, NotebookOpener? notebookOpener = null,
-        Action<MicrophoneCapture>? microphoneStarter = null)
+        Action<MicrophoneCapture>? microphoneStarter = null, NotebookSignIn? notebookSignIn = null)
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
         Settings = settings;
@@ -162,6 +162,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _notebookCatalog = _notebookClient is null ? null
             : new NotebookCatalog(_notebookClient.ListAsync, TimeSpan.FromSeconds(settings.NotebookListCacheS));
         if (_notebookCatalog is not null) _notebookCatalog.Changed += () => Post(UpdateNotebooks);
+        _notebookSignIn = notebookSignIn ?? (_notebookClient is { } signInClient ? new NotebookSignIn(signInClient.SaveAuthTokensAsync) : null);
         _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser, whisper: whisper,
             notebookClient: _notebookClient, notebookCatalog: _notebookCatalog);
         InitNudges(llm);
@@ -1145,6 +1146,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             AppLog.Write(available ? $"notebooks: {_notebookCatalog.Current.Count} ({string.Join(", ", NotebookTitles)})" : $"notebooks unavailable: {status}");
         NotebooksAvailable = available;
         NotebooksStatus = status;
+        UpdateNotebooksAuth();
         OnPropertyChanged(nameof(NotebookTitles));
         OnPropertyChanged(nameof(NotebooksTooltip));
     }
@@ -1578,7 +1580,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
     partial void OnBrowsePagesChanged(bool value) => QueueSave();
     partial void OnAutoSearchChanged(bool value) => QueueSave();
-    partial void OnNotebooksChanged(bool value) => QueueSave();
+    partial void OnNotebooksChanged(bool value)
+    {
+        QueueSave();
+        OnPropertyChanged(nameof(ShowSignInBanner));
+    }
     partial void OnUseWhisperChanged(bool value) => QueueSave();
 
     partial void OnShowWebViewChanged(bool value)

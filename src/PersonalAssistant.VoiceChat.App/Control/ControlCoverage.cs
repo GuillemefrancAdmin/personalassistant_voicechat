@@ -26,6 +26,8 @@ public static class ControlCoverage
         ["MainViewModel.QuitCommand"] = new Tool("quit"),
         ["MainViewModel.CheckUpdatesCommand"] = new Tool("check_updates"),
         ["MainViewModel.InstallUpdateCommand"] = new Tool("install_update"),
+        ["MainViewModel.SignInToGoogleCommand"] = new Tool("google_sign_in"),
+        ["MainViewModel.DismissSignInCommand"] = new Exempt("only hides the sign-in banner on screen until restart; an agent simply doesn't call google_sign_in"),
         ["MainViewModel.DismissUpdateCommand"] = new Exempt("only hides the update banner on screen; an agent simply doesn't call install_update"),
         ["MainViewModel.ReplayAllCommand"] = new Tool("replay"),
         ["MainViewModel.LoadVoicesCommand"] = new Tool("refresh_voices"),

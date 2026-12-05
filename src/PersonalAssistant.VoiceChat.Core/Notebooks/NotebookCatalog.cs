@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 namespace PersonalAssistant.VoiceChat.Core.Notebooks;
 
@@ -13,6 +13,10 @@ public sealed class NotebookCatalog(Func<CancellationToken, Task<NotebookListRes
     private DateTimeOffset? _fetchedAt;
     private Task? _refresh;
     private string? _reason = "liste des carnets pas encore lue";
+    private bool _authExpired;
+
+    /// <summary>The last refresh failed because the proxy's NotebookLM login expired (cleared by a successful one).</summary>
+    public bool AuthExpired { get { lock (_lock) return _authExpired; } }
 
     /// <summary>Raised after each refresh (success or failure).</summary>
     public event Action? Changed;
@@ -85,12 +89,23 @@ public sealed class NotebookCatalog(Func<CancellationToken, Task<NotebookListRes
                 _notebooks = list;
                 _fetchedAt = _time.GetUtcNow();
                 _reason = list.Count > 0 ? null : "aucun carnet NotebookLM";
+                _authExpired = false;
+            }
+            else if (result.AuthExpired)
+            {
+                // The notebooks cannot be asked until the user signs in again: drop the list, retry at the next read after a minute.
+                _notebooks = [];
+                _authExpired = true;
+                _fetchedAt = _time.GetUtcNow() - maxAge + TimeSpan.FromSeconds(60);
+                _reason = NotebookAuth.ExpiredReason;
+                Trace.WriteLine($"[Notebooks] list failed: {result.Error}");
             }
             else
             {
                 // Keep the old list; try again at the next read after a short pause.
                 _fetchedAt = _notebooks.Count > 0 ? _time.GetUtcNow() - maxAge + TimeSpan.FromSeconds(30) : _time.GetUtcNow() - maxAge + TimeSpan.FromSeconds(60);
                 _reason = $"le proxy ne donne pas les carnets ({result.Error})";
+                _authExpired = false; // another failure says nothing about the login
                 Trace.WriteLine($"[Notebooks] list failed: {result.Error}");
             }
         }
