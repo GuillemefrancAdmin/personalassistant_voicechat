@@ -38,8 +38,8 @@
 
 - [x] 6.1 Run `dotnet build` and `dotnet test` for the solution. Verify: all tests pass.
 - [x] 6.2 Live check through the control MCP on the running app. Run `set_options notebooks` off and on and check `get_state`. Send `ask_text` with wait for « Qu'est-ce que dit mon carnet sur la gestion de projet à propos des risques ? »: expect `notebook_started`, `notebook_wait` if over 15 s, a spoken answer with no `[n]` in `answer_text`, and the notebook and sources in the result. Send « Comment volent les avions ? »: expect no notebook event. Send an unknown notebook: expect `notebook_not_found` with the titles. Call `stop` during a wait: expect `notebook_failed` `stopped`, then a normal next answer. Check app.log.
-- [ ] 6.3 Live check of created notebooks, once the proxy emits the report: `ask_text` with wait « Crée un carnet pour mon plan de rénovation ». Verify: a `notebook_created` event, the « 📓 Carnet créé » line on the card (screenshot), and `open_notebook` with that title opening the notebook in Chrome.
-- [ ] 6.4 Real spoken test: the user asks one of their notebooks out loud. Verify: the start line is heard at once, a wait line if long, a natural spoken answer with no citation numbers, and the card shows the notebook and sources. Then the user clicks a « 📓 Carnet créé » line in the window and Chrome opens that notebook.
+- [x] 6.3 Live check of created notebooks, once the proxy emits the report: `ask_text` with wait « Crée un carnet pour mon plan de rénovation ». Verify: a `notebook_created` event, the « 📓 Carnet créé » line on the card (screenshot), and `open_notebook` with that title opening the notebook in Chrome.
+- [x] 6.4 Real spoken test: the user asks one of their notebooks out loud. Verify: the start line is heard at once, a wait line if long, a natural spoken answer with no citation numbers, and the card shows the notebook and sources. Then the user clicks a « 📓 Carnet créé » line in the window and Chrome opens that notebook.
 
 ## Workflow follow-up
 
