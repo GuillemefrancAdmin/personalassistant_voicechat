@@ -7,6 +7,7 @@ using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Onboarding;
+using PersonalAssistant.VoiceChat.Core.Presentation;
 
 namespace PersonalAssistant.VoiceChat.Control;
 
@@ -26,7 +27,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "tools_window", "side_bar", "history_pane",
         "cite_memory", "browse_pages", "auto_search", "show_web_view", "notebooks", "voice_commands", "transcription", "voices_url", "acknowledge", "minimize_to_tray",
         "offer_profiles", "new_voice_mode", "startup_greeting", "voice_display", "voice_display_color", "nudges", "auto_update",
-        "assistant_name", "assistant_sex", "assistant_character", "tutoiement",
+        "assistant_name", "assistant_sex", "assistant_character", "tutoiement", "theme",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -82,6 +83,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("The assistant's sex for the active person, \"homme\" or \"femme\" (« un homme », « une femme » work too): it speaks of itself with the matching French agreement (« je suis ravi » / « ravie »). Does not change the voice or the face. Belongs to the active person, applies at once and is remembered.")] string? assistant_sex = null,
         [Description("The assistant's character for the active person: its personality, tone and way of speaking, written as an instruction ({nom} becomes its name). An empty text means no character. Belongs to the active person, applies at once and is remembered.")] string? assistant_character = null,
         [Description("« Tutoyer »: the assistant says « tu » to the active person (true) or « vous » (false). Belongs to the active person, applies at once and is remembered.")] bool? tutoiement = null,
+        [Description("« Thème » (Réglages › Apparence): \"system\" (follows the Windows app mode, default), \"dark\" or \"light\"; one of the state's theme_options. Applies at once to every window, shared by the computer and remembered. get_state reports theme and theme_applied (what is shown now).")] string? theme = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
@@ -109,6 +111,8 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             ?? throw new McpException($"voice_display \"{voice_display}\" is not valid: use one of {string.Join(", ", VoiceDisplays.Ids)}.");
         var displayColor = voice_display_color is null ? null : VoiceDisplayColors.Parse(voice_display_color)
             ?? throw new McpException($"voice_display_color \"{voice_display_color}\" is not valid: use one of {string.Join(", ", VoiceDisplayColors.Ids)}.");
+        var themeChoice = theme is null ? null : ThemeChoices.Parse(theme)
+            ?? throw new McpException($"theme \"{theme}\" is not valid: use one of {string.Join(", ", ThemeChoices.Ids)}.");
         var assistantSex = assistant_sex is null ? null : Sexes.Parse(assistant_sex)
             ?? throw new McpException($"assistant_sex \"{assistant_sex}\" is not valid: use \"{Sexes.Man}\" or \"{Sexes.Woman}\".");
         var newVoiceMode = new_voice_mode is null ? null : NewVoiceModes.Normalize(new_voice_mode)
@@ -128,7 +132,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
             OfferProfiles = offer_profiles, NewVoiceMode = newVoiceMode, StartupGreeting = startup_greeting,
             VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor, Nudges = nudges, AutoUpdate = auto_update,
-            AssistantName = assistant_name?.Trim(), AssistantSex = assistantSex, AssistantCharacter = assistant_character, AssistantTutoiement = tutoiement,
+            AssistantName = assistant_name?.Trim(), AssistantSex = assistantSex, AssistantCharacter = assistant_character, AssistantTutoiement = tutoiement, Theme = themeChoice,
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }

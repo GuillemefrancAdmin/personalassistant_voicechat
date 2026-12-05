@@ -11,6 +11,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Themes.WindowAppearance.Attach(this);
         DataContextChanged += (_, e) =>
         {
             if (e.OldValue is MainViewModel old)

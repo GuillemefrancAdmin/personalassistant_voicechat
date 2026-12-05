@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using PersonalAssistant.VoiceChat.Core.Face;
+using PersonalAssistant.VoiceChat.Core.Presentation;
 using System.Text.Json.Serialization;
 
 namespace PersonalAssistant.VoiceChat.Core.Configuration;
@@ -80,6 +81,8 @@ public sealed record UserPreferences
     public string? VoiceDisplay { get; init; }
     /// <summary>The colour of Œil, Orbe and Anneau: "auto", "red", "amber", "blue", "violet" or "green".</summary>
     public string VoiceDisplayColor { get; init; } = VoiceDisplayColors.Auto;
+    /// <summary>« Thème »: "system" (default, follows the Windows app mode), "dark" or "light". Shared by the computer.</summary>
+    public string Theme { get; init; } = ThemeChoices.System;
     /// <summary>The VRM avatar file used for the face; null for the built-in head.</summary>
     public string? FaceModelPath { get; init; }
     /// <summary>« Recherche automatique »: a decided search runs at once, without asking « oui / non » (default on).</summary>
@@ -184,6 +187,7 @@ public sealed record UserPreferences
         if (!Reactif.IsKnown(prefs.Reactivity)) prefs = prefs with { Reactivity = Reactif.Equilibre };
         var display = VoiceDisplays.Resolve(prefs.VoiceDisplay, prefs.Face);
         prefs = prefs with { VoiceDisplay = display, Face = display == VoiceDisplays.Face, VoiceDisplayColor = VoiceDisplayColors.Resolve(prefs.VoiceDisplayColor) };
+        prefs = prefs with { Theme = ThemeChoices.Resolve(prefs.Theme) };
         if (prefs.VoicesUrl is not null && AppSettings.NormalizeUrl(prefs.VoicesUrl) is null) prefs = prefs with { VoicesUrl = null };
         return prefs;
     }

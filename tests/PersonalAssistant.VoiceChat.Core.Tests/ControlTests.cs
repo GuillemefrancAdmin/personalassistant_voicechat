@@ -23,6 +23,7 @@ internal sealed class FakeController : IAssistantController
         Listening = "off", Relay = true, Speak = true, FaceModel = "female", SideView = "conversations", MainSideView = "conversations", ToolsView = "server", SideBar = true, HistoryPane = true,
         Face = true, VoiceDisplay = "face", VoiceDisplayOptions = ["face", "eye", "orb", "ring", "waveform"],
         VoiceDisplayColor = "auto", VoiceDisplayColorOptions = ["auto", "red", "amber", "blue", "violet", "green"],
+        Theme = "system", ThemeOptions = ["system", "dark", "light"], ThemeApplied = "dark",
     };
     /// <summary>What get_state reports after a run: the app fills these from its last DiagnosticsRun.</summary>
     public bool ChecksRunning;
@@ -65,6 +66,7 @@ internal sealed class FakeController : IAssistantController
         if (options.AutoUpdate is { } autoUpdate) State = State with { AutoUpdate = autoUpdate };
         var display = options.VoiceDisplay ?? (options.Face is { } face ? VoiceDisplays.ForFaceOption(face) : State.VoiceDisplay);
         State = State with { VoiceDisplay = display, Face = display == VoiceDisplays.Face, VoiceDisplayColor = options.VoiceDisplayColor ?? State.VoiceDisplayColor };
+        if (options.Theme is { } theme) State = State with { Theme = theme, ThemeApplied = theme == "light" ? "light" : "dark" }; // « système » is dark here
         return Task.FromResult(State);
     }
 
@@ -1335,6 +1337,39 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.DoesNotContain("options", _app.Calls); // refused before reaching the app
         Assert.True(_app.State.Relay);
         Assert.Equal("face", _app.State.VoiceDisplay);
+    }
+
+    [Fact]
+    public async Task Set_options_chooses_the_theme_and_get_state_reports_it_with_the_theme_shown()
+    {
+        await using var client = await Connect();
+        Assert.Contains("theme", ControlTools.OptionNames);
+
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["theme"] = " Clair " });
+        Assert.NotEqual(true, r.IsError);
+        Assert.Equal("light", _app.LastOptions!.Theme); // the tool hands the adapter the canonical id, French label accepted
+        var state = Json(r);
+        Assert.Equal("light", state.GetProperty("theme").GetString());
+        Assert.Equal("light", state.GetProperty("themeApplied").GetString());
+        Assert.Equal(["system", "dark", "light"], state.GetProperty("themeOptions").EnumerateArray().Select(e => e.GetString()!));
+
+        var system = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["theme"] = "SYSTEM" }));
+        Assert.Equal("system", system.GetProperty("theme").GetString());
+        Assert.Contains("theme", (await client.ListToolsAsync()).Single(t => t.Name == "set_options").JsonSchema.GetRawText());
+    }
+
+    [Fact]
+    public async Task Set_options_refuses_an_unknown_theme_naming_it_and_the_accepted_values_and_changes_nothing()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["theme"] = "sepia", ["relay"] = false });
+        Assert.True(r.IsError);
+        Assert.Contains("theme", Text(r));
+        Assert.Contains("sepia", Text(r));
+        Assert.Contains("system, dark, light", Text(r));
+        Assert.DoesNotContain("options", _app.Calls); // refused before reaching the app
+        Assert.True(_app.State.Relay);
+        Assert.Equal("system", _app.State.Theme);
     }
 
     [Fact]

@@ -15,10 +15,11 @@ internal static class WpfHost
         var thread = new Thread(() =>
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            app.Resources.MergedDictionaries.Add(new ResourceDictionary
-            {
-                Source = new Uri("/PersonalAssistant.VoiceChat.App;component/Themes/Theme.xaml", UriKind.Relative),
-            });
+            foreach (var name in new[] { "Tokens.Dark.xaml", "Styles.xaml" })
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri($"/PersonalAssistant.VoiceChat.App;component/Themes/{name}", UriKind.Relative),
+                });
             ready.SetResult(Dispatcher.CurrentDispatcher);
             Dispatcher.Run();
         }) { IsBackground = true, Name = "WPF test host" };

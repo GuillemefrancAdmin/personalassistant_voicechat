@@ -8,7 +8,7 @@
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="Outils" Icon="Resources/app.ico" Width="980" Height="680" MinWidth="640" MinHeight="420"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-        Background="{StaticResource WindowBg}" Foreground="{StaticResource Text}">
+        Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
 
@@ -25,10 +25,10 @@
         </Grid.ColumnDefinitions>
 
         <!-- Menu: the three tools, then the two actions -->
-        <Border Grid.Column="0" Background="#661E1E24" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0">
+        <Border Grid.Column="0" Background="{DynamicResource Raised66}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="10,16,8,12" KeyboardNavigation.DirectionalNavigation="Cycle">
-                    <TextBlock Text="Outils" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Text}" Margin="6,0,0,12" />
+                    <TextBlock Text="Outils" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="6,0,0,12" />
                     <Button Style="{StaticResource NavItem}" Padding="10,6" Tag="{Binding ServerActive}" Command="{Binding ShowToolCommand}" CommandParameter="server"
                             AutomationProperties.Name="Serveur" ToolTip="Serveur : configuration active (.env) et aperçu en direct">
                         <StackPanel Orientation="Horizontal">
@@ -55,7 +55,7 @@
                             <TextBlock Text="Vérifier les mises à jour" TextWrapping="Wrap" VerticalAlignment="Center" />
                         </DockPanel>
                     </Button>
-                    <TextBlock x:Name="ToolsUpdateStatus" FontSize="11" Foreground="#99EDE9E4" TextWrapping="Wrap" Margin="10,0,6,4"
+                    <TextBlock x:Name="ToolsUpdateStatus" FontSize="11" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="10,0,6,4"
                                AutomationProperties.LiveSetting="Polite">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -86,7 +86,7 @@
                     <DockPanel Visibility="{Binding ServerActive, Converter={StaticResource Visible}}">
                         <StackPanel DockPanel.Dock="Top" Margin="0,0,4,8">
                             <!-- Saved changes wait for a restart -->
-                            <Border Background="#1FF59E0B" BorderBrush="#66F59E0B" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
+                            <Border Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
                                     Visibility="{Binding RestartNeeded, Converter={StaticResource Visible}}">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Command="{Binding RestartCommand}" Style="{StaticResource FlatButton}" Padding="12,5" Margin="8,0,0,0"
@@ -97,20 +97,20 @@
                                         </StackPanel>
                                     </Button>
                                     <TextBlock Text="Réglages enregistrés : redémarre l'application pour les appliquer." FontFamily="{StaticResource Display}" FontSize="12.5"
-                                               Foreground="#FCD34D" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                               Foreground="{DynamicResource WarnTextFF}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
                             <!-- Why « Enregistrer » was refused -->
-                            <Border Background="#1AEF4444" BorderBrush="#59EF4444" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
+                            <Border Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger59}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8"
                                     Visibility="{Binding HasServerSettingsErrors, Converter={StaticResource Visible}}">
                                 <StackPanel>
-                                    <TextBlock Text="Rien n'a été enregistré :" FontFamily="{StaticResource Display}" FontSize="12.5" FontWeight="SemiBold" Foreground="#F87171" />
-                                    <TextBlock Text="{Binding ServerSettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="11" Foreground="#F87171" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="Rien n'a été enregistré :" FontFamily="{StaticResource Display}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource DangerTextFF}" />
+                                    <TextBlock Text="{Binding ServerSettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{DynamicResource DangerTextFF}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                             <DockPanel LastChildFill="False">
                                 <Button DockPanel.Dock="Left" Command="{Binding SaveServerEditsCommand}" IsEnabled="{Binding HasServerEdits}" Style="{StaticResource FlatButton}"
-                                        Padding="14,6" Foreground="{StaticResource Orange}" BorderBrush="#66FB923C" AutomationProperties.Name="Enregistrer"
+                                        Padding="14,6" Foreground="{DynamicResource Orange}" BorderBrush="{DynamicResource Accent66}" AutomationProperties.Name="Enregistrer"
                                         ToolTip="Vérifie et enregistre les réglages modifiés (ils s'appliquent au prochain démarrage)">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE74E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -139,10 +139,10 @@
                                 <TextBlock Text="État" Style="{StaticResource SectionLabel}" Margin="6,16,0,6" />
                                 <Border Style="{StaticResource SettingsGroup}">
                                     <StackPanel>
-                                        <TextBlock FontFamily="{StaticResource Display}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap">
+                                        <TextBlock FontFamily="{StaticResource Display}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap">
                                             <Run Text="Contrôle IA : " /><Run Text="{Binding ControlStatus, Mode=OneWay}" />
                                         </TextBlock>
-                                        <TextBlock FontFamily="{StaticResource Mono}" FontSize="10" Foreground="{StaticResource TextFaint}" TextWrapping="Wrap" Margin="0,6,0,0">
+                                        <TextBlock FontFamily="{StaticResource Mono}" FontSize="10" Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap" Margin="0,6,0,0">
                                             <Run Text="Réglages personnalisés : " /><Run Text="{Binding ServerOverridesPath, Mode=OneWay}" />
                                         </TextBlock>
                                         <CheckBox Content="{Binding LiveLabel, Mode=OneWay}" IsChecked="{Binding LiveEnabled}" Style="{StaticResource SideCheck}" Margin="0,8,0,0" />
@@ -159,24 +159,24 @@
                             <Border CornerRadius="12" Padding="14,12" BorderThickness="1">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="Background" Value="#0FFFFFFF" />
-                                        <Setter Property="BorderBrush" Value="#1AFFFFFF" />
+                                        <Setter Property="Background" Value="{DynamicResource Veil0F}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Veil1A}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding ChecksVerdict}" Value="ok">
-                                                <Setter Property="Background" Value="#1F22C55E" />
-                                                <Setter Property="BorderBrush" Value="#6622C55E" />
+                                                <Setter Property="Background" Value="{DynamicResource Ok1F}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Ok66}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding ChecksVerdict}" Value="partial">
-                                                <Setter Property="Background" Value="#1FF59E0B" />
-                                                <Setter Property="BorderBrush" Value="#66F59E0B" />
+                                                <Setter Property="Background" Value="{DynamicResource Warn1F}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Warn66}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding ChecksVerdict}" Value="fail">
-                                                <Setter Property="Background" Value="#24EF4444" />
-                                                <Setter Property="BorderBrush" Value="#80EF4444" />
+                                                <Setter Property="Background" Value="{DynamicResource Danger24}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Danger80}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding ChecksVerdict}" Value="running">
-                                                <Setter Property="Background" Value="#1A38BDF8" />
-                                                <Setter Property="BorderBrush" Value="#5538BDF8" />
+                                                <Setter Property="Background" Value="{DynamicResource Info1A}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Info55}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -185,25 +185,25 @@
                                     <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" VerticalAlignment="Top" Margin="0,0,12,0">
                                         <Border.Style>
                                             <Style TargetType="Border">
-                                                <Setter Property="Background" Value="#33FFFFFF" />
+                                                <Setter Property="Background" Value="{DynamicResource Veil33}" />
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="ok"><Setter Property="Background" Value="#22C55E" /></DataTrigger>
-                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="partial"><Setter Property="Background" Value="#F59E0B" /></DataTrigger>
-                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="fail"><Setter Property="Background" Value="#EF4444" /></DataTrigger>
-                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="running"><Setter Property="Background" Value="#38BDF8" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="ok"><Setter Property="Background" Value="{DynamicResource OkFF}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="partial"><Setter Property="Background" Value="{DynamicResource WarnFF}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="fail"><Setter Property="Background" Value="{DynamicResource DangerFF}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding ChecksVerdict}" Value="running"><Setter Property="Background" Value="{DynamicResource InfoFF}" /></DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </Border.Style>
                                         <TextBlock Text="{Binding ChecksVerdictGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18"
-                                                   Foreground="#0F0F13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                   Foreground="{DynamicResource Bg0F0F13FF}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel>
                                         <TextBlock Text="{Binding ChecksHeadline}" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold"
-                                                   Foreground="{StaticResource Text}" TextWrapping="Wrap" AutomationProperties.Name="Résultat des vérifications" />
-                                        <TextBlock Text="{Binding ChecksSubline}" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="#BFEDE9E4"
+                                                   Foreground="{DynamicResource Text}" TextWrapping="Wrap" AutomationProperties.Name="Résultat des vérifications" />
+                                        <TextBlock Text="{Binding ChecksSubline}" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{DynamicResource InkBF}"
                                                    TextWrapping="Wrap" Margin="0,3,0,0" />
                                         <TextBlock Text="{Binding ChecksAtLabel, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="9.5"
-                                                   Foreground="{StaticResource TextFaint}" Margin="0,6,0,0" />
+                                                   Foreground="{DynamicResource TextFaint}" Margin="0,6,0,0" />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
@@ -218,18 +218,18 @@
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding ChecksSummary}">
-                                    <Border Background="#2622C55E" CornerRadius="10" Padding="8,2" Margin="0,0,6,0" ToolTip="Fonctionnent">
-                                        <TextBlock Foreground="#4ADE80" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
+                                    <Border Background="{DynamicResource Ok26}" CornerRadius="10" Padding="8,2" Margin="0,0,6,0" ToolTip="Fonctionnent">
+                                        <TextBlock Foreground="{DynamicResource OkText4ADE80FF}" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
                                             <Run Text="✓ " /><Run Text="{Binding ChecksOkCount, Mode=OneWay}" />
                                         </TextBlock>
                                     </Border>
-                                    <Border Background="#26EF4444" CornerRadius="10" Padding="8,2" Margin="0,0,6,0" ToolTip="En échec">
-                                        <TextBlock Foreground="#F87171" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
+                                    <Border Background="{DynamicResource Danger26}" CornerRadius="10" Padding="8,2" Margin="0,0,6,0" ToolTip="En échec">
+                                        <TextBlock Foreground="{DynamicResource DangerTextFF}" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
                                             <Run Text="✕ " /><Run Text="{Binding ChecksFailedCount, Mode=OneWay}" />
                                         </TextBlock>
                                     </Border>
-                                    <Border Background="#14FFFFFF" CornerRadius="10" Padding="8,2" ToolTip="Non configurées (option désactivée ou vide dans .env)">
-                                        <TextBlock Foreground="#99EDE9E4" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
+                                    <Border Background="{DynamicResource Veil14}" CornerRadius="10" Padding="8,2" ToolTip="Non configurées (option désactivée ou vide dans .env)">
+                                        <TextBlock Foreground="{DynamicResource Ink99}" FontFamily="{StaticResource Display}" FontSize="12" FontWeight="SemiBold">
                                             <Run Text="– " /><Run Text="{Binding ChecksSkippedCount, Mode=OneWay}" />
                                         </TextBlock>
                                     </Border>
@@ -257,12 +257,12 @@
                                             </Border.ToolTip>
                                             <Border.Style>
                                                 <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="#08FFFFFF" />
-                                                    <Setter Property="BorderBrush" Value="#10FFFFFF" />
+                                                    <Setter Property="Background" Value="{DynamicResource Veil08}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Veil10}" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding Failed}" Value="True">
-                                                            <Setter Property="Background" Value="#1AEF4444" />
-                                                            <Setter Property="BorderBrush" Value="#59EF4444" />
+                                                            <Setter Property="Background" Value="{DynamicResource Danger1A}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource Danger59}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -272,14 +272,14 @@
                                                 <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="11" VerticalAlignment="Top" Margin="0,0,10,0">
                                                     <Border.Style>
                                                         <Style TargetType="Border">
-                                                            <Setter Property="Background" Value="#22C55E" />
+                                                            <Setter Property="Background" Value="{DynamicResource OkFF}" />
                                                             <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Background" Value="#EF4444" /></DataTrigger>
-                                                                <DataTrigger Binding="{Binding Skipped}" Value="True"><Setter Property="Background" Value="#33FFFFFF" /></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Background" Value="{DynamicResource DangerFF}" /></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Skipped}" Value="True"><Setter Property="Background" Value="{DynamicResource Veil33}" /></DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Border.Style>
-                                                    <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="#0F0F13"
+                                                    <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource Bg0F0F13FF}"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
@@ -293,22 +293,22 @@
                                                     </TextBlock>
                                                 </Border>
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Duration, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="10"
-                                                           Foreground="{StaticResource TextFaint}" VerticalAlignment="Top" Margin="8,3,0,0" />
+                                                           Foreground="{DynamicResource TextFaint}" VerticalAlignment="Top" Margin="8,3,0,0" />
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Label, Mode=OneWay}" FontFamily="{StaticResource Display}" FontSize="13" FontWeight="SemiBold"
                                                                TextWrapping="Wrap">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="{StaticResource Text}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Text}" />
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding Skipped}" Value="True"><Setter Property="Foreground" Value="#8CEDE9E4" /></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Skipped}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink8C}" /></DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </TextBlock.Style>
                                                     </TextBlock>
                                                     <!-- « ok » repeats the green check: the status shows only for a failure or a check left out -->
                                                     <TextBlock Text="{Binding Status, Mode=OneWay}" FontFamily="{StaticResource Display}" FontSize="11.5"
-                                                               Foreground="#8CEDE9E4" TextWrapping="Wrap" Margin="0,1,0,0">
+                                                               Foreground="{DynamicResource Ink8C}" TextWrapping="Wrap" Margin="0,1,0,0">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -323,10 +323,10 @@
                                                     <TextBlock Text="{Binding Detail, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="{StaticResource TextFaint}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding Detail}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Foreground" Value="#F87171" /></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Foreground" Value="{DynamicResource DangerTextFF}" /></DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </TextBlock.Style>
@@ -344,7 +344,7 @@
                     <DockPanel Visibility="{Binding LogActive, Converter={StaticResource Visible}}">
                         <StackPanel DockPanel.Dock="Top" Margin="4,0,6,8">
                             <TextBlock Text="{Binding LogPath, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="10"
-                                       Foreground="{StaticResource TextFaint}" TextWrapping="Wrap" />
+                                       Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <Button Content="Copier" Command="{Binding CopyLogCommand}" Style="{StaticResource FlatButton}"
                                         ToolTip="Copier le journal (les clés sont masquées) pour le coller dans une autre discussion" />
@@ -353,7 +353,7 @@
                             </StackPanel>
                         </StackPanel>
                         <TextBlock DockPanel.Dock="Bottom" Text="{Binding LogHiddenLabel, Mode=OneWay}" Style="{StaticResource MonoLabel}" FontSize="9.5"
-                                   Foreground="{StaticResource TextFaint}" Margin="4,6,6,0" />
+                                   Foreground="{DynamicResource TextFaint}" Margin="4,6,6,0" />
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding LogLinesShown}">
                                 <ItemsControl.ItemTemplate>
@@ -361,10 +361,10 @@
                                         <TextBlock FontFamily="{StaticResource Mono}" FontSize="11" TextWrapping="Wrap" Margin="4,0,6,2"
                                                    Text="{Binding Text, Mode=OneWay}"><TextBlock.Style>
                                                 <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding Failed}" Value="True">
-                                                            <Setter Property="Foreground" Value="{StaticResource Red}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Red}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>

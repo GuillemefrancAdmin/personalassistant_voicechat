@@ -2,41 +2,6 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:PersonalAssistant.VoiceChat.App.ViewModels">
 
-    <!-- Palette (same colours as the former web UI) -->
-    <Color x:Key="BgColor">#0F0F13</Color>
-    <Color x:Key="OrangeColor">#FB923C</Color>
-    <Color x:Key="MagentaColor">#E879F9</Color>
-    <Color x:Key="BlueColor">#38BDF8</Color>
-    <Color x:Key="RedColor">#EF4444</Color>
-
-    <SolidColorBrush x:Key="Orange" Color="{StaticResource OrangeColor}" />
-    <SolidColorBrush x:Key="Blue" Color="{StaticResource BlueColor}" />
-    <SolidColorBrush x:Key="Red" Color="{StaticResource RedColor}" />
-    <SolidColorBrush x:Key="Text" Color="#EDE9E4" />
-    <SolidColorBrush x:Key="TextStrong" Color="#EBEDE9E4" />
-    <SolidColorBrush x:Key="TextMuted" Color="#8CEDE9E4" />
-    <SolidColorBrush x:Key="TextFaint" Color="#59EDE9E4" />
-    <SolidColorBrush x:Key="OrangeSoft" Color="#B3FB923C" />
-    <SolidColorBrush x:Key="OrangeFaint" Color="#99FB923C" />
-    <SolidColorBrush x:Key="BlueSoft" Color="#B338BDF8" />
-    <SolidColorBrush x:Key="CardBg" Color="#B31E1E24" />
-    <SolidColorBrush x:Key="PanelBg" Color="#CC14141A" />
-    <SolidColorBrush x:Key="Hairline" Color="#0FFFFFFF" />
-    <SolidColorBrush x:Key="ChipBg" Color="#0AFFFFFF" />
-    <SolidColorBrush x:Key="ChipBorder" Color="#12FFFFFF" />
-
-    <LinearGradientBrush x:Key="WindowBg" StartPoint="0,0" EndPoint="0.4,1">
-        <GradientStop Color="#0F0F13" Offset="0" />
-        <GradientStop Color="#1A1A24" Offset="0.4" />
-        <GradientStop Color="#12121A" Offset="1" />
-    </LinearGradientBrush>
-
-    <LinearGradientBrush x:Key="TitleGradient" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="{StaticResource OrangeColor}" Offset="0" />
-        <GradientStop Color="{StaticResource MagentaColor}" Offset="0.5" />
-        <GradientStop Color="{StaticResource BlueColor}" Offset="1" />
-    </LinearGradientBrush>
-
     <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
     <FontFamily x:Key="Serif">Georgia</FontFamily>
     <FontFamily x:Key="Display">Segoe UI Variable Display, Segoe UI</FontFamily>
@@ -45,11 +10,11 @@
     <Style x:Key="MonoLabel" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource Mono}" />
         <Setter Property="FontSize" Value="11" />
-        <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
     </Style>
 
     <Style x:Key="CardHeader" TargetType="TextBlock" BasedOn="{StaticResource MonoLabel}">
-        <Setter Property="Foreground" Value="{StaticResource OrangeSoft}" />
+        <Setter Property="Foreground" Value="{DynamicResource OrangeSoft}" />
         <Setter Property="FontSize" Value="11" />
     </Style>
 
@@ -58,13 +23,13 @@
         <Setter Property="FontSize" Value="16" />
         <Setter Property="LineHeight" Value="27" />
         <Setter Property="TextWrapping" Value="Wrap" />
-        <Setter Property="Foreground" Value="{StaticResource TextStrong}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextStrong}" />
     </Style>
 
     <Style x:Key="OptionCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
         <Setter Property="FontFamily" Value="{StaticResource Mono}" />
         <Setter Property="FontSize" Value="11" />
-        <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="Margin" Value="0,2" />
         <Setter Property="MinHeight" Value="24" />
@@ -74,7 +39,7 @@
     <Style x:Key="SideCheck" TargetType="CheckBox" BasedOn="{StaticResource OptionCheck}">
         <Setter Property="FontFamily" Value="{StaticResource Display}" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Foreground" Value="#D9EDE9E4" />
+        <Setter Property="Foreground" Value="{DynamicResource InkD9}" />
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="Margin" Value="0,4" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -89,7 +54,7 @@
 
     <!-- Activity bar icon (far left, as in VS Code): checked = its view is shown in the side bar -->
     <Style x:Key="ActivityButton" TargetType="Button">
-        <Setter Property="Foreground" Value="#73EDE9E4" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink73}" />
         <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
         <Setter Property="FontSize" Value="20" />
         <Setter Property="Height" Value="48" />
@@ -101,16 +66,16 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid Background="Transparent">
-                        <Border x:Name="Marker" Width="2" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" Background="{StaticResource Orange}" Visibility="Collapsed" />
-                        <Border x:Name="Focus" Margin="6" CornerRadius="6" BorderBrush="#66FB923C" BorderThickness="1" Visibility="Collapsed" />
+                        <Border x:Name="Marker" Width="2" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" Background="{DynamicResource Orange}" Visibility="Collapsed" />
+                        <Border x:Name="Focus" Margin="6" CornerRadius="6" BorderBrush="{DynamicResource Accent66}" BorderThickness="1" Visibility="Collapsed" />
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Foreground" Value="#D9EDE9E4" />
+                            <Setter Property="Foreground" Value="{DynamicResource InkD9}" />
                         </Trigger>
                         <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
-                            <Setter Property="Foreground" Value="{StaticResource Text}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Text}" />
                             <Setter TargetName="Marker" Property="Visibility" Value="Visible" />
                         </DataTrigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -124,7 +89,7 @@
 
     <!-- Side bar menu item (Réglages, Voix reconnues, Outils…): a glyph and a label; Tag = True when its view is shown -->
     <Style x:Key="NavItem" TargetType="Button">
-        <Setter Property="Foreground" Value="#BFEDE9E4" />
+        <Setter Property="Foreground" Value="{DynamicResource InkBF}" />
         <Setter Property="FontFamily" Value="{StaticResource Display}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Padding" Value="10,8" />
@@ -140,16 +105,16 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#0FFFFFFF" />
-                            <Setter Property="Foreground" Value="{StaticResource Text}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Veil0F}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Text}" />
                         </Trigger>
                         <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#1FFB923C" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#33FB923C" />
-                            <Setter Property="Foreground" Value="{StaticResource Text}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Accent1F}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent33}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Text}" />
                         </DataTrigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#66FB923C" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent66}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
@@ -175,14 +140,14 @@
         <Setter Property="FontFamily" Value="{StaticResource Display}" />
         <Setter Property="FontSize" Value="11.5" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="#80EDE9E4" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink80}" />
         <Setter Property="Margin" Value="10,14,0,6" />
     </Style>
 
     <!-- A section of Réglages: its options on a soft card -->
     <Style x:Key="SettingsGroup" TargetType="Border">
-        <Setter Property="Background" Value="#08FFFFFF" />
-        <Setter Property="BorderBrush" Value="#10FFFFFF" />
+        <Setter Property="Background" Value="{DynamicResource Veil08}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Veil10}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="12" />
         <Setter Property="Padding" Value="14,8" />
@@ -197,8 +162,8 @@
 
     <!-- Cards -->
     <Style x:Key="Card" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource CardBg}" />
-        <Setter Property="BorderBrush" Value="#26FB923C" />
+        <Setter Property="Background" Value="{DynamicResource CardBg}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent26}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="14" />
         <Setter Property="Padding" Value="22,18" />
@@ -207,9 +172,9 @@
 
     <!-- Flat text button (settings toggle, copy, refresh) -->
     <Style x:Key="FlatButton" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
-        <Setter Property="Background" Value="#0AFFFFFF" />
-        <Setter Property="BorderBrush" Value="#14FFFFFF" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+        <Setter Property="Background" Value="{DynamicResource Veil0A}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Veil14}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="FontFamily" Value="{StaticResource Mono}" />
         <Setter Property="FontSize" Value="12" />
@@ -224,7 +189,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Veil14}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
@@ -236,9 +201,9 @@
     </Style>
 
     <Style x:Key="CopyButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
-        <Setter Property="Foreground" Value="{StaticResource Orange}" />
-        <Setter Property="Background" Value="#1AFB923C" />
-        <Setter Property="BorderBrush" Value="#33FB923C" />
+        <Setter Property="Foreground" Value="{DynamicResource Orange}" />
+        <Setter Property="Background" Value="{DynamicResource Accent1A}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Accent33}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="Padding" Value="10,3" />
     </Style>
@@ -247,7 +212,7 @@
     <Style x:Key="ModeSegment" TargetType="RadioButton">
         <Setter Property="FontFamily" Value="{StaticResource Mono}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="#99EDE9E4" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink99}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
@@ -257,8 +222,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource Orange}" />
-                            <Setter Property="Foreground" Value="#0F0F13" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Orange}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Bg0F0F13FF}" />
                             <Setter Property="FontWeight" Value="SemiBold" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -275,23 +240,23 @@
     <Style x:Key="DisplayTile" TargetType="RadioButton">
         <Setter Property="FontFamily" Value="{StaticResource Mono}" />
         <Setter Property="FontSize" Value="10.5" />
-        <Setter Property="Foreground" Value="#B3EDE9E4" />
+        <Setter Property="Foreground" Value="{DynamicResource InkB3}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Margin" Value="0,0,6,6" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bd" Width="70" CornerRadius="10" Padding="4,8,4,6" BorderThickness="1" BorderBrush="#14FFFFFF" Background="#08FFFFFF">
+                    <Border x:Name="Bd" Width="70" CornerRadius="10" Padding="4,8,4,6" BorderThickness="1" BorderBrush="{DynamicResource Veil14}" Background="{DynamicResource Veil08}">
                         <ContentPresenter HorizontalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#12FFFFFF" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Veil12}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#99FB923C" />
-                            <Setter TargetName="Bd" Property="Background" Value="#1AFB923C" />
-                            <Setter Property="Foreground" Value="{StaticResource Text}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent99}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Accent1A}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Text}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -308,18 +273,18 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" CornerRadius="999" Padding="18,8" BorderThickness="1"
-                            BorderBrush="#80EF4444" Background="#1FEF4444">
+                            BorderBrush="{DynamicResource Danger80}" Background="{DynamicResource Danger1F}">
                         <StackPanel Orientation="Horizontal">
-                            <Border x:Name="Square" Width="10" Height="10" CornerRadius="2" Background="{StaticResource Red}" Margin="0,0,8,0" />
-                            <TextBlock x:Name="Label" Text="ARRÊTER" Foreground="#F87171" FontFamily="{StaticResource Mono}" VerticalAlignment="Center" />
+                            <Border x:Name="Square" Width="10" Height="10" CornerRadius="2" Background="{DynamicResource Red}" Margin="0,0,8,0" />
+                            <TextBlock x:Name="Label" Text="ARRÊTER" Foreground="{DynamicResource DangerTextFF}" FontFamily="{StaticResource Mono}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#1FEDE9E4" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Ink1F}" />
                             <Setter TargetName="Bd" Property="Background" Value="Transparent" />
-                            <Setter TargetName="Square" Property="Background" Value="#4DEDE9E4" />
-                            <Setter TargetName="Label" Property="Foreground" Value="#4DEDE9E4" />
+                            <Setter TargetName="Square" Property="Background" Value="{DynamicResource Ink4D}" />
+                            <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource Ink4D}" />
                             <Setter Property="Cursor" Value="Arrow" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -344,12 +309,12 @@
                         </Border.ToolTip>
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="#08FFFFFF" />
-                                <Setter Property="BorderBrush" Value="#10FFFFFF" />
+                                <Setter Property="Background" Value="{DynamicResource Veil08}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Veil10}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsModified}" Value="True">
-                                        <Setter Property="BorderBrush" Value="#99FB923C" />
-                                        <Setter Property="Background" Value="#14FB923C" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Accent99}" />
+                                        <Setter Property="Background" Value="{DynamicResource Accent14}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -363,8 +328,8 @@
                                 <CheckBox DockPanel.Dock="Right" IsChecked="{Binding BoolValue}" VerticalAlignment="Center" Margin="6,0,0,0"
                                           Visibility="{Binding IsBool, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Label}" />
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Label}" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{StaticResource Text}" TextWrapping="Wrap" />
-                                    <TextBlock Style="{StaticResource MonoLabel}" FontSize="9.5" Foreground="{StaticResource TextFaint}" Margin="0,2,0,0">
+                                    <TextBlock Text="{Binding Label}" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource MonoLabel}" FontSize="9.5" Foreground="{DynamicResource TextFaint}" Margin="0,2,0,0">
                                         <Run Text="{Binding Key, Mode=OneWay}" />
                                         <Run>
                                             <Run.Style>
@@ -373,11 +338,11 @@
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding Overridden}" Value="True">
                                                             <Setter Property="Text" Value="· personnalisé" />
-                                                            <Setter Property="Foreground" Value="#B3FB923C" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentB3}" />
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding PendingRestart}" Value="True">
                                                             <Setter Property="Text" Value="· au prochain démarrage" />
-                                                            <Setter Property="Foreground" Value="#FCD34D" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarnTextFF}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -397,7 +362,7 @@
                             <DockPanel Margin="0,6,0,0" Visibility="{Binding IsMasked, Converter={StaticResource Visible}}">
                                 <Button DockPanel.Dock="Right" Content="Afficher" Command="{Binding ToggleRevealCommand}" Style="{StaticResource FlatButton}"
                                         Padding="8,2" FontSize="10" ToolTip="Afficher la clé pour la lire ou la modifier" />
-                                <TextBlock Text="{Binding MaskedText}" FontFamily="{StaticResource Mono}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding MaskedText}" FontFamily="{StaticResource Mono}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
                             </DockPanel>
                             <Button Content="Masquer" Command="{Binding ToggleRevealCommand}" Style="{StaticResource FlatButton}" HorizontalAlignment="Right"
                                     Padding="8,2" FontSize="10" Margin="0,4,0,0">

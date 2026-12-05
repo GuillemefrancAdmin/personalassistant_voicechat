@@ -234,6 +234,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         CiteMemory = prefs.CiteMemory;
         AcknowledgeEnabled = prefs.Acknowledge;
         MinimizeToTray = prefs.MinimizeToTray;
+        Theme = ThemeChoices.Resolve(prefs.Theme);
         _trayNoticeShown = prefs.TrayNoticeShown;
         InitVoiceCommands(appDirectory ?? AppContext.BaseDirectory, prefs.VoiceCommands);
         InitUpdates(prefs, updateSource, updatesFolder);
@@ -2194,6 +2195,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 VoicesUrl = VoicesUrl == Settings.VoicesEndpoint ? null : VoicesUrl, // only a change is remembered
                 MinimizeToTray = MinimizeToTray,
+                Theme = Theme,
                 TrayNoticeShown = _trayNoticeShown,
                 VoiceCommands = VoiceCommandsEnabled,
                 ShowWebView = ShowWebView,

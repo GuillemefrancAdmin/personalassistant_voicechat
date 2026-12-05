@@ -301,6 +301,11 @@ public sealed record ControlState
     /// <summary>The colour of "eye", "orb" and "ring": "auto", "red", "amber", "blue", "violet" or "green".</summary>
     public string VoiceDisplayColor { get; init; } = "auto";
     public IReadOnlyList<string> VoiceDisplayColorOptions { get; init; } = [];
+    /// <summary>« Thème »: "system", "dark" or "light" (the choice, shared by the computer).</summary>
+    public string Theme { get; init; } = "system";
+    public IReadOnlyList<string> ThemeOptions { get; init; } = [];
+    /// <summary>The theme shown now: "dark" or "light" (what "system" resolves to).</summary>
+    public string ThemeApplied { get; init; } = "dark";
     /// <summary>"off", "listening" (no speech) or "speech".</summary>
     public required string Listening { get; init; }
     public bool Recording { get; init; }
@@ -466,6 +471,8 @@ public sealed record ControlOptions
     public string? VoiceDisplay { get; init; }
     /// <summary>The colour of "eye", "orb" and "ring": "auto", "red", "amber", "blue", "violet" or "green".</summary>
     public string? VoiceDisplayColor { get; init; }
+    /// <summary>« Thème »: "system", "dark" or "light" (checked by the tool and the adapter).</summary>
+    public string? Theme { get; init; }
     /// <summary>Start (true) or stop (false) hands-free listening.</summary>
     public bool? Listening { get; init; }
     /// <summary>"female", "male", or the path of a .vrm / .glb file.</summary>

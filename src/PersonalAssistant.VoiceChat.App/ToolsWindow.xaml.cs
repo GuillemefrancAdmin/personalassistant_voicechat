@@ -10,5 +10,6 @@ public partial class ToolsWindow : Window
     public ToolsWindow()
     {
         InitializeComponent();
+        Themes.WindowAppearance.Attach(this);
     }
 }

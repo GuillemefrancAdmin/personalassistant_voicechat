@@ -2,6 +2,7 @@
 using System.Net.Http;
 using System.Windows;
 using PersonalAssistant.VoiceChat.App.Control;
+using PersonalAssistant.VoiceChat.App.Themes;
 using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Configuration;
@@ -55,6 +56,13 @@ public partial class App : Application
         var llmHttp = HttpClients.Llm();
         var voiceHttp = HttpClients.Voice();
         _viewModel = new MainViewModel(settings, llmHttp, voiceHttp, UserPreferences.DefaultPath, settingsDir);
+        // The theme is on screen before the first window: no flash of the other one.
+        ThemeService.Apply(_viewModel.Theme);
+        _viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.Theme)) ThemeService.Apply(_viewModel.Theme);
+        };
+        ThemeService.AppliedChanged += _ => _viewModel.RefreshThemeApplied();
         _viewModel.LaunchedByRestart = e.Args.Contains(RestartArgument) && !e.Args.Contains(GreetArgument);
         var window = new MainWindow { DataContext = _viewModel };
         MainWindow = window;

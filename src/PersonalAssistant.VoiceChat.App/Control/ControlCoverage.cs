@@ -128,6 +128,7 @@ public static class ControlCoverage
         ["Face"] = new Option("face"),
         ["VoiceDisplay"] = new Option("voice_display"),
         ["VoiceDisplayColor"] = new Option("voice_display_color"),
+        ["Theme"] = new Option("theme"),
         ["FaceModelPath"] = new Option("face_model"),
         ["FaceBuiltIn"] = new Option("face_model"),
         ["SideView"] = new Option("side_view"),

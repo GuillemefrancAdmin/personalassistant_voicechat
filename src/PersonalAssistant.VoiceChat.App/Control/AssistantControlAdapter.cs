@@ -5,6 +5,7 @@ using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Face;
+using PersonalAssistant.VoiceChat.Core.Presentation;
 using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Llm;
 
@@ -82,6 +83,8 @@ public sealed class AssistantControlAdapter : IAssistantController
             throw new ControlException($"voice_display \"{style}\" is not valid: use one of {string.Join(", ", VoiceDisplays.Ids)}.");
         if (o.VoiceDisplayColor is { } color && !VoiceDisplayColors.IsKnown(color))
             throw new ControlException($"voice_display_color \"{color}\" is not valid: use one of {string.Join(", ", VoiceDisplayColors.Ids)}.");
+        if (o.Theme is { } theme && !ThemeChoices.IsKnown(theme))
+            throw new ControlException($"theme \"{theme}\" is not valid: use one of {string.Join(", ", ThemeChoices.Ids)}.");
         if (o.VoicesUrl is { } voicesUrl && AppSettings.NormalizeUrl(voicesUrl) is null)
             throw new ControlException($"voices_url \"{voicesUrl}\" is not valid: use an absolute http(s) address such as http://localaitools:3900.");
         VoiceOption? voice = null;
@@ -135,6 +138,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.Face is { } face) _vm.FaceEnabled = face; // true: the head, false: the waveform
         if (o.VoiceDisplay is { } style) _vm.VoiceDisplay = VoiceDisplays.Parse(style)!; // an explicit style wins over face
         if (o.VoiceDisplayColor is { } color) _vm.VoiceDisplayColor = VoiceDisplayColors.Parse(color)!;
+        if (o.Theme is { } theme) _vm.Theme = ThemeChoices.Parse(theme)!;
         if (o.Listening is { } listening) _vm.Listening = listening;
         if (o.SideView is { } view)
         {
@@ -594,6 +598,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         VoiceDisplayOptions = VoiceDisplays.Ids,
         VoiceDisplayColor = _vm.VoiceDisplayColor,
         VoiceDisplayColorOptions = VoiceDisplayColors.Ids,
+        Theme = _vm.Theme,
+        ThemeOptions = ThemeChoices.Ids,
+        ThemeApplied = _vm.ThemeApplied,
         Listening = _vm.VadState switch { VadState.Speech => "speech", VadState.Listening => "listening", _ => "off" },
         Recording = _vm.IsRecording,
         Generating = _vm.IsProcessing,

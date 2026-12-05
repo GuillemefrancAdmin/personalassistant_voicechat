@@ -1,0 +1,159 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Colour tokens of the light theme. Generated names: family + alpha (Ink99 = the ink colour at 0x99). Same keys in both theme files. -->
+    <SolidColorBrush x:Key="Danger99" Color="#99DC2626" />
+    <SolidColorBrush x:Key="Danger33" Color="#33DC2626" />
+    <SolidColorBrush x:Key="DangerTextF2" Color="#FEB91C1C" />
+    <SolidColorBrush x:Key="Info99" Color="#990369A1" />
+    <SolidColorBrush x:Key="Info33" Color="#330369A1" />
+    <SolidColorBrush x:Key="InfoF2" Color="#FF035F91" />
+    <SolidColorBrush x:Key="Info40" Color="#400369A1" />
+    <SolidColorBrush x:Key="Ok99" Color="#9916A34A" />
+    <SolidColorBrush x:Key="Ok33" Color="#3316A34A" />
+    <SolidColorBrush x:Key="OkFF" Color="#FF16A34A" />
+    <SolidColorBrush x:Key="OkTextF2" Color="#FF046C4F" />
+    <SolidColorBrush x:Key="Ok40" Color="#4016A34A" />
+    <SolidColorBrush x:Key="Veil0F" Color="#0F000000" />
+    <SolidColorBrush x:Key="Accent1F" Color="#1FC2410C" />
+    <SolidColorBrush x:Key="Accent4D" Color="#4DC2410C" />
+    <SolidColorBrush x:Key="Ink55" Color="#551F1B16" />
+    <SolidColorBrush x:Key="Ink80" Color="#A81F1B16" />
+    <SolidColorBrush x:Key="Ink59" Color="#A51F1B16" />
+    <SolidColorBrush x:Key="Danger4D" Color="#4DDC2626" />
+    <SolidColorBrush x:Key="Info80" Color="#800369A1" />
+    <SolidColorBrush x:Key="Info1A" Color="#1A0369A1" />
+    <SolidColorBrush x:Key="Veil14" Color="#14000000" />
+    <SolidColorBrush x:Key="DangerE6" Color="#FFB41E1E" />
+    <SolidColorBrush x:Key="Accent99" Color="#FFA6380A" />
+    <SolidColorBrush x:Key="Accent1A" Color="#1AC2410C" />
+    <SolidColorBrush x:Key="Ink8C" Color="#A81F1B16" />
+    <SolidColorBrush x:Key="InkE6" Color="#E61F1B16" />
+    <SolidColorBrush x:Key="InkB3" Color="#B31F1B16" />
+    <SolidColorBrush x:Key="WarnTextE6" Color="#F292400E" />
+    <SolidColorBrush x:Key="VioletTextD9" Color="#D95B21B6" />
+    <SolidColorBrush x:Key="InfoD9" Color="#FF035F91" />
+    <SolidColorBrush x:Key="OkTextD9" Color="#FF046C4F" />
+    <SolidColorBrush x:Key="OkTextFF" Color="#FF046C4F" />
+    <SolidColorBrush x:Key="Danger40" Color="#40DC2626" />
+    <SolidColorBrush x:Key="InkBF" Color="#BF1F1B16" />
+    <SolidColorBrush x:Key="BgFF" Color="#FFF6F4F0" />
+    <SolidColorBrush x:Key="Sunken99" Color="#99FAF8F5" />
+    <SolidColorBrush x:Key="Raised66" Color="#66FFFFFF" />
+    <SolidColorBrush x:Key="Veil0A" Color="#0A000000" />
+    <SolidColorBrush x:Key="Veil26" Color="#26000000" />
+    <SolidColorBrush x:Key="DangerTextCC" Color="#FFB91C1C" />
+    <SolidColorBrush x:Key="AccentD9" Color="#FFA6380A" />
+    <SolidColorBrush x:Key="Ink99" Color="#A51F1B16" />
+    <SolidColorBrush x:Key="Warn1F" Color="#1FD97706" />
+    <SolidColorBrush x:Key="Warn66" Color="#66D97706" />
+    <SolidColorBrush x:Key="WarnTextFF" Color="#FF92400E" />
+    <SolidColorBrush x:Key="Danger1A" Color="#1ADC2626" />
+    <SolidColorBrush x:Key="Danger59" Color="#59DC2626" />
+    <SolidColorBrush x:Key="DangerTextFF" Color="#FFB91C1C" />
+    <SolidColorBrush x:Key="Accent66" Color="#66C2410C" />
+    <SolidColorBrush x:Key="Bg050507FF" Color="#FFF6F4F0" />
+    <SolidColorBrush x:Key="DangerD9" Color="#FFB41E1E" />
+    <SolidColorBrush x:Key="Violet1F" Color="#1F6D28D9" />
+    <SolidColorBrush x:Key="Violet66" Color="#666D28D9" />
+    <SolidColorBrush x:Key="InkCC" Color="#CC1F1B16" />
+    <SolidColorBrush x:Key="Blue1A" Color="#1A1D4ED8" />
+    <SolidColorBrush x:Key="Blue40" Color="#401D4ED8" />
+    <SolidColorBrush x:Key="Ok1A" Color="#1A16A34A" />
+    <SolidColorBrush x:Key="Ok16A34A40" Color="#4016A34A" />
+    <SolidColorBrush x:Key="SunkenCC" Color="#CCFAF8F5" />
+    <SolidColorBrush x:Key="Ink33" Color="#331F1B16" />
+    <SolidColorBrush x:Key="Ink66" Color="#A61F1B16" />
+    <SolidColorBrush x:Key="Blue26" Color="#261D4ED8" />
+    <SolidColorBrush x:Key="OkText26" Color="#26047857" />
+    <SolidColorBrush x:Key="OkText34D399F2" Color="#FF046C4F" />
+    <SolidColorBrush x:Key="Ink73" Color="#7F1F1B16" />
+    <SolidColorBrush x:Key="Ink4D" Color="#4D1F1B16" />
+    <SolidColorBrush x:Key="Info4D" Color="#4D0369A1" />
+    <SolidColorBrush x:Key="OkTextB3" Color="#FF046C4F" />
+    <SolidColorBrush x:Key="OkTextE6" Color="#FF046C4F" />
+    <SolidColorBrush x:Key="SunkenF2" Color="#F2FAF8F5" />
+    <SolidColorBrush x:Key="BgFA" Color="#FAF6F4F0" />
+    <SolidColorBrush x:Key="Accent26" Color="#26C2410C" />
+    <Color x:Key="Accent26Color">#26C2410C</Color>
+    <SolidColorBrush x:Key="Accent08" Color="#08C2410C" />
+    <Color x:Key="Accent08Color">#08C2410C</Color>
+    <SolidColorBrush x:Key="Fixed7C808AFF" Color="#FF7C808A" />
+    <Color x:Key="Fixed7C808AFFColor">#FF7C808A</Color>
+    <SolidColorBrush x:Key="Fixed22242AFF" Color="#FF22242A" />
+    <Color x:Key="Fixed22242AFFColor">#FF22242A</Color>
+    <SolidColorBrush x:Key="Fixed464952FF" Color="#FF464952" />
+    <Color x:Key="Fixed464952FFColor">#FF464952</Color>
+    <SolidColorBrush x:Key="FixedFFE0D6FF" Color="#FFFFE0D6" />
+    <Color x:Key="FixedFFE0D6FFColor">#FFFFE0D6</Color>
+    <SolidColorBrush x:Key="FixedFF3B30FF" Color="#FFFF3B30" />
+    <Color x:Key="FixedFF3B30FFColor">#FFFF3B30</Color>
+    <SolidColorBrush x:Key="FixedFF3B3000" Color="#00FF3B30" />
+    <Color x:Key="FixedFF3B3000Color">#00FF3B30</Color>
+    <SolidColorBrush x:Key="FixedC478FFFF" Color="#FFC478FF" />
+    <Color x:Key="FixedC478FFFFColor">#FFC478FF</Color>
+    <SolidColorBrush x:Key="Fixed706EFFFF" Color="#FF706EFF" />
+    <Color x:Key="Fixed706EFFFFColor">#FF706EFF</Color>
+    <SolidColorBrush x:Key="Fixed27265CFF" Color="#FF27265C" />
+    <Color x:Key="Fixed27265CFFColor">#FF27265C</Color>
+    <SolidColorBrush x:Key="AccentFF" Color="#FFC2410C" />
+    <Color x:Key="AccentFFColor">#FFC2410C</Color>
+    <SolidColorBrush x:Key="FixedD946EFFF" Color="#FFD946EF" />
+    <Color x:Key="FixedD946EFFFColor">#FFD946EF</Color>
+    <SolidColorBrush x:Key="Veil1A" Color="#1A000000" />
+    <SolidColorBrush x:Key="Ok1F" Color="#1F16A34A" />
+    <SolidColorBrush x:Key="Ok66" Color="#6616A34A" />
+    <SolidColorBrush x:Key="Danger24" Color="#24DC2626" />
+    <SolidColorBrush x:Key="Danger80" Color="#80DC2626" />
+    <SolidColorBrush x:Key="Info55" Color="#550369A1" />
+    <SolidColorBrush x:Key="Veil33" Color="#33000000" />
+    <SolidColorBrush x:Key="WarnFF" Color="#FFD97706" />
+    <SolidColorBrush x:Key="DangerFF" Color="#FFDC2626" />
+    <SolidColorBrush x:Key="InfoFF" Color="#FF0369A1" />
+    <SolidColorBrush x:Key="Veil08" Color="#08000000" />
+    <SolidColorBrush x:Key="Veil10" Color="#10000000" />
+    <SolidColorBrush x:Key="Bg0F0F13FF" Color="#FFF6F4F0" />
+    <SolidColorBrush x:Key="Ok26" Color="#2616A34A" />
+    <SolidColorBrush x:Key="OkText4ADE80FF" Color="#FF046C4F" />
+    <SolidColorBrush x:Key="Danger26" Color="#26DC2626" />
+    <SolidColorBrush x:Key="InkD9" Color="#D91F1B16" />
+    <SolidColorBrush x:Key="Accent33" Color="#33C2410C" />
+    <SolidColorBrush x:Key="Veil12" Color="#12000000" />
+    <SolidColorBrush x:Key="Ink1F" Color="#1F1F1B16" />
+    <SolidColorBrush x:Key="Accent14" Color="#14C2410C" />
+    <SolidColorBrush x:Key="AccentB3" Color="#FFA6380A" />
+    <SolidColorBrush x:Key="Danger1F" Color="#1FDC2626" />
+
+    <SolidColorBrush x:Key="InfoE0" Color="#FF035F91" />
+
+    <!-- Named tokens (kept from the former palette) -->
+    <Color x:Key="BgColor">#F6F4F0</Color>
+    <Color x:Key="OrangeColor">#C2410C</Color>
+    <Color x:Key="MagentaColor">#E879F9</Color>
+    <Color x:Key="BlueColor">#0369A1</Color>
+    <Color x:Key="RedColor">#DC2626</Color>
+    <SolidColorBrush x:Key="Orange" Color="#FFA6380A" />
+    <SolidColorBrush x:Key="Blue" Color="#0369A1" />
+    <SolidColorBrush x:Key="Red" Color="#FFB41E1E" />
+    <SolidColorBrush x:Key="Text" Color="#1F1B16" />
+    <SolidColorBrush x:Key="TextStrong" Color="#EB1F1B16" />
+    <SolidColorBrush x:Key="TextMuted" Color="#B31F1B16" />
+    <SolidColorBrush x:Key="TextFaint" Color="#A81F1B16" />
+    <SolidColorBrush x:Key="OrangeSoft" Color="#FFA6380A" />
+    <SolidColorBrush x:Key="OrangeFaint" Color="#FFA6380A" />
+    <SolidColorBrush x:Key="BlueSoft" Color="#FF035F91" />
+    <SolidColorBrush x:Key="CardBg" Color="#CCFFFFFF" />
+    <SolidColorBrush x:Key="PanelBg" Color="#CCFAF8F5" />
+    <SolidColorBrush x:Key="Hairline" Color="#14000000" />
+    <SolidColorBrush x:Key="ChipBg" Color="#0A000000" />
+    <SolidColorBrush x:Key="ChipBorder" Color="#14000000" />
+    <LinearGradientBrush x:Key="WindowBg" StartPoint="0,0" EndPoint="0.4,1">
+        <GradientStop Color="#F6F4F0" Offset="0" />
+        <GradientStop Color="#EDEAE5" Offset="0.4" />
+        <GradientStop Color="#F1EEEA" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="TitleGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FB923C" Offset="0" />
+        <GradientStop Color="#E879F9" Offset="0.5" />
+        <GradientStop Color="#38BDF8" Offset="1" />
+    </LinearGradientBrush>
+</ResourceDictionary>
