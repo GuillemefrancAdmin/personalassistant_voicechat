@@ -165,6 +165,27 @@ public class ConversationStoreTests
     }
 
     [Fact]
+    public async Task A_save_waits_out_a_file_held_for_an_instant()
+    {
+        // The antivirus opens the file just written for a moment; Windows then refuses to replace it.
+        using var tmp = new TempFolder();
+        var failures = new List<string>();
+        using var store = new ConversationStore(tmp.Path);
+        store.SaveFailed += failures.Add;
+        var c = Conv(0);
+        await store.SaveAsync(c);
+        var file = Path.Combine(store.FolderOf(c.Id), ConversationStore.FileName);
+        var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var save = store.SaveAsync(c with { LastUsed = c.LastUsed.AddHours(1) });
+        await Task.Delay(60);
+        held.Dispose();
+        await save;
+        Assert.Empty(failures);
+        Assert.Equal(c.LastUsed.AddHours(1), store.Load(c.Id)!.LastUsed);
+        Assert.False(File.Exists(file + ".tmp"));
+    }
+
+    [Fact]
     public async Task Audio_is_written_once_and_delete_removes_the_folder()
     {
         using var tmp = new TempFolder();

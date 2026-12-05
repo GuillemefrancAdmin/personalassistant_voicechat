@@ -108,8 +108,28 @@ public sealed class ConversationStore : IDisposable
             var file = Path.Combine(dir, FileName);
             var tmp = file + ".tmp";
             File.WriteAllText(tmp, json);
-            File.Move(tmp, file, overwrite: true);
+            Replace(tmp, file, overwrite: true);
         });
+    }
+
+    /// <summary>Moves <paramref name="tmp"/> over <paramref name="file"/>. Windows refuses the move ("Access to the path
+    /// is denied") while another process holds either file for an instant, most often the antivirus scanning what was
+    /// just written: a few saves in 10 000. It is tried again a few times before failing.</summary>
+    internal static void Replace(string tmp, string file, bool overwrite, int attempts = 8)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(tmp, file, overwrite);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < attempts
+                && !(e is IOException && !overwrite && File.Exists(file)))
+            {
+                Thread.Sleep(10 * attempt);
+            }
+        }
     }
 
     /// <summary>Queues writing an audio file once (an existing file is kept). The task never fails.</summary>
@@ -122,7 +142,7 @@ public sealed class ConversationStore : IDisposable
             if (File.Exists(file)) return;
             var tmp = file + ".tmp";
             File.WriteAllBytes(tmp, wav);
-            File.Move(tmp, file);
+            Replace(tmp, file, overwrite: false);
         });
 
     /// <summary>Queues removing a conversation's folder. The task gives false when it failed.</summary>
