@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Check for updates from Tools
-The expanded « Outils » menu SHALL offer « Vérifier les mises à jour ». Activating it SHALL run the same manual check as « Vérifier maintenant » in Réglages, even when automatic checks are off. Outils SHALL show progress while checking and the outcome after the check.
+The left menu of the « Outils » window SHALL offer « Vérifier les mises à jour ». Activating it SHALL run the same manual check as « Vérifier maintenant » in Réglages, even when automatic checks are off. Outils SHALL show progress while checking and the outcome after the check.
 
 #### Scenario: An update is ready
 - **WHEN** the user checks from Outils and a newer release is downloaded and verified

@@ -138,9 +138,10 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.Listening is { } listening) _vm.Listening = listening;
         if (o.SideView is { } view)
         {
-            _vm.SideView = view;
-            _vm.SideBarOpen = true;
+            if (MainViewModel.IsToolView(view)) _vm.OpenTool(view); // Outils, not the side bar
+            else _vm.SetMainSideView(view);
         }
+        if (o.ToolsWindow is { } tools) _vm.SetToolsWindow(tools);
         if (o.SideBar is { } sideBar) _vm.SideBarOpen = sideBar;
         if (o.HistoryPane is { } history) _vm.HistoryOpen = history;
         return State();
@@ -588,6 +589,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         Error = string.IsNullOrEmpty(_vm.Error) ? null : _vm.Error,
         FaceModel = _vm.FaceModelId,
         SideView = _vm.SideView,
+        MainSideView = _vm.MainSideView,
+        ToolsView = _vm.ToolsView,
+        ToolsWindowOpen = _vm.ToolsWindowOpen,
         SideBar = _vm.SideBarOpen,
         HistoryPane = _vm.HistoryOpen,
         HeadYaw = Math.Round(MainViewModel.WrapDegrees(_vm.HeadYaw), 1),

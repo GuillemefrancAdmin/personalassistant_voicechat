@@ -7,7 +7,7 @@ the app log without leaving the app.
 ## Requirements
 
 ### Requirement: Run the checks on demand
-The side bar SHALL have a « Vérifications » action that runs a check for every dependency the app needs to work. A check that
+The Tools window SHALL have a « Vérifications » view with an action that runs a check for every dependency the app needs to work. A check that
 depends on a setting that is off or empty SHALL be reported as not applicable rather than failed. The action SHALL be usable
 at any time, SHALL NOT stop a question in progress, and SHALL report each result with its duration.
 
@@ -46,7 +46,7 @@ whether the app can transcribe and answer.
 - **THEN** the summary says the app can transcribe and answer, and counts one failure
 
 ### Requirement: Log file shown in the window
-The side bar SHALL have a « Journal » action that shows the content of the app log inside the window, newest line first, with
+The Tools window SHALL have a « Journal » view that shows the content of the app log, newest line first, with
 the full path of the file above it. Lines the app wrote as failures SHALL be drawn in red; other lines keep the normal colour.
 The view SHALL show at most the most recent part of the file so a long log stays readable, and SHALL say how many lines are
 not shown.

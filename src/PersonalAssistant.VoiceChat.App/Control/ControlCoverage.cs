@@ -32,6 +32,8 @@ public static class ControlCoverage
         ["MainViewModel.ChooseFaceModelCommand"] = new Option("face_model"),
         ["MainViewModel.UseBuiltInFaceModelCommand"] = new Option("face_model"),
         ["MainViewModel.ShowSideViewCommand"] = new Option("side_view"),
+        ["MainViewModel.OpenToolsWindowCommand"] = new Option("tools_window"),
+        ["MainViewModel.ShowToolCommand"] = new Option("side_view"), // server, diagnostics and journal select the tool in Outils
         ["MainViewModel.SetActiveProfileCommand"] = new Tool("set_active_profile"),
         ["MainViewModel.ToggleProfileMenuCommand"] = new Exempt("only unfolds the profile menu on screen; set_active_profile chooses directly"),
         ["MainViewModel.ToggleBottomProfileMenuCommand"] = new Exempt("only unfolds the profile choices at the bottom of the side bar; set_active_profile chooses directly"),
@@ -56,7 +58,6 @@ public static class ControlCoverage
         ["MainViewModel.RestartFreshCommand"] = new Tool("restart"), // with greet: true
         ["ServerSettingViewModel.ResetCommand"] = new Tool("set_server_settings"), // the key with a null value
         ["ServerSettingViewModel.ToggleRevealCommand"] = new Exempt("only shows a key on screen; agents never receive key values"),
-        ["MainViewModel.ToggleToolsCommand"] = new Exempt("only folds a menu on screen; side_view opens each tool directly"),
         ["MainViewModel.ToggleHistoryCommand"] = new Option("history_pane"),
         ["MainViewModel.HideWebViewCommand"] = new Tool("hide_web_view"),
         ["MainViewModel.OpenNotebookCommand"] = new Tool("open_notebook"),

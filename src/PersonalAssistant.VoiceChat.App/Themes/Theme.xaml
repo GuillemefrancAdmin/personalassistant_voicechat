@@ -1,5 +1,6 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:PersonalAssistant.VoiceChat.App.ViewModels">
 
     <!-- Palette (same colours as the former web UI) -->
     <Color x:Key="BgColor">#0F0F13</Color>
@@ -331,4 +332,83 @@
     <Storyboard x:Key="Pulse" RepeatBehavior="Forever" AutoReverse="True">
         <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.75" />
     </Storyboard>
+
+    <!-- One setting of the Serveur view and of Assistant: shared by the main window and the Outils window -->
+    <BooleanToVisibilityConverter x:Key="Visible" />
+                <DataTemplate x:Key="ServerSettingCard" DataType="{x:Type vm:ServerSettingViewModel}">
+                    <Border CornerRadius="10" Padding="10,8" Margin="0,0,0,4" BorderThickness="1" ToolTipService.ShowDuration="60000">
+                        <Border.ToolTip>
+                            <ToolTip MaxWidth="380">
+                                <TextBlock Text="{Binding Help}" TextWrapping="Wrap" />
+                            </ToolTip>
+                        </Border.ToolTip>
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#08FFFFFF" />
+                                <Setter Property="BorderBrush" Value="#10FFFFFF" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsModified}" Value="True">
+                                        <Setter Property="BorderBrush" Value="#99FB923C" />
+                                        <Setter Property="Background" Value="#14FB923C" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Rétablir" Command="{Binding ResetCommand}" Style="{StaticResource FlatButton}"
+                                        Padding="8,1" FontSize="10" VerticalAlignment="Top" Margin="6,0,0,0"
+                                        Visibility="{Binding Overridden, Converter={StaticResource Visible}}"
+                                        ToolTip="Revenir à la valeur de .env (ou à celle par défaut)" />
+                                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding BoolValue}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                          Visibility="{Binding IsBool, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Label}" />
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Label}" FontFamily="{StaticResource Display}" FontSize="12.5" Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource MonoLabel}" FontSize="9.5" Foreground="{StaticResource TextFaint}" Margin="0,2,0,0">
+                                        <Run Text="{Binding Key, Mode=OneWay}" />
+                                        <Run>
+                                            <Run.Style>
+                                                <Style TargetType="Run">
+                                                    <Setter Property="Text" Value="" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Overridden}" Value="True">
+                                                            <Setter Property="Text" Value="· personnalisé" />
+                                                            <Setter Property="Foreground" Value="#B3FB923C" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding PendingRestart}" Value="True">
+                                                            <Setter Property="Text" Value="· au prochain démarrage" />
+                                                            <Setter Property="Foreground" Value="#FCD34D" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Run.Style>
+                                        </Run>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DockPanel>
+                            <!-- One line: text, number, a key once shown -->
+                            <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Mono}" FontSize="11.5" Margin="0,6,0,0"
+                                     Visibility="{Binding IsLine, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Label}" />
+                            <!-- A prompt or a sentence: wraps -->
+                            <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Display}" FontSize="12" Margin="0,6,0,0"
+                                     TextWrapping="Wrap" MinHeight="54" MaxHeight="160" VerticalScrollBarVisibility="Auto"
+                                     Visibility="{Binding IsPrompt, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Label}" />
+                            <!-- A key not shown -->
+                            <DockPanel Margin="0,6,0,0" Visibility="{Binding IsMasked, Converter={StaticResource Visible}}">
+                                <Button DockPanel.Dock="Right" Content="Afficher" Command="{Binding ToggleRevealCommand}" Style="{StaticResource FlatButton}"
+                                        Padding="8,2" FontSize="10" ToolTip="Afficher la clé pour la lire ou la modifier" />
+                                <TextBlock Text="{Binding MaskedText}" FontFamily="{StaticResource Mono}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Button Content="Masquer" Command="{Binding ToggleRevealCommand}" Style="{StaticResource FlatButton}" HorizontalAlignment="Right"
+                                    Padding="8,2" FontSize="10" Margin="0,4,0,0">
+                                <Button.Visibility>
+                                    <MultiBinding Converter="{x:Static vm:AllTrueToVisibility.Instance}">
+                                        <Binding Path="IsSecret" />
+                                        <Binding Path="Revealed" />
+                                    </MultiBinding>
+                                </Button.Visibility>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
 </ResourceDictionary>

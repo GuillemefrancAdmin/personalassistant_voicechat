@@ -79,7 +79,7 @@ If a numeric setting (`RELAY_MAX_WORDS`, `VOICE_STUDIO_NUM_STEP`, `VOICE_STUDIO_
 - **THEN** the app shows an error that mentions `VOICE_STUDIO_SEED`
 
 ### Requirement: Active configuration shown
-The Serveur view of the side bar SHALL list every setting, grouped, with its French label and the value in force, and SHALL
+The Serveur view in the Tools window SHALL list every setting, grouped, with its French label and the value in force, and SHALL
 let the user edit it with an editor fitting its kind. API keys and the control token SHALL be masked until the user asks to
 show them.
 
@@ -160,3 +160,10 @@ The Serveur view and the control point's server settings SHALL NOT offer `WHISPE
 #### Scenario: Agent tries to set one
 - **WHEN** an agent calls `set_server_settings` with `WHISPER_URL`
 - **THEN** the call is refused, naming `WHISPER_URL` as not a setting of the app, and nothing is saved
+
+### Requirement: Keep pending server edits while navigating Tools
+Switching tools or closing and reopening the Tools window SHALL retain unsaved server edits for the running app. The existing « Enregistrer » and « Annuler » actions SHALL remain responsible for saving and discarding them.
+
+#### Scenario: Return to an unsaved edit
+- **WHEN** the user edits a server setting, selects Journal, closes Outils and reopens Serveur
+- **THEN** the edit is still present and has not been saved until the user presses « Enregistrer »

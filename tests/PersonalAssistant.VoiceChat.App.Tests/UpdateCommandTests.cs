@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -136,112 +136,95 @@ public sealed class UpdateCommandTests
     [Fact]
     public async Task Tools_menu_shows_update_results_and_matches_the_live_control_point()
     {
-        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
+        await WpfHost.RunAsync(async () =>
         {
             var dispatcher = Dispatcher.CurrentDispatcher;
-            dispatcher.BeginInvoke(async () =>
+        using var unconfigured = new TestWindow();
+        using var configured = new TestWindow(withReleases: true);
+        configured.View.AutoUpdate = false;
+        var window = new MainWindow { DataContext = unconfigured.View, Width = 1000, Height = 600 };
+        try
+        {
+            window.Show();
+            unconfigured.View.OpenToolsWindowCommand.Execute(null);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var tools = window.Tools!;
+            var button = (Button)tools.FindName("ToolsUpdateButton");
+            var status = (TextBlock)tools.FindName("ToolsUpdateStatus");
+            Assert.True(button.IsVisible);
+            Assert.True(button.Focusable);
+            Assert.True(KeyboardNavigation.GetIsTabStop(button));
+            Assert.Equal(TextWrapping.Wrap, status.TextWrapping);
+            var statusPosition = status.TransformToAncestor(tools).Transform(new Point(0, 0));
+            Assert.True(statusPosition.Y >= 0 && statusPosition.Y + status.ActualHeight <= tools.ActualHeight);
+            Assert.Same(unconfigured.View.CheckUpdatesCommand, button.Command);
+            Invoke(button);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            await unconfigured.View.CheckUpdatesCommand.ExecutionTask!;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Assert.Contains(UpdateChecker.MissingTokenText, status.Text);
+
+            tools.Close();
+            window.DataContext = configured.View;
+            configured.View.OpenToolsWindowCommand.Execute(null);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            tools = window.Tools!;
+            button = (Button)tools.FindName("ToolsUpdateButton");
+            status = (TextBlock)tools.FindName("ToolsUpdateStatus");
+            var events = new ControlEventLog();
+            var adapter = new AssistantControlAdapter(configured.View, dispatcher, events);
+            await using var server = await ControlServer.StartAsync(0, "test-token", adapter, events);
+            await using var client = await McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
             {
-                try
-                {
-                    var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                    app.Resources.MergedDictionaries.Add(new ResourceDictionary
-                    {
-                        Source = new Uri("/PersonalAssistant.VoiceChat.App;component/Themes/Theme.xaml", UriKind.Relative),
-                    });
-                    using var unconfigured = new TestWindow();
-                    using var configured = new TestWindow(withReleases: true);
-                    configured.View.AutoUpdate = false;
-                    var window = new MainWindow { DataContext = unconfigured.View, Width = 1000, Height = 600 };
-                    try
-                    {
-                        unconfigured.View.SideBarOpen = true;
-                        unconfigured.View.ToolsExpanded = true;
-                        unconfigured.View.ListPaneWidth = MainViewModel.MinListPaneWidth;
-                        window.Show();
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        var button = (Button)window.FindName("ToolsUpdateButton");
-                        var status = (TextBlock)window.FindName("ToolsUpdateStatus");
-                        Assert.True(button.IsVisible, $"Window={window.IsVisible}, sidebar={unconfigured.View.SideBarOpen}, tools={unconfigured.View.ToolsExpanded}, button={button.Visibility}");
-                        Assert.True(button.Focusable);
-                        Assert.True(KeyboardNavigation.GetIsTabStop(button));
-                        Assert.Equal(TextWrapping.Wrap, status.TextWrapping);
-                        var statusPosition = status.TransformToAncestor(window).Transform(new Point(0, 0));
-                        Assert.True(statusPosition.Y >= 0 && statusPosition.Y + status.ActualHeight <= window.ActualHeight);
-                        Assert.Same(unconfigured.View.CheckUpdatesCommand, button.Command);
-                        Invoke(button);
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        await unconfigured.View.CheckUpdatesCommand.ExecutionTask!;
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        Assert.Contains(UpdateChecker.MissingTokenText, status.Text);
+                Endpoint = server.Endpoint,
+                TransportMode = HttpTransportMode.StreamableHttp,
+                AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer test-token" },
+            }));
 
-                        configured.View.SideBarOpen = true;
-                        configured.View.ToolsExpanded = true;
-                        window.DataContext = configured.View;
-                        var events = new ControlEventLog();
-                        var adapter = new AssistantControlAdapter(configured.View, dispatcher, events);
-                        await using var server = await ControlServer.StartAsync(0, "test-token", adapter, events);
-                        await using var client = await McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
-                        {
-                            Endpoint = server.Endpoint,
-                            TransportMode = HttpTransportMode.StreamableHttp,
-                            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer test-token" },
-                        }));
+            configured.Releases.Publish($"v{Running.Major}.{Running.Minor}.{Running.Build}");
+            Invoke(button);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            await configured.View.CheckUpdatesCommand.ExecutionTask!;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Assert.Contains(UpdateChecker.UpToDateText, status.Text);
 
-                        configured.Releases.Publish($"v{Running.Major}.{Running.Minor}.{Running.Build}");
-                        Invoke(button);
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        await configured.View.CheckUpdatesCommand.ExecutionTask!;
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        Assert.Contains(UpdateChecker.UpToDateText, status.Text);
+            var pending = new TaskCompletionSource<ReleaseCheck>(TaskCreationOptions.RunContinuationsAsynchronously);
+            configured.Releases.PendingCheck = pending;
+            Invoke(button);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Assert.Equal("Vérification en cours…", status.Text);
+            pending.SetResult(new ReleaseCheck(ReleaseStatus.Timeout, null, null));
+            await configured.View.CheckUpdatesCommand.ExecutionTask!;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Assert.Contains("délai dépassé", status.Text);
 
-                        var pending = new TaskCompletionSource<ReleaseCheck>(TaskCreationOptions.RunContinuationsAsynchronously);
-                        configured.Releases.PendingCheck = pending;
-                        Invoke(button);
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        Assert.Equal("Vérification en cours…", status.Text);
-                        pending.SetResult(new ReleaseCheck(ReleaseStatus.Timeout, null, null));
-                        await configured.View.CheckUpdatesCommand.ExecutionTask!;
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        Assert.Contains("délai dépassé", status.Text);
-
-                        configured.Releases.PendingCheck = null;
-                        configured.Releases.Publish(Tag);
-                        Invoke(button);
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        await configured.View.CheckUpdatesCommand.ExecutionTask!;
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        Assert.Contains(VersionText, status.Text);
-                        Assert.True(configured.View.ShowUpdateBanner);
-                        Assert.False(configured.View.UpdateInstalling);
-                        var result = Json(await client.CallToolAsync("check_updates", new Dictionary<string, object?>()));
-                        var state = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
-                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                        Assert.Equal("ready", result.GetProperty("outcome").GetString());
-                        Assert.Equal(VersionText, state.GetProperty("updateReady").GetString());
-                        Assert.Contains(state.GetProperty("updateStatus").GetString()!, status.Text);
-                        Assert.True(configured.View.ShowUpdateBanner);
-                        Assert.False(configured.View.UpdateInstalling);
-                        var recorded = Json(await client.CallToolAsync("get_events", new Dictionary<string, object?> { ["after_seq"] = 0 }));
-                        Assert.Contains(recorded.GetProperty("events").EnumerateArray(), e => e.GetProperty("type").GetString() == "update_available");
-                        Assert.Equal(0, configured.GithubCalls);
-                    }
-                    finally
-                    {
-                        window.Close();
-                    }
-                    finished.SetResult();
-                }
-                catch (Exception e) { finished.SetException(e); }
-                finally { dispatcher.BeginInvokeShutdown(DispatcherPriority.Background); }
-            });
-            Dispatcher.Run();
+            configured.Releases.PendingCheck = null;
+            configured.Releases.Publish(Tag);
+            Invoke(button);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            await configured.View.CheckUpdatesCommand.ExecutionTask!;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Assert.Contains(VersionText, status.Text);
+            Assert.True(configured.View.ShowUpdateBanner);
+            Assert.False(configured.View.UpdateInstalling);
+            var result = Json(await client.CallToolAsync("check_updates", new Dictionary<string, object?>()));
+            var state = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Assert.Equal("ready", result.GetProperty("outcome").GetString());
+            Assert.Equal(VersionText, state.GetProperty("updateReady").GetString());
+            Assert.Contains(state.GetProperty("updateStatus").GetString()!, status.Text);
+            Assert.True(configured.View.ShowUpdateBanner);
+            Assert.False(configured.View.UpdateInstalling);
+            var recorded = Json(await client.CallToolAsync("get_events", new Dictionary<string, object?> { ["after_seq"] = 0 }));
+            Assert.Contains(recorded.GetProperty("events").EnumerateArray(), e => e.GetProperty("type").GetString() == "update_available");
+            Assert.Equal(0, configured.GithubCalls);
+        }
+        finally
+        {
+            window.Close();
+        }
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        await finished.Task.WaitAsync(TimeSpan.FromSeconds(60));
-        thread.Join();
     }
 
     private static JsonElement Json(CallToolResult result)

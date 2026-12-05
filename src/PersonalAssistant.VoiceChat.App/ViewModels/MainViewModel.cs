@@ -248,7 +248,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (FaceEnabled) _ = LoadFaceModelAsync(_faceModelPath);
         ListPaneWidth = Math.Max(prefs.ListPaneWidth, MinListPaneWidth);
         WebViewHeight = Math.Max(prefs.WebViewHeight, MinWebViewHeight);
-        SideView = SideViews.Contains(prefs.SideView) ? prefs.SideView : ConversationsView;
+        RestoreSideView(prefs.SideView);
         SideBarOpen = prefs.SideBarOpen;
         HistoryPaneWidth = Math.Max(prefs.HistoryPaneWidth, MinHistoryPaneWidth);
         HistoryOpen = prefs.HistoryOpen;
@@ -377,25 +377,53 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public const string LogView = "journal";
     private static readonly string[] SideViews = [ConversationsView, AssistantView, SettingsView, VoicesView, ServerView, DiagnosticsView, LogView];
 
-    /// <summary>What the side bar shows: conversations, Réglages, Voix reconnues, Serveur or Vérifications (remembered).</summary>
+    private static readonly string[] MainViews = [ConversationsView, AssistantView, SettingsView, VoicesView];
+    private static readonly string[] ToolViews = [ServerView, DiagnosticsView, LogView];
+
+    /// <summary>Server, diagnostics and journal are tools of the Outils window; the others are side bar views.</summary>
+    internal static bool IsToolView(string view) => ToolViews.Contains(view);
+
+    /// <summary>The last view chosen, in the side bar or in Outils: remembered under the same name as before, so a
+    /// previous version reads it. See <see cref="MainSideView"/> and <see cref="ToolsView"/> for what each surface shows.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
-        nameof(DiagnosticsActive), nameof(LogActive), nameof(SideViewTitle), nameof(ToolViewActive))]
     public partial string SideView { get; set; } = ConversationsView;
+
+    /// <summary>What the main window's side bar shows: conversations, Assistant, Réglages or Voix reconnues.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(SettingsActive), nameof(VoicesActive), nameof(SideViewTitle))]
+    public partial string MainSideView { get; set; } = ConversationsView;
+
+    /// <summary>The tool the Outils window shows (Serveur, Vérifications or Journal), also while the window is closed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ServerActive), nameof(DiagnosticsActive), nameof(LogActive))]
+    public partial string ToolsView { get; set; } = ServerView;
+
+    /// <summary>The Outils window is open (it reports it through <see cref="NotifyToolsWindow"/>).</summary>
+    [ObservableProperty]
+    public partial bool ToolsWindowOpen { get; private set; }
 
     /// <summary>The side bar is shown (clicking the active icon hides it; remembered).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(SettingsActive), nameof(VoicesActive), nameof(ServerActive),
-        nameof(DiagnosticsActive), nameof(LogActive), nameof(SideBarWidth), nameof(SideBarMinWidth), nameof(ToolViewActive))]
+    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(SettingsActive), nameof(VoicesActive),
+        nameof(SideBarWidth), nameof(SideBarMinWidth))]
     public partial bool SideBarOpen { get; set; } = true;
 
-    public bool ConversationsActive => SideBarOpen && SideView == ConversationsView;
-    public bool AssistantActive => SideBarOpen && SideView == AssistantView;
-    public bool SettingsActive => SideBarOpen && SideView == SettingsView;
-    public bool VoicesActive => SideBarOpen && SideView == VoicesView;
-    public bool ServerActive => SideBarOpen && SideView == ServerView;
-    public bool DiagnosticsActive => SideBarOpen && SideView == DiagnosticsView;
-    public bool LogActive => SideBarOpen && SideView == LogView;
+    /// <summary>A saved <see cref="SideView"/>: a tool is the last tool (and the sidebar keeps its default, no window opens by
+    /// itself); a main view is restored as before, with Serveur as the default tool.</summary>
+    private void RestoreSideView(string saved)
+    {
+        if (ToolViews.Contains(saved)) ToolsView = saved;
+        else if (MainViews.Contains(saved)) MainSideView = saved;
+        SideView = MainViews.Contains(saved) || ToolViews.Contains(saved) ? saved : ConversationsView;
+    }
+
+    public bool ConversationsActive => SideBarOpen && MainSideView == ConversationsView;
+    public bool AssistantActive => SideBarOpen && MainSideView == AssistantView;
+    public bool SettingsActive => SideBarOpen && MainSideView == SettingsView;
+    public bool VoicesActive => SideBarOpen && MainSideView == VoicesView;
+    public bool ServerActive => ToolsView == ServerView;
+    public bool DiagnosticsActive => ToolsView == DiagnosticsView;
+    public bool LogActive => ToolsView == LogView;
 
     /// <summary>The app version (e.g. "0.1.2"), from the assembly's informational version without the commit.</summary>
     public static string AppVersion { get; } = (typeof(MainViewModel).Assembly
@@ -414,58 +442,96 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string WindowTitle => $"Personal Assistant Voicechat {AppVersion}";
 
-    public string SideViewTitle => SideView switch
+    public string SideViewTitle => MainSideView switch
     {
         AssistantView => "Assistant",
         SettingsView => "Réglages",
         VoicesView => "Voix reconnues",
-        ServerView => "Serveur",
-        DiagnosticsView => "Vérifications",
-        LogView => "Journal",
         _ => "Conversations",
     };
 
     /// <summary>An item of the side bar's menu: shows that view, or goes back to the conversations when it is the one
-    /// already shown (the side bar is hidden with <see cref="ToggleSideBarCommand"/>).</summary>
+    /// already shown (the side bar is hidden with <see cref="ToggleSideBarCommand"/>). A tool's name opens Outils on it
+    /// instead (what an agent's older <c>side_view</c> requests mean).</summary>
     [RelayCommand]
     private void ShowSideView(string? view)
     {
-        view = SideViews.Contains(view) ? view! : ConversationsView;
-        SideView = SideBarOpen && SideView == view ? ConversationsView : view;
+        if (view is not null && ToolViews.Contains(view)) { OpenTool(view); return; }
+        view = MainViews.Contains(view) ? view! : ConversationsView;
+        MainSideView = SideBarOpen && MainSideView == view ? ConversationsView : view;
+        SideView = MainSideView;
         SideBarOpen = true;
     }
 
-    /// <summary>Shows that view in the side bar, opening it, whatever is shown now (a check run shows its progress).</summary>
-    private void OpenSideView(string view)
+    /// <summary>Sets the main side bar's view without toggling, opening the side bar (set_options side_view).</summary>
+    internal void SetMainSideView(string view)
     {
+        MainSideView = view;
         SideView = view;
         SideBarOpen = true;
+    }
+
+    /// <summary>The window asks to be shown (true) or closed (false); <see cref="MainWindow"/> does it.</summary>
+    public event Action<bool>? ToolsWindowRequested;
+
+    /// <summary>The wrench: opens Outils, or brings it to the front when it is already open.</summary>
+    [RelayCommand]
+    private void OpenToolsWindow() => SetToolsWindow(true);
+
+    /// <summary>Opens (true) or closes (false) Outils. Asking for the state it already has does nothing.</summary>
+    internal void SetToolsWindow(bool open)
+    {
+        if (open == ToolsWindowOpen && !open) return;
+        ToolsWindowRequested?.Invoke(open);
+    }
+
+    /// <summary>The window says it opened or closed: the state and the events follow, once per real change.</summary>
+    internal void NotifyToolsWindow(bool open)
+    {
+        if (open == ToolsWindowOpen) return;
+        ToolsWindowOpen = open;
+        Report(open ? "tools_window_opened" : "tools_window_closed", new { view = ToolsView });
+    }
+
+    /// <summary>A menu item of Outils: shows that tool to the right of the menu. The main side bar is left alone.</summary>
+    [RelayCommand]
+    private void ShowTool(string? view) => SelectTool(view is not null && ToolViews.Contains(view) ? view : ServerView);
+
+    /// <summary>Selects that tool and opens Outils on it (checks, an agent, a legacy side_view value).</summary>
+    internal void OpenTool(string view)
+    {
+        SelectTool(view);
+        SetToolsWindow(true);
+    }
+
+    private void SelectTool(string view)
+    {
+        SideView = view;
+        if (ToolsView == view) return;
+        ToolsView = view;
+    }
+
+    partial void OnToolsViewChanged(string value)
+    {
+        QueueSave();
+        Report("tools_view_changed", new { view = value }); // navigation only: never a setting's value
+        // Opening « Journal » reads the file: the view must show something before the first « Rafraîchir ».
+        if (value == LogView) RefreshLog();
+        // Opening « Serveur » reads the settings again, unless there are edits waiting for « Enregistrer ».
+        if (value == ServerView && !HasServerEdits) RefreshServerSettings();
     }
 
     /// <summary>The side bar's collapse button, and the button that brings it back.</summary>
     [RelayCommand]
     private void ToggleSideBar() => SideBarOpen = !SideBarOpen;
 
-    /// <summary>« Outils » in the side bar's menu is unfolded (Serveur, Vérifications, Journal); it unfolds by itself
-    /// when one of them is shown.</summary>
-    [ObservableProperty]
-    public partial bool ToolsExpanded { get; set; }
-
-    /// <summary>« Outils » in the side bar's menu: folds or unfolds Serveur, Vérifications and Journal.</summary>
-    [RelayCommand]
-    private void ToggleTools() => ToolsExpanded = !ToolsExpanded;
-
-    public bool ToolViewActive => SideBarOpen && SideView is ServerView or DiagnosticsView or LogView;
-
-    partial void OnSideViewChanged(string value)
+    partial void OnMainSideViewChanged(string value)
     {
-        if (value is ServerView or DiagnosticsView or LogView) ToolsExpanded = true;
         QueueSave();
-        // Opening « Journal » reads the file: the view must show something before the first « Rafraîchir ».
-        if (value == LogView) RefreshLog();
-        // Opening « Serveur » reads the settings again (settings.env may have changed through an agent).
-        if (value is ServerView or AssistantView && !HasServerEdits) RefreshServerSettings();
+        if (value == AssistantView && !HasServerEdits) RefreshServerSettings();
     }
+
+    partial void OnSideViewChanged(string value) => QueueSave();
     partial void OnSideBarOpenChanged(bool value) => QueueSave();
 
     // ---- Vérifications: is everything the app needs there? --------------------------------
@@ -548,7 +614,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public Task<DiagnosticsRun> RunChecksAsync()
     {
         if (_checksTask is { } running) return running;
-        OpenSideView(DiagnosticsView); // the user sees the run going, whoever started it
+        OpenTool(DiagnosticsView); // the user sees the run going, whoever started it
         ChecksAreRunning = true;
         // On demand: only the voice in use (synthesising every allowed voice is slow and noisy); startup checks them all.
         IReadOnlyList<string> voices = [SynthesisVoice()];

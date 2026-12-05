@@ -6,7 +6,7 @@ The manual update check is currently buried in Réglages, making it hard to find
 
 ## What Changes
 
-- Add « Vérifier les mises à jour » to the expanded Outils menu, triggering the same check as « Vérifier maintenant » in Réglages.
+- Add « Vérifier les mises à jour » to the Outils window's menu, triggering the same check as « Vérifier maintenant » in Réglages.
 - Show checking progress and the result in Outils, including missing-token and failure reasons; keep the existing update banner and explicit installation approval.
 - Preserve the existing `check_updates` control tool, state and events as the agent-accessible route for the same action.
 

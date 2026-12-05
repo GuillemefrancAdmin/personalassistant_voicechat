@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -20,7 +20,7 @@ internal sealed class FakeController : IAssistantController
         Mode = "answer", Chunking = "sentences", ChunkingOptions = ["sentences", "first-rest", "whole"],
         Reactivity = "equilibre", ReactivityOptions = ["rapide", "equilibre", "qualite"], Acknowledge = true, MinimizeToTray = true, WindowVisible = true,
         Voice = "v1", Voices = [new ControlVoice("v1", "female-standard"), new ControlVoice("v2", "Male-standard")],
-        Listening = "off", Relay = true, Speak = true, FaceModel = "female", SideView = "conversations", SideBar = true, HistoryPane = true,
+        Listening = "off", Relay = true, Speak = true, FaceModel = "female", SideView = "conversations", MainSideView = "conversations", ToolsView = "server", SideBar = true, HistoryPane = true,
         Face = true, VoiceDisplay = "face", VoiceDisplayOptions = ["face", "eye", "orb", "ring", "waveform"],
         VoiceDisplayColor = "auto", VoiceDisplayColorOptions = ["auto", "red", "amber", "blue", "violet", "green"],
     };
@@ -55,6 +55,13 @@ internal sealed class FakeController : IAssistantController
             AssistantSex = options.AssistantSex ?? State.AssistantSex, AssistantCharacter = options.AssistantCharacter ?? State.AssistantCharacter,
             AssistantTutoiement = options.AssistantTutoiement ?? State.AssistantTutoiement };
         if (options.Nudges is { } nudges) State = State with { Nudges = nudges, NextNudgeSeconds = nudges ? 600 : null };
+        if (options.SideView is { } sv)
+        {
+            // The three tools open Outils and select the tool; the rest navigates the side bar (the app does the same).
+            if (sv is "server" or "diagnostics" or "journal") State = State with { SideView = sv, ToolsView = sv, ToolsWindowOpen = true };
+            else State = State with { SideView = sv, MainSideView = sv };
+        }
+        if (options.ToolsWindow is { } tw) State = State with { ToolsWindowOpen = tw };
         if (options.AutoUpdate is { } autoUpdate) State = State with { AutoUpdate = autoUpdate };
         var display = options.VoiceDisplay ?? (options.Face is { } face ? VoiceDisplays.ForFaceOption(face) : State.VoiceDisplay);
         State = State with { VoiceDisplay = display, Face = display == VoiceDisplays.Face, VoiceDisplayColor = options.VoiceDisplayColor ?? State.VoiceDisplayColor };
@@ -1018,6 +1025,38 @@ public sealed class ControlServerTests : IAsyncLifetime
 
         Assert.True((await client.CallToolAsync("turn_head", new Dictionary<string, object?>())).IsError);
         Assert.True((await client.CallToolAsync("turn_head", new Dictionary<string, object?> { ["reset"] = true, ["yaw"] = 10 })).IsError);
+    }
+
+    [Fact]
+    public async Task Set_options_routes_tools_to_Outils_and_keeps_the_side_bar_views()
+    {
+        await using var client = await Connect();
+        var set = async (string name, object? value) => Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { [name] = value }));
+
+        var state = await set("side_view", "voices");
+        Assert.Equal("voices", _app.LastOptions!.SideView);
+        Assert.Equal("voices", state.GetProperty("mainSideView").GetString());
+        Assert.False(state.GetProperty("toolsWindowOpen").GetBoolean());
+
+        state = await set("side_view", "Journal"); // an existing client's request
+        Assert.Equal("journal", _app.LastOptions!.SideView);
+        Assert.True(state.GetProperty("toolsWindowOpen").GetBoolean());
+        Assert.Equal("journal", state.GetProperty("toolsView").GetString());
+        Assert.Equal("journal", state.GetProperty("sideView").GetString());
+        Assert.Equal("voices", state.GetProperty("mainSideView").GetString());
+
+        state = await set("side_view", "assistant"); // independent navigation
+        Assert.Equal("assistant", state.GetProperty("mainSideView").GetString());
+        Assert.Equal("journal", state.GetProperty("toolsView").GetString());
+
+        state = await set("tools_window", false);
+        Assert.False(_app.LastOptions!.ToolsWindow!.Value);
+        Assert.False(state.GetProperty("toolsWindowOpen").GetBoolean());
+        state = await set("tools_window", false); // repeating is safe
+        Assert.False(state.GetProperty("toolsWindowOpen").GetBoolean());
+        state = await set("tools_window", true);
+        Assert.True(state.GetProperty("toolsWindowOpen").GetBoolean());
+        Assert.Equal("journal", state.GetProperty("toolsView").GetString()); // the last tool is kept
     }
 
     [Fact]

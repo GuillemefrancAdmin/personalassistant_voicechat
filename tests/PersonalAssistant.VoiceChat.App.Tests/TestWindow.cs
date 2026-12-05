@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -28,16 +28,20 @@ internal sealed class TestWindow : IDisposable
     public string? ChromePath = null; // what the fake Chrome finder answers; null means "no Chrome on this PC"
     public readonly MainViewModel View;
     public readonly string Root;
+    public readonly string PreferencesPath;
     public readonly string Updates;
 
-    public TestWindow(bool withReleases = false, string? chromePath = null, bool microphoneUnavailable = false)
+    public TestWindow(bool withReleases = false, string? chromePath = null, bool microphoneUnavailable = false, string? sideView = null)
     {
         ChromePath = chromePath;
         Root = Path.Combine(Path.GetTempPath(), "pa-vc-command-tests-" + Guid.NewGuid().ToString("N"));
         Updates = Path.Combine(Root, "updates");
         Directory.CreateDirectory(Root);
-        var preferencesPath = Path.Combine(Root, "preferences.json");
-        File.WriteAllText(preferencesPath, """{ "voiceDisplay": "waveform", "face": false }""");
+        PreferencesPath = Path.Combine(Root, "preferences.json");
+        var preferencesPath = PreferencesPath;
+        File.WriteAllText(preferencesPath, sideView is null
+            ? """{ "voiceDisplay": "waveform", "face": false }"""
+            : $$"""{ "voiceDisplay": "waveform", "face": false, "sideView": "{{sideView}}" }""");
         var http = new HttpClient(new NeverUsedHandler(this));
         // The microphone is never opened for real: the harness counts the request, or answers the way a PC with no
         // capture device does.
