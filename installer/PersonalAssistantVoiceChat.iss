@@ -36,6 +36,11 @@ DisableProgramGroupPage=yes
 DisableDirPage=auto
 DisableReadyPage=yes
 PrivilegesRequired=lowest
+; Inno Setup 6.5+ turns on Windows' RedirectionGuard by default, and a per-user (non-elevated) Setup passes it to the
+; programs it starts, the app included, then to the app's children: « Se connecter à Google » runs nlm, whose uv Python
+; sits behind a junction (cpython-3.13-windows-x86_64-none), and nlm failed with « untrusted mount point » (2026-12-05).
+; The guard protects elevated installers from privilege escalation; this one is never elevated and writes only {app}.
+RedirectionGuard=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763

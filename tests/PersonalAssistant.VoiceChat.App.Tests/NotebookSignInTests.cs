@@ -83,6 +83,17 @@ public sealed class NotebookSignInTests
     }
 
     [Fact]
+    public async Task Nlm_blocked_by_RedirectionGuard_is_a_failure_that_says_what_to_do()
+    {
+        // 2026-12-05: started by the per-user installer, the app passed RedirectionGuard on to nlm (uv's junction refused).
+        var signIn = new NotebookSignIn(findTool: () => "nlm", run: (_, _, _) => Task.FromResult(new ProcessRun(103,
+            ["did not find executable at 'C:/Users/u/AppData/Roaming/uv/python/cpython-3.13-windows-x86_64-none/python.exe': The path cannot be traversed because it contains an untrusted mount point."])));
+        var outcome = await signIn.SignInAsync(CancellationToken.None);
+        Assert.Equal(SignInOutcome.Failed, outcome.Outcome);
+        Assert.Contains("menu Démarrer", outcome.Message);
+    }
+
+    [Fact]
     public async Task A_cancelled_sign_in_is_cancelled()
     {
         using var cts = new CancellationTokenSource();

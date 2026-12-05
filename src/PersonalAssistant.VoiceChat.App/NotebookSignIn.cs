@@ -48,6 +48,10 @@ public sealed class NotebookSignIn
             ct.ThrowIfCancellationRequested(); // stopped by « Annuler » or a quit (its lines are logged above)
             if (login.ExitCode is null)
                 return new(SignInOutcome.TimedOut, $"La connexion Google n'a pas abouti en {_limit.TotalMinutes:0} minutes. Réessaie avec « Se connecter à Google ».");
+            if (login.ExitCode != 0 && login.Output.Any(l => l.Contains("untrusted mount point", StringComparison.OrdinalIgnoreCase)))
+                return new(SignInOutcome.Failed, "Windows a empêché nlm de démarrer : son Python est atteint par une jonction, refusée "
+                    + "à une application lancée par l'installateur (RedirectionGuard). Quitte l'application, relance-la depuis le menu "
+                    + "Démarrer, puis réessaie « Se connecter à Google ».");
             if (login.ExitCode != 0)
                 return new(SignInOutcome.Cancelled, "La connexion Google n'a pas abouti (fenêtre fermée ou connexion annulée)"
                     + Detail(login) + ". Réessaie avec « Se connecter à Google ».");
