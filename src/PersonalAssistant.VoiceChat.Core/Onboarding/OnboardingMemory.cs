@@ -15,17 +15,20 @@ public static class OnboardingMemory
     /// <summary>The message the memory is given: the person's name, then what they said.</summary>
     public static string Note(string firstName, string answer) => $"{firstName.Trim()} : {answer.Trim()}";
 
-    /// <summary>The request headers: the question as context only (it explains the answer, and is never stored itself).</summary>
-    public static IReadOnlyDictionary<string, string> Headers(string question)
+    /// <summary>The request headers: the question as context only (it explains the answer, and is never stored itself), and the
+    /// person's voice profile id so the answer goes to their own memory.</summary>
+    public static IReadOnlyDictionary<string, string> Headers(string question, string? profileId = null)
     {
         var headers = new Dictionary<string, string>();
         if (MemoryHeaders.EncodeContext(question) is { } context) headers[MemoryHeaders.Context] = context;
+        MemoryHeaders.AddSpeaker(headers, profileId);
         return headers;
     }
 
     /// <summary>Sends the answer. Returns false when it was not sent (no relay model, empty answer) or failed.</summary>
     public static async Task<bool> StoreAsync(
-        LiteLlmClient client, AppSettings settings, string firstName, string question, string answer, CancellationToken ct)
+        LiteLlmClient client, AppSettings settings, string firstName, string question, string answer, CancellationToken ct,
+        string? profileId = null)
     {
         // Only the relay model's requests reach the memory (the fast model is kept out of it for speed).
         if (!settings.RelayAvailable || string.IsNullOrWhiteSpace(answer) || string.IsNullOrWhiteSpace(firstName)) return false;
@@ -33,7 +36,7 @@ public static class OnboardingMemory
         {
             var payload = ChatPayloads.Text(settings.ContinueModel, Instruction, Note(firstName, answer), stream: false, maxTokens: 8);
             if (settings.ContinueReasoningEffort.Length > 0) payload["reasoning_effort"] = settings.ContinueReasoningEffort;
-            await client.CompleteAsync(payload, ct, Headers(question)).ConfigureAwait(false);
+            await client.CompleteAsync(payload, ct, Headers(question, profileId)).ConfigureAwait(false);
             return true;
         }
         catch (Exception e) when (e is ModelException or HttpRequestException or OperationCanceledException)

@@ -41,6 +41,23 @@ public class MemorySourcesTests
         Assert.Equal("1", all[MemoryHeaders.Profile]);
         Assert.Equal("1", all[MemoryHeaders.Cite]);
         Assert.False(MemoryHeaders.ForAnswer("x", false, context: "   ").ContainsKey(MemoryHeaders.Context)); // blank: none
+        Assert.False(plain.ContainsKey(MemoryHeaders.Speaker));
+    }
+
+    [Theory]
+    [InlineData("a4054874b7404ca18128a30cce1bac08", true)]
+    [InlineData("lea_01-x", true)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    [InlineData("../autre", false)]
+    [InlineData("a b", false)]
+    [InlineData("Hélène", false)]
+    public void The_speaker_is_named_only_with_a_plain_profile_id(string? id, bool sent)
+    {
+        var h = MemoryHeaders.ForAnswer("Bonjour", cite: false, speakerId: id);
+        Assert.Equal(sent, h.ContainsKey(MemoryHeaders.Speaker));
+        if (sent) Assert.Equal(id, h[MemoryHeaders.Speaker]);
+        Assert.False(MemoryHeaders.IsSpeakerId(new string('a', 65)));
     }
 
     [Fact]

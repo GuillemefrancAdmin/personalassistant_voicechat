@@ -52,9 +52,11 @@ public sealed record AssistantIdentity(string Name, string Sex, string Character
 
 /// <summary>Everything the models are told about the person who is speaking and the assistant they talk to: the assistant's
 /// identity for them, their sex and card, and since when the assistant has been at their service. The guest has only
-/// the computer's identity.</summary>
+/// the computer's identity. <paramref name="Id"/>: the voice profile id (null for the guest), which names the person to the
+/// memory proxy.</summary>
 public sealed record Persona(
-    AssistantIdentity Assistant, string? Name = null, string? Sex = null, string? About = null, DateTimeOffset? Since = null)
+    AssistantIdentity Assistant, string? Name = null, string? Sex = null, string? About = null, DateTimeOffset? Since = null,
+    string? Id = null)
 {
     /// <summary>The most characters of a card that go into a prompt.</summary>
     public const int MaxAboutChars = 600;

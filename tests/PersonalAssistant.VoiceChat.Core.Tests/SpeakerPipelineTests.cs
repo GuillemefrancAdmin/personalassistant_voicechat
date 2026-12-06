@@ -693,4 +693,53 @@ public class SpeakerPipelineTests
         Assert.Contains("Your name is Léa", system);
         Assert.Contains("Infirmière à Lévis.", system);
     }
+
+    // ---- memory per person speaking (X-Mem0-Speaker)
+
+    [Fact]
+    public async Task A_recognised_voice_names_its_own_memory_even_when_another_profile_is_active()
+    {
+        var (id, _, dir) = Identifier(); // Marie speaks
+        using var _d = dir;
+        var settings = Settings();
+        var router = new Router();
+        var events = await Run(router, Ask(relay: true) with { Person = Lea(settings) with { Id = "lea01" } }, id, settings);
+        var marie = StatsId(id, "Marie");
+        foreach (var request in new[] { router.Gemma.Single(), router.Relay.Single() })
+            Assert.Equal(marie, request.Header(MemoryHeaders.Speaker));
+        Assert.Equal(marie, StatsOf(events).MemorySpeaker);
+    }
+
+    [Fact]
+    public async Task Without_recognition_the_active_profile_names_the_memory()
+    {
+        var settings = Settings();
+        var router = new Router();
+        var events = await Run(router, Ask(relay: true, recognize: false) with { Person = Lea(settings) with { Id = "lea01" } }, null, settings);
+        Assert.Equal("lea01", router.Relay.Single().Header(MemoryHeaders.Speaker));
+        Assert.Equal("lea01", StatsOf(events).MemorySpeaker);
+    }
+
+    [Fact]
+    public async Task A_yes_to_a_search_keeps_the_memory_of_who_asked()
+    {
+        var (id, _, dir) = Identifier(voice: [0, 0, 1]); // a « oui » is too short to be identified
+        using var _d = dir;
+        var settings = Settings();
+        var marie = StatsId(id, "Marie");
+        var pending = new PendingSearch("Quel temps fait-il ?", "météo", Now.AddMinutes(1), marie, "Marie");
+        var yes = new Router { Transcript = "oui" };
+        await Run(yes, Ask(Short, relay: true, webSearch: true, pending: pending) with { Person = Lea(settings) with { Id = "lea01" } }, id, settings);
+        Assert.Equal(marie, yes.Relay.Single().Header(MemoryHeaders.Speaker));
+    }
+
+    [Fact]
+    public async Task The_guest_names_no_memory()
+    {
+        var router = new Router();
+        var events = await Run(router, Ask(relay: true, recognize: false), null);
+        foreach (var request in new[] { router.Gemma.Single(), router.Relay.Single() })
+            Assert.Null(request.Header(MemoryHeaders.Speaker));
+        Assert.Null(StatsOf(events).MemorySpeaker);
+    }
 }

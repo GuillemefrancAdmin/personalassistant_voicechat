@@ -160,7 +160,7 @@ public sealed partial class MainViewModel
     {
         if (id is null) return Persona.Guest(Settings, ActiveProfileId is null ? _own : _guest);
         var name = _speakers.Store?.Profiles.FirstOrDefault(p => p.Id == id)?.Name;
-        return Persona.Of(KeptSettings(id) ?? new PersonalSettings(), Settings, name, ServiceSince(id), _guest);
+        return Persona.Of(KeptSettings(id) ?? new PersonalSettings(), Settings, name, ServiceSince(id), _guest) with { Id = id };
     }
 
     /// <summary>The persona of the active profile (the guest's when nobody is recognised).</summary>

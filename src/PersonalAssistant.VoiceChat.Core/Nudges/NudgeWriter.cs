@@ -110,6 +110,7 @@ public sealed class NudgeWriter(LiteLlmClient client, AppSettings settings, Time
                 [MemoryHeaders.Profile] = "1",
                 [MemoryHeaders.Query] = MemoryHeaders.EncodeQuery(ProfileQuery),
             };
+            MemoryHeaders.AddSpeaker(headers, person?.Id); // the relance is about the active person's own memories
             var r = await client.CompleteAsync(payload, limit.Token, headers).ConfigureAwait(false);
             // Without a memory the model would only invent: the general invitation is the honest one.
             if (r.Memories is { Count: > 0 } && NudgePhrases.Clean(r.Text, recent) is { } text)

@@ -25,7 +25,20 @@ public static class MemoryHeaders
     public const string Context = "X-Mem0-Context";
     /// <summary>Request header (« 1 ») asking the proxy for the user's whole profile with the answer, for a question about them.</summary>
     public const string Profile = "X-Mem0-Profile";
+    /// <summary>Request header naming the person speaking (their voice profile id): the proxy keeps each person's memories
+    /// in their own store. Not sent for the guest.</summary>
+    public const string Speaker = "X-Mem0-Speaker";
     public const int ContextMaxChars = 300;
+
+    /// <summary>True for an id the proxy accepts as a speaker: 1 to 64 letters, digits, « - » or « _ ».</summary>
+    public static bool IsSpeakerId(string? id) =>
+        id is { Length: > 0 and <= 64 } && id.All(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '_');
+
+    /// <summary>Adds the <see cref="Speaker"/> header for <paramref name="speakerId"/> when it is a valid id.</summary>
+    public static void AddSpeaker(IDictionary<string, string> headers, string? speakerId)
+    {
+        if (IsSpeakerId(speakerId)) headers[Speaker] = speakerId!;
+    }
 
     /// <summary>The headers of a request that must leave no memory: the app's own checks (« Dis bonjour. »), which Mem0
     /// otherwise stored as « the user greeted the assistant » at every launch.</summary>
@@ -63,13 +76,16 @@ public static class MemoryHeaders
     public static string EncodeQuery(string question) => Convert.ToBase64String(Encoding.UTF8.GetBytes(question.Trim()));
 
     /// <summary>Headers of an answer stream for <paramref name="question"/>: the question, citations when asked, what the
-    /// assistant had just said (<paramref name="context"/>) and the profile request for a question about the user.</summary>
-    public static IReadOnlyDictionary<string, string> ForAnswer(string question, bool cite, string? context = null, bool profile = false)
+    /// assistant had just said (<paramref name="context"/>), the profile request for a question about the user, and the person
+    /// speaking (<paramref name="speakerId"/>, null for the guest).</summary>
+    public static IReadOnlyDictionary<string, string> ForAnswer(string question, bool cite, string? context = null, bool profile = false,
+        string? speakerId = null)
     {
         var h = new Dictionary<string, string> { [Query] = EncodeQuery(question) };
         if (cite) h[Cite] = "1";
         if (EncodeContext(context) is { } c) h[Context] = c;
         if (profile) h[Profile] = "1";
+        AddSpeaker(h, speakerId);
         return h;
     }
 

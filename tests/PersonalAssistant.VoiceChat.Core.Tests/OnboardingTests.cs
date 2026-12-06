@@ -775,4 +775,12 @@ public sealed class OnboardingTests
         var context = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(headers[MemoryHeaders.Context]));
         Assert.True(context.Length <= MemoryHeaders.ContextMaxChars);
     }
+
+    [Fact]
+    public void An_onboarding_answer_goes_to_the_persons_own_memory()
+    {
+        Assert.Equal("c16df7175a0a4188bf51028bdbc0d729",
+            OnboardingMemory.Headers("Tu fais quoi ?", "c16df7175a0a4188bf51028bdbc0d729")[MemoryHeaders.Speaker]);
+        Assert.False(OnboardingMemory.Headers("Tu fais quoi ?").ContainsKey(MemoryHeaders.Speaker));
+    }
 }

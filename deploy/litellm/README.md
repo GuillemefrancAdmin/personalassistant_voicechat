@@ -43,6 +43,22 @@ pass-through route needs LiteLLM Enterprise. Check after a LiteLLM upgrade: the 
 - **Deleting test facts:** delete the Qdrant points **and** the test messages in `history.db` (`messages`, `session_scope = 'user_id=…'`). Otherwise Mem0 extracts them again at the next write. `test_stack.py` does both for its throw-away users (scenario `memory_context`).
 - **Only the relay model gets memories:** `gemma-audio` stays in `MEM0_EXCLUDED_MODELS` for speed. The app's relances are therefore written by `CONTINUE_MODEL`, and for a question about the user the Gemma opener only leads in.
 
+**Memory per person speaking** (2026-12-06):
+
+- `X-Mem0-Speaker: <voice profile id>` (1–64 letters, digits, `-`, `_`; anything else is ignored): the app sends the
+  speaker recognised in the question, else who asked the pending search or notebook question, else the active profile,
+  with answers, relances and onboarding answers; nothing for the guest. The proxy then searches and stores in that
+  person's store `<account>::<speaker>` inside the key's account (it can never reach another account).
+- `MEM0_OWNER_SPEAKERS="<account user_id>=<owner's voice profile id>[,…]"`: the account owner's voice keeps the
+  account's own memory, which the owner's other tools (OpenBot, Open WebUI) share. Requests without the header use it too.
+- Another person also gets the owner's notes that match the question, after their own, under « Notes about another
+  person, the account owner… »; in `x-mem0-memories` they start with « (account owner) ».
+- Health and diet facts (`MEM0_STANDING_PATTERN`: allergies, intolerances, conditions, medication, diets; at most 5) of
+  the store in use come with every request: an indirect question (« Je peux manger un sandwich au beurre d'arachide ? »)
+  scores under the threshold against « User has a peanut allergy ».
+- Checks: `test_stack.py --only memory_speaker`; `test_mem0_french.py` and `bench_mem0_extraction.py` measure storing and
+  retrieving French facts.
+
 `mem0_guard_callback.py` in that folder reports the long-term memories it gave the model, so the app can show them
 under each answer (« Mémoire »):
 
@@ -52,6 +68,7 @@ under each answer (« Mémoire »):
 | response | `x-mem0-memories` | Base64 of UTF-8 JSON `[{"tag": "M1", "memory": "…"}, …]`, in the order given to the model (each memory at most 500 characters) |
 | request | `X-Mem0-Query` | The user's question, base64 of UTF-8: memories are searched with it and it is stored as the user's turn, instead of the last user message (the app's relay continuation ends with an instruction to continue). Missing or undecodable: the last user message, as before |
 | request | `X-Mem0-Cite: 1` | Give the memories tagged `[M1]`, `[M2]`… and ask the model to end each sentence that relies on one with its tag. Without it, memories are given untagged as before. Tags are stripped before new facts are extracted. |
+| request | `X-Mem0-Speaker` | The person speaking (voice profile id): memories are read and stored in that person's own store (see above). Missing: the account's memory, as before |
 
 Both work for streamed and non-streamed chat completions (LiteLLM's `async_post_call_response_headers_hook`). Only
 keys with `metadata: {"mem0": true}` get memories; groups listed in `MEM0_EXCLUDED_MODELS` (by default

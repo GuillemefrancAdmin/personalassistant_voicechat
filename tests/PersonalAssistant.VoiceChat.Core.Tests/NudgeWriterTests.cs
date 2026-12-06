@@ -3,6 +3,7 @@ using System.Text;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Nudges;
+using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Tests.Fakes;
 using static PersonalAssistant.VoiceChat.Core.Tests.Fakes.Responses;
 
@@ -58,6 +59,16 @@ public class NudgeWriterTests
         Assert.Contains("You are Georges", request.System);
         Assert.Contains("Do not repeat or rephrase these earlier sentences: \"Une autre relance ?\"", request.System);
         Assert.Contains(DefaultPrompts.AddressTu, request.System);
+        Assert.Null(request.Header(MemoryHeaders.Speaker)); // the guest names nobody
+    }
+
+    [Fact]
+    public async Task A_relance_reads_the_active_persons_own_memory()
+    {
+        var (w, h) = Writer((_, _) => Say("Alors, tes études à Laval ?"));
+        var person = Persona.Guest(Settings()) with { Name = "Maxime", Id = "c16df717" };
+        await w.WriteAsync([], null, default, person);
+        Assert.Equal("c16df717", h.Requests.Single().Header(MemoryHeaders.Speaker));
     }
 
     [Fact]

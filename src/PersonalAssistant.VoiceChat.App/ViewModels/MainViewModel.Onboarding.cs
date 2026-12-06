@@ -362,7 +362,7 @@ public sealed partial class MainViewModel
                     break;
                 case SaveAnswer e:
                     ChangeSettingsOf(id, s => s with { About = AddCardLine(s.About, e.Topic, e.Answer) });
-                    _ = StoreOnboardingMemoryAsync(firstName, e.Question, e.Answer);
+                    _ = StoreOnboardingMemoryAsync(id, firstName, e.Question, e.Answer);
                     break;
                 case SetAssistantName e:
                     ChangeSettingsOf(id, s => s with { AssistantName = e.Name });
@@ -421,11 +421,11 @@ public sealed partial class MainViewModel
         if (_faceModelPath is null) _ = LoadFaceModelAsync(null);
     }
 
-    private async Task StoreOnboardingMemoryAsync(string firstName, string question, string answer)
+    private async Task StoreOnboardingMemoryAsync(string? profileId, string firstName, string question, string answer)
     {
         try
         {
-            var sent = await OnboardingMemory.StoreAsync(_llm, Settings, firstName, question, answer, CancellationToken.None);
+            var sent = await OnboardingMemory.StoreAsync(_llm, Settings, firstName, question, answer, CancellationToken.None, profileId);
             AppLog.Write(sent ? $"onboarding: answer sent to the memory ({question})" : $"onboarding: answer not sent to the memory ({question})");
         }
         catch (Exception e)
