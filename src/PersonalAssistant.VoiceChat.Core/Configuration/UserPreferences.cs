@@ -112,6 +112,9 @@ public sealed record UserPreferences
     public bool? SetupDone { get; init; }
     /// <summary>The file name of the last crash report offered at start (each is offered once): an internal flag.</summary>
     public string? LastCrashOffered { get; init; }
+    /// <summary>The version started last on this computer, so « Nouveautés » shows once per newer version: an internal flag.
+    /// Missing (null) in a file written before it existed.</summary>
+    public string? LastSeenVersion { get; init; }
     /// <summary>« Transcription »: who turns a recording into text, "whisper" (default; Whisper, when
     /// WHISPER_URL is set) or "gemma".</summary>
     public string Transcriber { get; init; } = "whisper";

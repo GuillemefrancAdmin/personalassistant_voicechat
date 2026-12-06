@@ -73,6 +73,10 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 [Files]
 Source: "{#SourceDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\env.template"; DestDir: "{app}"; DestName: ".env.example"; Flags: ignoreversion
+; « Nouveautés » and « À propos »: the changelog, the licence and the third-party notices, read next to the exe.
+Source: "{#SourceDir}\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 ; « Lire les pages web »: Playwright's driver (node), run from disk next to the exe; it drives the installed Edge.
 Source: "{#SourceDir}\.playwright\*"; DestDir: "{app}\.playwright"; Flags: ignoreversion recursesubdirs
 ; « Commandes vocales »: Vosk's native library and its runtime, kept next to the exe (not packed in the single file).

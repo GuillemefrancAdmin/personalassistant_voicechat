@@ -64,6 +64,12 @@ public static class ControlCoverage
         ["MainViewModel.RetrySetupMicrophoneCaptureCommand"] = new Tool("setup"), // action retry_microphone
         ["MainViewModel.RetrySetupChecksCommand"] = new Tool("run_checks"),
         ["MainViewModel.OpenSetupServerCommand"] = new Option("side_view"), // side_view "server"
+        // Nouveautés and À propos (get_state whats_new and tools_view "about", event whats_new_shown).
+        ["MainViewModel.ShowWhatsNewInAboutCommand"] = new Option("side_view"), // side_view "about"
+        ["MainViewModel.DismissWhatsNewCommand"] = new Exempt("only hides the banner on screen; get_state whats_new gives the same lines, and it never comes back for that version"),
+        ["MainViewModel.OpenRepositoryCommand"] = new Exempt("opens a page in the user's browser; nothing changes in the app"),
+        ["MainViewModel.OpenComponentCommand"] = new Exempt("opens a component's site in the user's browser; nothing changes in the app"),
+        ["MainViewModel.OpenLicenceCommand"] = new Exempt("opens the licence file in the user's viewer; nothing changes in the app"),
         // Crashes (get_state last_crash, get_crash_report, event crash_reported).
         ["MainViewModel.RestartAfterCrashCommand"] = new Tool("restart"),
         ["MainViewModel.OpenCrashInJournalCommand"] = new Option("side_view"), // side_view "journal"; the report itself: get_crash_report
@@ -74,7 +80,7 @@ public static class ControlCoverage
         ["MainViewModel.DismissCrashBannerCommand"] = new Exempt("only hides the banner on screen; the report stays readable with get_crash_report"),
         ["MainViewModel.OpenMicrophoneSettingsCommand"] = new Exempt("opens the Windows privacy page for the person at the screen; an agent cannot change it"),
         ["MainViewModel.ShowSettingsPageCommand"] = new Option("settings_page"),
-        ["MainViewModel.ShowToolCommand"] = new Option("side_view"), // server, diagnostics and journal select the tool in Outils
+        ["MainViewModel.ShowToolCommand"] = new Option("side_view"), // server, diagnostics, journal and about select the tool in Outils
         ["MainViewModel.SetActiveProfileCommand"] = new Tool("set_active_profile"),
         ["MainViewModel.ToggleProfileMenuCommand"] = new Exempt("only unfolds the profile menu on screen; set_active_profile chooses directly"),
         ["MainViewModel.ToggleBottomProfileMenuCommand"] = new Exempt("only unfolds the profile choices at the bottom of the side bar; set_active_profile chooses directly"),
@@ -142,6 +148,7 @@ public static class ControlCoverage
         ["CiteMemory"] = new Option("cite_memory"),
         ["Acknowledge"] = new Option("acknowledge"),
         ["MinimizeToTray"] = new Option("minimize_to_tray"),
+        ["LastSeenVersion"] = new Exempt("an internal flag (the version started last, so « Nouveautés » shows once per version); get_state whats_new reports the banner"),
         ["LastCrashOffered"] = new Exempt("an internal flag (the last crash report offered at start, so each is offered once)"),
         ["SetupDone"] = new Exempt("an internal flag (« Mise en route » was finished or closed once); get_state setup.done reports it and the setup tool reopens it"),
         ["TrayNoticeShown"] = new Exempt("an internal flag (the first-close notice was shown once), not a setting the user chooses"),

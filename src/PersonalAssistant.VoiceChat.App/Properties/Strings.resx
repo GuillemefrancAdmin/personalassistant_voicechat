@@ -685,4 +685,64 @@
   <data name="Enroll_SentenceSpoken_Next" xml:space="preserve">
     <value>{0}. {1}</value>
   </data>
+  <data name="WhatsNew_Title" xml:space="preserve">
+    <value>Nouveautés de la version {0}</value>
+  </data>
+  <data name="WhatsNew_Close" xml:space="preserve">
+    <value>Fermer</value>
+  </data>
+  <data name="WhatsNew_SeeAll" xml:space="preserve">
+    <value>Tout voir dans À propos</value>
+  </data>
+  <data name="WhatsNew_SeeAll_Tip" xml:space="preserve">
+    <value>Ouvre Outils › À propos, avec les changements de chaque version</value>
+  </data>
+  <data name="About_Name" xml:space="preserve">
+    <value>À propos</value>
+  </data>
+  <data name="About_Tip" xml:space="preserve">
+    <value>La version, la licence, les composants utilisés et les changements de chaque version</value>
+  </data>
+  <data name="About_AppName" xml:space="preserve">
+    <value>Personal Assistant Voicechat</value>
+  </data>
+  <data name="About_Icon_Name" xml:space="preserve">
+    <value>Icône de Personal Assistant Voicechat</value>
+  </data>
+  <data name="About_Pitch" xml:space="preserve">
+    <value>Un assistant vocal pour Windows : vous parlez, il vous répond à voix haute, avec la recherche web, vos carnets et sa mémoire.</value>
+  </data>
+  <data name="About_Version" xml:space="preserve">
+    <value>Version {0} (build {1})</value>
+  </data>
+  <data name="About_VersionDated" xml:space="preserve">
+    <value>{0} — {1}</value>
+  </data>
+  <data name="About_Licence" xml:space="preserve">
+    <value>Licence Apache 2.0</value>
+  </data>
+  <data name="About_Licence_Tip" xml:space="preserve">
+    <value>Ouvre le texte de la licence</value>
+  </data>
+  <data name="About_Repository" xml:space="preserve">
+    <value>Code source sur GitHub</value>
+  </data>
+  <data name="About_Components" xml:space="preserve">
+    <value>Composants tiers</value>
+  </data>
+  <data name="About_Site" xml:space="preserve">
+    <value>Site</value>
+  </data>
+  <data name="About_OpenComponent_Name" xml:space="preserve">
+    <value>Ouvrir le site de {0}</value>
+  </data>
+  <data name="About_ComponentSpoken" xml:space="preserve">
+    <value>{0} {1}, licence {2}</value>
+  </data>
+  <data name="About_Changelog" xml:space="preserve">
+    <value>Changements par version</value>
+  </data>
+  <data name="About_Missing" xml:space="preserve">
+    <value>Introuvable à côté de l'application ({1}) : {0}.</value>
+  </data>
 </root>

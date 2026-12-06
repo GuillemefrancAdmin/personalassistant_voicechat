@@ -233,6 +233,9 @@ public sealed record ControlSetupStep(string Id, string Status);
 /// or went on (the crash window), and the report's file name.</summary>
 public sealed record ControlCrash(DateTimeOffset Time, string Summary, bool Fatal, string Report);
 
+/// <summary>The « Nouveautés » banner: the version started for the first time and its changelog lines.</summary>
+public sealed record ControlWhatsNew(string Version, IReadOnlyList<string> Lines);
+
 /// <summary>A service line of the Serveur step: "answer", "transcription", "voice" or "web_search", its status ("ok",
 /// "failed", "not_configured", "checking") and the French text shown.</summary>
 public sealed record ControlSetupService(string Id, string Status, string Text);
@@ -371,11 +374,11 @@ public sealed record ControlState
     public IReadOnlyList<string>? ErrorActions { get; init; }
     /// <summary>"female", "male" (built-in heads) or the path of the avatar file in use.</summary>
     public string? FaceModel { get; init; }
-    /// <summary>What the side bar shows: "conversations", "assistant", "settings", "voices", "server", "diagnostics" or "journal".</summary>
+    /// <summary>What the side bar shows: "conversations", "assistant", "settings", "voices", "server", "diagnostics", "journal" or "about".</summary>
     public string? SideView { get; init; }
     /// <summary>What the main side bar shows: "conversations", "assistant" or "voices" ("settings" opens the Réglages window).</summary>
     public string? MainSideView { get; init; }
-    /// <summary>The tool Outils shows (also while closed): "server", "diagnostics" or "journal".</summary>
+    /// <summary>The tool Outils shows (also while closed): "server", "diagnostics", "journal" or "about".</summary>
     public string? ToolsView { get; init; }
     /// <summary>The Outils window is open.</summary>
     public bool ToolsWindowOpen { get; init; }
@@ -383,6 +386,8 @@ public sealed record ControlState
     public bool SettingsWindowOpen { get; init; }
     /// <summary>The latest crash in this run (the crash window, or a report found at start), or null.</summary>
     public ControlCrash? LastCrash { get; init; }
+    /// <summary>The « Nouveautés » banner while it shows (the version and its changelog lines), or null.</summary>
+    public ControlWhatsNew? WhatsNew { get; init; }
     /// <summary>« Mise en route »: open, step, steps with their status, done.</summary>
     public ControlSetup Setup { get; init; } = new();
     /// <summary>The sample questions the empty conversation shows (empty when it shows none): ask one with ask_text.</summary>
@@ -541,7 +546,7 @@ public sealed record ControlOptions
     public bool? Listening { get; init; }
     /// <summary>"female", "male", or the path of a .vrm / .glb file.</summary>
     public string? FaceModel { get; init; }
-    /// <summary>"conversations", "assistant", "settings", "voices", "server", "diagnostics" or "journal"; also opens the side bar.</summary>
+    /// <summary>"conversations", "assistant", "settings", "voices", "server", "diagnostics", "journal" or "about"; also opens the side bar.</summary>
     public string? SideView { get; init; }
     /// <summary>Open or activate (true) or close (false) the Outils window.</summary>
     public bool? ToolsWindow { get; init; }

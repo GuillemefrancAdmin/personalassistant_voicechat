@@ -69,7 +69,7 @@ internal sealed class FakeController : IAssistantController
         if (options.SideView is { } sv)
         {
             // The three tools open Outils and select the tool; the rest navigates the side bar (the app does the same).
-            if (sv is "server" or "diagnostics" or "journal") State = State with { SideView = sv, ToolsView = sv, ToolsWindowOpen = true };
+            if (sv is "server" or "diagnostics" or "journal" or "about") State = State with { SideView = sv, ToolsView = sv, ToolsWindowOpen = true };
             else if (sv == "settings") State = State with { SettingsWindowOpen = true }; // the Réglages window; the side bar stays
             else State = State with { SideView = sv, MainSideView = sv };
         }
@@ -2135,6 +2135,26 @@ public sealed class ControlServerTests : IAsyncLifetime
         var state = Json(await client.CallToolAsync("get_state"));
         Assert.Equal(1, state.GetProperty("checksFailed").GetInt32());
         Assert.Equal("Reconnaissance des voix (fichier)", state.GetProperty("checksFailedNames")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Side_view_about_opens_A_propos_in_Outils_and_get_state_reports_the_Nouveautes_banner()
+    {
+        await using var client = await Connect();
+        var state = Json(await client.CallToolAsync("get_state"));
+        Assert.False(state.TryGetProperty("whatsNew", out var none) && none.ValueKind != System.Text.Json.JsonValueKind.Null); // none: left out
+
+        await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["side_view"] = "voices" });
+        state = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["side_view"] = " About " }));
+        Assert.Equal("about", _app.LastOptions!.SideView);
+        Assert.Equal("about", state.GetProperty("toolsView").GetString());
+        Assert.True(state.GetProperty("toolsWindowOpen").GetBoolean());
+        Assert.Equal("voices", state.GetProperty("mainSideView").GetString()); // the main side bar is unchanged
+
+        _app.State = _app.State with { WhatsNew = new ControlWhatsNew("0.2.0", ["Thème clair.", "Fenêtre Réglages."]) };
+        state = Json(await client.CallToolAsync("get_state"));
+        Assert.Equal("0.2.0", state.GetProperty("whatsNew").GetProperty("version").GetString());
+        Assert.Equal(["Thème clair.", "Fenêtre Réglages."], state.GetProperty("whatsNew").GetProperty("lines").EnumerateArray().Select(l => l.GetString()));
     }
 
     [Fact]

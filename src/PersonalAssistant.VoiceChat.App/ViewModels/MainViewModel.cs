@@ -134,10 +134,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <param name="notebookOpener">How a « 📓 Carnet » line opens its notebook; Google Chrome, else the default browser,
     /// when null.</param>
     /// <param name="microphoneStarter">How the microphone starts; the window's own capture when null.</param>
+    /// <param name="docsDirectory">Where CHANGELOG.md, THIRD-PARTY-NOTICES.md and LICENSE are; the exe's folder when null.</param>
     public MainViewModel(AppSettings settings, HttpClient llmHttp, HttpClient voiceHttp, string preferencesPath,
         string? appDirectory = null, string? conversationsRoot = null, IReleaseSource? updateSource = null,
         string? updatesFolder = null, NotebookOpener? notebookOpener = null,
-        Action<MicrophoneCapture>? microphoneStarter = null, NotebookSignIn? notebookSignIn = null, string? crashDirectory = null)
+        Action<MicrophoneCapture>? microphoneStarter = null, NotebookSignIn? notebookSignIn = null, string? crashDirectory = null,
+        string? docsDirectory = null)
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
         Settings = settings;
@@ -277,6 +279,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _initialized = true;
         CrashDirectory = crashDirectory ?? AppLog.Directory;
         InitCrash(prefs.LastCrashOffered);
+        InitWhatsNew(prefs.LastSeenVersion, prefs.SetupDone == true, docsDirectory);
         _ = CheckBrowserAsync();
         if (_notebookCatalog is not null) _ = _notebookCatalog.RefreshAsync(); // the titles, read in the background
         else NotebooksStatus = Strings.Main_NotebooksNotConfigured;
@@ -389,13 +392,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public const string DiagnosticsView = "diagnostics";
     /// <summary>« Journal »: the app log inside the window.</summary>
     public const string LogView = "journal";
-    private static readonly string[] SideViews = [ConversationsView, AssistantView, SettingsView, VoicesView, ServerView, DiagnosticsView, LogView];
+    private static readonly string[] SideViews = [ConversationsView, AssistantView, SettingsView, VoicesView, ServerView, DiagnosticsView, LogView, AboutView];
 
     /// <summary>The side bar's own views. « settings » is not one any more: it opens the Réglages window.</summary>
     private static readonly string[] MainViews = [ConversationsView, AssistantView, VoicesView];
-    private static readonly string[] ToolViews = [ServerView, DiagnosticsView, LogView];
+    private static readonly string[] ToolViews = [ServerView, DiagnosticsView, LogView, AboutView];
 
-    /// <summary>Server, diagnostics and journal are tools of the Outils window; the others are side bar views.</summary>
+    /// <summary>Server, diagnostics, journal and « À propos » are tools of the Outils window; the others are side bar views.</summary>
     internal static bool IsToolView(string view) => ToolViews.Contains(view);
 
     /// <summary>The last view chosen, in the side bar or in Outils: remembered under the same name as before, so a
@@ -408,9 +411,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(VoicesActive), nameof(SideViewTitle))]
     public partial string MainSideView { get; set; } = ConversationsView;
 
-    /// <summary>The tool the Outils window shows (Serveur, Vérifications or Journal), also while the window is closed.</summary>
+    /// <summary>The tool the Outils window shows (Serveur, Vérifications, Journal or À propos), also while the window is closed.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ServerActive), nameof(DiagnosticsActive), nameof(LogActive))]
+    [NotifyPropertyChangedFor(nameof(ServerActive), nameof(DiagnosticsActive), nameof(LogActive), nameof(AboutActive))]
     public partial string ToolsView { get; set; } = ServerView;
 
     /// <summary>The Outils window is open (it reports it through <see cref="NotifyToolsWindow"/>).</summary>
@@ -532,6 +535,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Report("tools_view_changed", new { view = value }); // navigation only: never a setting's value
         // Opening « Journal » reads the file: the view must show something before the first « Rafraîchir ».
         if (value == LogView) RefreshLog();
+        if (value == AboutView) LoadAbout();
         // Opening « Serveur » reads the settings again, unless there are edits waiting for « Enregistrer ».
         if (value == ServerView && !HasServerEdits) RefreshServerSettings();
     }
@@ -2230,6 +2234,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 TrayNoticeShown = _trayNoticeShown,
                 SetupDone = _setupDone,
                 LastCrashOffered = _lastCrashOffered,
+                LastSeenVersion = _lastSeenVersion,
                 VoiceCommands = VoiceCommandsEnabled,
                 ShowWebView = ShowWebView,
                 Notebooks = Notebooks,

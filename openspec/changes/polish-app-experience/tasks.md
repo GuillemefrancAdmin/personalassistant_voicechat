@@ -68,10 +68,10 @@
 
 ## 11. Changelog, Nouveautés, À propos
 
-- [ ] 11.1 Write `CHANGELOG.md` from the git history of the 0.1.x releases plus this change, and `THIRD-PARTY-NOTICES.md`; copy both next to the exe (csproj) and in the installer; make `publish-release.ps1` refuse a version without a changelog section; verify by a publish dry run
-- [ ] 11.2 Add Core `ChangelogReader` with Core.Tests (section of a version, missing version, malformed lines); verify they pass
-- [ ] 11.3 Add `UserPreferences.LastSeenVersion`, the « Nouveautés » banner (not on first start, once per version) and the « À propos » view in Outils (version, licence, components, repository link, changelog); verify by faking a lower `LastSeenVersion`
-- [ ] 11.4 Control: `side_view: "about"`, `get_state.whatsNew`, `ControlCoverage` (banner close exempt, `LastSeenVersion` exempt, links exempt with reason); Core.Tests against `FakeController`; verify live
+- [x] 11.1 Write `CHANGELOG.md` from the git history of the 0.1.x releases plus this change, and `THIRD-PARTY-NOTICES.md`; copy both next to the exe (csproj) and in the installer; make `publish-release.ps1` refuse a version without a changelog section; verify by a publish dry run
+- [x] 11.2 Add Core `ChangelogReader` with Core.Tests (section of a version, missing version, malformed lines); verify they pass
+- [x] 11.3 Add `UserPreferences.LastSeenVersion`, the « Nouveautés » banner (not on first start, once per version) and the « À propos » view in Outils (version, licence, components, repository link, changelog); verify by faking a lower `LastSeenVersion`
+- [x] 11.4 Control: `side_view: "about"`, `get_state.whatsNew`, `ControlCoverage` (banner close exempt, `LastSeenVersion` exempt, links exempt with reason); Core.Tests against `FakeController`; verify live
 
 ## 12. Documentation
 

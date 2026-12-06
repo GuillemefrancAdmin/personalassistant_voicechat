@@ -107,6 +107,7 @@ public sealed partial class AccessibilityTests
     public Task Every_control_of_every_window_has_a_name_and_a_focus_ring() => WpfHost.RunAsync(async () =>
     {
         using var t = new TestWindow();
+        AboutTests.WriteDocs(System.IO.Path.Combine(t.Root, "app")); // « À propos » with its components and changelog
         var main = new MainWindow { DataContext = t.View, Width = 1300, Height = 900 };
         try
         {
@@ -127,7 +128,7 @@ public sealed partial class AccessibilityTests
                 await Settle();
                 problems.AddRange(Problems(main.SettingsWin!).Select(p => $"Réglages {page}: " + p));
             }
-            foreach (var view in new[] { MainViewModel.ServerView, MainViewModel.DiagnosticsView, MainViewModel.LogView })
+            foreach (var view in new[] { MainViewModel.ServerView, MainViewModel.DiagnosticsView, MainViewModel.LogView, MainViewModel.AboutView })
             {
                 t.View.OpenTool(view);
                 await Settle();

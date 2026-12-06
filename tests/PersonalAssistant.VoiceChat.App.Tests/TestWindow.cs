@@ -66,7 +66,8 @@ internal sealed class TestWindow : IDisposable
             appDirectory: Path.Combine(Root, "app"), conversationsRoot: Path.Combine(Root, "conversations"),
             updateSource: withReleases ? Releases : null, updatesFolder: Updates,
             notebookOpener: new NotebookOpener(() => ChromePath, info => NotebookStarts.Add(info)),
-            microphoneStarter: StartCapture, notebookSignIn: notebookSignIn, crashDirectory: Path.Combine(Root, "crashes"));
+            microphoneStarter: StartCapture, notebookSignIn: notebookSignIn, crashDirectory: Path.Combine(Root, "crashes"),
+            docsDirectory: Path.Combine(Root, "app"));
     }
 
     private readonly bool _ownsRoot;

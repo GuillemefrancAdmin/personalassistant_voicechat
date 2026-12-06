@@ -27,7 +27,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Menu: the three tools, then the two actions -->
+        <!-- Menu: the four tools, then the actions -->
         <Border Grid.Column="0" Background="{DynamicResource Raised66}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="10,16,8,12" KeyboardNavigation.DirectionalNavigation="Cycle">
@@ -48,6 +48,12 @@
                             AutomationProperties.Name="{x:Static p:Strings.Tools_Journal_Name}" ToolTip="{x:Static p:Strings.Tools_JournalLeFichierDeLog_Tip}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE7C3;" /><TextBlock Text="{x:Static p:Strings.Tools_Journal_Name}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ToolsAboutButton" Style="{StaticResource NavItem}" Padding="10,6" Tag="{Binding AboutActive}" Command="{Binding ShowToolCommand}" CommandParameter="about"
+                            AutomationProperties.Name="{x:Static p:Strings.About_Name}" ToolTip="{x:Static p:Strings.About_Tip}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE946;" /><TextBlock Text="{x:Static p:Strings.About_Name}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="ToolsSetupButton" Style="{StaticResource NavItem}" Padding="10,6" Command="{Binding OpenSetupWindowCommand}"
@@ -420,6 +426,69 @@
                             </ItemsControl>
                         </ScrollViewer>
                     </DockPanel>
+
+                    <!-- À propos: what the app is, its licence, the components it ships with, and every version's changes -->
+                    <ScrollViewer x:Name="AboutPage" Visibility="{Binding AboutActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="4,0,12,12" MaxWidth="780" HorizontalAlignment="Left">
+                            <DockPanel>
+                                <Image DockPanel.Dock="Left" Source="Resources/app.ico" Width="56" Height="56" VerticalAlignment="Top" Margin="0,0,16,0" AutomationProperties.Name="{x:Static p:Strings.About_Icon_Name}" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Static p:Strings.About_AppName}" FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="AboutVersion" Text="{Binding AboutVersionText}" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock Text="{x:Static p:Strings.About_Pitch}" FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" Margin="0,14,0,0" />
+                            <TextBlock Text="{Binding AboutMissing}" Visibility="{Binding HasAboutMissing, Converter={StaticResource Visible}}" Foreground="{DynamicResource WarnTextE6}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                            <WrapPanel Margin="0,14,0,0">
+                                <Button x:Name="AboutLicenceButton" Content="{x:Static p:Strings.About_Licence}" Command="{Binding OpenLicenceCommand}" Style="{StaticResource FlatButton}" Margin="0,0,8,6"
+                                        ToolTip="{x:Static p:Strings.About_Licence_Tip}" />
+                                <Button x:Name="AboutRepositoryButton" Content="{x:Static p:Strings.About_Repository}" Command="{Binding OpenRepositoryCommand}" Style="{StaticResource FlatButton}" Margin="0,0,8,6"
+                                        ToolTip="{Binding RepositoryUrl}" />
+                            </WrapPanel>
+
+                            <TextBlock Text="{x:Static p:Strings.About_Components}" Style="{StaticResource SectionLabel}" Margin="0,18,0,6" />
+                            <Border Style="{StaticResource Card}" Padding="16,10">
+                                <ItemsControl x:Name="AboutComponentList" Focusable="False" ItemsSource="{Binding AboutComponents}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,4">
+                                                <Button DockPanel.Dock="Right" Content="{x:Static p:Strings.About_Site}" Style="{StaticResource FlatButton}" Padding="10,2" FontSize="{DynamicResource FontSizeCaption}"
+                                                        Command="{Binding DataContext.OpenComponentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                        AutomationProperties.Name="{Binding OpenName}" ToolTip="{Binding Url}" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
+                                                    <TextBlock Foreground="{DynamicResource Ink99}" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap">
+                                                        <Run Text="{Binding Version, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Licence, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+
+                            <TextBlock Text="{x:Static p:Strings.About_Changelog}" Style="{StaticResource SectionLabel}" Margin="0,12,0,6" />
+                            <ItemsControl x:Name="AboutChangelogList" Focusable="False" ItemsSource="{Binding AboutChangelog}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,14">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
+                                            <ItemsControl Focusable="False" ItemsSource="{Binding Lines}" Margin="0,4,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel Margin="0,1">
+                                                            <TextBlock DockPanel.Dock="Left" Text="•" Foreground="{DynamicResource Ink99}" Margin="2,0,8,0" />
+                                                            <TextBlock Text="{Binding}" Foreground="{DynamicResource InkCC}" TextWrapping="Wrap" />
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
         </Grid>
     </Grid>
 </Window>

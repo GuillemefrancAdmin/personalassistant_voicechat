@@ -666,6 +666,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         Suggestions = [.. _vm.VisibleSuggestions],
         Setup = Setup(),
         LastCrash = _vm.LastCrash is { } crash ? new ControlCrash(crash.Time, crash.Summary, crash.Fatal, crash.Name) : null,
+        WhatsNew = _vm.WhatsNewVersion is { } whatsNew ? new ControlWhatsNew(whatsNew, _vm.WhatsNewLines) : null,
         SideBar = _vm.SideBarOpen,
         HistoryPane = _vm.HistoryOpen,
         HeadYaw = Math.Round(MainViewModel.WrapDegrees(_vm.HeadYaw), 1),

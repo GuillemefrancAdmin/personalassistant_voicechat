@@ -61,6 +61,150 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Personal Assistant Voicechat.
+        /// </summary>
+        public static string About_AppName {
+            get {
+                return ResourceManager.GetString("About_AppName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Changements par version.
+        /// </summary>
+        public static string About_Changelog {
+            get {
+                return ResourceManager.GetString("About_Changelog", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Composants tiers.
+        /// </summary>
+        public static string About_Components {
+            get {
+                return ResourceManager.GetString("About_Components", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} {1}, licence {2}.
+        /// </summary>
+        public static string About_ComponentSpoken {
+            get {
+                return ResourceManager.GetString("About_ComponentSpoken", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Icône de Personal Assistant Voicechat.
+        /// </summary>
+        public static string About_Icon_Name {
+            get {
+                return ResourceManager.GetString("About_Icon_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Licence Apache 2.0.
+        /// </summary>
+        public static string About_Licence {
+            get {
+                return ResourceManager.GetString("About_Licence", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ouvre le texte de la licence.
+        /// </summary>
+        public static string About_Licence_Tip {
+            get {
+                return ResourceManager.GetString("About_Licence_Tip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Introuvable à côté de l&apos;application ({1}) : {0}..
+        /// </summary>
+        public static string About_Missing {
+            get {
+                return ResourceManager.GetString("About_Missing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to À propos.
+        /// </summary>
+        public static string About_Name {
+            get {
+                return ResourceManager.GetString("About_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ouvrir le site de {0}.
+        /// </summary>
+        public static string About_OpenComponent_Name {
+            get {
+                return ResourceManager.GetString("About_OpenComponent_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Un assistant vocal pour Windows : vous parlez, il vous répond à voix haute, avec la recherche web, vos carnets et sa mémoire..
+        /// </summary>
+        public static string About_Pitch {
+            get {
+                return ResourceManager.GetString("About_Pitch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Code source sur GitHub.
+        /// </summary>
+        public static string About_Repository {
+            get {
+                return ResourceManager.GetString("About_Repository", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Site.
+        /// </summary>
+        public static string About_Site {
+            get {
+                return ResourceManager.GetString("About_Site", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to La version, la licence, les composants utilisés et les changements de chaque version.
+        /// </summary>
+        public static string About_Tip {
+            get {
+                return ResourceManager.GetString("About_Tip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Version {0} (build {1}).
+        /// </summary>
+        public static string About_Version {
+            get {
+                return ResourceManager.GetString("About_Version", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} — {1}.
+        /// </summary>
+        public static string About_VersionDated {
+            get {
+                return ResourceManager.GetString("About_VersionDated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to non démarré : CONTROL_MCP_TOKEN est vide.
         /// </summary>
         public static string App_ControlNoToken {
@@ -4674,6 +4818,42 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         public static string Updates_VersionInstallationDesQueL {
             get {
                 return ResourceManager.GetString("Updates_VersionInstallationDesQueL", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Fermer.
+        /// </summary>
+        public static string WhatsNew_Close {
+            get {
+                return ResourceManager.GetString("WhatsNew_Close", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Tout voir dans À propos.
+        /// </summary>
+        public static string WhatsNew_SeeAll {
+            get {
+                return ResourceManager.GetString("WhatsNew_SeeAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ouvre Outils › À propos, avec les changements de chaque version.
+        /// </summary>
+        public static string WhatsNew_SeeAll_Tip {
+            get {
+                return ResourceManager.GetString("WhatsNew_SeeAll_Tip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Nouveautés de la version {0}.
+        /// </summary>
+        public static string WhatsNew_Title {
+            get {
+                return ResourceManager.GetString("WhatsNew_Title", resourceCulture);
             }
         }
     }
