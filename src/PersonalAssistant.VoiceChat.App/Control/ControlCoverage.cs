@@ -54,6 +54,17 @@ public static class ControlCoverage
         ["MainViewModel.OpenToolsWindowCommand"] = new Option("tools_window"),
         ["MainViewModel.OpenSettingsWindowCommand"] = new Option("settings_window"),
         ["MainViewModel.AskSuggestionCommand"] = new Tool("ask_text"), // get_state suggestions lists the samples shown
+        // « Mise en route » (get_state setup).
+        ["MainViewModel.OpenSetupWindowCommand"] = new Tool("setup"), // action open
+        ["MainViewModel.SetupNextCommand"] = new Tool("setup"),
+        ["MainViewModel.SetupBackCommand"] = new Tool("setup"),
+        ["MainViewModel.SetupSkipCommand"] = new Tool("setup"),
+        ["MainViewModel.SetupFinishCommand"] = new Tool("setup"),
+        ["MainViewModel.PlaySetupSampleVoiceCommand"] = new Tool("setup"), // action play_sample
+        ["MainViewModel.RetrySetupMicrophoneCaptureCommand"] = new Tool("setup"), // action retry_microphone
+        ["MainViewModel.RetrySetupChecksCommand"] = new Tool("run_checks"),
+        ["MainViewModel.OpenSetupServerCommand"] = new Option("side_view"), // side_view "server"
+        ["MainViewModel.OpenMicrophoneSettingsCommand"] = new Exempt("opens the Windows privacy page for the person at the screen; an agent cannot change it"),
         ["MainViewModel.ShowSettingsPageCommand"] = new Option("settings_page"),
         ["MainViewModel.ShowToolCommand"] = new Option("side_view"), // server, diagnostics and journal select the tool in Outils
         ["MainViewModel.SetActiveProfileCommand"] = new Tool("set_active_profile"),
@@ -123,6 +134,7 @@ public static class ControlCoverage
         ["CiteMemory"] = new Option("cite_memory"),
         ["Acknowledge"] = new Option("acknowledge"),
         ["MinimizeToTray"] = new Option("minimize_to_tray"),
+        ["SetupDone"] = new Exempt("an internal flag (« Mise en route » was finished or closed once); get_state setup.done reports it and the setup tool reopens it"),
         ["TrayNoticeShown"] = new Exempt("an internal flag (the first-close notice was shown once), not a setting the user chooses"),
         ["BrowsePages"] = new Option("browse_pages"),
         ["AutoSearch"] = new Option("auto_search"),

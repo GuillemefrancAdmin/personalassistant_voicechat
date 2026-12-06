@@ -3823,6 +3823,294 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Précédent.
+        /// </summary>
+        public static string Setup_Back {
+            get {
+                return ResourceManager.GetString("Setup_Back", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Appuie sur Enregistrer ou dis ta question en mains libres. Tu retrouveras cette mise en route dans Outils..
+        /// </summary>
+        public static string Setup_DoneText {
+            get {
+                return ResourceManager.GetString("Setup_DoneText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to C&apos;est prêt.
+        /// </summary>
+        public static string Setup_DoneTitle {
+            get {
+                return ResourceManager.GetString("Setup_DoneTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Terminer.
+        /// </summary>
+        public static string Setup_Finish {
+            get {
+                return ResourceManager.GetString("Setup_Finish", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Connecté.
+        /// </summary>
+        public static string Setup_GoogleConnected {
+            get {
+                return ResourceManager.GetString("Setup_GoogleConnected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Facultatif : la connexion Google permet de poser des questions sur tes carnets NotebookLM..
+        /// </summary>
+        public static string Setup_GoogleIntro {
+            get {
+                return ResourceManager.GetString("Setup_GoogleIntro", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Pas connecté : la connexion Google est nécessaire pour lire tes carnets..
+        /// </summary>
+        public static string Setup_GoogleNeeded {
+            get {
+                return ResourceManager.GetString("Setup_GoogleNeeded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Se connecter à Google.
+        /// </summary>
+        public static string Setup_GoogleSignIn {
+            get {
+                return ResourceManager.GetString("Setup_GoogleSignIn", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to L&apos;accès au micro est bloqué..
+        /// </summary>
+        public static string Setup_MicDenied {
+            get {
+                return ResourceManager.GetString("Setup_MicDenied", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Dans les paramètres de Windows, sous Confidentialité et sécurité › Microphone, active « Autoriser les applications de bureau à accéder à votre microphone », puis réessaie. Vérifie aussi que le bon micro est choisi et qu&apos;il n&apos;est pas coupé..
+        /// </summary>
+        public static string Setup_MicHelp {
+            get {
+                return ResourceManager.GetString("Setup_MicHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Choisis le micro qui t&apos;entend, puis parle : la barre doit bouger..
+        /// </summary>
+        public static string Setup_MicIntro {
+            get {
+                return ResourceManager.GetString("Setup_MicIntro", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Niveau du micro.
+        /// </summary>
+        public static string Setup_MicLevel_Name {
+            get {
+                return ResourceManager.GetString("Setup_MicLevel_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Aucun micro trouvé..
+        /// </summary>
+        public static string Setup_MicMissing {
+            get {
+                return ResourceManager.GetString("Setup_MicMissing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Aucun son n&apos;arrive du micro..
+        /// </summary>
+        public static string Setup_MicSilent {
+            get {
+                return ResourceManager.GetString("Setup_MicSilent", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Parle pour essayer le micro….
+        /// </summary>
+        public static string Setup_MicSpeak {
+            get {
+                return ResourceManager.GetString("Setup_MicSpeak", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Le micro fonctionne..
+        /// </summary>
+        public static string Setup_MicWorks {
+            get {
+                return ResourceManager.GetString("Setup_MicWorks", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Suivant.
+        /// </summary>
+        public static string Setup_Next {
+            get {
+                return ResourceManager.GetString("Setup_Next", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ouvrir les paramètres du micro.
+        /// </summary>
+        public static string Setup_OpenMicSettings {
+            get {
+                return ResourceManager.GetString("Setup_OpenMicSettings", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ouvrir Outils › Serveur.
+        /// </summary>
+        public static string Setup_OpenServer {
+            get {
+                return ResourceManager.GetString("Setup_OpenServer", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Écouter un exemple.
+        /// </summary>
+        public static string Setup_PlaySample {
+            get {
+                return ResourceManager.GetString("Setup_PlaySample", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Relancer.
+        /// </summary>
+        public static string Setup_Rerun {
+            get {
+                return ResourceManager.GetString("Setup_Rerun", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Réessayer.
+        /// </summary>
+        public static string Setup_Retry {
+            get {
+                return ResourceManager.GetString("Setup_Retry", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to L&apos;assistant vérifie que le serveur répond. Tu peux passer cette étape : les vérifications continuent..
+        /// </summary>
+        public static string Setup_ServerIntro {
+            get {
+                return ResourceManager.GetString("Setup_ServerIntro", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Passer.
+        /// </summary>
+        public static string Setup_Skip {
+            get {
+                return ResourceManager.GetString("Setup_Skip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Terminé.
+        /// </summary>
+        public static string Setup_Step_Done {
+            get {
+                return ResourceManager.GetString("Setup_Step_Done", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Google.
+        /// </summary>
+        public static string Setup_Step_Google {
+            get {
+                return ResourceManager.GetString("Setup_Step_Google", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Micro.
+        /// </summary>
+        public static string Setup_Step_Microphone {
+            get {
+                return ResourceManager.GetString("Setup_Step_Microphone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Serveur.
+        /// </summary>
+        public static string Setup_Step_Server {
+            get {
+                return ResourceManager.GetString("Setup_Step_Server", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Voix.
+        /// </summary>
+        public static string Setup_Step_Voice {
+            get {
+                return ResourceManager.GetString("Setup_Step_Voice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Mise en route.
+        /// </summary>
+        public static string Setup_Title {
+            get {
+                return ResourceManager.GetString("Setup_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Choisis la voix de l&apos;assistant. Tu pourras la changer dans Assistant › Voix..
+        /// </summary>
+        public static string Setup_VoiceIntro {
+            get {
+                return ResourceManager.GetString("Setup_VoiceIntro", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Bonjour, je suis {0}. Voici ma voix..
+        /// </summary>
+        public static string Setup_VoiceSample {
+            get {
+                return ResourceManager.GetString("Setup_VoiceSample", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Aucune connexion Google en cours..
         /// </summary>
         public static string SignIn_AucuneConnexionGoogleEnCours {
@@ -4080,6 +4368,24 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         public static string Tools_ServeurConfigurationActiveEnvEt_Tip {
             get {
                 return ResourceManager.GetString("Tools_ServeurConfigurationActiveEnvEt_Tip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Mise en route.
+        /// </summary>
+        public static string Tools_Setup_Name {
+            get {
+                return ResourceManager.GetString("Tools_Setup_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Rouvre la mise en route : micro, serveur, voix et connexion Google..
+        /// </summary>
+        public static string Tools_Setup_Tip {
+            get {
+                return ResourceManager.GetString("Tools_Setup_Tip", resourceCulture);
             }
         }
         

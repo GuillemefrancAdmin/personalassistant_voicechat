@@ -517,4 +517,106 @@
   <data name="Settings_WebOnly" xml:space="preserve">
     <value>Ces réglages servent en mode Répondre, quand le relais est activé.</value>
   </data>
+  <data name="Setup_Title" xml:space="preserve">
+    <value>Mise en route</value>
+  </data>
+  <data name="Setup_Step_Microphone" xml:space="preserve">
+    <value>Micro</value>
+  </data>
+  <data name="Setup_Step_Server" xml:space="preserve">
+    <value>Serveur</value>
+  </data>
+  <data name="Setup_Step_Voice" xml:space="preserve">
+    <value>Voix</value>
+  </data>
+  <data name="Setup_Step_Google" xml:space="preserve">
+    <value>Google</value>
+  </data>
+  <data name="Setup_Step_Done" xml:space="preserve">
+    <value>Terminé</value>
+  </data>
+  <data name="Setup_Back" xml:space="preserve">
+    <value>Précédent</value>
+  </data>
+  <data name="Setup_Next" xml:space="preserve">
+    <value>Suivant</value>
+  </data>
+  <data name="Setup_Skip" xml:space="preserve">
+    <value>Passer</value>
+  </data>
+  <data name="Setup_Finish" xml:space="preserve">
+    <value>Terminer</value>
+  </data>
+  <data name="Setup_Retry" xml:space="preserve">
+    <value>Réessayer</value>
+  </data>
+  <data name="Setup_MicIntro" xml:space="preserve">
+    <value>Choisis le micro qui t'entend, puis parle : la barre doit bouger.</value>
+  </data>
+  <data name="Setup_MicLevel_Name" xml:space="preserve">
+    <value>Niveau du micro</value>
+  </data>
+  <data name="Setup_MicSpeak" xml:space="preserve">
+    <value>Parle pour essayer le micro…</value>
+  </data>
+  <data name="Setup_MicWorks" xml:space="preserve">
+    <value>Le micro fonctionne.</value>
+  </data>
+  <data name="Setup_MicSilent" xml:space="preserve">
+    <value>Aucun son n'arrive du micro.</value>
+  </data>
+  <data name="Setup_MicDenied" xml:space="preserve">
+    <value>L'accès au micro est bloqué.</value>
+  </data>
+  <data name="Setup_MicMissing" xml:space="preserve">
+    <value>Aucun micro trouvé.</value>
+  </data>
+  <data name="Setup_MicHelp" xml:space="preserve">
+    <value>Dans les paramètres de Windows, sous Confidentialité et sécurité › Microphone, active « Autoriser les applications de bureau à accéder à votre microphone », puis réessaie. Vérifie aussi que le bon micro est choisi et qu'il n'est pas coupé.</value>
+  </data>
+  <data name="Setup_OpenMicSettings" xml:space="preserve">
+    <value>Ouvrir les paramètres du micro</value>
+  </data>
+  <data name="Setup_ServerIntro" xml:space="preserve">
+    <value>L'assistant vérifie que le serveur répond. Tu peux passer cette étape : les vérifications continuent.</value>
+  </data>
+  <data name="Setup_Rerun" xml:space="preserve">
+    <value>Relancer</value>
+  </data>
+  <data name="Setup_OpenServer" xml:space="preserve">
+    <value>Ouvrir Outils › Serveur</value>
+  </data>
+  <data name="Setup_VoiceIntro" xml:space="preserve">
+    <value>Choisis la voix de l'assistant. Tu pourras la changer dans Assistant › Voix.</value>
+  </data>
+  <data name="Setup_PlaySample" xml:space="preserve">
+    <value>Écouter un exemple</value>
+  </data>
+  <data name="Setup_VoiceSample" xml:space="preserve">
+    <value>Bonjour, je suis {0}. Voici ma voix.</value>
+  </data>
+  <data name="Setup_GoogleIntro" xml:space="preserve">
+    <value>Facultatif : la connexion Google permet de poser des questions sur tes carnets NotebookLM.</value>
+  </data>
+  <data name="Setup_GoogleConnected" xml:space="preserve">
+    <value>Connecté</value>
+  </data>
+  <data name="Setup_GoogleNeeded" xml:space="preserve">
+    <value>Pas connecté : la connexion Google est nécessaire pour lire tes carnets.</value>
+  </data>
+  <data name="Setup_GoogleSignIn" xml:space="preserve">
+    <value>Se connecter à Google</value>
+  </data>
+  <data name="Setup_DoneTitle" xml:space="preserve">
+    <value>C'est prêt</value>
+  </data>
+  <data name="Setup_DoneText" xml:space="preserve">
+    <value>Appuie sur Enregistrer ou dis ta question en mains libres. Tu retrouveras cette mise en route dans Outils.</value>
+  </data>
+  <data name="Tools_Setup_Name" xml:space="preserve">
+    <value>Mise en route</value>
+  </data>
+  <data name="Tools_Setup_Tip" xml:space="preserve">
+    <value>Rouvre la mise en route : micro, serveur, voix et connexion Google.</value>
+  </data>
 </root>

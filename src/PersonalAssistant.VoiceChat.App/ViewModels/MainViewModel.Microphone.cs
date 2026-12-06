@@ -84,6 +84,7 @@ public sealed partial class MainViewModel
         ApplyMicrophone();
         QueueSave();
         Report("microphone_changed", new { microphone = newValue.Length == 0 ? MicrophoneChoice.Default : newValue, missing = MicrophoneMissing });
+        RestartSetupPreview(); // the Micro step's meter follows the device chosen
         // Hands-free listening goes on from the newly chosen device.
         if (oldValue is not null && oldValue != newValue && Listening && !IsRecording)
         {

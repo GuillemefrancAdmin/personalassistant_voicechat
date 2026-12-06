@@ -49,6 +49,12 @@
                             <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE7C3;" /><TextBlock Text="{x:Static p:Strings.Tools_Journal_Name}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="ToolsSetupButton" Style="{StaticResource NavItem}" Padding="10,6" Command="{Binding OpenSetupWindowCommand}"
+                            AutomationProperties.Name="{x:Static p:Strings.Tools_Setup_Name}" ToolTip="{x:Static p:Strings.Tools_Setup_Tip}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE82D;" /><TextBlock Text="{x:Static p:Strings.Tools_Setup_Name}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ToolsUpdateButton" Style="{StaticResource NavItem}" Padding="10,6" Command="{Binding CheckUpdatesCommand}"
                             AutomationProperties.Name="{x:Static p:Strings.Main_VerifierLesMisesAJour}"
                             ToolTip="{x:Static p:Strings.Tools_ChercheUneNouvelleVersionLa_Tip}">

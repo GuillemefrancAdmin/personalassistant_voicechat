@@ -240,6 +240,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ChosenMicrophone = MicrophoneChoice.Normalize(prefs.Microphone);
         RefreshMicrophones();
         InitSuggestions();
+        InitSetup(prefs.SetupDone);
         _trayNoticeShown = prefs.TrayNoticeShown;
         InitVoiceCommands(appDirectory ?? AppContext.BaseDirectory, prefs.VoiceCommands);
         InitUpdates(prefs, updateSource, updatesFolder);
@@ -619,10 +620,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Runs the checks now (the « Vérifications » button, and an agent's run_checks). A run already going is
     /// joined rather than started twice. Never blocks a question in progress: this runs on its own.</summary>
-    public Task<DiagnosticsRun> RunChecksAsync()
+    public Task<DiagnosticsRun> RunChecksAsync(bool showTools = true)
     {
         if (_checksTask is { } running) return running;
-        OpenTool(DiagnosticsView); // the user sees the run going, whoever started it
+        if (showTools) OpenTool(DiagnosticsView); // the user sees the run going, whoever started it (« Mise en route » shows its own lines)
         ChecksAreRunning = true;
         // On demand: only the voice in use (synthesising every allowed voice is slow and noisy); startup checks them all.
         IReadOnlyList<string> voices = [SynthesisVoice()];
@@ -1786,7 +1787,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var voiceReady = run.Steps.Any(s => s.Id.StartsWith(CheckIds.Voice, StringComparison.Ordinal) && s.Ok);
         Post(() =>
         {
-            GreetAtStartup(voiceReady);
+            if (!DeferGreeting(voiceReady)) GreetAtStartup(voiceReady);
             _nudgesReady = true; // relances may be said from now on
             StartNudgeTimer();
         });
@@ -2210,6 +2211,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Theme = Theme,
                 Microphone = ChosenMicrophone,
                 TrayNoticeShown = _trayNoticeShown,
+                SetupDone = _setupDone,
                 VoiceCommands = VoiceCommandsEnabled,
                 ShowWebView = ShowWebView,
                 Notebooks = Notebooks,

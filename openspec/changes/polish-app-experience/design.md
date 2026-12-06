@@ -132,6 +132,11 @@ sample (the existing speech path with a fixed sentence from Strings) and the exi
 `UserPreferences.SetupDone` (exempt: internal flag). For existing installs, it is set to true when a preferences file
 already exists, so current users don't get the setup as if it were a first run. Startup: when `SetupDone` is false,
 the greeting is deferred until `setup_ended`.
+The Micro step's meter is a second capture of the chosen device, separate from the listening one. Windows refusing the
+microphone to desktop apps gives silence rather than an error, so after six seconds with no sound the step shows the
+« allow the microphone » help. The Google step appears when notebooks are configured (the catalog exists), not only
+when signed in, since signing in is what that step is for. A legacy `Gemma4Transcribe` preferences file also counts
+as an existing install.
 
 ### 9. Crash handling
 `App.DispatcherUnhandledException` sets `Handled = true` (unless the same exception repeats more than 3 times in 10 s,

@@ -103,6 +103,7 @@ public partial class MainViewModel
         if (IsReplaying) return "replaying";
         if (RegistrationOpen) return "registration";
         if (OnboardingOpen) return "onboarding";
+        if (SetupOpen) return "setup";
         if (IsEnrolling) return "enrolment";
         if (IsTrainingCommands) return "training";
         if (Asleep) return "asleep";
@@ -126,6 +127,7 @@ public partial class MainViewModel
         "registration" => "a voice registration is open",
         "enrolment" => "a voice enrolment is in progress",
         "onboarding" => "the onboarding is in progress",
+        "setup" => "« Mise en route » is open",
         "training" => "command training is in progress",
         "asleep" => "the assistant is asleep",
         "paused" => "the answer is paused",

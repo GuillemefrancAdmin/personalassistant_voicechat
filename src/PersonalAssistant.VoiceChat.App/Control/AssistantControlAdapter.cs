@@ -219,6 +219,22 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
+    public Task<ControlSetup> SetupAsync(string action, CancellationToken ct) => OnUi(() =>
+    {
+        if (_vm.SetupAction(action) is { } problem) throw new ControlException(problem);
+        return Setup();
+    });
+
+    private ControlSetup Setup() => new()
+    {
+        Open = _vm.SetupOpen,
+        Step = _vm.SetupStep,
+        Steps = [.. _vm.SetupSteps.Select(s => new ControlSetupStep(s.Id, s.Status))],
+        Done = _vm.SetupDone,
+        Microphone = _vm.SetupOpen && _vm.SetupMicrophoneStep ? _vm.SetupMicState : null,
+        Services = [.. _vm.SetupServices.Select(s => new ControlSetupService(s.Id, s.Status, s.Text))],
+    };
+
     public Task<ControlState> NewConversationAsync(CancellationToken ct) => OnUi(() =>
     {
         _vm.NewConversationCommand.Execute(null);
@@ -646,6 +662,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         SettingsWindowOpen = _vm.SettingsWindowOpen,
         SettingsPage = _vm.SettingsPage,
         Suggestions = [.. _vm.VisibleSuggestions],
+        Setup = Setup(),
         SideBar = _vm.SideBarOpen,
         HistoryPane = _vm.HistoryOpen,
         HeadYaw = Math.Round(MainViewModel.WrapDegrees(_vm.HeadYaw), 1),

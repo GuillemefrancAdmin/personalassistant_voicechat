@@ -29,6 +29,10 @@ public interface IAssistantController
     /// question). A <see cref="ControlException"/> when no card is shown or the card has no « Réessayer ».</summary>
     Task<ControlState> RetryAsync(CancellationToken ct);
 
+    /// <summary>A button of « Mise en route »: open, next, back, skip, finish, close, play_sample or retry_microphone. A
+    /// <see cref="ControlException"/> with the reason when it does not apply (back on the first step…).</summary>
+    Task<ControlSetup> SetupAsync(string action, CancellationToken ct);
+
     /// <summary>The current conversation: its id, title and entries, newest first.</summary>
     Task<HistoryPage> GetHistoryAsync(int limit, CancellationToken ct);
 
@@ -219,6 +223,26 @@ public sealed record ControlVoice(string Id, string Name);
 /// <summary>A capture device offered by « Micro »: its id (what <c>microphone</c> takes) and its name.</summary>
 public sealed record ControlMicrophone(string Id, string Name);
 
+/// <summary>A step of « Mise en route » and how it is: "pending", "current", "completed" or "skipped".</summary>
+public sealed record ControlSetupStep(string Id, string Status);
+
+/// <summary>A service line of the Serveur step: "answer", "transcription", "voice" or "web_search", its status ("ok",
+/// "failed", "not_configured", "checking") and the French text shown.</summary>
+public sealed record ControlSetupService(string Id, string Status, string Text);
+
+/// <summary>« Mise en route »: whether it is open, the step shown, every step with its status, and whether it was done
+/// on this computer (finished or closed once). The Micro step's preview and the Serveur step's lines too.</summary>
+public sealed record ControlSetup
+{
+    public bool Open { get; init; }
+    public string Step { get; init; } = "microphone";
+    public IReadOnlyList<ControlSetupStep> Steps { get; init; } = [];
+    public bool Done { get; init; }
+    /// <summary>The Micro step's preview: "listening", "works", "silent", "denied" or "missing".</summary>
+    public string? Microphone { get; init; }
+    public IReadOnlyList<ControlSetupService> Services { get; init; } = [];
+}
+
 /// <summary>The registration open now: <see cref="Step"/> is "offer", "name", "confirm_name" or "sentence"; the name once
 /// heard, and the sentence to read at the "sentence" step (with its number out of three).</summary>
 public sealed record ControlRegistration(string Step, string? Name, string? Sentence, int? SentenceNumber);
@@ -350,6 +374,8 @@ public sealed record ControlState
     public bool ToolsWindowOpen { get; init; }
     /// <summary>The Réglages window is open.</summary>
     public bool SettingsWindowOpen { get; init; }
+    /// <summary>« Mise en route »: open, step, steps with their status, done.</summary>
+    public ControlSetup Setup { get; init; } = new();
     /// <summary>The sample questions the empty conversation shows (empty when it shows none): ask one with ask_text.</summary>
     public IReadOnlyList<string> Suggestions { get; init; } = [];
     /// <summary>The page Réglages shows (also while closed): "listening", "answer", "web", "appearance" or "updates".</summary>

@@ -49,10 +49,10 @@
 
 ## 8. Mise en route
 
-- [ ] 8.1 Add Core `SetupFlow` (steps, Google only with notebooks, next/back/skip/finish rules, statuses) with Core.Tests; verify they pass
-- [ ] 8.2 Add `SetupWindow` with the Micro (device list, level meter, denied help), Serveur (checks as four plain lines through `FriendlyError`, Relancer, open Outils › Serveur), Voix (choice, « Écouter un exemple »), Google (status, sign-in) and Terminé steps; verify each step by hand
-- [ ] 8.3 First start: `UserPreferences.SetupDone` (inferred true when preferences already exist), the greeting deferred until it ends, « Mise en route » entry in Outils; verify with an empty settings folder that it opens and nothing is spoken until closed, and that an existing install doesn't show it
-- [ ] 8.4 Control: the `setup` tool (open, next, back, skip, finish, close, play_sample, retry_microphone), `get_state.setup`, `setup_step` and `setup_ended` events, `ControlCoverage` (new commands, `SetupDone` exempt), Core.Tests against `FakeController`; verify live by walking the setup through the MCP
+- [x] 8.1 Add Core `SetupFlow` (steps, Google only with notebooks, next/back/skip/finish rules, statuses) with Core.Tests; verify they pass
+- [x] 8.2 Add `SetupWindow` with the Micro (device list, level meter, denied help), Serveur (checks as four plain lines through `FriendlyError`, Relancer, open Outils › Serveur), Voix (choice, « Écouter un exemple »), Google (status, sign-in) and Terminé steps; verify each step by hand
+- [x] 8.3 First start: `UserPreferences.SetupDone` (inferred true when preferences already exist), the greeting deferred until it ends, « Mise en route » entry in Outils; verify with an empty settings folder that it opens and nothing is spoken until closed, and that an existing install doesn't show it
+- [x] 8.4 Control: the `setup` tool (open, next, back, skip, finish, close, play_sample, retry_microphone), `get_state.setup`, `setup_step` and `setup_ended` events, `ControlCoverage` (new commands, `SetupDone` exempt), Core.Tests against `FakeController`; verify live by walking the setup through the MCP
 
 ## 9. Crash handling
 

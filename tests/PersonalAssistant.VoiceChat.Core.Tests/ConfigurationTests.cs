@@ -454,7 +454,7 @@ public class UserPreferencesTests
         var path = TempPath();
         var p = new UserPreferences { Voice = "Narrateur", Chunking = TtsChunking.Block, Expressive = false, Relay = true, HandsFree = true, LiveEnabled = false, Conversation = true, RecognizeSpeakers = false, ListPaneWidth = 320, SideView = "server", SideBarOpen = false, HistoryPaneWidth = 512, HistoryOpen = false, Face = false, VoiceDisplay = "waveform", FaceModelPath = @"D:\Avatars\Aiko.vrm", FaceBuiltIn = "female", CiteMemory = false, Acknowledge = false, MinimizeToTray = false, TrayNoticeShown = true, AutoUpdate = false };
         p.Save(path);
-        Assert.Equal(p, UserPreferences.Load(path));
+        Assert.Equal(p with { SetupDone = true }, UserPreferences.Load(path)); // a file written before the flag: already set up
     }
 
     [Fact]
@@ -479,7 +479,7 @@ public class UserPreferencesTests
     public void Missing_file_gives_defaults()
     {
         var p = UserPreferences.Load(TempPath());
-        Assert.Equal(new UserPreferences { VoiceDisplay = "face" }, p); // a loaded style is always resolved
+        Assert.Equal(new UserPreferences { VoiceDisplay = "face", SetupDone = false }, p); // no file: the first start // a loaded style is always resolved
         Assert.Equal("auto", p.VoiceDisplayColor);
         Assert.True(p.Expressive);
         Assert.True(p.Relay);
@@ -525,7 +525,7 @@ public class UserPreferencesTests
         var path = TempPath();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "{ not json");
-        Assert.Equal(new UserPreferences { VoiceDisplay = "face" }, UserPreferences.Load(path));
+        Assert.Equal(new UserPreferences { VoiceDisplay = "face", SetupDone = true }, UserPreferences.Load(path)); // a file was there: not a first start
     }
 
     [Fact]

@@ -181,6 +181,26 @@ internal sealed class FakeController : IAssistantController
 
     public Task<ControlState> StopAsync(CancellationToken ct) { Calls.Add("stop"); return Task.FromResult(State); }
     public Task<ControlState> NewConversationAsync(CancellationToken ct) { Calls.Add("new"); return Task.FromResult(State); }
+    public readonly PersonalAssistant.VoiceChat.Core.Setup.SetupFlow Flow = new();
+
+    public Task<ControlSetup> SetupAsync(string action, CancellationToken ct)
+    {
+        var refused = action switch
+        {
+            "open" => Flow.Open(), "next" => Flow.Next(), "back" => Flow.Back(), "skip" => Flow.Skip(),
+            "finish" => Flow.Finish(), "close" => Flow.Close(), _ => Flow.IsOpen ? null : "« Mise en route » is not open: use open first.",
+        };
+        if (refused is not null) throw new ControlException(refused);
+        Calls.Add("setup:" + action);
+        var setup = new ControlSetup
+        {
+            Open = Flow.IsOpen, Step = Flow.Step, Steps = [.. Flow.Steps.Select(s => new ControlSetupStep(s, Flow.StatusOf(s)))],
+            Done = State.Setup.Done || !Flow.IsOpen,
+        };
+        State = State with { Setup = setup };
+        return Task.FromResult(setup);
+    }
+
     public Task<ControlState> RetryAsync(CancellationToken ct)
     {
         if (State.Error is null) throw new ControlException("There is nothing to retry: no error card is shown.");
@@ -595,7 +615,7 @@ public sealed class ControlServerTests : IAsyncLifetime
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
         Assert.Equal(["ask_audio", "ask_text", "check_updates", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
             "google_sign_in", "hide_web_view", "hide_window", "install_update", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
-            "rename_speaker", "replay", "restart", "retry", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "show_window", "start_onboarding", "stop", "train_command", "turn_head"], names);
+            "rename_speaker", "replay", "restart", "retry", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "setup", "show_window", "start_onboarding", "stop", "train_command", "turn_head"], names);
     }
 
     [Fact]
@@ -1171,6 +1191,40 @@ public sealed class ControlServerTests : IAsyncLifetime
         state = await set("tools_window", true);
         Assert.True(state.GetProperty("toolsWindowOpen").GetBoolean());
         Assert.Equal("journal", state.GetProperty("toolsView").GetString()); // the last tool is kept
+    }
+
+    [Fact]
+    public async Task An_agent_walks_the_setup_and_get_state_reports_it_done()
+    {
+        await using var client = await Connect();
+        async Task<JsonElement> Setup(string action) =>
+            Json(await client.CallToolAsync("setup", new Dictionary<string, object?> { ["action"] = action }));
+        var s = await Setup("open");
+        Assert.True(s.GetProperty("open").GetBoolean());
+        Assert.Equal("microphone", s.GetProperty("step").GetString());
+        Assert.Equal(["microphone", "server", "voice", "done"], s.GetProperty("steps").EnumerateArray().Select(x => x.GetProperty("id").GetString()));
+        await Setup("next");
+        await Setup("skip");
+        s = await Setup("next");
+        Assert.Equal("done", s.GetProperty("step").GetString());
+        Assert.Equal("skipped", s.GetProperty("steps")[1].GetProperty("status").GetString());
+        s = await Setup("finish");
+        Assert.False(s.GetProperty("open").GetBoolean());
+        var state = Json(await client.CallToolAsync("get_state"));
+        Assert.True(state.GetProperty("setup").GetProperty("done").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Setup_refuses_back_on_the_first_step_and_unknown_actions()
+    {
+        await using var client = await Connect();
+        await client.CallToolAsync("setup", new Dictionary<string, object?> { ["action"] = "open" });
+        var back = await client.CallToolAsync("setup", new Dictionary<string, object?> { ["action"] = "back" });
+        Assert.True(back.IsError);
+        Assert.Contains("first step", Text(back));
+        var bad = await client.CallToolAsync("setup", new Dictionary<string, object?> { ["action"] = "jump" });
+        Assert.True(bad.IsError);
+        Assert.Contains("open, next, back", Text(bad));
     }
 
     [Fact]

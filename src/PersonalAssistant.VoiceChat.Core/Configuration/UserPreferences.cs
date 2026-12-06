@@ -107,6 +107,9 @@ public sealed record UserPreferences
     /// <summary>The notice « l'assistant reste actif dans la zone de notification » was shown once: an internal flag, not a
     /// setting the user chooses.</summary>
     public bool TrayNoticeShown { get; init; }
+    /// <summary>« Mise en route » was finished or closed: an internal flag. Missing in a file written before it existed,
+    /// it reads as true (that computer is already set up); with no file at all, false (the first start).</summary>
+    public bool? SetupDone { get; init; }
     /// <summary>« Transcription »: who turns a recording into text, "whisper" (default; Whisper, when
     /// WHISPER_URL is set) or "gemma".</summary>
     public string Transcriber { get; init; } = "whisper";
@@ -175,6 +178,7 @@ public sealed record UserPreferences
         if (path == DefaultPath && !File.Exists(path) && File.Exists(LegacyDefaultPath))
             path = LegacyDefaultPath;
         UserPreferences prefs;
+        var existed = File.Exists(path);
         try
         {
             prefs = File.Exists(path)
@@ -191,6 +195,7 @@ public sealed record UserPreferences
         prefs = prefs with { VoiceDisplay = display, Face = display == VoiceDisplays.Face, VoiceDisplayColor = VoiceDisplayColors.Resolve(prefs.VoiceDisplayColor) };
         prefs = prefs with { Theme = ThemeChoices.Resolve(prefs.Theme) };
         if (prefs.VoicesUrl is not null && AppSettings.NormalizeUrl(prefs.VoicesUrl) is null) prefs = prefs with { VoicesUrl = null };
+        if (prefs.SetupDone is null) prefs = prefs with { SetupDone = existed };
         return prefs;
     }
 

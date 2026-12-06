@@ -39,7 +39,7 @@ internal sealed class TestWindow : IDisposable
     public readonly string Updates;
 
     public TestWindow(bool withReleases = false, string? chromePath = null, bool microphoneUnavailable = false, string? sideView = null,
-        NotebookSignIn? notebookSignIn = null)
+        NotebookSignIn? notebookSignIn = null, bool firstStart = false)
     {
         ChromePath = chromePath;
         MicrophoneUnavailable = microphoneUnavailable;
@@ -48,7 +48,8 @@ internal sealed class TestWindow : IDisposable
         Directory.CreateDirectory(Root);
         PreferencesPath = Path.Combine(Root, "preferences.json");
         var preferencesPath = PreferencesPath;
-        File.WriteAllText(preferencesPath, sideView is null
+        // A first start has no preferences file at all (« Mise en route » opens); otherwise the computer is set up.
+        if (!firstStart) File.WriteAllText(preferencesPath, sideView is null
             ? """{ "voiceDisplay": "waveform", "face": false }"""
             : $$"""{ "voiceDisplay": "waveform", "face": false, "sideView": "{{sideView}}" }""");
         var http = new HttpClient(new NeverUsedHandler(this));
