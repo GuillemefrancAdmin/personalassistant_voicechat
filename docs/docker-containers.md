@@ -50,7 +50,7 @@ A container that exits with code **137** usually ran out of memory.
 
 The compose files, `.env` templates and LiteLLM config live in [../deploy/](../deploy/), one folder per service. [deploy/README.md](../deploy/README.md) gives the order to start them in. The notes below explain the settings that aren't obvious.
 
-### `gemma-audio` ([deploy/gemma-audio](../deploy/gemma-audio/docker-compose.yml))
+### `gemma-audio` ([deploy/gemma-audio](../deploy/gemma-audio/MOVED.md))
 
 - LM Studio can't serve this model for the app, because it rejects any message content other than `text` and `image_url`. llama.cpp's server accepts `input_audio` once it has the audio projector, `mmproj-gemma-4-E4B-it-BF16.gguf`.
 - The model folder is mounted read-only, so LM Studio and llama.cpp share one copy of the files (`GEMMA_MODELS_DIR`).

@@ -75,8 +75,8 @@
 
 ## 12. Documentation
 
-- [ ] 12.1 Move the technical README sections to `docs/features.md`, `docs/configuration.md` and `docs/architecture.md`, and rewrite README as a short user-facing page with screenshots in both themes (`assets/screenshots/`); verify that every link in README and docs resolves
-- [ ] 12.2 Document every new control option, tool and event in the control docs, and update the specs' wording where views moved; verify `openspec validate polish-app-experience --strict`
+- [x] 12.1 Move the technical README sections to `docs/features.md`, `docs/configuration.md` and `docs/architecture.md`, and rewrite README as a short user-facing page with screenshots in both themes (`assets/screenshots/`); verify that every link in README and docs resolves
+- [x] 12.2 Document every new control option, tool and event in the control docs, and update the specs' wording where views moved; verify `openspec validate polish-app-experience --strict`
 
 ## 13. Integration
 
