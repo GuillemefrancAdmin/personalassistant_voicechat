@@ -3,7 +3,7 @@
 #
 # Every deploy pulls the newest images first (project rule).
 #
-#   .\deploy\start-all.ps1                      # searxng, llama-swap stack (llama-swap + gemma-audio + nomic-embed), whisper, voicestudio
+#   .\deploy\start-all.ps1                      # searxng, llama-swap stack (llama-swap + gemma-audio + nomic-embed + qwen35-9b + voice-emotion), whisper, voicestudio
 #   .\deploy\start-all.ps1 -WithLiteLLM         # also the LiteLLM stack (now in D:\Github\memory\mem0\litellm)
 #   ... -LiteLLMDir <path>                      # where that stack lives, if elsewhere
 #   ... -LlamaSwapDir <path>                    # where the llama-swap stack lives (default D:\Github\inferenceEngine\llama-swap\local-deploy)
@@ -45,6 +45,8 @@ foreach ($s in $stacks) {
     # litellm's image is built locally (local/litellm-mem0): pull only the others.
     if (-not $NoPull) { Invoke-Compose $dir @('pull', '--ignore-buildable') }
     $up = @('up', '-d', '--remove-orphans')
+    # voice-emotion's image is built from deploy\voice-emotion (its build pulls the newest base image).
+    if ($s -eq 'llama-swap') { $up += '--build' }
     if ($Recreate) { $up += '--force-recreate' }
     Invoke-Compose $dir $up
 }
