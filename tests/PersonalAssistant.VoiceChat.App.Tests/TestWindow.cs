@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using PersonalAssistant.VoiceChat.App.Audio;
+using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Notebooks;
@@ -25,6 +26,7 @@ internal sealed class TestWindow : IDisposable
     public int GithubCalls = 0; // the only host the update path could reach
     public readonly List<ProcessStartInfo> NotebookStarts = []; // what a « 📓 Carnet » click would have started
     public int MicrophoneStarts = 0; // how often the window asked for the microphone; nothing is ever captured
+    public bool MicrophoneUnavailable; // the microphone fails to start as on a PC with no capture device (can change mid-test)
     public string? ChromePath = null;
     /// <summary>Answers the proxy's NotebookLM calls (<c>/mcp-rest/tools/call</c>) with this tool JSON, given the tool's
     /// name; null keeps the 503 every other request gets.</summary>
@@ -40,6 +42,7 @@ internal sealed class TestWindow : IDisposable
         NotebookSignIn? notebookSignIn = null)
     {
         ChromePath = chromePath;
+        MicrophoneUnavailable = microphoneUnavailable;
         Root = Path.Combine(Path.GetTempPath(), "pa-vc-command-tests-" + Guid.NewGuid().ToString("N"));
         Updates = Path.Combine(Root, "updates");
         Directory.CreateDirectory(Root);
@@ -53,7 +56,7 @@ internal sealed class TestWindow : IDisposable
         // capture device does.
         void StartCapture(MicrophoneCapture microphones)
         {
-            if (microphoneUnavailable) throw new MicrophoneUnavailableException(new InvalidOperationException("no device"));
+            if (MicrophoneUnavailable) throw new MicrophoneUnavailableException(new InvalidOperationException("no device"));
             MicrophoneStarts++;
         }
         View = new MainViewModel(AppSettings.FromValues(new Dictionary<string, string>()), http, http, preferencesPath,

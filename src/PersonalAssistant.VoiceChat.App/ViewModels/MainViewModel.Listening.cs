@@ -94,7 +94,7 @@ public partial class MainViewModel
         catch (MicrophoneUnavailableException e)
         {
             AppLog.Write($"record start failed: {e.InnerException?.Message}");
-            Error = e.Message;
+            ShowError(e, retry: () => { if (!IsRecording && !HandsFree) StartRecording(); });
             return;
         }
         _cancelRecording = false;
@@ -387,7 +387,8 @@ public partial class MainViewModel
 
     private void OnMicFailed(Exception e)
     {
-        Error = e.Message;
+        var listening = Listening;
+        ShowError(e, retry: () => { if (listening) Listening = true; else if (!IsRecording && !HandsFree) StartRecording(); });
         if (IsRecording)
         {
             _cancelRecording = true;
@@ -414,7 +415,7 @@ public partial class MainViewModel
         catch (MicrophoneUnavailableException e)
         {
             _vad = null;
-            Error = e.Message;
+            ShowError(e, retry: () => Listening = true);
             Listening = false;
         }
     }

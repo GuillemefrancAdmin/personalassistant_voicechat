@@ -197,20 +197,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _replayForVad = _replay.IsReplaying;
             Post(OnReplayChanged);
         };
-        _replay.Error += e => Post(() => Error = e);
+        _replay.Error += e => Post(() => ShowError(e));
         _store = new ConversationStore(conversationsRoot ?? ConversationStore.DefaultRoot, AppLog.Write);
-        _store.SaveFailed += e => Post(() => Error = e);
+        _store.SaveFailed += e => Post(() => ShowError(e));
         _library = new ConversationLibrary(_store);
         _library.Changed += RefreshConversations;
         AppLog.Write($"conversations: {_library.Items.Count} in {_store.Root}{(_store.ReadOnly ? " (read-only)" : "")}");
-        _speech.Error += e => Post(() => Error = e);
+        _speech.Error += e => Post(() => ShowError(e));
         _speech.StatsChanged += (id, tts) => Post(() =>
         {
             if (tts.FirstAudioMs is { } first && StatsFor(id).Stats.Tts?.FirstAudioMs is null)
                 AppLog.Write($"tts: first sound of the answer {first:0} ms after the end of speech");
             StatsFor(id).Update(m => m with { Tts = tts });
         });
-        _playback.Failed += e => Post(() => Error = e);
+        _playback.Failed += e => Post(() => ShowError(e));
         _playback.OutputDeviceChanged += _echo.Reset;
         _mic.FrameAvailable += OnMicFrame;
         _mic.Failed += e => Post(() => OnMicFailed(e));
@@ -893,11 +893,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (id != _faceLoadId) return;
             if (path is null)
             {
-                Error = string.Format(Strings.Main_LaTeteIntegreeNePeut, e.Message);
+                ShowProblem(string.Format(Strings.Main_LaTeteIntegreeNePeut, e.Message), e.Message);
                 Trace.WriteLine($"[face3d] built-in head: {e.Message} ({BuiltInFacePath(head)})");
                 return;
             }
-            Error = e.UserMessage;
+            ShowProblem(e.UserMessage, e.Message);
             Trace.WriteLine($"[face3d] {e.UserMessage} ({path})");
             SetFaceModelPath(null);
             QueueSave();
@@ -1113,7 +1113,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             AppLog.Write($"notebook not opened: {e.Message}");
-            Error = string.Format(Strings.Main_ImpossibleDOuvrirLeCarnet, e.Message);
+            ShowProblem(string.Format(Strings.Main_ImpossibleDOuvrirLeCarnet, e.Message), e.Message);
             return null;
         }
     }
@@ -1517,7 +1517,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnErrorChanged(string? value)
     {
-        if (!string.IsNullOrEmpty(value)) Report("error", new { message = value });
+        if (!string.IsNullOrEmpty(value))
+            Report("error", new { message = value, kind = CurrentError?.Kind, actions = ErrorActionIds });
     }
 
     // ---- Property change hooks ----------------------------------------------------------
@@ -1637,7 +1638,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _replay.Stop();
         if (!_library.Open(id))
         {
-            Error = Strings.Main_CetteConversationNAPas;
+            ShowProblem(Strings.Main_CetteConversationNAPas);
             return false;
         }
         _previousSpeakerId = null;
@@ -1657,7 +1658,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (ConversationInUse(item.Id))
         {
-            Error = Strings.Main_CetteConversationEstEnCours;
+            ShowProblem(Strings.Main_CetteConversationEstEnCours, kind: FriendlyError.ConversationBusy);
             return;
         }
         var answer = System.Windows.MessageBox.Show(
@@ -1665,7 +1666,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Strings.Main_SupprimerLaConversation, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question,
             System.Windows.MessageBoxResult.No);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
-        if (!await DeleteConversationByIdAsync(item.Id)) Error = Strings.Main_LaConversationAEteRetiree;
+        if (!await DeleteConversationByIdAsync(item.Id)) ShowProblem(Strings.Main_LaConversationAEteRetiree, kind: FriendlyError.ConversationBusy);
     }
 
     /// <summary>Removes a conversation and its audio, without asking (the window asks first; an agent confirms). False
@@ -1692,7 +1693,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (Conversations.Count == 0) return;
         if (AnyConversationInUse)
         {
-            Error = Strings.Main_UneConversationEstEnCours;
+            ShowProblem(Strings.Main_UneConversationEstEnCours, kind: FriendlyError.ConversationBusy);
             return;
         }
         var answer = System.Windows.MessageBox.Show(
@@ -1701,7 +1702,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             System.Windows.MessageBoxResult.No);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
         var (_, ok) = await DeleteAllConversationsNowAsync();
-        if (!ok) Error = Strings.Main_LesConversationsOntEteRetirees;
+        if (!ok) ShowProblem(Strings.Main_LesConversationsOntEteRetirees, kind: FriendlyError.ConversationBusy);
     }
 
     /// <summary>Removes every conversation and its audio, without asking (the window asks first; an agent confirms).
@@ -1807,7 +1808,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsEnrolling || IsRecording || IsProcessing) return;
         if (!_speakers.Available)
         {
-            Error = _speakers.UnavailableReason ?? Strings.Main_LaReconnaissanceDesVoixN;
+            ShowProblem(_speakers.UnavailableReason ?? Strings.Main_LaReconnaissanceDesVoixN);
             return;
         }
         Error = null;
@@ -1950,7 +1951,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    internal void RenameSpeaker(SpeakerProfileViewModel profile, string name) => Error = RenameSpeakerById(profile.Id, name);
+    internal void RenameSpeaker(SpeakerProfileViewModel profile, string name)
+    {
+        if (RenameSpeakerById(profile.Id, name) is { } problem) ShowProblem(problem); else ClearError();
+    }
 
     /// <summary>The recognised voices (id, first name); empty while recognition is unavailable or not loaded yet.</summary>
     internal IReadOnlyList<(string Id, string Name)> SpeakerList =>
@@ -2035,7 +2039,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             string.Format(Strings.Main_SupprimerLaVoixDeSon, profile.Name),
             Strings.Main_VoixReconnues_Name, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
-        Error = DeleteSpeakerById(profile.Id);
+        if (DeleteSpeakerById(profile.Id) is { } problem) ShowProblem(problem); else ClearError();
     }
 
     [RelayCommand]

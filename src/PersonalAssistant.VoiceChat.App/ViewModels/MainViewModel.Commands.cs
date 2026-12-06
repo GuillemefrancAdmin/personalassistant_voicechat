@@ -585,7 +585,7 @@ public sealed partial class MainViewModel
         if (IsTrainingCommands || IsRecording || IsProcessing || IsEnrolling) return;
         if (!CommandModelAvailable)
         {
-            Error = string.Format(Strings.Commands_EntrainementImpossible, CommandModelStatus);
+            ShowProblem(string.Format(Strings.Commands_EntrainementImpossible, CommandModelStatus));
             return;
         }
         Error = null;
@@ -698,7 +698,7 @@ public sealed partial class MainViewModel
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Error = string.Format(Strings.Commands_EntrainementNonEnregistre, e.Message);
+                ShowProblem(string.Format(Strings.Commands_EntrainementNonEnregistre, e.Message), e.Message);
             }
         }
         return result;

@@ -63,7 +63,8 @@ public sealed class ControlCoverageTests
     public void Mapped_tools_and_options_exist()
     {
         var tools = ToolNames();
-        var routes = ControlCoverage.Commands.Concat(ControlCoverage.Preferences).ToList();
+        var routes = ControlCoverage.Commands.Concat(ControlCoverage.Preferences)
+            .SelectMany(r => ControlCoverage.Flatten(r.Value).Select(v => KeyValuePair.Create(r.Key, v))).ToList();
         var badTools = routes.Where(r => r.Value is ControlCoverage.Tool t && !tools.Contains(t.Name)).Select(r => $"{r.Key} → {((ControlCoverage.Tool)r.Value).Name}").ToList();
         var badOptions = routes.Where(r => r.Value is ControlCoverage.Option o && !ControlTools.OptionNames.Contains(o.Name)).Select(r => $"{r.Key} → {((ControlCoverage.Option)r.Value).Name}").ToList();
         Assert.True(badTools.Count == 0, $"Mapped to tools that do not exist: {string.Join(", ", badTools)}.");
@@ -73,7 +74,7 @@ public sealed class ControlCoverageTests
     [Fact]
     public void Exemptions_give_a_reason_and_no_stale_entries_remain()
     {
-        Assert.All(ControlCoverage.Commands.Values.Concat(ControlCoverage.Preferences.Values).OfType<ControlCoverage.Exempt>(),
+        Assert.All(ControlCoverage.Commands.Values.Concat(ControlCoverage.Preferences.Values).SelectMany(ControlCoverage.Flatten).OfType<ControlCoverage.Exempt>(),
             e => Assert.False(string.IsNullOrWhiteSpace(e.Reason)));
         var commands = CommandKeys().ToHashSet();
         Assert.DoesNotContain(ControlCoverage.Commands.Keys, k => !commands.Contains(k));

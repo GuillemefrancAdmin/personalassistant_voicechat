@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PROJECTS = {
     'src/PersonalAssistant.VoiceChat.App/Properties/Strings.resx': 'PersonalAssistant.VoiceChat.App.Properties',
+    'src/PersonalAssistant.VoiceChat.Core/Properties/Errors.resx': 'PersonalAssistant.VoiceChat.Core.Properties',
 }
 
 

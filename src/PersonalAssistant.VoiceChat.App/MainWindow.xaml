@@ -1334,10 +1334,45 @@
                             </TextBlock.Style>
                         </TextBlock>
                     </StackPanel>
-                    <!-- Error -->
-                    <Border Visibility="{Binding HasError, Converter={StaticResource Visible}}" Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger40}"
-                            BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="18,12" Margin="0,8,0,0" MaxWidth="480">
-                        <TextBlock Text="{Binding Error}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerD9}" TextWrapping="Wrap" />
+                    <!-- Error card: title, what to do, its buttons, « Détails » folded, × (error-reporting) -->
+                    <Border x:Name="ErrorCard" Visibility="{Binding HasError, Converter={StaticResource Visible}}" Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger40}"
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="16,12" Margin="0,8,0,0" MaxWidth="520"
+                            AutomationProperties.Name="{x:Static p:Strings.Main_ErrorCard_Name}" AutomationProperties.LiveSetting="Assertive">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock x:Name="ErrorTitle" Text="{Binding CurrentError.Title}" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DangerD9}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+                                <TextBlock x:Name="ErrorHint" Text="{Binding CurrentError.Hint}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Text}"
+                                           TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <ItemsControl ItemsSource="{Binding CurrentError.Actions}" Margin="0,8,0,0" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding Label}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
+                                                    Command="{Binding DataContext.ErrorActionCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Id}"
+                                                    AutomationProperties.AutomationId="{Binding Id, StringFormat=ErrorAction_{0}}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ToggleButton x:Name="ErrorDetailToggle" IsChecked="{Binding ErrorDetailOpen}" Visibility="{Binding HasErrorDetail, Converter={StaticResource Visible}}"
+                                              Content="{x:Static p:Strings.Main_ErrorDetails}" HorizontalAlignment="Left" Padding="8,2" Margin="0,4,0,0"
+                                              FontSize="{DynamicResource FontSizeCaption}" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextMuted}"
+                                              Cursor="Hand" AutomationProperties.Name="{x:Static p:Strings.Main_ErrorDetails}" />
+                                <TextBox x:Name="ErrorDetail" Text="{Binding CurrentError.Detail, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Margin="0,4,0,0"
+                                         FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" Background="Transparent" BorderThickness="0"
+                                         Foreground="{DynamicResource TextMuted}" MaxHeight="160" VerticalScrollBarVisibility="Auto"
+                                         Visibility="{Binding ErrorDetailOpen, Converter={StaticResource Visible}}" AutomationProperties.Name="{x:Static p:Strings.Main_ErrorDetails}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="ErrorClose" Content="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Top"
+                                    Style="{StaticResource FlatButton}" Padding="6" Margin="8,0,0,0" Command="{Binding DismissErrorCommand}"
+                                    ToolTip="{x:Static p:Strings.Main_ErrorClose_Name}" AutomationProperties.Name="{x:Static p:Strings.Main_ErrorClose_Name}" />
+                        </Grid>
                     </Border>
                 </StackPanel>
             </ScrollViewer>

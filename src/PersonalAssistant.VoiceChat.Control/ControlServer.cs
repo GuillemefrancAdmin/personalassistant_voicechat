@@ -34,7 +34,14 @@ public sealed class ControlServer : IAsyncDisposable
         Action<string>? log = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        var builder = WebApplication.CreateSlimBuilder();
+        // No configuration file is read, so nothing is watched: by default the host reloads appsettings.json on change with
+        // a watcher on the working directory, and a rename there (a build in the folder the app was started from) could
+        // end the app with an ArgumentOutOfRangeException inside PhysicalFilesWatcher.
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+        {
+            ContentRootPath = AppContext.BaseDirectory,
+            Args = ["--hostBuilder:reloadConfigOnChange=false"],
+        });
         builder.Logging.ClearProviders(); // a desktop app has no console; calls are logged by the tools
         builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, port));
         builder.Services.AddSingleton(controller);

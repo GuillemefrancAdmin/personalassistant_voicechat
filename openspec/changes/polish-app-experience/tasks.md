@@ -23,10 +23,10 @@
 
 ## 4. Friendly errors
 
-- [ ] 4.1 Add `StatusCode` to `ModelException` (set in `LiteLlmClient`, `WhisperClient`) and a reason (denied or not found) to `MicrophoneUnavailableException`; verify the existing LLM/Whisper tests pass and new ones assert the code
-- [ ] 4.2 Add Core `FriendlyError` with `Errors.resx` (kinds, French title, hint, actions, redacted detail) and Core.Tests for each kind (401 → `key_refused`, timeout, unreachable, mic denied or missing, unknown → `generic`); verify they pass
-- [ ] 4.3 Route every `Error = …` site through `ShowError`, add `CurrentError`, the error card (title, hint, actions, « Détails », ×, live region) and `ErrorActionCommand` / `DismissErrorCommand` / `RetryCommand`; « Ouvrir les paramètres du micro » opens `ms-settings:privacy-microphone`; verify by denying the microphone in Windows and clicking Réessayer after allowing it
-- [ ] 4.4 Control: `get_state` `error`/`errorKind`/`errorDetail`/`errorActions`, the `retry` tool; `ControlCoverage` (Retry → `retry`, Dismiss and open-mic-settings exempt with reasons, open server/checks/journal → `side_view`); Core.Tests against `FakeController` (retry refused with no card); update `voice-capture` docs; verify `ControlCoverageTests` passes and a live `get_state` shows `errorKind` after a forced failure
+- [x] 4.1 Add `StatusCode` to `ModelException` (set in `LiteLlmClient`, `WhisperClient`) and a reason (denied or not found) to `MicrophoneUnavailableException`; verify the existing LLM/Whisper tests pass and new ones assert the code
+- [x] 4.2 Add Core `FriendlyError` with `Errors.resx` (kinds, French title, hint, actions, redacted detail) and Core.Tests for each kind (401 → `key_refused`, timeout, unreachable, mic denied or missing, unknown → `generic`); verify they pass
+- [x] 4.3 Route every `Error = …` site through `ShowError`, add `CurrentError`, the error card (title, hint, actions, « Détails », ×, live region) and `ErrorActionCommand` / `DismissErrorCommand` / `RetryCommand`; « Ouvrir les paramètres du micro » opens `ms-settings:privacy-microphone`; verify by denying the microphone in Windows and clicking Réessayer after allowing it
+- [x] 4.4 Control: `get_state` `error`/`errorKind`/`errorDetail`/`errorActions`, the `retry` tool; `ControlCoverage` (Retry → `retry`, Dismiss and open-mic-settings exempt with reasons, open server/checks/journal → `side_view`); Core.Tests against `FakeController` (retry refused with no card); update `voice-capture` docs; verify `ControlCoverageTests` passes and a live `get_state` shows `errorKind` after a forced failure
 
 ## 5. Microphone choice
 

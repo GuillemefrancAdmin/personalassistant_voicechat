@@ -165,6 +165,18 @@ public class WhisperTests
         var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(PlainText(HttpStatusCode.NotFound, "model not found"))));
         var e = await Assert.ThrowsAsync<ModelException>(() => new WhisperClient(http, s).TranscribeAsync(Wav, default));
         Assert.Contains("Whisper: HTTP 404", e.Message);
+        Assert.Equal(404, e.StatusCode);
+        Assert.Equal(ModelService.Whisper, e.Service);
+    }
+
+    [Fact]
+    public async Task Whisper_unreachable_is_reported_as_such()
+    {
+        var http = new HttpClient(new FakeHandler((_, _) => throw new HttpRequestException("Connection refused")));
+        var e = await Assert.ThrowsAsync<ModelException>(() => new WhisperClient(http, Settings()).TranscribeAsync(Wav, default));
+        Assert.Equal(ModelFailure.Unreachable, e.Failure);
+        Assert.Equal(ModelService.Whisper, e.Service);
+        Assert.Null(e.StatusCode);
     }
 
     [Theory]

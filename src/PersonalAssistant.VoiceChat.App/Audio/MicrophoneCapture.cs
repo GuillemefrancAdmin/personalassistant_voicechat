@@ -6,15 +6,11 @@ using NAudio.Wave;
 
 namespace PersonalAssistant.VoiceChat.App.Audio;
 
-public sealed class MicrophoneUnavailableException(Exception inner)
-    : Exception(MicrophoneCapture.DeniedMessage, inner);
-
 /// <summary>WASAPI shared-mode microphone capture, delivered as mono float frames of
 /// <see cref="FrameSize"/> samples at the device rate. Plain shared mode by default (the
 /// unprocessed microphone signal); see <see cref="UseCommunicationsMode"/>.</summary>
 public sealed class MicrophoneCapture : IDisposable
 {
-    public const string DeniedMessage = "Microphone access denied. Please allow microphone permissions.";
     public const int FrameSize = 1024;
 
     private readonly object _lock = new();

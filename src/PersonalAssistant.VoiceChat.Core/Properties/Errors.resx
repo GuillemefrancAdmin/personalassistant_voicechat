@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Action_checks" xml:space="preserve"><value>Vérifications</value></data>
+  <data name="Action_open_log" xml:space="preserve"><value>Ouvrir le journal</value></data>
+  <data name="Action_open_mic_settings" xml:space="preserve"><value>Ouvrir les paramètres du micro</value></data>
+  <data name="Action_open_server" xml:space="preserve"><value>Ouvrir Outils › Serveur</value></data>
+  <data name="Action_retry" xml:space="preserve"><value>Réessayer</value></data>
+  <data name="StatusSuffix" xml:space="preserve"><value> ({0})</value></data>
+  <data name="conversation_busy_Hint" xml:space="preserve"><value>Attends la fin de la réponse, de l'enregistrement ou de la lecture, puis recommence.</value></data>
+  <data name="conversation_busy_Title" xml:space="preserve"><value>Conversation en cours d'utilisation</value></data>
+  <data name="generic_Hint" xml:space="preserve"><value>Les détails ci-dessous et le journal peuvent aider à comprendre ce qui s'est passé.</value></data>
+  <data name="generic_Title" xml:space="preserve"><value>Une erreur est survenue</value></data>
+  <data name="key_refused_Hint" xml:space="preserve"><value>Vérifie LITELLM_API_KEY dans Outils › Serveur.</value></data>
+  <data name="key_refused_Hint_Whisper" xml:space="preserve"><value>Vérifie WHISPER_API_KEY dans Outils › Serveur.</value></data>
+  <data name="key_refused_Title" xml:space="preserve"><value>Clé d'accès refusée</value></data>
+  <data name="microphone_denied_Hint" xml:space="preserve"><value>Windows ne laisse pas l'assistant utiliser le micro. Autorise l'accès au micro pour les applications de bureau, puis réessaie.</value></data>
+  <data name="microphone_denied_Title" xml:space="preserve"><value>Le micro n'est pas accessible</value></data>
+  <data name="microphone_missing_Hint" xml:space="preserve"><value>Branche un micro ou vérifie qu'il est activé dans les paramètres de son de Windows, puis réessaie.</value></data>
+  <data name="microphone_missing_Title" xml:space="preserve"><value>Aucun micro trouvé</value></data>
+  <data name="model_error_Hint" xml:space="preserve"><value>Le serveur a répondu avec une erreur{0}. Réessaie ; si elle revient, lance les vérifications ou regarde le journal.</value></data>
+  <data name="model_error_Title" xml:space="preserve"><value>Le modèle a renvoyé une erreur</value></data>
+  <data name="server_timeout_Hint" xml:space="preserve"><value>Il est peut-être occupé ou surchargé. Réessaie dans un moment ; si ça se répète, lance les vérifications.</value></data>
+  <data name="server_timeout_Title" xml:space="preserve"><value>Le serveur met trop de temps à répondre</value></data>
+  <data name="server_unreachable_Hint" xml:space="preserve"><value>Vérifie que le serveur est démarré et que son adresse est juste dans Outils › Serveur, puis réessaie.</value></data>
+  <data name="server_unreachable_Title" xml:space="preserve"><value>Le serveur ne répond pas</value></data>
+  <data name="transcription_failed_Hint" xml:space="preserve"><value>Ton enregistrement n'a pas pu être transcrit. Réessaie ; si ça se répète, lance les vérifications.</value></data>
+  <data name="transcription_failed_Title" xml:space="preserve"><value>La transcription a échoué</value></data>
+  <data name="voice_failed_Hint" xml:space="preserve"><value>La réponse est écrite, mais elle n'a pas pu être lue à voix haute. Lance les vérifications pour voir si le service de voix répond.</value></data>
+  <data name="voice_failed_Title" xml:space="preserve"><value>La voix ne fonctionne pas</value></data>
+</root>

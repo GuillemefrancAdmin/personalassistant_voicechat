@@ -172,7 +172,7 @@ public sealed partial class MainViewModel
     /// <summary>« Faire connaissance » on a profile in Voix reconnues.</summary>
     internal async Task StartOnboardingFromWindowAsync(string id)
     {
-        if (await StartOnboardingAsync(id, null) is { } problem) Error = problem;
+        if (await StartOnboardingAsync(id, null) is { } problem) ShowError(problem);
     }
 
     /// <summary>A profile was just created (spoken registration or the window's enrolment): its onboarding starts, when there is a

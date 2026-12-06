@@ -103,6 +103,7 @@ public partial class MainViewModel
         var pendingNudge = TakePendingNudge();
         var recentAnswer = RecentAnswer();
         IsProcessing = true;
+        ClearError(); // a new question: the last error card goes
         SetStreamingText("");
         StreamingQuestion = "";
         StreamingSearches = SearchLines.Empty;
@@ -344,7 +345,8 @@ public partial class MainViewModel
             if (full.Length == 0)
             {
                 AppLog.Write("empty transcript: nothing to show");
-                Error = string.Format(Strings.Pipeline_NothingReturned, TranscriberId == Transcribers.Whisper ? "Whisper" : "Gemma");
+                ShowProblem(string.Format(Strings.Pipeline_NothingReturned, TranscriberId == Transcribers.Whisper ? "Whisper" : "Gemma"),
+                    kind: FriendlyError.TranscriptionFailed);
             }
             if (full.Length > 0)
             {
@@ -418,7 +420,7 @@ public partial class MainViewModel
             AppLog.Write($"model error: {e.Message}");
             Finish("failed", e.Message);
             Report("failed", new { id = msg.Id, control_id = control?.Id, status = "failed", error = e.Message });
-            Error = e.Message;
+            ShowError(e, RetryQuestion(frames, sampleRate, textQuestion ?? (question.Length > 0 ? question : null)));
             SetStreamingText("");
             StreamingQuestion = "";
             StreamingSearches = SearchLines.Empty;
@@ -427,7 +429,8 @@ public partial class MainViewModel
         {
             Finish("failed", $"LiteLLM unreachable: {e.Message}");
             Report("failed", new { id = msg.Id, control_id = control?.Id, status = "failed", error = e.Message });
-            Error = string.Format(Strings.Pipeline_LiteLlmUnreachable, e.Message);
+            ShowError(e is HttpRequestException ? new ModelException($"LiteLLM unreachable: {e.Message}", e, failure: ModelFailure.Unreachable) : e,
+                RetryQuestion(frames, sampleRate, textQuestion ?? (question.Length > 0 ? question : null)));
             SetStreamingText("");
             StreamingQuestion = "";
             StreamingSearches = SearchLines.Empty;

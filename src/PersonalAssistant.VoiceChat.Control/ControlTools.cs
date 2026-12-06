@@ -175,6 +175,10 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     [Description("Stop everything, like Arrêter / Escape: the voice, the answer being generated, a recording in progress and hands-free listening.")]
     public Task<ControlState> Stop(CancellationToken ct) => Run("stop", () => app.StopAsync(ct));
 
+    [McpServerTool(Name = "retry")]
+    [Description("Do what the error card's « Réessayer » does: repeat the action that failed (open the microphone again, or ask the last question again). get_state reports the card: error (its French title and hint), error_kind, error_detail and error_actions (\"retry\" when this applies). Refused when no card is shown or the card has no « Réessayer ».")]
+    public Task<ControlState> Retry(CancellationToken ct) => Run("retry", () => app.RetryAsync(ct));
+
     [McpServerTool(Name = "new_conversation")]
     [Description("Start a new saved conversation, like the « Nouvelle conversation » button: later questions go to it with no earlier context; the earlier conversation stays saved.")]
     public Task<ControlState> NewConversation(CancellationToken ct) => Run("new_conversation", () => app.NewConversationAsync(ct));

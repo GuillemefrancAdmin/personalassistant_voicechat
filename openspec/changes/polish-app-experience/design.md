@@ -100,6 +100,11 @@ meaningful) and adds `CurrentError` (the record). Every `Error = …` site goes 
 error card is a template on `CurrentError`, with action buttons bound to `ErrorActionCommand` and parameter = action
 id. `Retry` remembers a delegate set by the failing operation (open microphone, or re-ask the last question).
 
+Found while verifying: when Windows denies the microphone to desktop apps (Confidentialité › Microphone), WASAPI still
+opens and delivers silence, so no exception reaches the app; `microphone_denied` shows when the device itself refuses
+access (`E_ACCESSDENIED`). The control server's web host no longer watches its content root for configuration
+reloads (a rename in the working directory could end the app inside `PhysicalFilesWatcher`).
+
 ### 6. Microphone choice
 `MicrophoneCapture` gains `DeviceId` (null = default). `AudioDevices.ListCapture()` returns active capture endpoints
 (id, friendly name). If `DeviceId` is not found, it falls back to the default and raises `DeviceMissing` once.

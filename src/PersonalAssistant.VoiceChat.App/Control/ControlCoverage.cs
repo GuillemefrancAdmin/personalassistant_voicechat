@@ -12,12 +12,28 @@ public static class ControlCoverage
     public sealed record Option(string Name) : Route;
     /// <summary>Deliberately not offered to agents, and why.</summary>
     public sealed record Exempt(string Reason) : Route;
+    /// <summary>A command whose parameter chooses what it does (the error card's buttons): a route for each value.</summary>
+    public sealed record PerParameter(IReadOnlyDictionary<string, Route> Routes) : Route;
+
+    /// <summary>The route itself, or each route of a <see cref="PerParameter"/>.</summary>
+    public static IEnumerable<Route> Flatten(Route route) => route is PerParameter p ? p.Routes.Values.SelectMany(Flatten) : [route];
 
     /// <summary>Commands, keyed « ViewModelType.CommandProperty ».</summary>
     public static readonly IReadOnlyDictionary<string, Route> Commands = new Dictionary<string, Route>
     {
         ["MainViewModel.NewConversationCommand"] = new Tool("new_conversation"),
         ["MainViewModel.StopAllCommand"] = new Tool("stop"),
+        // The error card (get_state: error, error_kind, error_detail, error_actions).
+        ["MainViewModel.RetryCommand"] = new Tool("retry"),
+        ["MainViewModel.ErrorActionCommand"] = new PerParameter(new Dictionary<string, Route>
+        {
+            ["retry"] = new Tool("retry"),
+            ["checks"] = new Option("side_view"),      // side_view "diagnostics"
+            ["open_server"] = new Option("side_view"), // side_view "server"
+            ["open_log"] = new Option("side_view"),    // side_view "journal"
+            ["open_mic_settings"] = new Exempt("opens a Windows Settings page for the person at the screen; an agent cannot grant the microphone, it reports error_kind microphone_denied"),
+        }),
+        ["MainViewModel.DismissErrorCommand"] = new Exempt("only hides the error card on screen; the next action clears it anyway, and get_state keeps reporting nothing new"),
         ["MainViewModel.RecordButtonCommand"] = new Tool("record"),
         ["MainViewModel.ToggleLiveCommand"] = new Option("live"),
         ["MainViewModel.ToggleListeningCommand"] = new Option("listening"), // the notification-area menu: hands_free + listening

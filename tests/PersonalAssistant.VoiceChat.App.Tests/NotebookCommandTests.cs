@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.App.Audio;
 using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Core.Notebooks;
+using PersonalAssistant.VoiceChat.Core.Presentation;
 
 namespace PersonalAssistant.VoiceChat.App.Tests;
 
@@ -105,7 +106,8 @@ public sealed class NotebookCommandTests
         Assert.False(window.View.Listening);
         Assert.True(window.View.HandsFree);
         Assert.False(window.View.IsListeningIdle);
-        Assert.Equal(MicrophoneCapture.DeniedMessage, window.View.Error);
+        Assert.Equal(FriendlyError.MicrophoneMissing, window.View.CurrentError?.Kind);
+        Assert.StartsWith(window.View.CurrentError!.Title, window.View.Error);
         Assert.Equal(0, window.MicrophoneStarts); // the start failed, so nothing is capturing
     }
 

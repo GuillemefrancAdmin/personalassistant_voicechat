@@ -168,6 +168,14 @@ internal sealed class FakeController : IAssistantController
 
     public Task<ControlState> StopAsync(CancellationToken ct) { Calls.Add("stop"); return Task.FromResult(State); }
     public Task<ControlState> NewConversationAsync(CancellationToken ct) { Calls.Add("new"); return Task.FromResult(State); }
+    public Task<ControlState> RetryAsync(CancellationToken ct)
+    {
+        if (State.Error is null) throw new ControlException("There is nothing to retry: no error card is shown.");
+        if (State.ErrorActions?.Contains("retry") != true) throw new ControlException($"The error card ({State.ErrorKind}) has no « Réessayer »: there is nothing to repeat.");
+        Calls.Add("retry");
+        State = State with { Error = null, ErrorKind = null, ErrorDetail = null, ErrorActions = null };
+        return Task.FromResult(State);
+    }
 
     public Task<HistoryPage> GetHistoryAsync(int limit, CancellationToken ct)
     {
@@ -574,7 +582,7 @@ public sealed class ControlServerTests : IAsyncLifetime
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
         Assert.Equal(["ask_audio", "ask_text", "check_updates", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
             "google_sign_in", "hide_web_view", "hide_window", "install_update", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
-            "rename_speaker", "replay", "restart", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "show_window", "start_onboarding", "stop", "train_command", "turn_head"], names);
+            "rename_speaker", "replay", "restart", "retry", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "show_window", "start_onboarding", "stop", "train_command", "turn_head"], names);
     }
 
     [Fact]
@@ -1337,6 +1345,48 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.DoesNotContain("options", _app.Calls); // refused before reaching the app
         Assert.True(_app.State.Relay);
         Assert.Equal("face", _app.State.VoiceDisplay);
+    }
+
+    [Fact]
+    public async Task Get_state_reports_the_error_card_with_its_kind_detail_and_buttons()
+    {
+        _app.State = _app.State with
+        {
+            Error = "Clé d'accès refusée. Vérifie LITELLM_API_KEY dans Outils › Serveur.", ErrorKind = "key_refused",
+            ErrorDetail = "LiteLLM 401: Authentication Error", ErrorActions = ["open_server", "checks"],
+        };
+        await using var client = await Connect();
+        var state = Json(await client.CallToolAsync("get_state"));
+        Assert.Equal("key_refused", state.GetProperty("errorKind").GetString());
+        Assert.Equal(["open_server", "checks"], state.GetProperty("errorActions").EnumerateArray().Select(e => e.GetString()!));
+        Assert.Equal("LiteLLM 401: Authentication Error", state.GetProperty("errorDetail").GetString());
+        Assert.StartsWith("Clé d'accès refusée", state.GetProperty("error").GetString());
+
+        var refused = await client.CallToolAsync("retry");
+        Assert.True(refused.IsError); // this card has no « Réessayer »
+        Assert.Contains("nothing to repeat", Text(refused));
+        Assert.DoesNotContain("retry", _app.Calls);
+    }
+
+    [Fact]
+    public async Task Retry_repeats_the_failed_action_and_clears_the_card()
+    {
+        _app.State = _app.State with { Error = "Le serveur ne répond pas. Vérifie…", ErrorKind = "server_unreachable", ErrorActions = ["retry", "checks", "open_server"] };
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("retry");
+        Assert.NotEqual(true, r.IsError);
+        Assert.Contains("retry", _app.Calls);
+        Assert.False(Json(r).TryGetProperty("errorKind", out var kind) && kind.ValueKind != JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Retry_with_no_error_card_is_refused_saying_there_is_nothing_to_retry()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("retry");
+        Assert.True(r.IsError);
+        Assert.Contains("nothing to retry", Text(r));
+        Assert.Contains("retry", (await client.ListToolsAsync()).Select(t => t.Name));
     }
 
     [Fact]

@@ -150,6 +150,9 @@
   <data name="Main_Envoyer" xml:space="preserve"><value>Envoyer</value></data>
   <data name="Main_EnvoyerMaintenantCeQueTu" xml:space="preserve"><value>Envoyer maintenant ce que tu viens de dire, sans attendre la pause</value></data>
   <data name="Main_Equilibre" xml:space="preserve"><value>Équilibré</value></data>
+  <data name="Main_ErrorCard_Name" xml:space="preserve"><value>Message d'erreur</value></data>
+  <data name="Main_ErrorClose_Name" xml:space="preserve"><value>Fermer le message d'erreur</value></data>
+  <data name="Main_ErrorDetails" xml:space="preserve"><value>Détails</value></data>
   <data name="Main_ExpressionsRiresSoupirs" xml:space="preserve"><value>Expressions (rires, soupirs…)</value></data>
   <data name="Main_FaconDeRepondre" xml:space="preserve"><value>Façon de répondre</value></data>
   <data name="Main_FaireConnaissance" xml:space="preserve"><value>Faire connaissance</value></data>
@@ -375,7 +378,6 @@
   <data name="Onboarding_FaireConnaissanceLAssistant" xml:space="preserve"><value>Faire connaissance : l'assistant</value></data>
   <data name="Onboarding_FaireConnaissanceLesCommandesVocales" xml:space="preserve"><value>Faire connaissance : les commandes vocales</value></data>
   <data name="Onboarding_FinirDeFaireConnaissance" xml:space="preserve"><value>{0} : finir de faire connaissance ?</value></data>
-  <data name="Pipeline_LiteLlmUnreachable" xml:space="preserve"><value>LiteLLM injoignable : {0}</value></data>
   <data name="Pipeline_NothingReturned" xml:space="preserve"><value>{0} n'a rien renvoyé pour cet enregistrement (aucun texte).</value></data>
   <data name="Profiles_ParametresDe" xml:space="preserve"><value>Paramètres de {0}</value></data>
   <data name="Profiles_ParametresDeLInvite" xml:space="preserve"><value>Paramètres de l'invité</value></data>

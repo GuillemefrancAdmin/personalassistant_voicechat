@@ -1237,7 +1237,7 @@ public sealed class AnswerPipeline(
         }
         catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
         {
-            throw new ModelException("LiteLLM: timeout", e);
+            throw new ModelException("LiteLLM: timeout", e, failure: ModelFailure.Timeout);
         }
     }
 

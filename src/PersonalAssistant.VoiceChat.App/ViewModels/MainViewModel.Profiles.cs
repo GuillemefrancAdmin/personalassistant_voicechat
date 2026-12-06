@@ -199,7 +199,7 @@ public sealed partial class MainViewModel
     {
         ProfileMenuOpen = false;
         BottomProfileMenuOpen = false;
-        if (SetActiveProfileById(id, "window") is { } problem) Error = problem;
+        if (SetActiveProfileById(id, "window") is { } problem) ShowError(problem);
     }
 
     /// <summary>A voice was deleted: its settings go with it, and the guest takes over if it was active.</summary>

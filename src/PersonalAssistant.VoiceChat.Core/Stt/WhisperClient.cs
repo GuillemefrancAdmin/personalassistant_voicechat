@@ -43,17 +43,17 @@ public sealed class WhisperClient(HttpClient http, AppSettings settings) : ISpee
         }
         catch (HttpRequestException e)
         {
-            throw new ModelException($"Whisper: {e.Message}", e);
+            throw new ModelException($"Whisper: {e.Message}", e, (int?)e.StatusCode, ModelFailure.Unreachable, ModelService.Whisper);
         }
         catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
         {
-            throw new ModelException("Whisper: timeout", e);
+            throw new ModelException("Whisper: timeout", e, failure: ModelFailure.Timeout, service: ModelService.Whisper);
         }
         using (response)
         {
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                throw new ModelException($"Whisper: HTTP {(int)response.StatusCode} {Shorten(body)}");
+                throw new ModelException($"Whisper: HTTP {(int)response.StatusCode} {Shorten(body)}", statusCode: (int)response.StatusCode, service: ModelService.Whisper);
             string text;
             try
             {
@@ -62,7 +62,7 @@ public sealed class WhisperClient(HttpClient http, AppSettings settings) : ISpee
             }
             catch (JsonException e)
             {
-                throw new ModelException($"Whisper: unreadable reply {Shorten(body)}", e);
+                throw new ModelException($"Whisper: unreadable reply {Shorten(body)}", e, failure: ModelFailure.BadReply, service: ModelService.Whisper);
             }
             return new CompletionResult(WhisperText.Clean(text), new TokenUsage(null, null),
                 Math.Round(Stopwatch.GetElapsedTime(t0).TotalMilliseconds, 1));

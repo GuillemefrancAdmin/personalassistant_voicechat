@@ -80,6 +80,9 @@ public class LiteLlmClientTests
         var h = new FakeHandler((_, _) => Task.FromResult(Json(HttpStatusCode.BadRequest, """{"error":{"message":"audio not supported"}}""")));
         var e = await Assert.ThrowsAsync<ModelException>(() => Client(h).OpenStreamAsync(ChatPayloads.Text("m", "s", "q", true), default));
         Assert.Equal("LiteLLM 400: audio not supported", e.Message);
+        Assert.Equal(400, e.StatusCode);
+        Assert.Equal(ModelFailure.Status, e.Failure);
+        Assert.Equal(ModelService.LiteLlm, e.Service);
     }
 
     [Fact]
@@ -88,6 +91,7 @@ public class LiteLlmClientTests
         var h = new FakeHandler((_, _) => Task.FromResult(PlainText(HttpStatusCode.InternalServerError, "boom")));
         var e = await Assert.ThrowsAsync<ModelException>(() => Client(h).CompleteAsync(ChatPayloads.Text("m", "s", "q", false), default));
         Assert.Equal("LiteLLM 500: boom", e.Message);
+        Assert.Equal(500, e.StatusCode);
     }
 
     [Fact]
@@ -96,6 +100,17 @@ public class LiteLlmClientTests
         var h = new FakeHandler((_, _) => throw new HttpRequestException("No such host is known."));
         var e = await Assert.ThrowsAsync<ModelException>(() => Client(h).OpenStreamAsync(ChatPayloads.Text("m", "s", "q", true), default));
         Assert.Equal("LiteLLM unreachable: No such host is known.", e.Message);
+        Assert.Null(e.StatusCode);
+        Assert.Equal(ModelFailure.Unreachable, e.Failure);
+    }
+
+    [Fact]
+    public async Task A_refused_key_keeps_its_status()
+    {
+        var h = new FakeHandler((_, _) => Task.FromResult(Json(HttpStatusCode.Unauthorized, """{"error":{"message":"Authentication Error"}}""")));
+        var e = await Assert.ThrowsAsync<ModelException>(() => Client(h).CompleteAsync(ChatPayloads.Text("m", "s", "q", false), default));
+        Assert.Equal(401, e.StatusCode);
+        Assert.Equal(ModelFailure.Status, e.Failure);
     }
 
     [Fact]

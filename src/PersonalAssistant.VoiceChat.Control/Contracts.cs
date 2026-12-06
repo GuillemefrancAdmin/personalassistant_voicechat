@@ -25,6 +25,10 @@ public interface IAssistantController
     /// <summary>Same as "Nouvelle conversation".</summary>
     Task<ControlState> NewConversationAsync(CancellationToken ct);
 
+    /// <summary>Same as the error card's « Réessayer »: repeats the failed action (opening the microphone, or the last
+    /// question). A <see cref="ControlException"/> when no card is shown or the card has no « Réessayer ».</summary>
+    Task<ControlState> RetryAsync(CancellationToken ct);
+
     /// <summary>The current conversation: its id, title and entries, newest first.</summary>
     Task<HistoryPage> GetHistoryAsync(int limit, CancellationToken ct);
 
@@ -316,7 +320,15 @@ public sealed record ControlState
     public int ConversationTurns { get; init; }
     /// <summary>Id of the current conversation.</summary>
     public string? ConversationId { get; init; }
+    /// <summary>The error card shown: its French title and what to do (null when none).</summary>
     public string? Error { get; init; }
+    /// <summary>The card's stable kind: "microphone_denied", "microphone_missing", "server_unreachable", "server_timeout",
+    /// "key_refused", "model_error", "voice_failed", "transcription_failed", "conversation_busy" or "generic".</summary>
+    public string? ErrorKind { get; init; }
+    /// <summary>The technical text under « Détails », keys removed.</summary>
+    public string? ErrorDetail { get; init; }
+    /// <summary>The ids of the card's buttons: "retry", "open_mic_settings", "checks", "open_server", "open_log".</summary>
+    public IReadOnlyList<string>? ErrorActions { get; init; }
     /// <summary>"female", "male" (built-in heads) or the path of the avatar file in use.</summary>
     public string? FaceModel { get; init; }
     /// <summary>What the side bar shows: "conversations", "assistant", "settings", "voices", "server", "diagnostics" or "journal".</summary>

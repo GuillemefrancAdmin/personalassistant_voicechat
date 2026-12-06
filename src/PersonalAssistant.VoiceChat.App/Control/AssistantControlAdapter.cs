@@ -196,6 +196,12 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
+    public Task<ControlState> RetryAsync(CancellationToken ct) => OnUi(() =>
+    {
+        if (_vm.TryRetry() is { } problem) throw new ControlException(problem);
+        return State();
+    });
+
     public Task<ControlState> NewConversationAsync(CancellationToken ct) => OnUi(() =>
     {
         _vm.NewConversationCommand.Execute(null);
@@ -609,6 +615,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         ConversationTurns = _vm.ConversationTurns,
         ConversationId = _vm.CurrentConversationId,
         Error = string.IsNullOrEmpty(_vm.Error) ? null : _vm.Error,
+        ErrorKind = _vm.CurrentError?.Kind,
+        ErrorDetail = _vm.CurrentError is { Detail.Length: > 0 } card ? card.Detail : null,
+        ErrorActions = _vm.CurrentError is null ? null : _vm.ErrorActionIds,
         FaceModel = _vm.FaceModelId,
         SideView = _vm.SideView,
         MainSideView = _vm.MainSideView,

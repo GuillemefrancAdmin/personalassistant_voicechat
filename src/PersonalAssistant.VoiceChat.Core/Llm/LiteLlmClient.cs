@@ -8,10 +8,6 @@ using PersonalAssistant.VoiceChat.Core.Text;
 
 namespace PersonalAssistant.VoiceChat.Core.Llm;
 
-/// <summary>A LiteLLM failure, with the message shown to the user
-/// ("LiteLLM unreachable: …", "LiteLLM 400: …").</summary>
-public sealed class ModelException(string message, Exception? inner = null) : Exception(message, inner);
-
 /// <param name="Memories">The long-term memories the proxy gave the model for this request (its response headers); null when
 /// the client did not ask or there were none.</param>
 public sealed record CompletionResult(string Text, TokenUsage Usage, double ElapsedMs, IReadOnlyList<UsedMemory>? Memories = null);
@@ -59,7 +55,7 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
         {
-            throw new ModelException($"LiteLLM: unexpected response: {Truncate(body)}", e);
+            throw new ModelException($"LiteLLM: unexpected response: {Truncate(body)}", e, failure: ModelFailure.BadReply);
         }
     }
 
@@ -92,11 +88,11 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
         }
         catch (HttpRequestException e)
         {
-            throw new ModelException($"LiteLLM unreachable: {e.Message}", e);
+            throw new ModelException($"LiteLLM unreachable: {e.Message}", e, (int?)e.StatusCode, ModelFailure.Unreachable);
         }
         catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
         {
-            throw new ModelException("LiteLLM unreachable: request timed out", e);
+            throw new ModelException("LiteLLM unreachable: request timed out", e, failure: ModelFailure.Timeout);
         }
         if (response.IsSuccessStatusCode) return response;
         using (response)
@@ -104,7 +100,7 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             var message = ErrorMessage(body);
             Trace.WriteLine($"[LiteLLM {(int)response.StatusCode}] {message}");
-            throw new ModelException($"LiteLLM {(int)response.StatusCode}: {message}");
+            throw new ModelException($"LiteLLM {(int)response.StatusCode}: {message}", statusCode: (int)response.StatusCode);
         }
     }
 
