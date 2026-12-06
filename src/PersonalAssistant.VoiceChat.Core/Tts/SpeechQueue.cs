@@ -62,6 +62,8 @@ public sealed partial class SpeechQueue
     // The voice each message started speaking with: a person switch (another profile's voice) never changes the rest of an
     // answer already being made.
     private readonly Dictionary<string, string?> _messageVoices = [];
+    // The speaking speed each message started with (its emotion's), by the same rule.
+    private readonly Dictionary<string, double> _messageSpeeds = [];
     private readonly List<PlayedChunk> _played = [];
     private int _generation;
     private CancellationTokenSource _cts = new();
@@ -129,6 +131,21 @@ public sealed partial class SpeechQueue
         UpdateStats(msg.Id, s => s with { Voice = _voice() });
     }
 
+    /// <summary>Says this message in <paramref name="voice"/> (null: the active voice) at <paramref name="speed"/>: the emotion's variant of the
+    /// voice and its pace. It only counts for a message not started yet.</summary>
+    public void SetStyle(SpeechMessage msg, string? voice, double speed)
+    {
+        lock (_lock)
+        {
+            if (_messageVoices.ContainsKey(msg.Id)) return;
+            if (_messageVoices.Count >= 64) { _messageVoices.Clear(); _messageSpeeds.Clear(); }
+            var chosen = voice ?? _voice();
+            _messageVoices[msg.Id] = chosen;
+            _messageSpeeds[msg.Id] = speed;
+            UpdateStats(msg.Id, s => s with { Voice = chosen });
+        }
+    }
+
     /// <summary>Queues a chunk of a message for synthesis. <paramref name="voice"/>: say this message in that voice instead of the
     /// active one (the voice samples of the onboarding); it only counts for a message not started yet.</summary>
     public void Enqueue(string text, SpeechMessage? msg, string? voice = null)
@@ -138,7 +155,7 @@ public sealed partial class SpeechQueue
             if (msg is not null && msg.Id == _mutedMessageId) return; // the user stopped this answer
             if (msg is not null && !_messageVoices.ContainsKey(msg.Id))
             {
-                if (_messageVoices.Count >= 64) _messageVoices.Clear();
+                if (_messageVoices.Count >= 64) { _messageVoices.Clear(); _messageSpeeds.Clear(); }
                 var chosen = voice ?? _voice();
                 _messageVoices[msg.Id] = chosen;
                 UpdateStats(msg.Id, s => s with { Voice = chosen });
@@ -228,17 +245,18 @@ public sealed partial class SpeechQueue
             var ct = _cts.Token;
             _inFlight++;
             _outstanding++;
-            var audio = SynthesizeAsync(text, msg, msg is not null && _messageVoices.TryGetValue(msg.Id, out var mv) ? mv : _voice(), ct);
+            var audio = SynthesizeAsync(text, msg, msg is not null && _messageVoices.TryGetValue(msg.Id, out var mv) ? mv : _voice(),
+                msg is not null && _messageSpeeds.TryGetValue(msg.Id, out var sp) ? sp : 1.0, ct);
             _chain = PlayAfterAsync(_chain, audio, text, msg, generation);
         }
     }
 
-    private async Task<float[]> SynthesizeAsync(string text, SpeechMessage? msg, string? voice, CancellationToken ct)
+    private async Task<float[]> SynthesizeAsync(string text, SpeechMessage? msg, string? voice, double speed, CancellationToken ct)
     {
         try
         {
             var t0 = _time.GetTimestamp();
-            var samples = await Task.Run(() => _synth.SynthesizeAsync(text, voice, ct), ct).ConfigureAwait(false);
+            var samples = await Task.Run(() => _synth.SynthesizeAsync(text, voice, speed, ct), ct).ConfigureAwait(false);
             if (msg is not null)
             {
                 var ms = _time.GetElapsedTime(t0).TotalMilliseconds;

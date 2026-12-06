@@ -21,8 +21,14 @@ public sealed record VoiceInfo(string Id, string Name, string Type, string Langu
 }
 
 /// <param name="AllowedIds">Ids the user may pick (<c>VOICE_STUDIO_VOICES</c>), or null when every voice is allowed.</param>
-public sealed record VoiceList(IReadOnlyList<VoiceInfo> Voices, string Default, IReadOnlySet<string>? AllowedIds = null)
+/// <param name="Variants">The emotion variants of the voices (« Male-standard - joyeux »), hidden from <paramref name="Voices"/>: see <see cref="EmotionVoices"/>.</param>
+public sealed record VoiceList(IReadOnlyList<VoiceInfo> Voices, string Default, IReadOnlySet<string>? AllowedIds = null,
+    IReadOnlyDictionary<(string Voice, string Emotion), string>? Variants = null)
 {
+    /// <summary>The id of the voice <paramref name="voiceId"/> recorded in <paramref name="emotion"/>, or null when it has no such variant.</summary>
+    public string? VariantOf(string? voiceId, string emotion) =>
+        Variants is { Count: > 0 } && Voices.FirstOrDefault(v => v.Id == voiceId) is { } voice ? EmotionVoices.VariantId(Variants, voice.Name, emotion) : null;
+
     /// <summary>Keeps only the wanted voices (matched by id, or by name ignoring case), in the
     /// wanted order; the default stays if allowed, else the first one. No wanted list, or none
     /// of them found: every voice, unchanged default (port of <c>filter_voices</c>).</summary>
@@ -64,6 +70,9 @@ public interface ISpeechSynthesizer
     /// <summary>Returns mono samples at <see cref="VoiceStudioClient.PcmSampleRate"/>
     /// (empty when the text is empty after tag normalization).</summary>
     Task<float[]> SynthesizeAsync(string text, string? voice, CancellationToken ct);
+
+    /// <summary>The same at a speaking <paramref name="speed"/> (1 is normal). A synthesizer that cannot change it speaks at its own pace.</summary>
+    Task<float[]> SynthesizeAsync(string text, string? voice, double speed, CancellationToken ct) => SynthesizeAsync(text, voice, ct);
 }
 
 /// <summary>Voice Studio's OpenAI-compatible speech API.</summary>
@@ -126,11 +135,12 @@ public sealed class VoiceStudioClient(
             .OrderBy(v => v.IsProfile ? 0 : 1)
             .ThenBy(v => v.Name.ToLowerInvariant(), StringComparer.Ordinal)
             .ToList();
-        return VoiceList.Filter(sorted, settings.VoiceStudioVoices, settings.VoiceStudioVoice);
+        var (plain, variants) = EmotionVoices.Split(sorted);
+        return VoiceList.Filter(plain, settings.VoiceStudioVoices, settings.VoiceStudioVoice) with { Variants = variants };
     }
 
     /// <summary>The <c>/v1/audio/speech</c> request body for a (normalized) text.</summary>
-    public JsonObject BuildPayload(string text, string? voice)
+    public JsonObject BuildPayload(string text, string? voice, double speed = 1.0)
     {
         var p = new JsonObject
         {
@@ -143,17 +153,21 @@ public sealed class VoiceStudioClient(
         if (settings.VoiceStudioLanguage.Length > 0) p["language"] = settings.VoiceStudioLanguage;
         if (settings.VoiceStudioNumStep is { } steps) p["num_step"] = steps;
         if (settings.VoiceStudioSeed is { } seed) p["seed"] = seed;
+        if (Math.Abs(speed - 1.0) > 0.001) p["speed"] = Math.Round(Math.Clamp(speed, 0.25, 4.0), 3);
         return p;
     }
 
     /// <summary>Synthesizes text. Asks for streamed raw PCM: Voice Studio sends it as soon as
     /// it is generated, about 1 s sooner than its WAV response. Retries while Voice Studio is
     /// busy (429). Cancelling closes the connection, so Voice Studio stops generating.</summary>
-    public async Task<float[]> SynthesizeAsync(string text, string? voice, CancellationToken ct)
+    public Task<float[]> SynthesizeAsync(string text, string? voice, CancellationToken ct) => SynthesizeAsync(text, voice, 1.0, ct);
+
+    /// <summary>Synthesizes text at a speaking <paramref name="speed"/> (1 is normal; the emotion's speed).</summary>
+    public async Task<float[]> SynthesizeAsync(string text, string? voice, double speed, CancellationToken ct)
     {
         text = SoundTags.NormalizeForSynthesis(text).Trim();
         if (text.Length == 0) return [];
-        var payload = BuildPayload(text, voice).ToJsonString();
+        var payload = BuildPayload(text, voice, speed).ToJsonString();
         var deadline = Stopwatch.GetTimestamp() + (long)(_busyWait.TotalSeconds * Stopwatch.Frequency);
         while (true)
         {

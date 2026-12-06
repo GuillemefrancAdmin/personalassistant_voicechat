@@ -135,6 +135,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.Nudges is { } nudges) _vm.NudgesEnabled = nudges;
         if (o.ScheduledTasks is { } scheduledTasks) _vm.ScheduledTasksEnabled = scheduledTasks;
         if (o.ArchiveConversations is { } archive) _vm.ArchiveConversations = archive;
+        if (o.VoiceEmotion is { } voiceEmotion) _vm.VoiceEmotion = voiceEmotion;
         if (o.AutoUpdate is { } autoUpdate) _vm.AutoUpdate = autoUpdate;
         if (o.AssistantName is { } assistantName) _vm.AssistantName = assistantName;
         if (o.AssistantSex is { } assistantSex) _vm.AssistantSex = assistantSex;
@@ -255,6 +256,7 @@ public sealed class AssistantControlAdapter : IAssistantController
             Text = e.Text, Searches = e.Searches.Searches, Turn = e.Turn, Speaker = e.SpeakerName,
             FromControl = e.FromControl, Stats = e.Stats.Stats.Server,
             HasQuestionAudio = e.QuestionAudio is not null, HasAnswerAudio = e.AnswerAudio is not null,
+            Emotion = e.Stats.Stats.Server?.Emotion,
         })],
     });
 
@@ -704,6 +706,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         Nudges = _vm.NudgesEnabled,
         ScheduledTasks = _vm.ScheduledTasksEnabled,
         ArchiveConversations = _vm.ArchiveConversations,
+        VoiceEmotion = _vm.VoiceEmotion,
+        Emotion = _vm.CurrentEmotion,
         TaskCount = _vm.TaskCount,
         NextTask = _vm.ControlTaskState().Name,
         NextTaskAt = _vm.ControlTaskState().At,

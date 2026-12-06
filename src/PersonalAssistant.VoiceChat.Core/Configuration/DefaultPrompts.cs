@@ -110,6 +110,25 @@ public static class DefaultPrompts
         "Eh oui !'. Never mention or explain the tags. You are the assistant: never repeat " +
         "the speaker's own story as if it were yours.";
 
+    // « Émotion de la voix »: the model picks the tone of each answer with a marker at the very start of its answer (taken off by the
+    // app before anything is shown or spoken), from how the person feels and from what the answer says. {ton} is the conversation's
+    // current tone.
+    public const string Emotion =
+        "Begin your answer with one tone marker, alone, written exactly like this: [ton:neutre], [ton:calme], " +
+        "[ton:joyeux], [ton:enthousiaste], [ton:compatissant] or [ton:serieux]. It is the tone of your voice for this " +
+        "answer. Choose it from how the person seems to feel (their words, and their voice when you hear it) and from " +
+        "what your answer says: joyeux or enthousiaste for good news, a joke or excitement; compatissant for sadness, " +
+        "worry, loss or illness; calme to soothe stress or anger, or for a gentle explanation; serieux for serious or " +
+        "official matters; neutre for plain facts. The conversation's tone so far: {ton}. Change it when the person's " +
+        "mood or your answer calls for another tone; keep it when nothing does, so the voice does not jump around for " +
+        "no reason. At the start of a conversation, pick the tone from the first thing the person says. When in doubt: " +
+        "neutre. Then write the answer with the words, punctuation and rhythm of that tone. Never mention the marker.";
+
+    // The continuation of a relay answer gets the tone only (the opener already carries the marker).
+    public const string EmotionContinue =
+        "The conversation's tone is {ton}: write with the words, punctuation and rhythm of that tone. Do not write any " +
+        "tone marker.";
+
     // Web search in relay mode (Gemma decides, the user confirms by voice).
     // {date} in SearchDecide is replaced by today's date, e.g. "18 novembre 2026".
     public const string OpenerSearch =

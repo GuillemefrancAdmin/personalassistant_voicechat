@@ -13,6 +13,8 @@ public sealed record PersonalSettings
     public string Chunking { get; init; } = TtsChunking.Sentences;
     public string Reactivity { get; init; } = Reactif.Equilibre;
     public bool Expressive { get; init; } = true;
+    /// <summary>« Émotion de la voix »: the model chooses the conversation's tone and the voice follows it.</summary>
+    public bool VoiceEmotion { get; init; } = true;
     public bool Relay { get; init; } = true;
     public bool WebSearch { get; init; } = true;
     public bool BrowsePages { get; init; } = true;
@@ -50,7 +52,7 @@ public sealed record PersonalSettings
 
     public static PersonalSettings From(UserPreferences p) => new()
     {
-        Voice = p.Voice, Chunking = p.Chunking, Reactivity = p.Reactivity, Expressive = p.Expressive, Relay = p.Relay,
+        Voice = p.Voice, Chunking = p.Chunking, Reactivity = p.Reactivity, Expressive = p.Expressive, VoiceEmotion = p.VoiceEmotion, Relay = p.Relay,
         WebSearch = p.WebSearch, BrowsePages = p.BrowsePages, AutoSearch = p.AutoSearch, CiteMemory = p.CiteMemory,
         Conversation = p.Conversation, Acknowledge = p.Acknowledge, Transcriber = p.Transcriber, Face = p.Face,
         VoiceDisplay = p.VoiceDisplay, VoiceDisplayColor = p.VoiceDisplayColor,
@@ -62,7 +64,7 @@ public sealed record PersonalSettings
     /// <summary>The preferences with these values in place of their per-person part.</summary>
     public UserPreferences ApplyTo(UserPreferences p) => p with
     {
-        Voice = Voice, Chunking = Chunking, Reactivity = Reactivity, Expressive = Expressive, Relay = Relay,
+        Voice = Voice, Chunking = Chunking, Reactivity = Reactivity, Expressive = Expressive, VoiceEmotion = VoiceEmotion, Relay = Relay,
         WebSearch = WebSearch, BrowsePages = BrowsePages, AutoSearch = AutoSearch, CiteMemory = CiteMemory,
         Conversation = Conversation, Acknowledge = Acknowledge, Transcriber = Transcriber, Face = VoiceDisplays.Resolve(VoiceDisplay, Face) == VoiceDisplays.Face,
         VoiceDisplay = VoiceDisplays.Resolve(VoiceDisplay, Face), VoiceDisplayColor = VoiceDisplayColors.Resolve(VoiceDisplayColor),

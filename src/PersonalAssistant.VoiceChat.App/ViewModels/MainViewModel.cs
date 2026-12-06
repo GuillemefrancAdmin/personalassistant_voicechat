@@ -232,6 +232,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ReactivityId = prefs.Reactivity;
         VoicesUrl = prefs.VoicesUrl ?? settings.VoicesEndpoint;
         Expressive = prefs.Expressive;
+        VoiceEmotion = prefs.VoiceEmotion;
         Relay = prefs.Relay;
         WebSearch = prefs.WebSearch;
         BrowsePages = prefs.BrowsePages;

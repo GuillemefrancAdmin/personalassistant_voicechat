@@ -475,6 +475,10 @@ public sealed record ControlState
     public bool Nudges { get; init; }
     /// <summary>« Tâches programmées »: scheduled tasks run at their time.</summary>
     public bool ScheduledTasks { get; init; }
+    /// <summary>« Émotion de la voix »: the model chooses each conversation's tone and the voice follows it (belongs to the active person).</summary>
+    public bool VoiceEmotion { get; init; }
+    /// <summary>The current conversation's emotion (neutre, calme, joyeux, enthousiaste, compatissant or serieux), or null when the model chose none yet.</summary>
+    public string? Emotion { get; init; }
     /// <summary>« Archiver après 24 h »: conversations without an exchange for a day are listed in the folded « Archives » group.</summary>
     public bool ArchiveConversations { get; init; }
     /// <summary>How many scheduled tasks there are (the memory check included).</summary>
@@ -565,6 +569,8 @@ public sealed record ControlOptions
     public bool? Nudges { get; init; }
     /// <summary>« Tâches programmées » on (true) or off (false).</summary>
     public bool? ScheduledTasks { get; init; }
+    /// <summary>« Émotion de la voix » on (true) or off (false).</summary>
+    public bool? VoiceEmotion { get; init; }
     /// <summary>« Archiver après 24 h » on (true) or off (false).</summary>
     public bool? ArchiveConversations { get; init; }
     /// <summary>« Vérifier les mises à jour » on (true) or off (false).</summary>
@@ -684,4 +690,6 @@ public sealed record HistoryItem
     public bool HasQuestionAudio { get; init; }
     /// <summary>The answer's voice was saved (answers read aloud, once the voice has ended).</summary>
     public bool HasAnswerAudio { get; init; }
+    /// <summary>The emotion this answer was spoken with (neutre, calme, joyeux, enthousiaste, compatissant or serieux), or null.</summary>
+    public string? Emotion { get; init; }
 }

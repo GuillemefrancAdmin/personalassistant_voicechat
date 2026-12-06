@@ -68,6 +68,7 @@ internal sealed class FakeController : IAssistantController
         if (options.Nudges is { } nudges) State = State with { Nudges = nudges, NextNudgeSeconds = nudges ? 600 : null };
         if (options.ScheduledTasks is { } scheduled) State = State with { ScheduledTasks = scheduled };
         if (options.ArchiveConversations is { } archive) State = State with { ArchiveConversations = archive };
+        if (options.VoiceEmotion is { } voiceEmotion) State = State with { VoiceEmotion = voiceEmotion };
         if (options.SideView is { } sv)
         {
             // The three tools open Outils and select the tool; the rest navigates the side bar (the app does the same).
@@ -276,7 +277,7 @@ internal sealed class FakeController : IAssistantController
         return Task.FromResult(new HistoryPage
         {
             ConversationId = "c1", Title = "Q",
-            Entries = [new HistoryItem { Kind = "exchange", Number = 1, Question = "Q", Answer = "A", FromControl = true, HasQuestionAudio = true }],
+            Entries = [new HistoryItem { Kind = "exchange", Number = 1, Question = "Q", Answer = "A", FromControl = true, HasQuestionAudio = true, Emotion = State.Emotion }],
         });
     }
 
@@ -1753,6 +1754,25 @@ public sealed class ControlServerTests : IAsyncLifetime
         var off = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["scheduled_tasks"] = false }));
         Assert.False(_app.LastOptions!.ScheduledTasks!.Value);
         Assert.False(off.GetProperty("scheduledTasks").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Voice_emotion_option_is_set_and_the_emotion_is_reported()
+    {
+        await using var client = await Connect();
+        Assert.Contains("voice_emotion", ControlTools.OptionNames);
+        var off = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voice_emotion"] = false }));
+        Assert.False(_app.LastOptions!.VoiceEmotion!.Value);
+        Assert.False(off.GetProperty("voiceEmotion").GetBoolean());
+        var on = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["voice_emotion"] = true }));
+        Assert.True(_app.LastOptions!.VoiceEmotion!.Value);
+        Assert.True(on.GetProperty("voiceEmotion").GetBoolean());
+
+        _app.State = _app.State with { Emotion = "compatissant" };
+        var state = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+        Assert.Equal("compatissant", state.GetProperty("emotion").GetString());
+        var history = Json(await client.CallToolAsync("get_history", new Dictionary<string, object?>()));
+        Assert.Equal("compatissant", history.GetProperty("entries")[0].GetProperty("emotion").GetString());
     }
 
     [Fact]

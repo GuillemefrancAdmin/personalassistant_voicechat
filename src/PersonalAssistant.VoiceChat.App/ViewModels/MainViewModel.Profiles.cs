@@ -117,6 +117,7 @@ public sealed partial class MainViewModel
         Chunking = TtsChunkingId,
         Reactivity = ReactivityId,
         Expressive = Expressive,
+        VoiceEmotion = VoiceEmotion,
         Relay = Relay,
         WebSearch = WebSearch,
         BrowsePages = BrowsePages,
@@ -141,6 +142,7 @@ public sealed partial class MainViewModel
         TtsChunkingId = s.Chunking;
         ReactivityId = s.Reactivity;
         Expressive = s.Expressive;
+        VoiceEmotion = s.VoiceEmotion;
         Relay = s.Relay;
         WebSearch = s.WebSearch;
         BrowsePages = s.BrowsePages;

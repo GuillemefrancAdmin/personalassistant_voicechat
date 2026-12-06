@@ -23,6 +23,9 @@ public sealed record AppSettings
     /// been written yet); CONTINUE_PROMPT's text applies to the serial continuation only.</summary>
     public string ContinueSpeculativePrompt { get; init; } = DefaultPrompts.ContinueSpeculative;
     public string ExpressivePrompt { get; init; } = DefaultPrompts.Expressive;
+    /// <summary>The instruction added with « Émotion de la voix »: choose the conversation's tone with a marker at the start of the answer.
+    /// <c>{ton}</c> is the conversation's current tone.</summary>
+    public string EmotionPrompt { get; init; } = DefaultPrompts.Emotion;
 
     public bool AnswerFromText { get; init; } = true;
     /// <summary>Sampling temperature of transcription requests only (answers keep the
@@ -396,6 +399,7 @@ public sealed record AppSettings
             ContinuePrompt = Str("CONTINUE_PROMPT", d.ContinuePrompt),
             ContinueSpeculativePrompt = Str("CONTINUE_SPECULATIVE_PROMPT", d.ContinueSpeculativePrompt),
             ExpressivePrompt = Str("EXPRESSIVE_PROMPT", d.ExpressivePrompt),
+            EmotionPrompt = Str("EMOTION_PROMPT", d.EmotionPrompt),
             AnswerFromText = answerFromText,
             TranscribeTemperature = OptDouble("TRANSCRIBE_TEMPERATURE", d.TranscribeTemperature),
             ContinueModel = Str("CONTINUE_MODEL", d.ContinueModel).Trim(),

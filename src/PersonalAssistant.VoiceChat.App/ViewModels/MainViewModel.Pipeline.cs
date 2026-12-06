@@ -181,11 +181,12 @@ public partial class MainViewModel
                 Notebooks = relay && Notebooks && NotebooksAvailable,
                 PendingNotebook = pendingNotebook,
                 WebView = ShowWebView,
+                Emotion = EmotionFor(ask.ConversationId, speak),
                 Whisper = UseWhisper,
                 Transcript = transcript,
                 // A recognised person other than the active profile answers with their own settings.
                 SettingsFor = who => ProfileSettingsFor(who) is { } s
-                    ? s with { Expressive = speak && s.Expressive, BrowsePages = s.BrowsePages && BrowserAvailable }
+                    ? s with { Expressive = speak && s.Expressive, VoiceEmotion = speak && s.VoiceEmotion, BrowsePages = s.BrowsePages && BrowserAvailable }
                     : null,
                 // Who the assistant is for the speaker, and what is known of them (the active profile's when not recognised).
                 Person = ActivePersona(),
@@ -306,6 +307,9 @@ public partial class MainViewModel
                         memories = MemoryHeaders.Merge(memories, used.Memories);
                         AppLog.Write($"memories: {used.Memories.Count} ({string.Join(", ", used.Memories.Select(m => m.Tag))})");
                         Report("memories", new { id = msg.Id, memories = used.Memories.Select(m => new { tag = m.Tag, text = m.Text }) });
+                        break;
+                    case EmotionChosen chosen:
+                        ApplyEmotion(ask.ConversationId, msg, chosen.Emotion, speak);
                         break;
                     case TextDelta d:
                         clientFirstTokenMs ??= _time.GetElapsedTime(tStart).TotalMilliseconds;

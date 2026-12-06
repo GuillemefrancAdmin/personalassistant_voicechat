@@ -60,6 +60,8 @@
   <data name="Exchange_Hier" xml:space="preserve"><value>Hier</value></data>
   <data name="Exchange_PlusAncien" xml:space="preserve"><value>Plus ancien</value></data>
   <data name="Exchange_Archives" xml:space="preserve"><value>Archives</value></data>
+  <data name="Main_EmotionDeLaVoix" xml:space="preserve"><value>Émotion de la voix</value></data>
+  <data name="Main_EmotionDeLaVoix_Tip" xml:space="preserve"><value>Le modèle choisit le ton de la conversation (calme, joyeux, compatissant…) avant le premier mot, et la voix le suit : sa variante enregistrée dans Voice Studio si elle existe, la vitesse et les mots du ton dans tous les cas.</value></data>
   <data name="Main_ArchiverConversations" xml:space="preserve"><value>Archiver après 24 h</value></data>
   <data name="Main_ArchiverConversations_Tip" xml:space="preserve"><value>Une conversation sans nouvel échange depuis 24 h passe dans le groupe « Archives », replié au bas de la liste. Elle s'ouvre et se supprime comme les autres.</value></data>
   <data name="Exchange_QuestionDe" xml:space="preserve"><value>Question de {0}</value></data>

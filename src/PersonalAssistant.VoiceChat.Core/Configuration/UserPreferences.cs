@@ -59,6 +59,8 @@ public sealed record UserPreferences
     /// <summary>Where the voice list is read from, when the user changed it (null: <c>VOICE_STUDIO_VOICES_URL</c>).</summary>
     public string? VoicesUrl { get; init; }
     public bool Expressive { get; init; } = true;
+    /// <summary>« Émotion de la voix »: the model chooses the conversation's tone and the voice follows it (the guest's copy; default on).</summary>
+    public bool VoiceEmotion { get; init; } = true;
     // Relay became on by default: stored under a new key so files saved with the old
     // default (false) start on, like the web UI's ".v2" storage key.
     [JsonPropertyName("relayV2")]

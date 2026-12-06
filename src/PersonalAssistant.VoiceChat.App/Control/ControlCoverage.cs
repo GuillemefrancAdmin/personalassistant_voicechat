@@ -174,6 +174,7 @@ public static class ControlCoverage
         ["Nudges"] = new Option("nudges"),
         ["ScheduledTasks"] = new Option("scheduled_tasks"),
         ["ArchiveConversations"] = new Option("archive_conversations"),
+        ["VoiceEmotion"] = new Option("voice_emotion"),
         ["AutoUpdate"] = new Option("auto_update"),
         ["AssistantName"] = new Option("assistant_name"),
         ["AssistantSex"] = new Option("assistant_sex"),

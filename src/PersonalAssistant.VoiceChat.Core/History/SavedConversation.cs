@@ -65,6 +65,10 @@ public sealed record SavedConversation
     /// <summary>A fixed title (the « Tâches » conversation); null: the title is made from the first question.</summary>
     public string? TitleOverride { get; init; }
 
+    /// <summary>The emotion the conversation is spoken with (a <c>ConversationEmotion</c> id), chosen by the model at its first answer; null:
+    /// none chosen yet (older conversations, or « Émotion de la voix » never on).</summary>
+    public string? Emotion { get; init; }
+
     public string Title => TitleOverride ?? MakeTitle(Entries.Select(e => e.TitleSource).FirstOrDefault(s => s.Trim().Length > 0));
 
     [JsonIgnore]

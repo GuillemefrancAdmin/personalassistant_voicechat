@@ -142,6 +142,7 @@ public static class SettingsCatalog
         new("ANSWER_PROMPT", Prompts, "Réponse à partir de l'audio", SettingKind.Prompt, s => s.AnswerPrompt),
         new("TRANSCRIBE_PROMPT", Prompts, "Transcription (Gemma)", SettingKind.Prompt, s => s.TranscribePrompt),
         new("EXPRESSIVE_PROMPT", Prompts, "Expressions (rires, soupirs)", SettingKind.Prompt, s => s.ExpressivePrompt),
+        new("EMOTION_PROMPT", Prompts, "Émotion de la voix", SettingKind.Prompt, s => s.EmotionPrompt),
         new("OPENER_SEARCH_PROMPT", Prompts, "Introduction d'une recherche proposée", SettingKind.Prompt, s => s.OpenerSearchPrompt),
         new("SEARCH_DECIDE_PROMPT", Prompts, "Décider s'il faut chercher", SettingKind.Prompt, s => s.SearchDecidePrompt),
         new("SEARCH_REPLY_PROMPT", Prompts, "Comprendre « oui / non »", SettingKind.Prompt, s => s.SearchReplyPrompt),

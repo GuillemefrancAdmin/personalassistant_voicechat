@@ -118,6 +118,21 @@ public sealed class ConversationLibrary
         return saved;
     }
 
+    /// <summary>The emotion of conversation <paramref name="id"/> (a saved one, or the current one even while it is still empty), or null.</summary>
+    public string? EmotionOf(string id) => Find(id)?.Emotion ?? (Current.Id == id ? Current.Emotion : null);
+
+    /// <summary>Records the emotion the model chose for conversation <paramref name="id"/>. A conversation still empty keeps it until its first
+    /// entry is saved. False when the conversation is unknown or already has this emotion.</summary>
+    public bool SetEmotion(string id, string emotion)
+    {
+        if (EmotionOf(id) == emotion) return false;
+        if (_saved.FirstOrDefault(c => c.Id == id) is { } saved) { Replace(saved with { Emotion = emotion }); return true; }
+        if (_askedIn.TryGetValue(id, out var asked)) _askedIn[id] = asked with { Emotion = emotion };
+        if (Current.Id != id) return _askedIn.ContainsKey(id);
+        Current = Current with { Emotion = emotion };
+        return true;
+    }
+
     /// <summary>The conversation that receives the results of the scheduled tasks.</summary>
     public const string TasksConversationId = "tasks";
     public const string TasksTitle = "Tâches";

@@ -9,6 +9,7 @@ using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Stt;
 using PersonalAssistant.VoiceChat.Core.Text;
+using PersonalAssistant.VoiceChat.Core.Tts;
 
 namespace PersonalAssistant.VoiceChat.Core.Llm;
 
@@ -59,6 +60,8 @@ public static class Transcribers
 /// <param name="Notebooks">« Carnets NotebookLM »: Gemma decides whether the question is about one of the user's notebooks
 /// (relay only).</param>
 /// <param name="PendingNotebook">A question about the notebooks waiting for the user to say which notebook, taken once.</param>
+/// <param name="Emotion">« Émotion de la voix » is on and the answer is read aloud: the conversation's emotion so far. The model is asked to
+/// choose it at the start of its answer (<see cref="EmotionChosen"/>). Null: no emotion is asked.</param>
 /// <param name="StoreNothing">The exchange leaves no memory (<c>X-Mem0-Readonly</c>): a scheduled task's instruction is not something the person said.</param>
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
@@ -68,7 +71,7 @@ public sealed record AnswerRequest(
     bool Whisper = false, Task<CompletionResult>? Transcript = null, Func<string, PersonalSettings?>? SettingsFor = null,
     bool SpokenWelcome = false, string? WelcomedSpeakerId = null, string? Preceding = null, string? LastAnswer = null,
     Persona? Person = null, Func<string, Persona?>? PersonaFor = null, bool Notebooks = false, PendingNotebook? PendingNotebook = null,
-    bool StoreNothing = false);
+    bool StoreNothing = false, EmotionContext? Emotion = null);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -110,6 +113,9 @@ public sealed record NotebookFailed(string Reason) : PipelineEvent;
 /// <summary>The proxy created this notebook while answering (shown as « 📓 Carnet créé : … », never spoken).
 /// <see cref="Address"/> is its NotebookLM page, checked.</summary>
 public sealed record NotebookCreated(string Id, string Title, string? Address) : PipelineEvent;
+/// <summary>The emotion this answer is spoken with (the model's marker, else the conversation's), sent once right before its first text:
+/// the voice and the speed are chosen from it. Never sent without « Émotion de la voix ».</summary>
+public sealed record EmotionChosen(string Emotion) : PipelineEvent;
 /// <summary>Timing and token stats, sent once at the end.</summary>
 public sealed record Completed(AnswerStats Stats) : PipelineEvent;
 
@@ -118,6 +124,8 @@ public sealed class AnswerStats
 {
     public PipelineMode Mode { get; set; }
     public bool Expressive { get; set; }
+    /// <summary>The emotion this answer was spoken with (a <see cref="ConversationEmotion"/> id), or null without « Émotion de la voix ».</summary>
+    public string? Emotion { get; set; }
     public double AudioMs { get; set; }
     public double ConvertMs { get; set; }
     public double? QuestionMs { get; set; }
@@ -409,12 +417,54 @@ public sealed class AnswerPipeline(
         }
     }
 
+    /// <summary>How a continuation is written: with « Expressions » (sound tags), and in the conversation's tone (null: no emotion).</summary>
+    private readonly record struct Style(bool Expressive, string? Tone);
+
     private double MsSince(long start) => Math.Round(Time.GetElapsedTime(start).TotalMilliseconds, 1);
 
     private double MsBetween(long start, long end) => Math.Round(Time.GetElapsedTime(start, end).TotalMilliseconds, 1);
 
+    /// <summary>What the emotion layer needs to know from the run: whether the emotion applies to this answer (the recognised person's
+    /// own option can switch it off) and, once chosen, the emotion.</summary>
+    private sealed class EmotionState { public EmotionContext? Context; }
+
+    /// <summary>Runs the answer. With « Émotion de la voix », the first text of the answer is read for the model's emotion marker, which is
+    /// taken off before anything is shown or spoken, and <see cref="EmotionChosen"/> is sent before the first text.</summary>
     public async IAsyncEnumerable<PipelineEvent> RunAsync(
         AnswerRequest req, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var state = new EmotionState { Context = req.Emotion };
+        var reader = req.Emotion is { } start ? new EmotionStream(start.Current) : null;
+        var sent = false;
+        await foreach (var e in RunCoreAsync(req, state, ct).ConfigureAwait(false))
+        {
+            if (reader is null || state.Context is null || e is not (TextDelta or Completed))
+            {
+                yield return e;
+                continue;
+            }
+            if (e is TextDelta delta)
+            {
+                var text = reader.Feed(delta.Text);
+                if (!reader.Decided) continue;
+                if (!sent) { sent = true; yield return new EmotionChosen(reader.Emotion); }
+                if (text.Length > 0) yield return new TextDelta(text);
+                continue;
+            }
+            // The end: a held start that never became a marker is text after all.
+            var rest = reader.Flush();
+            if (rest.Length > 0 || (!sent && reader.Decided))
+            {
+                if (!sent) { sent = true; yield return new EmotionChosen(reader.Emotion); }
+                if (rest.Length > 0) yield return new TextDelta(rest);
+            }
+            if (e is Completed done && sent) done.Stats.Emotion = reader.Emotion;
+            yield return e;
+        }
+    }
+
+    private async IAsyncEnumerable<PipelineEvent> RunCoreAsync(
+        AnswerRequest req, EmotionState emotionState, [EnumeratorCancellation] CancellationToken ct)
     {
         var tRequest = Time.GetTimestamp();
         var speculates = WillSpeculate;
@@ -424,6 +474,11 @@ public sealed class AnswerPipeline(
         var fastModel = Reactivity == Reactif.Rapide && settings.ContinueModelFast.Length > 0 ? settings.ContinueModelFast : null;
         var answerMode = req.Mode == PipelineMode.Answer;
         var expressive = req.Expressive && answerMode;
+        // « Émotion de la voix »: the answer prompts ask for a tone marker, the continuation prompts only for the tone's wording.
+        var emotion = answerMode ? req.Emotion : null;
+        emotionState.Context = emotion;
+        string Tone(string system) => emotion is null ? system : $"{system} {ConversationEmotion.Instruction(settings.EmotionPrompt, emotion)}";
+        string? ContinueTone() => emotion is null ? null : ConversationEmotion.ContinuationInstruction(DefaultPrompts.EmotionContinue, emotion);
         var prompt = answerMode ? settings.AnswerPrompt : settings.TranscribePrompt;
         if (expressive) prompt = $"{prompt} {settings.ExpressivePrompt}";
         var stats = new AnswerStats
@@ -515,6 +570,8 @@ public sealed class AnswerPipeline(
                 AutoSearch = mine.AutoSearch, CiteMemory = mine.CiteMemory,
             };
             expressive = req.Expressive && answerMode;
+            if (!mine.VoiceEmotion) emotion = null; // this person turned the emotion off
+            emotionState.Context = emotion;
             prompt = answerMode ? settings.AnswerPrompt : settings.TranscribePrompt;
             if (expressive) prompt = $"{prompt} {settings.ExpressivePrompt}";
             stats.Expressive = expressive;
@@ -689,7 +746,7 @@ public sealed class AnswerPipeline(
             // With the relay, the continuation answers from memory (Gemma gets none): the opener only leads in.
             baseSystem = SpeakerPrompts.WithAssistant(baseSystem, settings, aboutUser && !relay, persona.Assistant);
             if (relay && aboutUser) baseSystem = $"{baseSystem} {DefaultPrompts.AboutUserOpener}";
-            var system = expressive ? $"{baseSystem} {settings.ExpressivePrompt}" : baseSystem;
+            var system = Tone(expressive ? $"{baseSystem} {settings.ExpressivePrompt}" : baseSystem);
             system = AddPerson(SpeakerPrompts.Apply(system, gemmaSpeakerName, greet, settings), forGemma: true);
             payload = ChatPayloads.Text(settings.LiteLlmModel, system, question, stream: true,
                 relay ? ChatPayloads.OpenerMaxTokens : ChatPayloads.TextMaxTokens, history);
@@ -698,7 +755,7 @@ public sealed class AnswerPipeline(
         else
         {
             // Transcrire mode is a transcription; answering from the audio is not.
-            if (answerMode) prompt = AddPerson(SpeakerPrompts.Apply(SpeakerPrompts.WithAssistant(prompt, settings, identity: persona.Assistant), gemmaSpeakerName, greet, settings), forGemma: true);
+            if (answerMode) prompt = AddPerson(SpeakerPrompts.Apply(SpeakerPrompts.WithAssistant(Tone(prompt), settings, identity: persona.Assistant), gemmaSpeakerName, greet, settings), forGemma: true);
             payload = ChatPayloads.Audio(settings.LiteLlmModel, wavB64, prompt, stream: true,
                 answerMode ? null : settings.TranscribeTemperature, history);
             if (answerMode) stats.AnswerFrom = "audio";
@@ -763,6 +820,7 @@ public sealed class AnswerPipeline(
         {
             var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings, aboutUser, persona.Assistant);
             var baseSystem = expressive ? $"{answerSystem} {settings.ExpressivePrompt}" : answerSystem;
+            if (ContinueTone() is { } tone) baseSystem = $"{baseSystem} {tone}";
             baseSystem = AddPerson(SpeakerPrompts.Apply(baseSystem, speakerName, greet: false, settings));
             // The speculative prompt says the introduction comes later (the model never sees it).
             var system = $"{baseSystem} {settings.ContinueSpeculativePrompt}";
@@ -1118,18 +1176,20 @@ public sealed class AnswerPipeline(
             }
             // The speculation was opened from the question alone, so it repeats what the opener said in
             // Gemma's words; deduplicate against the opener as spoken, not against the raw stream.
-            var filter = new ContinuationFilter(leadingSpace: !answer.EndsWith(' '), alreadySaid: answer);
+            // The opener as the person heard it: without its tone marker, which the continuation never sees.
+            var openerSaid = EmotionMarker.Remove(answer).TrimStart();
+            var filter = new ContinuationFilter(leadingSpace: !answer.EndsWith(' '), alreadySaid: openerSaid);
             if (spec is not null && (outcome is not null || notebookAsk is not null)) await spec.DiscardAsync().ConfigureAwait(false); // search or notebook wins
             // Only the opener greets; the continuation gets the name as context.
             var deltas = notebookEnded
                 ? NoDeltas()
                 : notebookAnswer is not null
-                ? NotebookContinuationAsync(notebookQuestion, answer, notebookAsked!.Title, NotebookText.Clean(notebookAnswer.Answer), expressive, searchSpeakerName, persona, history, stats, memories, ct)
+                ? NotebookContinuationAsync(notebookQuestion, openerSaid, notebookAsked!.Title, NotebookText.Clean(notebookAnswer.Answer), new Style(expressive, ContinueTone()), searchSpeakerName, persona, history, stats, memories, ct)
                 : outcome is not null
-                ? SearchContinuationAsync(answerQuestion, answer, expressive, searchSpeakerName, persona, searchQuery, outcome, browsed, history, stats, memories, ct)
+                ? SearchContinuationAsync(answerQuestion, openerSaid, new Style(expressive, ContinueTone()), searchSpeakerName, persona, searchQuery, outcome, browsed, history, stats, memories, ct)
                 : spec is not null // opened before the opener existed: read it now (D1)
                     ? SpeculatedAsync(spec, stats, memories, ct)
-                    : ContinuationAsync(answerQuestion, answer, expressive, speakerName, persona, history, stats, memories, fastModel, ct);
+                    : ContinuationAsync(answerQuestion, openerSaid, new Style(expressive, ContinueTone()), speakerName, persona, history, stats, memories, fastModel, ct);
             // A notebook's answer is full of citation marks and markdown: none of it may reach the voice.
             var citations = notebookAnswer is not null ? new CitationStreamFilter() : null;
             try
@@ -1421,10 +1481,11 @@ public sealed class AnswerPipeline(
 
     /// <summary>The continuation's system prompt: the answer prompt with the relay instructions and the
     /// speaker context (the name as context, never greeted — only the opener greets).</summary>
-    private (string System, string Full) ContinuationSystem(bool expressive, string? speakerName, Persona persona, string question)
+    private (string System, string Full) ContinuationSystem(Style style, string? speakerName, Persona persona, string question)
     {
         var answerSystem = SpeakerPrompts.WithAssistant(settings.AnswerTextPrompt, settings, PersonalQuestions.IsAboutUser(question), persona.Assistant);
-        var system = expressive ? $"{answerSystem} {settings.ExpressivePrompt}" : answerSystem;
+        var system = style.Expressive ? $"{answerSystem} {settings.ExpressivePrompt}" : answerSystem;
+        if (style.Tone is { } tone) system = $"{system} {tone}";
         system = AppendPerson(SpeakerPrompts.Apply(system, speakerName, greet: false, settings), persona, Time.GetUtcNow());
         return (system, $"{system} {settings.ContinuePrompt}");
     }
@@ -1454,10 +1515,10 @@ public sealed class AnswerPipeline(
     /// <summary>Streams CONTINUE_MODEL's continuation of the spoken opener (raw deltas).
     /// Failures end the continuation quietly: the answer stays with the opener.</summary>
     private async IAsyncEnumerable<string> ContinuationAsync(
-        string question, string opener, bool expressive, string? speakerName, Persona persona, IReadOnlyList<ConversationTurn> history,
+        string question, string opener, Style style, string? speakerName, Persona persona, IReadOnlyList<ConversationTurn> history,
         AnswerStats stats, MemorySink memories, string? fastModel, [EnumeratorCancellation] CancellationToken ct)
     {
-        var (_, fullSystem) = ContinuationSystem(expressive, speakerName, persona, question);
+        var (_, fullSystem) = ContinuationSystem(style, speakerName, persona, question);
         JsonObject Payload(string model) => ChatPayloads.Continuation(
             model, fullSystem, question, opener, settings.ContinueReasoningEffort, history);
         var t0 = Time.GetTimestamp();
@@ -1473,11 +1534,11 @@ public sealed class AnswerPipeline(
     /// <summary>The continuation after a confirmed search: the search's results go to the model
     /// as an earlier <c>web_search</c> call, with the date and the search hint; no tool offered.</summary>
     private async IAsyncEnumerable<string> SearchContinuationAsync(
-        string question, string opener, bool expressive, string? speakerName, Persona persona, string query, SearchOutcome outcome,
+        string question, string opener, Style style, string? speakerName, Persona persona, string query, SearchOutcome outcome,
         BrowseResult browsed, IReadOnlyList<ConversationTurn> history, AnswerStats stats, MemorySink memories,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        var (_, fullSystem) = ContinuationSystem(expressive, speakerName, persona, question);
+        var (_, fullSystem) = ContinuationSystem(style, speakerName, persona, question);
         // The opener goes in the system prompt, not as an earlier assistant turn: in that
         // layout the relay model keeps announcing instead of using the results.
         var system = $"{fullSystem} {settings.WebSearchPrompt} {FrenchDates.Sentence(Today)} " +
@@ -1494,10 +1555,10 @@ public sealed class AnswerPipeline(
 
     /// <summary>The relay model says the notebook's (cleaned) answer, continuing the start line already spoken.</summary>
     private async IAsyncEnumerable<string> NotebookContinuationAsync(
-        string question, string opener, string notebook, string notebookAnswer, bool expressive, string? speakerName, Persona persona,
+        string question, string opener, string notebook, string notebookAnswer, Style style, string? speakerName, Persona persona,
         IReadOnlyList<ConversationTurn> history, AnswerStats stats, MemorySink memories, [EnumeratorCancellation] CancellationToken ct)
     {
-        var (system, _) = ContinuationSystem(expressive, speakerName, persona, question);
+        var (system, _) = ContinuationSystem(style, speakerName, persona, question);
         system = $"{system} {settings.NotebookAnswerPrompt.Replace("{notebook}", notebook)} {FrenchDates.Sentence(Today)}";
         var payload = ChatPayloads.Continuation(settings.ContinueModel, system, NotebookUserMessage(question, notebookAnswer), opener,
             settings.ContinueReasoningEffort, history);

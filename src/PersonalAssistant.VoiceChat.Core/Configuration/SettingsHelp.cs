@@ -93,6 +93,7 @@ public static class SettingsHelp
         ["ANSWER_PROMPT"] = "Consigne pour répondre directement à l'audio (quand « Répondre à partir du texte transcrit » est décoché).",
         ["TRANSCRIBE_PROMPT"] = "Consigne donnée à Gemma pour transcrire l'audio mot à mot, quand Whisper n'est pas utilisé.",
         ["EXPRESSIVE_PROMPT"] = "Consigne ajoutée avec « Expressions » : comment placer les balises de rire, soupir, surprise que Voice Studio transforme en sons.",
+        ["EMOTION_PROMPT"] = "Consigne ajoutée avec « Émotion de la voix » : le modèle choisit le ton de la conversation par un marqueur au tout début de sa réponse ({ton} est le ton actuel). Le marqueur n'est jamais affiché ni dit.",
         ["OPENER_SEARCH_PROMPT"] = "Consigne de l'introduction quand une recherche web est proposée : dire qu'il faut chercher et demander « oui ou non ».",
         ["SEARCH_DECIDE_PROMPT"] = "Consigne pour décider si la question demande une recherche web (actualité, météo, prix…) et avec quels mots.",
         ["ASSISTANT_NAME"] = "Le prénom de l'assistant, qu'il dit dans sa phrase d'accueil au démarrage (« Bonsoir, je suis Georges. J'attends tes questions. »). Vide : Georges. Défaut : Georges.",

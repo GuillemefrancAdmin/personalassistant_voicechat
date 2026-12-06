@@ -4,6 +4,12 @@ Chaque version a sa section, la plus récente en premier : `## <version> — <da
 L'application lit ce fichier (à côté de l'exe) pour le bandeau « Nouveautés » et la page « À propos » ;
 `installer/publish-release.ps1` refuse de publier une version qui n'a pas sa section.
 
+## 0.2.2 — 2026-12-07
+
+- « Émotion de la voix » : le modèle choisit le ton de chaque réponse (calme, joyeux, enthousiaste, compatissant, sérieux…) avant le premier mot, d'après ton humeur et le contenu de sa réponse, et la voix le suit.
+- Le ton se règle aussi par la vitesse et les mots ; avec une voix enregistrée dans cette émotion dans Voice Studio (« Voix - joyeux »), c'est elle qui parle.
+- Le ton est enregistré avec la conversation et affiché dans les statistiques de la réponse.
+
 ## 0.2.1 — 2026-12-07
 
 - Des tâches programmées : l'assistant se réveille à l'heure dite et fait le travail, tant que l'application tourne.

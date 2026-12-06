@@ -92,6 +92,8 @@ public static class StatsPresenter
                 [
                     ("1er token", FormatMs(s.FirstTokenMs), "Envoi à LiteLLM → premier token de la réponse"),
                     ("Génération", FormatMs(s.GenerateMs), "Envoi à LiteLLM → dernier token de Gemma (le début seulement, en mode relais)"),
+                    ("Émotion", s.Emotion is { } emotion ? ConversationEmotion.Label(emotion) : null,
+                        "Le ton que le modèle a choisi pour la conversation (« Émotion de la voix ») : la voix, sa vitesse et les mots le suivent"),
                 ]));
                 if (s.Relay)
                 {

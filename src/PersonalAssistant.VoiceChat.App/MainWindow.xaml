@@ -690,6 +690,9 @@
                                         <CheckBox Content="{x:Static p:Strings.Main_ExpressionsRiresSoupirs}" IsChecked="{Binding Expressive}" Style="{StaticResource SideCheck}"
                                                   Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}"
                                                   ToolTip="{x:Static p:Strings.Main_GemmaAjouteDansSaReponse_Tip}" />
+                                        <CheckBox Content="{x:Static p:Strings.Main_EmotionDeLaVoix}" IsChecked="{Binding VoiceEmotion}" Style="{StaticResource SideCheck}"
+                                                  Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}"
+                                                  ToolTip="{x:Static p:Strings.Main_EmotionDeLaVoix_Tip}" />
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
                                                     Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ChunkingHelp}">
                                             <TextBlock Text="{x:Static p:Strings.Main_Decoupage}" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
