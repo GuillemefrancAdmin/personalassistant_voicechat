@@ -33,6 +33,9 @@ public interface IAssistantController
     /// <see cref="ControlException"/> with the reason when it does not apply (back on the first step…).</summary>
     Task<ControlSetup> SetupAsync(string action, CancellationToken ct);
 
+    /// <summary>The latest crash report, keys and tokens removed, or null when there is none.</summary>
+    Task<string?> GetCrashReportAsync(CancellationToken ct);
+
     /// <summary>The current conversation: its id, title and entries, newest first.</summary>
     Task<HistoryPage> GetHistoryAsync(int limit, CancellationToken ct);
 
@@ -226,6 +229,10 @@ public sealed record ControlMicrophone(string Id, string Name);
 /// <summary>A step of « Mise en route » and how it is: "pending", "current", "completed" or "skipped".</summary>
 public sealed record ControlSetupStep(string Id, string Status);
 
+/// <summary>The latest crash known in this run: when, its one-line summary, whether the app ended with it (found at start)
+/// or went on (the crash window), and the report's file name.</summary>
+public sealed record ControlCrash(DateTimeOffset Time, string Summary, bool Fatal, string Report);
+
 /// <summary>A service line of the Serveur step: "answer", "transcription", "voice" or "web_search", its status ("ok",
 /// "failed", "not_configured", "checking") and the French text shown.</summary>
 public sealed record ControlSetupService(string Id, string Status, string Text);
@@ -374,6 +381,8 @@ public sealed record ControlState
     public bool ToolsWindowOpen { get; init; }
     /// <summary>The Réglages window is open.</summary>
     public bool SettingsWindowOpen { get; init; }
+    /// <summary>The latest crash in this run (the crash window, or a report found at start), or null.</summary>
+    public ControlCrash? LastCrash { get; init; }
     /// <summary>« Mise en route »: open, step, steps with their status, done.</summary>
     public ControlSetup Setup { get; init; } = new();
     /// <summary>The sample questions the empty conversation shows (empty when it shows none): ask one with ask_text.</summary>

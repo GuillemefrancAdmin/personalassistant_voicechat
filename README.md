@@ -288,6 +288,14 @@ A line is red when it failed, and says why: a missing file names the path looked
 
 **Copier** puts the log on the clipboard as plain text, ready to paste into another AI chat: the newest lines first, capped at 200 ko, with a first line saying how many lines were kept. **Key values never appear in it**: every value of `*_API_KEY` and `CONTROL_MCP_TOKEN` is replaced by `…`, as is any `NOM_API_KEY=…` written in the log — so what you paste can be shared safely. The same text, with the same hiding, comes back from `get_log`.
 
+### When something goes wrong
+
+An unexpected error writes a **crash report** next to the log (`crash-yyyyMMdd-HHmmss.txt`): version, Windows, where it came from, the exception and the last 50 log lines, with keys and tokens removed (the same hiding as Copier, plus `Bearer` tokens and `sk-`/`ghp_` style keys). Then:
+
+- **An error the app survives** (in the window) opens « Un problème est survenu »: what happened in plain French, the report under « Détails », and **Copier le rapport**, **Ouvrir le journal** (Outils › Journal on the report), **Redémarrer** and **Continuer**. If the same error comes back more than three times in ten seconds, the app stops instead of looping.
+- **An error the app does not survive** ends it; at the next start a banner « L'application s'est fermée de façon inattendue » offers **Voir le rapport** or **Ignorer**, once per report.
+- **An error in a background task** only writes the report.
+
 ### Configuration (`.env`)
 
 | Variable | Default | Purpose |
@@ -437,6 +445,7 @@ claude mcp add --transport http personalassistant http://127.0.0.1:8765/mcp --he
 | `expand_web_view` | Enlarge the web view to the whole window (`expanded=true`) or put it back (`false`), as its ⛶ button; refused when no page is shown |
 | `get_web_view` | The picture the web view panel shows now (JPEG) with its title and address, or « No page is shown » |
 | `run_checks` | Run the « Vérifications » checks now and return every line with its id, French label, status (ok / échoué / non configuré), duration and reason, plus the summary counts and whether the app can transcribe and answer — the same wording as the window, on the same code path. A run already going is joined, not restarted; the run shows in the window too |
+| `get_crash_report` | The latest crash report as text, keys and tokens removed, or « There is no crash report. ». `get_state.lastCrash` gives its time, summary, `fatal` and file name; event `crash_reported` |
 | `get_log` | The app log newest first: `lines` (default 200, at most 2000) and `only_errors=true` for only the lines the window draws in red. Key values are replaced by `…` before anything is returned; an unreadable file simply has no lines |
 | `get_events` | Live events after a sequence number (question, answer text, searches, speaker, memories, pages read and skipped, web view shown and hidden, `tools_window_opened` / `tools_window_closed` and `tools_view_changed` (the Outils window and its selected tool, never a setting's value), `settings_window_opened` / `settings_window_closed` and `settings_page_changed` (the Réglages window and its page; a request already satisfied emits none), voice commands run (name, phrase heard, confidence, source), asleep and awake, completed (with each memory marked cited or not), voice started and stopped, listening state, speech started, confirmed, ended and dropped (with the reason: too short or too quiet), replay started and stopped, conversation opened and deleted, recognised voices changed, the active profile switched (`profile_changed`), a recognised person welcomed (`welcomed`), the greeting at launch (`greeted`), the registration offer (with its mode), its steps (`name`, `confirm_name`, `extra_sentence`, `sentence`…) and its end (`registration_offered`, `registration_step`, `registration_ended`: created, declined, never, cancelled, timeout, question or not_enough_speech), the onboarding's questions, replies and end (`onboarding_step`, `onboarding_answer`, `onboarding_ended`), a check that failed (its id, label and reason), errors (`error`: the message, its `kind` and button ids), `retry` and `error_dismissed`, `microphone_changed`), with an optional wait of up to 30 s |
 

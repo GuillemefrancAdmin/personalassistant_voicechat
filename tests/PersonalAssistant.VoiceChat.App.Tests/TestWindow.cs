@@ -39,17 +39,19 @@ internal sealed class TestWindow : IDisposable
     public readonly string Updates;
 
     public TestWindow(bool withReleases = false, string? chromePath = null, bool microphoneUnavailable = false, string? sideView = null,
-        NotebookSignIn? notebookSignIn = null, bool firstStart = false)
+        NotebookSignIn? notebookSignIn = null, bool firstStart = false, string? root = null)
     {
         ChromePath = chromePath;
         MicrophoneUnavailable = microphoneUnavailable;
-        Root = Path.Combine(Path.GetTempPath(), "pa-vc-command-tests-" + Guid.NewGuid().ToString("N"));
+        // A given root is reused (a second start on the same computer: its preferences and crash reports).
+        _ownsRoot = root is null;
+        Root = root ?? Path.Combine(Path.GetTempPath(), "pa-vc-command-tests-" + Guid.NewGuid().ToString("N"));
         Updates = Path.Combine(Root, "updates");
         Directory.CreateDirectory(Root);
         PreferencesPath = Path.Combine(Root, "preferences.json");
         var preferencesPath = PreferencesPath;
         // A first start has no preferences file at all (« Mise en route » opens); otherwise the computer is set up.
-        if (!firstStart) File.WriteAllText(preferencesPath, sideView is null
+        if (!firstStart && !File.Exists(preferencesPath)) File.WriteAllText(preferencesPath, sideView is null
             ? """{ "voiceDisplay": "waveform", "face": false }"""
             : $$"""{ "voiceDisplay": "waveform", "face": false, "sideView": "{{sideView}}" }""");
         var http = new HttpClient(new NeverUsedHandler(this));
@@ -64,12 +66,15 @@ internal sealed class TestWindow : IDisposable
             appDirectory: Path.Combine(Root, "app"), conversationsRoot: Path.Combine(Root, "conversations"),
             updateSource: withReleases ? Releases : null, updatesFolder: Updates,
             notebookOpener: new NotebookOpener(() => ChromePath, info => NotebookStarts.Add(info)),
-            microphoneStarter: StartCapture, notebookSignIn: notebookSignIn);
+            microphoneStarter: StartCapture, notebookSignIn: notebookSignIn, crashDirectory: Path.Combine(Root, "crashes"));
     }
+
+    private readonly bool _ownsRoot;
 
     public void Dispose()
     {
         View.Dispose();
+        if (!_ownsRoot) return; // the caller's folder, for a later start
         try { Directory.Delete(Root, true); }
         catch (Exception) { } // a leftover temporary folder must not fail a test
     }

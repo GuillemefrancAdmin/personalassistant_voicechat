@@ -6,6 +6,7 @@ using PersonalAssistant.VoiceChat.App.Themes;
 using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App;
@@ -202,12 +203,53 @@ public partial class App : Application
     /// from outside (no « exit » line at all).</summary>
     private void WatchForUnexpectedExit()
     {
-        DispatcherUnhandledException += (_, e) => AppLog.Write($"exit? unhandled UI error: {e.Exception}");
+        // An error on the window's thread does not close the app: a report is written and the crash window opens, unless
+        // the same error keeps coming back (then the app ends, leaving the report for the next start).
+        DispatcherUnhandledException += (_, e) =>
+        {
+            var survive = _crashGuard.MaySurvive(e.Exception);
+            AppLog.Write($"{(survive ? "unhandled UI error (survived)" : "exit: unhandled UI error, repeating")}: {e.Exception}");
+            var path = WriteCrash(e.Exception, CrashReport.Dispatcher, fatal: !survive);
+            if (!survive) return;
+            e.Handled = true;
+            try { if (path is not null) _viewModel?.ReportCrash(path, showWindow: true); }
+            catch (Exception shown) { AppLog.Write($"crash window failed: {shown.Message}"); }
+        };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
             AppLog.Write($"exit: unhandled error (terminating={e.IsTerminating}): {e.ExceptionObject}");
-        TaskScheduler.UnobservedTaskException += (_, e) => AppLog.Write($"unobserved task error: {e.Exception.GetBaseException()}");
+            if (e.ExceptionObject is Exception ex) WriteCrash(ex, CrashReport.Domain, fatal: e.IsTerminating);
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            AppLog.Write($"unobserved task error: {e.Exception.GetBaseException()}");
+            e.SetObserved(); // never fatal: logged and reported
+            if (WriteCrash(e.Exception, CrashReport.Task, fatal: false) is { } path)
+                Dispatcher.BeginInvoke(() => _viewModel?.ReportCrash(path, showWindow: false));
+        };
         SessionEnding += (_, e) => AppLog.Write($"exit: Windows session ending ({e.ReasonSessionEnding})");
         AppDomain.CurrentDomain.ProcessExit += (_, _) => AppLog.Write($"exit: process exit (code {Environment.ExitCode})");
+    }
+
+    private readonly CrashGuard _crashGuard = new();
+
+    /// <summary>Writes a crash report next to the log (keys removed); never throws. Returns its path, or null.</summary>
+    private string? WriteCrash(Exception e, string origin, bool fatal)
+    {
+        try
+        {
+            IEnumerable<string> secrets = _viewModel is { } vm ? LogRedaction.SecretValues(vm.Settings) : [];
+            var path = CrashReport.Write(AppLog.Directory, e, origin, fatal, MainViewModel.AppBuild,
+                System.Runtime.InteropServices.RuntimeInformation.OSDescription,
+                AppLogReader.Tail(AppLog.LogPath, CrashReport.LogLines).Reverse().ToList(), DateTimeOffset.Now, secrets);
+            AppLog.Write($"crash report written: {path}");
+            return path;
+        }
+        catch (Exception failed)
+        {
+            AppLog.Write($"crash report not written: {failed.Message}");
+            return null;
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

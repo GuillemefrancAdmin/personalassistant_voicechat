@@ -133,7 +133,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public MainViewModel(AppSettings settings, HttpClient llmHttp, HttpClient voiceHttp, string preferencesPath,
         string? appDirectory = null, string? conversationsRoot = null, IReleaseSource? updateSource = null,
         string? updatesFolder = null, NotebookOpener? notebookOpener = null,
-        Action<MicrophoneCapture>? microphoneStarter = null, NotebookSignIn? notebookSignIn = null)
+        Action<MicrophoneCapture>? microphoneStarter = null, NotebookSignIn? notebookSignIn = null, string? crashDirectory = null)
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
         Settings = settings;
@@ -271,6 +271,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _saveTimer.Tick += (_, _) => SavePreferences();
         _initialized = true;
+        CrashDirectory = crashDirectory ?? AppLog.Directory;
+        InitCrash(prefs.LastCrashOffered);
         _ = CheckBrowserAsync();
         if (_notebookCatalog is not null) _ = _notebookCatalog.RefreshAsync(); // the titles, read in the background
         else NotebooksStatus = Strings.Main_NotebooksNotConfigured;
@@ -2212,6 +2214,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Microphone = ChosenMicrophone,
                 TrayNoticeShown = _trayNoticeShown,
                 SetupDone = _setupDone,
+                LastCrashOffered = _lastCrashOffered,
                 VoiceCommands = VoiceCommandsEnabled,
                 ShowWebView = ShowWebView,
                 Notebooks = Notebooks,

@@ -56,9 +56,9 @@
 
 ## 9. Crash handling
 
-- [ ] 9.1 Add Core `CrashReport` (write, redact, find unseen) with Core.Tests (no key or token in the report, one offer per report); verify they pass
-- [ ] 9.2 Handle dispatcher exceptions (handled, repeat limit), domain and unobserved-task exceptions, and add `CrashWindow` (Continuer, Redémarrer, Ouvrir le journal, Copier le rapport) and the next-start banner (Voir le rapport, Ignorer), with Journal able to show a report; verify with a temporary debug-only throwing command
-- [ ] 9.3 Control: `crash_reported` event, `get_state.lastCrash`, `get_crash_report` tool, `ControlCoverage` (Restart → `restart`, journal → `side_view`, Copier exempt clipboard, Continuer and Ignorer exempt), `LastCrashOffered` exempt; Core.Tests against `FakeController`; verify live
+- [x] 9.1 Add Core `CrashReport` (write, redact, find unseen) with Core.Tests (no key or token in the report, one offer per report); verify they pass
+- [x] 9.2 Handle dispatcher exceptions (handled, repeat limit), domain and unobserved-task exceptions, and add `CrashWindow` (Continuer, Redémarrer, Ouvrir le journal, Copier le rapport) and the next-start banner (Voir le rapport, Ignorer), with Journal able to show a report; verify with a temporary debug-only throwing command
+- [x] 9.3 Control: `crash_reported` event, `get_state.lastCrash`, `get_crash_report` tool, `ControlCoverage` (Restart → `restart`, journal → `side_view`, Copier exempt clipboard, Continuer and Ignorer exempt), `LastCrashOffered` exempt; Core.Tests against `FakeController`; verify live
 
 ## 10. Œil, motion and accessibility
 

@@ -619,4 +619,40 @@
   <data name="Tools_Setup_Tip" xml:space="preserve">
     <value>Rouvre la mise en route : micro, serveur, voix et connexion Google.</value>
   </data>
+  <data name="Crash_Title" xml:space="preserve">
+    <value>Un problème est survenu</value>
+  </data>
+  <data name="Crash_Explanation" xml:space="preserve">
+    <value>Une erreur imprévue s'est produite. L'application continue de fonctionner : tu peux continuer, ou la redémarrer si quelque chose ne marche plus. Un rapport a été écrit à côté du journal, sans aucune clé.</value>
+  </data>
+  <data name="Crash_Details" xml:space="preserve">
+    <value>Détails</value>
+  </data>
+  <data name="Crash_Continue" xml:space="preserve">
+    <value>Continuer</value>
+  </data>
+  <data name="Crash_Restart" xml:space="preserve">
+    <value>Redémarrer</value>
+  </data>
+  <data name="Crash_OpenLog" xml:space="preserve">
+    <value>Ouvrir le journal</value>
+  </data>
+  <data name="Crash_Copy" xml:space="preserve">
+    <value>Copier le rapport</value>
+  </data>
+  <data name="Crash_BannerTitle" xml:space="preserve">
+    <value>L'application s'est fermée de façon inattendue</value>
+  </data>
+  <data name="Crash_ViewReport" xml:space="preserve">
+    <value>Voir le rapport</value>
+  </data>
+  <data name="Crash_Ignore" xml:space="preserve">
+    <value>Ignorer</value>
+  </data>
+  <data name="Crash_BackToLog" xml:space="preserve">
+    <value>Revenir au journal</value>
+  </data>
+  <data name="Crash_ReportName" xml:space="preserve">
+    <value>Rapport de plantage : {0}</value>
+  </data>
 </root>

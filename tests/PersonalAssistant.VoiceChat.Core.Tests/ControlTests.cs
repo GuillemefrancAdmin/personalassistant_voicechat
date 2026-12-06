@@ -181,6 +181,10 @@ internal sealed class FakeController : IAssistantController
 
     public Task<ControlState> StopAsync(CancellationToken ct) { Calls.Add("stop"); return Task.FromResult(State); }
     public Task<ControlState> NewConversationAsync(CancellationToken ct) { Calls.Add("new"); return Task.FromResult(State); }
+    public string? CrashReportText;
+
+    public Task<string?> GetCrashReportAsync(CancellationToken ct) => Task.FromResult(CrashReportText);
+
     public readonly PersonalAssistant.VoiceChat.Core.Setup.SetupFlow Flow = new();
 
     public Task<ControlSetup> SetupAsync(string action, CancellationToken ct)
@@ -613,7 +617,7 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "check_updates", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
+        Assert.Equal(["ask_audio", "ask_text", "check_updates", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_crash_report", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
             "google_sign_in", "hide_web_view", "hide_window", "install_update", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
             "rename_speaker", "replay", "restart", "retry", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "setup", "show_window", "start_onboarding", "stop", "train_command", "turn_head"], names);
     }
@@ -1191,6 +1195,22 @@ public sealed class ControlServerTests : IAsyncLifetime
         state = await set("tools_window", true);
         Assert.True(state.GetProperty("toolsWindowOpen").GetBoolean());
         Assert.Equal("journal", state.GetProperty("toolsView").GetString()); // the last tool is kept
+    }
+
+    [Fact]
+    public async Task Get_crash_report_says_when_there_is_none_and_gives_the_report_otherwise()
+    {
+        await using var client = await Connect();
+        Assert.Equal("There is no crash report.", Text(await client.CallToolAsync("get_crash_report")));
+        var state = Json(await client.CallToolAsync("get_state"));
+        Assert.False(state.TryGetProperty("lastCrash", out var none) && none.ValueKind != System.Text.Json.JsonValueKind.Null); // none: left out
+
+        _app.CrashReportText = "Personal Assistant Voicechat — crash report\nSummary: InvalidOperationException: boom";
+        _app.State = _app.State with { LastCrash = new ControlCrash(DateTimeOffset.Now, "InvalidOperationException: boom", false, "crash-20261205-210000.txt") };
+        Assert.Contains("Summary: InvalidOperationException: boom", Text(await client.CallToolAsync("get_crash_report")));
+        state = Json(await client.CallToolAsync("get_state"));
+        Assert.Equal("InvalidOperationException: boom", state.GetProperty("lastCrash").GetProperty("summary").GetString());
+        Assert.False(state.GetProperty("lastCrash").GetProperty("fatal").GetBoolean());
     }
 
     [Fact]

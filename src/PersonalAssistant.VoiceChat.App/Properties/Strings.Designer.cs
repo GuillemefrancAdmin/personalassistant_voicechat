@@ -457,6 +457,114 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Revenir au journal.
+        /// </summary>
+        public static string Crash_BackToLog {
+            get {
+                return ResourceManager.GetString("Crash_BackToLog", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to L&apos;application s&apos;est fermée de façon inattendue.
+        /// </summary>
+        public static string Crash_BannerTitle {
+            get {
+                return ResourceManager.GetString("Crash_BannerTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Continuer.
+        /// </summary>
+        public static string Crash_Continue {
+            get {
+                return ResourceManager.GetString("Crash_Continue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Copier le rapport.
+        /// </summary>
+        public static string Crash_Copy {
+            get {
+                return ResourceManager.GetString("Crash_Copy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Détails.
+        /// </summary>
+        public static string Crash_Details {
+            get {
+                return ResourceManager.GetString("Crash_Details", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Une erreur imprévue s&apos;est produite. L&apos;application continue de fonctionner : tu peux continuer, ou la redémarrer si quelque chose ne marche plus. Un rapport a été écrit à côté du journal, sans aucune clé..
+        /// </summary>
+        public static string Crash_Explanation {
+            get {
+                return ResourceManager.GetString("Crash_Explanation", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ignorer.
+        /// </summary>
+        public static string Crash_Ignore {
+            get {
+                return ResourceManager.GetString("Crash_Ignore", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ouvrir le journal.
+        /// </summary>
+        public static string Crash_OpenLog {
+            get {
+                return ResourceManager.GetString("Crash_OpenLog", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Rapport de plantage : {0}.
+        /// </summary>
+        public static string Crash_ReportName {
+            get {
+                return ResourceManager.GetString("Crash_ReportName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Redémarrer.
+        /// </summary>
+        public static string Crash_Restart {
+            get {
+                return ResourceManager.GetString("Crash_Restart", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Un problème est survenu.
+        /// </summary>
+        public static string Crash_Title {
+            get {
+                return ResourceManager.GetString("Crash_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Voir le rapport.
+        /// </summary>
+        public static string Crash_ViewReport {
+            get {
+                return ResourceManager.GetString("Crash_ViewReport", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to 1 échange.
         /// </summary>
         public static string Exchange_1Echange {

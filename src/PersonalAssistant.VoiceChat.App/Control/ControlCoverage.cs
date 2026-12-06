@@ -64,6 +64,14 @@ public static class ControlCoverage
         ["MainViewModel.RetrySetupMicrophoneCaptureCommand"] = new Tool("setup"), // action retry_microphone
         ["MainViewModel.RetrySetupChecksCommand"] = new Tool("run_checks"),
         ["MainViewModel.OpenSetupServerCommand"] = new Option("side_view"), // side_view "server"
+        // Crashes (get_state last_crash, get_crash_report, event crash_reported).
+        ["MainViewModel.RestartAfterCrashCommand"] = new Tool("restart"),
+        ["MainViewModel.OpenCrashInJournalCommand"] = new Option("side_view"), // side_view "journal"; the report itself: get_crash_report
+        ["MainViewModel.ViewCrashReportCommand"] = new Tool("get_crash_report"),
+        ["MainViewModel.ShowLogInJournalCommand"] = new Tool("get_log"),
+        ["MainViewModel.CopyCrashReportCommand"] = new Exempt("copies to the clipboard; get_crash_report gives the same text"),
+        ["MainViewModel.ContinueAfterCrashCommand"] = new Exempt("only closes the crash window on screen; the app goes on either way"),
+        ["MainViewModel.DismissCrashBannerCommand"] = new Exempt("only hides the banner on screen; the report stays readable with get_crash_report"),
         ["MainViewModel.OpenMicrophoneSettingsCommand"] = new Exempt("opens the Windows privacy page for the person at the screen; an agent cannot change it"),
         ["MainViewModel.ShowSettingsPageCommand"] = new Option("settings_page"),
         ["MainViewModel.ShowToolCommand"] = new Option("side_view"), // server, diagnostics and journal select the tool in Outils
@@ -134,6 +142,7 @@ public static class ControlCoverage
         ["CiteMemory"] = new Option("cite_memory"),
         ["Acknowledge"] = new Option("acknowledge"),
         ["MinimizeToTray"] = new Option("minimize_to_tray"),
+        ["LastCrashOffered"] = new Exempt("an internal flag (the last crash report offered at start, so each is offered once)"),
         ["SetupDone"] = new Exempt("an internal flag (« Mise en route » was finished or closed once); get_state setup.done reports it and the setup tool reopens it"),
         ["TrayNoticeShown"] = new Exempt("an internal flag (the first-close notice was shown once), not a setting the user chooses"),
         ["BrowsePages"] = new Option("browse_pages"),

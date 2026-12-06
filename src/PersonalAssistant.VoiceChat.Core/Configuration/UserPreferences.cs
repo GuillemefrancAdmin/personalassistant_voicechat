@@ -110,6 +110,8 @@ public sealed record UserPreferences
     /// <summary>« Mise en route » was finished or closed: an internal flag. Missing in a file written before it existed,
     /// it reads as true (that computer is already set up); with no file at all, false (the first start).</summary>
     public bool? SetupDone { get; init; }
+    /// <summary>The file name of the last crash report offered at start (each is offered once): an internal flag.</summary>
+    public string? LastCrashOffered { get; init; }
     /// <summary>« Transcription »: who turns a recording into text, "whisper" (default; Whisper, when
     /// WHISPER_URL is set) or "gemma".</summary>
     public string Transcriber { get; init; } = "whisper";

@@ -1003,6 +1003,18 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
+                    <!-- The last run ended with an error: its report, offered once -->
+                    <Border x:Name="CrashBanner" Visibility="{Binding ShowCrashBanner, Converter={StaticResource Visible}}" Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}"
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusLarge}" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="{x:Static p:Strings.Crash_BannerTitle}">
+                        <StackPanel>
+                            <TextBlock Text="{x:Static p:Strings.Crash_BannerTitle}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding CrashBanner.Summary}" FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource InkCC}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button x:Name="ViewCrashReportButton" Content="{x:Static p:Strings.Crash_ViewReport}" Command="{Binding ViewCrashReportCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4" />
+                                <Button Content="{x:Static p:Strings.Crash_Ignore}" Command="{Binding DismissCrashBannerCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                     <!-- The proxy's NotebookLM login expired: sign in to Google again, or later -->
                     <Border x:Name="SignInBanner" Visibility="{Binding ShowSignInBanner, Converter={StaticResource Visible}}" Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}"
                             BorderThickness="1" CornerRadius="{DynamicResource RadiusLarge}" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="{x:Static p:Strings.Main_ConnexionGoogleRequise_Name}">

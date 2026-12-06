@@ -349,7 +349,44 @@
                     </DockPanel>
 
                     <!-- Journal: the app log, failures in red, ready to copy into another chat -->
-                    <DockPanel Visibility="{Binding LogActive, Converter={StaticResource Visible}}">
+                    <!-- A crash report, shown in place of the log (« Voir le rapport », « Ouvrir le journal ») -->
+                    <DockPanel x:Name="JournalReportView">
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding LogActive}" Value="True" />
+                                            <Condition Binding="{Binding JournalShowsReport}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <DockPanel DockPanel.Dock="Top" Margin="4,0,6,8">
+                            <Button DockPanel.Dock="Right" Content="{x:Static p:Strings.Crash_BackToLog}" Command="{Binding ShowLogInJournalCommand}" Style="{StaticResource FlatButton}" />
+                            <TextBlock Text="{Binding JournalReportName}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </DockPanel>
+                        <TextBox Text="{Binding JournalReport, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{Binding JournalReportName}" />
+                    </DockPanel>
+                    <DockPanel x:Name="JournalLogView">
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding LogActive}" Value="True" />
+                                            <Condition Binding="{Binding JournalShowsLog}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
                         <StackPanel DockPanel.Dock="Top" Margin="4,0,6,8">
                             <TextBlock Text="{Binding LogPath, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}"
                                        Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap" />

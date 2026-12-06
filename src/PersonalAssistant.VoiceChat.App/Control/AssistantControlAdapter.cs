@@ -225,6 +225,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         return Setup();
     });
 
+    public Task<string?> GetCrashReportAsync(CancellationToken ct) => OnUi(() => _vm.LatestCrashReportText());
+
     private ControlSetup Setup() => new()
     {
         Open = _vm.SetupOpen,
@@ -663,6 +665,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         SettingsPage = _vm.SettingsPage,
         Suggestions = [.. _vm.VisibleSuggestions],
         Setup = Setup(),
+        LastCrash = _vm.LastCrash is { } crash ? new ControlCrash(crash.Time, crash.Summary, crash.Fatal, crash.Name) : null,
         SideBar = _vm.SideBarOpen,
         HistoryPane = _vm.HistoryOpen,
         HeadYaw = Math.Round(MainViewModel.WrapDegrees(_vm.HeadYaw), 1),
