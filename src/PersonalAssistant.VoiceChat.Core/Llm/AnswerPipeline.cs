@@ -660,9 +660,13 @@ public sealed class AnswerPipeline(
         // Answer streams made from the question's text name it to the proxy's Mem0 hook, and ask for citations when on.
         var aboutUser = answerMode && PersonalQuestions.IsAboutUser(question);
         // Whose memory this is: the voice recognised in this question, else who asked the pending search or notebook question
-        // (a « oui » is too short to identify), else the active profile. The guest names nobody.
+        // (a « oui » is too short to identify), else the shared guest store for a voice analysed that matched nobody, else
+        // the active profile (whose guest persona names the guest store when recognition is on). A voice too short to judge,
+        // or an identification that failed, was not judged: it keeps the active profile.
         var pendingAsker = req.Pending is { } asked && asked.ExpiresAt >= Time.GetUtcNow() ? asked.SpeakerId : null;
-        var memorySpeaker = known?.Id ?? pendingAsker ?? pendingNotebook?.SpeakerId ?? req.Person?.Id;
+        var unknownVoice = speaker is { Known: false, Skipped: null, Error: null };
+        var memorySpeaker = known?.Id ?? pendingAsker ?? pendingNotebook?.SpeakerId
+            ?? (unknownVoice ? MemoryHeaders.GuestSpeaker : req.Person?.Id);
         if (!MemoryHeaders.IsSpeakerId(memorySpeaker)) memorySpeaker = null;
         stats.MemorySpeaker = answerMode ? memorySpeaker : null;
         var memories = new MemorySink(answerMode && question.Length > 0, req.CiteMemory, memoryContext, aboutUser, memorySpeaker);

@@ -28,6 +28,9 @@ public static class MemoryHeaders
     /// <summary>Request header naming the person speaking (their voice profile id): the proxy keeps each person's memories
     /// in their own store. Not sent for the guest.</summary>
     public const string Speaker = "X-Mem0-Speaker";
+    /// <summary>The <see cref="Speaker"/> value every unrecognised person shares: one common memory store, never the account
+    /// owner's. Voice profile ids are 32 hex characters, so it cannot clash with one.</summary>
+    public const string GuestSpeaker = "guest";
     public const int ContextMaxChars = 300;
 
     /// <summary>True for an id the proxy accepts as a speaker: 1 to 64 letters, digits, « - » or « _ ».</summary>

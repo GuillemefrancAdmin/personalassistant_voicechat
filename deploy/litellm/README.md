@@ -49,6 +49,9 @@ pass-through route needs LiteLLM Enterprise. Check after a LiteLLM upgrade: the 
   speaker recognised in the question, else who asked the pending search or notebook question, else the active profile,
   with answers, relances and onboarding answers; nothing for the guest. The proxy then searches and stores in that
   person's store `<account>::<speaker>` inside the key's account (it can never reach another account).
+- Unrecognised people share one store, `<account>::guest`: with recognition on and a voice enrolled, the app sends
+  `X-Mem0-Speaker: guest` for a voice analysed that matched nobody and while the active profile is « Invité ». A voice
+  too short to judge, or a failed identification, keeps the active profile; with recognition off, nothing is sent.
 - `MEM0_OWNER_SPEAKERS="<account user_id>=<owner's voice profile id>[,…]"`: the account owner's voice keeps the
   account's own memory, which the owner's other tools (OpenBot, Open WebUI) share. Requests without the header use it too.
 - Another person also gets the owner's notes that match the question, after their own, under « Notes about another

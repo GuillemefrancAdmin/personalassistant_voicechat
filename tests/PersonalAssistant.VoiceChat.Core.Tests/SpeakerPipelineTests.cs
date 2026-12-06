@@ -734,6 +734,38 @@ public class SpeakerPipelineTests
     }
 
     [Fact]
+    public async Task An_unrecognised_voice_goes_to_the_shared_guest_memory_whoever_is_active()
+    {
+        var (id, _, dir) = Identifier(voice: [0, 0, 1]); // a voice that matches nobody
+        using var _d = dir;
+        var settings = Settings();
+        var router = new Router();
+        var events = await Run(router, Ask(relay: true) with { Person = Lea(settings) with { Id = "lea01" } }, id, settings);
+        Assert.Equal(MemoryHeaders.GuestSpeaker, router.Relay.Single().Header(MemoryHeaders.Speaker));
+        Assert.Equal("guest", StatsOf(events).MemorySpeaker);
+    }
+
+    [Fact]
+    public async Task A_voice_too_short_to_judge_keeps_the_active_profiles_memory()
+    {
+        var (id, _, dir) = Identifier(voice: [0, 0, 1]);
+        using var _d = dir;
+        var settings = Settings();
+        var router = new Router { Transcript = "Et demain ?" };
+        await Run(router, Ask(Short, relay: true) with { Person = Lea(settings) with { Id = "lea01" } }, id, settings);
+        Assert.Equal("lea01", router.Relay.Single().Header(MemoryHeaders.Speaker));
+    }
+
+    [Fact]
+    public async Task The_guest_persona_names_the_shared_guest_memory()
+    {
+        var settings = Settings();
+        var router = new Router();
+        await Run(router, Ask(relay: true, recognize: false) with { Person = Persona.Guest(settings) with { Id = MemoryHeaders.GuestSpeaker } }, null, settings);
+        Assert.Equal("guest", router.Relay.Single().Header(MemoryHeaders.Speaker));
+    }
+
+    [Fact]
     public async Task The_guest_names_no_memory()
     {
         var router = new Router();

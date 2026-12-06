@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.App.Properties;
 
@@ -158,7 +159,9 @@ public sealed partial class MainViewModel
     /// is the guest. Safe to call from the pipeline's thread.</summary>
     internal Persona PersonaOf(string? id)
     {
-        if (id is null) return Persona.Guest(Settings, ActiveProfileId is null ? _own : _guest);
+        // Every unrecognised person shares one memory store, once voices are told apart; before that, the account's as always.
+        if (id is null) return Persona.Guest(Settings, ActiveProfileId is null ? _own : _guest)
+            with { Id = RecognizeSpeakers && _speakers.HasProfiles ? MemoryHeaders.GuestSpeaker : null };
         var name = _speakers.Store?.Profiles.FirstOrDefault(p => p.Id == id)?.Name;
         return Persona.Of(KeptSettings(id) ?? new PersonalSettings(), Settings, name, ServiceSince(id), _guest) with { Id = id };
     }
