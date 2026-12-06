@@ -216,6 +216,9 @@ public enum AudioInjection { Recording, Microphone }
 
 public sealed record ControlVoice(string Id, string Name);
 
+/// <summary>A capture device offered by « Micro »: its id (what <c>microphone</c> takes) and its name.</summary>
+public sealed record ControlMicrophone(string Id, string Name);
+
 /// <summary>The registration open now: <see cref="Step"/> is "offer", "name", "confirm_name" or "sentence"; the name once
 /// heard, and the sentence to read at the "sentence" step (with its number out of three).</summary>
 public sealed record ControlRegistration(string Step, string? Name, string? Sentence, int? SentenceNumber);
@@ -310,6 +313,12 @@ public sealed record ControlState
     public IReadOnlyList<string> ThemeOptions { get; init; } = [];
     /// <summary>The theme shown now: "dark" or "light" (what "system" resolves to).</summary>
     public string ThemeApplied { get; init; } = "dark";
+    /// <summary>« Micro »: "default" (the Windows default device) or the chosen capture device's id.</summary>
+    public string Microphone { get; init; } = "default";
+    /// <summary>The capture devices Windows offers now (id and name).</summary>
+    public IReadOnlyList<ControlMicrophone> Microphones { get; init; } = [];
+    /// <summary>The chosen device is not there (unplugged or disabled): the Windows default is used meanwhile.</summary>
+    public bool MicrophoneMissing { get; init; }
     /// <summary>"off", "listening" (no speech) or "speech".</summary>
     public required string Listening { get; init; }
     public bool Recording { get; init; }
@@ -485,6 +494,8 @@ public sealed record ControlOptions
     public string? VoiceDisplayColor { get; init; }
     /// <summary>« Thème »: "system", "dark" or "light" (checked by the tool and the adapter).</summary>
     public string? Theme { get; init; }
+    /// <summary>« Micro »: "default" or a capture device's id (or exact name) from the state's microphones.</summary>
+    public string? Microphone { get; init; }
     /// <summary>Start (true) or stop (false) hands-free listening.</summary>
     public bool? Listening { get; init; }
     /// <summary>"female", "male", or the path of a .vrm / .glb file.</summary>

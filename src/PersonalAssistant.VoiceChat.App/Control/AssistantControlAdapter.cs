@@ -57,7 +57,11 @@ public sealed class AssistantControlAdapter : IAssistantController
         return new LogResult(path, AppLogReader.CountLines(path), shown);
     });
 
-    public Task<ControlState> GetStateAsync(CancellationToken ct) => OnUi(State);
+    public Task<ControlState> GetStateAsync(CancellationToken ct) => OnUi(() =>
+    {
+        _vm.RefreshMicrophones(); // microphones reports the devices Windows offers now
+        return State();
+    });
 
     public async Task<ControlState> SetOptionsAsync(ControlOptions o, CancellationToken ct)
     {
@@ -85,6 +89,12 @@ public sealed class AssistantControlAdapter : IAssistantController
             throw new ControlException($"voice_display_color \"{color}\" is not valid: use one of {string.Join(", ", VoiceDisplayColors.Ids)}.");
         if (o.Theme is { } theme && !ThemeChoices.IsKnown(theme))
             throw new ControlException($"theme \"{theme}\" is not valid: use one of {string.Join(", ", ThemeChoices.Ids)}.");
+        if (o.Microphone is { } mic)
+        {
+            _vm.RefreshMicrophones(); // devices come and go: check against what Windows offers now
+            if (MicrophoneChoice.Normalize(mic).Length > 0 && MicrophoneChoice.Find(mic, _vm.Microphones) is null)
+                throw new ControlException(MicrophoneChoice.Unknown(mic, _vm.Microphones));
+        }
         if (o.VoicesUrl is { } voicesUrl && AppSettings.NormalizeUrl(voicesUrl) is null)
             throw new ControlException($"voices_url \"{voicesUrl}\" is not valid: use an absolute http(s) address such as http://localaitools:3900.");
         VoiceOption? voice = null;
@@ -139,6 +149,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.VoiceDisplay is { } style) _vm.VoiceDisplay = VoiceDisplays.Parse(style)!; // an explicit style wins over face
         if (o.VoiceDisplayColor is { } color) _vm.VoiceDisplayColor = VoiceDisplayColors.Parse(color)!;
         if (o.Theme is { } theme) _vm.Theme = ThemeChoices.Parse(theme)!;
+        if (o.Microphone is { } mic) _vm.ChosenMicrophone = MicrophoneChoice.Find(mic, _vm.Microphones)?.Id ?? ""; // checked above
         if (o.Listening is { } listening) _vm.Listening = listening;
         if (o.SideView is { } view)
         {
@@ -607,6 +618,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         Theme = _vm.Theme,
         ThemeOptions = ThemeChoices.Ids,
         ThemeApplied = _vm.ThemeApplied,
+        Microphone = _vm.ChosenMicrophone.Length == 0 ? MicrophoneChoice.Default : _vm.ChosenMicrophone,
+        Microphones = [.. _vm.Microphones.Select(m => new ControlMicrophone(m.Id, m.Name))],
+        MicrophoneMissing = _vm.MicrophoneMissing,
         Listening = _vm.VadState switch { VadState.Speech => "speech", VadState.Listening => "listening", _ => "off" },
         Recording = _vm.IsRecording,
         Generating = _vm.IsProcessing,

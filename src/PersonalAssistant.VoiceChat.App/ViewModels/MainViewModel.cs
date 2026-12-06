@@ -213,6 +213,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _playback.Failed += e => Post(() => ShowError(e));
         _playback.OutputDeviceChanged += _echo.Reset;
         _mic.FrameAvailable += OnMicFrame;
+        _mic.DeviceMissing += OnMicrophoneDeviceMissing;
         _mic.Failed += e => Post(() => OnMicFailed(e));
 
         WebView = new WebViewViewModel(Post, (type, data) => Report(type, data));
@@ -236,6 +237,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AcknowledgeEnabled = prefs.Acknowledge;
         MinimizeToTray = prefs.MinimizeToTray;
         Theme = ThemeChoices.Resolve(prefs.Theme);
+        ChosenMicrophone = MicrophoneChoice.Normalize(prefs.Microphone);
+        RefreshMicrophones();
         _trayNoticeShown = prefs.TrayNoticeShown;
         InitVoiceCommands(appDirectory ?? AppContext.BaseDirectory, prefs.VoiceCommands);
         InitUpdates(prefs, updateSource, updatesFolder);
@@ -463,6 +466,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         view = MainViews.Contains(view) ? view! : ConversationsView;
         MainSideView = SideBarOpen && MainSideView == view ? ConversationsView : view;
         SideView = MainSideView;
+        if (MainSideView == SettingsView) RefreshMicrophones(); // « Micro » lists the devices plugged in now
         SideBarOpen = true;
     }
 
@@ -2201,6 +2205,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 VoicesUrl = VoicesUrl == Settings.VoicesEndpoint ? null : VoicesUrl, // only a change is remembered
                 MinimizeToTray = MinimizeToTray,
                 Theme = Theme,
+                Microphone = ChosenMicrophone,
                 TrayNoticeShown = _trayNoticeShown,
                 VoiceCommands = VoiceCommandsEnabled,
                 ShowWebView = ShowWebView,

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using PersonalAssistant.VoiceChat.Control;
+using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Llm;
@@ -24,6 +25,7 @@ internal sealed class FakeController : IAssistantController
         Face = true, VoiceDisplay = "face", VoiceDisplayOptions = ["face", "eye", "orb", "ring", "waveform"],
         VoiceDisplayColor = "auto", VoiceDisplayColorOptions = ["auto", "red", "amber", "blue", "violet", "green"],
         Theme = "system", ThemeOptions = ["system", "dark", "light"], ThemeApplied = "dark",
+        Microphones = [new ControlMicrophone("{0.0.1.00000000}.{aaa}", "Micro (Realtek)"), new ControlMicrophone("{0.0.1.00000000}.{bbb}", "Casque (Razer Barracuda X)")],
     };
     /// <summary>What get_state reports after a run: the app fills these from its last DiagnosticsRun.</summary>
     public bool ChecksRunning;
@@ -46,6 +48,12 @@ internal sealed class FakeController : IAssistantController
         Calls.Add("options");
         if (options.Voice is { } v && State.Voices.All(x => x.Id != v && x.Name != v))
             throw new ControlException($"voice \"{v}\" is not offered.");
+        var devices = State.Microphones.Select(m => new CaptureDevice(m.Id, m.Name)).ToList();
+        string? mic = null;
+        if (options.Microphone is { } m)
+            mic = MicrophoneChoice.Normalize(m) is { Length: 0 } ? MicrophoneChoice.Default
+                : MicrophoneChoice.Find(m, devices)?.Id ?? throw new ControlException(MicrophoneChoice.Unknown(m, devices));
+        if (mic is not null) State = State with { Microphone = mic, MicrophoneMissing = false };
         LastOptions = options;
         State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, MinimizeToTray = options.MinimizeToTray ?? State.MinimizeToTray, Acknowledge = options.Acknowledge ?? State.Acknowledge, BrowsePages = options.BrowsePages ?? State.BrowsePages,
             AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView, Notebooks = options.Notebooks ?? State.Notebooks,
@@ -1345,6 +1353,38 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.DoesNotContain("options", _app.Calls); // refused before reaching the app
         Assert.True(_app.State.Relay);
         Assert.Equal("face", _app.State.VoiceDisplay);
+    }
+
+    [Fact]
+    public async Task Set_options_chooses_the_microphone_by_id_or_name_and_get_state_lists_the_devices()
+    {
+        await using var client = await Connect();
+        Assert.Contains("microphone", ControlTools.OptionNames);
+        var state = Json(await client.CallToolAsync("get_state"));
+        Assert.Equal("default", state.GetProperty("microphone").GetString());
+        Assert.Equal(["Micro (Realtek)", "Casque (Razer Barracuda X)"], state.GetProperty("microphones").EnumerateArray().Select(m => m.GetProperty("name").GetString()!));
+        Assert.False(state.GetProperty("microphoneMissing").GetBoolean());
+
+        var byId = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["microphone"] = "{0.0.1.00000000}.{bbb}" }));
+        Assert.Equal("{0.0.1.00000000}.{bbb}", byId.GetProperty("microphone").GetString());
+        var byName = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["microphone"] = "micro (realtek)" }));
+        Assert.Equal("{0.0.1.00000000}.{aaa}", byName.GetProperty("microphone").GetString());
+        var back = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["microphone"] = "Par défaut" }));
+        Assert.Equal("default", back.GetProperty("microphone").GetString());
+    }
+
+    [Fact]
+    public async Task An_unknown_microphone_is_refused_naming_the_known_devices()
+    {
+        await using var client = await Connect();
+        var r = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["microphone"] = "usb-42" });
+        Assert.True(r.IsError);
+        Assert.Contains("usb-42", Text(r));
+        Assert.Contains("Casque (Razer Barracuda X)", Text(r));
+        Assert.Contains("\"default\"", Text(r));
+        Assert.Equal("default", _app.State.Microphone);
+        var empty = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["microphone"] = " " });
+        Assert.True(empty.IsError);
     }
 
     [Fact]

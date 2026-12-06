@@ -520,6 +520,17 @@
                                 <TextBlock Text="{x:Static p:Strings.Main_Ecoute}" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
                                 <Border Style="{StaticResource SettingsGroup}">
                                     <StackPanel>
+                                    <!-- « Micro »: the capture device for recording, hands-free, training and enrolment -->
+                                    <StackPanel Margin="0,2,0,4" ToolTip="{x:Static p:Strings.Microphone_Tip}">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                            <TextBlock Text="{x:Static p:Strings.Microphone_Label}" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <ComboBox x:Name="MicrophoneChoice" Style="{StaticResource SmallCombo}" ItemsSource="{Binding MicrophoneOptions}" DisplayMemberPath="Name"
+                                                      SelectedValuePath="Id" SelectedValue="{Binding ChosenMicrophone}" MinWidth="200" MaxWidth="260"
+                                                      AutomationProperties.Name="{x:Static p:Strings.Microphone_Label}" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding MicrophoneMissingText}" Visibility="{Binding MicrophoneMissing, Converter={StaticResource Visible}}"
+                                                   FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource WarnTextE6}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    </StackPanel>
                                     <CheckBox Content="{x:Static p:Strings.Main_MainsLibresDetectionDeLa}" IsChecked="{Binding HandsFree}" Style="{StaticResource SideCheck}"
                                               ToolTip="{x:Static p:Strings.Main_LeMicroResteOuvertQuand_Tip}" />
                                     <CheckBox Content="{x:Static p:Strings.Main_CommandesVocales}" IsChecked="{Binding VoiceCommandsEnabled}" Style="{StaticResource SideCheck}"

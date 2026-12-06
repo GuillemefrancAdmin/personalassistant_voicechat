@@ -33,6 +33,18 @@ public sealed class MicrophoneCapture : IDisposable
     /// <summary>Raised when the device fails while capturing (unplugged, disabled).</summary>
     public event Action<Exception>? Failed;
 
+    /// <summary>The capture device to open (its endpoint id), or null for the Windows default (« Micro » in Réglages).</summary>
+    public string? DeviceId { get; set; }
+
+    /// <summary>The name of the device opened last (for the log), or null before the first start.</summary>
+    public string? DeviceName { get; private set; }
+
+    /// <summary>Raised once per chosen device when it is not there (unplugged, disabled) and the default is used instead;
+    /// gives the missing id.</summary>
+    public event Action<string>? DeviceMissing;
+
+    private string? _missingReported;
+
     /// <summary>Opens the default capture device and starts capturing.
     /// Throws <see cref="MicrophoneUnavailableException"/> when no microphone can be opened.</summary>
     public void Start()
@@ -47,7 +59,9 @@ public sealed class MicrophoneCapture : IDisposable
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            _device = enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
+            _device = DeviceId is { } id ? Chosen(enumerator, id) : null;
+            _device ??= enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
+            DeviceName = _device.FriendlyName;
         }
         catch (COMException e)
         {
@@ -180,6 +194,29 @@ public sealed class MicrophoneCapture : IDisposable
                 mono[i] = sum / channels;
             }
         }
+    }
+
+    /// <summary>The chosen device when it is there and active; else null (the default is used) and DeviceMissing once.</summary>
+    private MMDevice? Chosen(MMDeviceEnumerator enumerator, string id)
+    {
+        try
+        {
+            var device = enumerator.GetDevice(id);
+            if (device.State == DeviceState.Active)
+            {
+                _missingReported = null;
+                return device;
+            }
+            device.Dispose();
+        }
+        catch (COMException) { } // no such endpoint
+        catch (ArgumentException) { }
+        if (_missingReported != id)
+        {
+            _missingReported = id;
+            DeviceMissing?.Invoke(id);
+        }
+        return null;
     }
 
     private static bool IsDeviceError(Exception e) =>

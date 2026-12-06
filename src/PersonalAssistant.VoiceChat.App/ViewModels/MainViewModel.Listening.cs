@@ -89,7 +89,7 @@ public partial class MainViewModel
         try
         {
             _startCapture(_mic);
-            AppLog.Write($"record start: rate={_mic.SampleRate} comms={_mic.CommunicationsMode}");
+            AppLog.Write($"record start: device=\"{_mic.DeviceName}\" rate={_mic.SampleRate} comms={_mic.CommunicationsMode}");
         }
         catch (MicrophoneUnavailableException e)
         {
@@ -409,7 +409,7 @@ public partial class MainViewModel
             _echo.Reset(); // the input device may be another one than last time
             _vad.EarlyTranscriptAfterMs = Settings.EarlyTranscriptAfterMs;
             _startCapture(_mic);
-            AppLog.Write($"listen start: rate={_mic.SampleRate} comms={_mic.CommunicationsMode}");
+            AppLog.Write($"listen start: device=\"{_mic.DeviceName}\" rate={_mic.SampleRate} comms={_mic.CommunicationsMode}");
             VadState = VadState.Listening;
         }
         catch (MicrophoneUnavailableException e)

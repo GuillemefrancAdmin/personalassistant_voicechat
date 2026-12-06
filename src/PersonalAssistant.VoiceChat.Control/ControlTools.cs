@@ -27,7 +27,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "tools_window", "side_bar", "history_pane",
         "cite_memory", "browse_pages", "auto_search", "show_web_view", "notebooks", "voice_commands", "transcription", "voices_url", "acknowledge", "minimize_to_tray",
         "offer_profiles", "new_voice_mode", "startup_greeting", "voice_display", "voice_display_color", "nudges", "auto_update",
-        "assistant_name", "assistant_sex", "assistant_character", "tutoiement", "theme",
+        "assistant_name", "assistant_sex", "assistant_character", "tutoiement", "theme", "microphone",
     ];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
@@ -84,6 +84,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("The assistant's character for the active person: its personality, tone and way of speaking, written as an instruction ({nom} becomes its name). An empty text means no character. Belongs to the active person, applies at once and is remembered.")] string? assistant_character = null,
         [Description("« Tutoyer »: the assistant says « tu » to the active person (true) or « vous » (false). Belongs to the active person, applies at once and is remembered.")] bool? tutoiement = null,
         [Description("« Thème » (Réglages › Apparence): \"system\" (follows the Windows app mode, default), \"dark\" or \"light\"; one of the state's theme_options. Applies at once to every window, shared by the computer and remembered. get_state reports theme and theme_applied (what is shown now).")] string? theme = null,
+        [Description("« Micro » (Réglages › Écoute): \"default\" (the Windows default capture device) or the id of a device from the state's microphones (its exact name works too). Recording, hands-free listening, command training and enrolment use it; hands-free listening that is on moves to it at once. Shared by the computer and remembered. An unknown device is refused with the known ones. get_state reports microphone, microphones and microphone_missing (the chosen device is unplugged: the default is used meanwhile).")] string? microphone = null,
         RequestContext<CallToolRequestParams>? request = null,
         CancellationToken ct = default)
     {
@@ -120,6 +121,8 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         var transcriber = transcription?.Trim().ToLowerInvariant();
         if (transcriber is not null && !Transcribers.IsKnown(transcriber))
             throw new McpException($"transcription \"{transcription}\" is not valid: use \"whisper\" or \"gemma\".");
+        if (microphone is not null && string.IsNullOrWhiteSpace(microphone))
+            throw new McpException("microphone is empty: use \"default\" or a device id from get_state's microphones.");
         if (face_model is not null && string.IsNullOrWhiteSpace(face_model))
             throw new McpException("face_model is empty: use \"female\", \"male\" or a file path.");
         var options = new ControlOptions
@@ -133,6 +136,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             OfferProfiles = offer_profiles, NewVoiceMode = newVoiceMode, StartupGreeting = startup_greeting,
             VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor, Nudges = nudges, AutoUpdate = auto_update,
             AssistantName = assistant_name?.Trim(), AssistantSex = assistantSex, AssistantCharacter = assistant_character, AssistantTutoiement = tutoiement, Theme = themeChoice,
+            Microphone = microphone?.Trim(),
         };
         return Run("set_options", () => app.SetOptionsAsync(options, ct));
     }

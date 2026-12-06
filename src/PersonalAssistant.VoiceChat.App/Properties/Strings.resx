@@ -366,6 +366,11 @@
   <data name="Main_Web" xml:space="preserve"><value>Web</value></data>
   <data name="Main_WhisperIndisponibleWHISPERURLN" xml:space="preserve"><value>Whisper indisponible : WHISPER_URL n'est pas défini dans .env (voir deploy/whisper). Gemma transcrit.</value></data>
   <data name="Main_WhisperLargeV3TurboFaster" xml:space="preserve"><value>Whisper large-v3-turbo (faster-whisper) transcrit l'enregistrement au lieu de Gemma : en Transcrire, et pour la question en Répondre (Gemma écrit toujours la réponse). Décoché : Gemma transcrit, comme avant.</value></data>
+  <data name="Microphone_Default" xml:space="preserve"><value>Par défaut (Windows)</value></data>
+  <data name="Microphone_Label" xml:space="preserve"><value>Micro</value></data>
+  <data name="Microphone_Missing" xml:space="preserve"><value>Le micro choisi n'est pas branché : le micro par défaut de Windows est utilisé en attendant.</value></data>
+  <data name="Microphone_MissingOption" xml:space="preserve"><value>Micro choisi (non branché)</value></data>
+  <data name="Microphone_Tip" xml:space="preserve"><value>Le micro utilisé pour enregistrer, écouter en mains libres, entraîner les commandes et apprendre une voix. « Par défaut (Windows) » suit le micro choisi dans Windows. Commun à l'ordinateur.</value></data>
   <data name="Nudges_AucunePrevueTantQuePersonne" xml:space="preserve"><value> Aucune prévue tant que personne ne parle.</value></data>
   <data name="Nudges_CliquePourLesDesactiver" xml:space="preserve"><value> Clique pour les désactiver.</value></data>
   <data name="Nudges_DesactiveesCliquePourLesActiver" xml:space="preserve"><value> Désactivées : clique pour les activer.</value></data>

@@ -30,9 +30,9 @@
 
 ## 5. Microphone choice
 
-- [ ] 5.1 Add `AudioDevices.ListCapture()` and `MicrophoneCapture.DeviceId` with fallback and `DeviceMissing`; `UserPreferences.Microphone`; use it for recording, hands-free, training and enrolment; verify recording from a non-default device (log line names the device)
-- [ ] 5.2 Add the « Micro » choice in Réglages › Écoute with the missing-device line; verify it is remembered after a restart
-- [ ] 5.3 Control: `microphone` option, `get_state` `microphone`/`microphones`/`microphoneMissing`, `ControlCoverage.Preferences["Microphone"]`, Core.Tests against `FakeController` (unknown id refused with the list); verify live through the control MCP
+- [x] 5.1 Add `AudioDevices.ListCapture()` and `MicrophoneCapture.DeviceId` with fallback and `DeviceMissing`; `UserPreferences.Microphone`; use it for recording, hands-free, training and enrolment; verify recording from a non-default device (log line names the device)
+- [x] 5.2 Add the « Micro » choice in Réglages › Écoute with the missing-device line; verify it is remembered after a restart
+- [x] 5.3 Control: `microphone` option, `get_state` `microphone`/`microphones`/`microphoneMissing`, `ControlCoverage.Preferences["Microphone"]`, Core.Tests against `FakeController` (unknown id refused with the list); verify live through the control MCP
 
 ## 6. Réglages window
 

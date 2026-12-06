@@ -83,6 +83,8 @@ public sealed record UserPreferences
     public string VoiceDisplayColor { get; init; } = VoiceDisplayColors.Auto;
     /// <summary>« Thème »: "system" (default, follows the Windows app mode), "dark" or "light". Shared by the computer.</summary>
     public string Theme { get; init; } = ThemeChoices.System;
+    /// <summary>« Micro »: the capture device's id, or "" for « Par défaut (Windows) ». Shared by the computer.</summary>
+    public string Microphone { get; init; } = "";
     /// <summary>The VRM avatar file used for the face; null for the built-in head.</summary>
     public string? FaceModelPath { get; init; }
     /// <summary>« Recherche automatique »: a decided search runs at once, without asking « oui / non » (default on).</summary>
