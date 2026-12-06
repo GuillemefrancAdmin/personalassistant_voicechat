@@ -37,3 +37,6 @@ TestResults/
 # Local GPU model-split cache written by Model load\Load-Gemma26B-Split.ps1
 Model load/gpu-split-cache.json
 
+
+# Python bytecode
+__pycache__/
