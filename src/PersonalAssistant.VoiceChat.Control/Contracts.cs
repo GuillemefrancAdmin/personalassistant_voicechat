@@ -237,8 +237,12 @@ public sealed record WebViewState(bool Visible, string? Title, string? Url, bool
 /// <summary>What <c>replay</c> plays: one entry, all of them, or nothing (stop).</summary>
 public sealed record ReplayRequest(int? Entry, bool All, bool Stop);
 
-/// <summary>What « Tout supprimer » did: how many conversations were removed, and the state after it.</summary>
-public sealed record DeleteAllResult(int Deleted, ControlState State);
+/// <summary>What « Tout supprimer » did: how many conversations were removed, how many were kept because the night's memory check still
+/// needs them (an exchange less than 24 h old), and the state after it.</summary>
+public sealed record DeleteAllResult(int Deleted, ControlState State)
+{
+    public int Kept { get; init; }
+}
 
 /// <summary>A recognised voice, with what is kept about the person: their card, their sex (« homme », « femme » or empty) and the day the
 /// voice was enrolled, which is the day the assistant entered their service (ISO date).</summary>

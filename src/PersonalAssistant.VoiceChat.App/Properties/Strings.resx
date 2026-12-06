@@ -874,4 +874,10 @@
   <data name="Tasks_VoiceCancelled" xml:space="preserve">
     <value>D'accord, je ne programme rien.</value>
   </data>
+  <data name="Tasks_ConversationKept" xml:space="preserve">
+    <value>Cette conversation sera relue cette nuit pour vérifier la mémoire : elle pourra être supprimée à partir du {0}.</value>
+  </data>
+  <data name="Tasks_ConversationsKept" xml:space="preserve">
+    <value>{0} conversation(s) récente(s) gardée(s) 24 h pour la vérification de la mémoire de cette nuit.</value>
+  </data>
 </root>

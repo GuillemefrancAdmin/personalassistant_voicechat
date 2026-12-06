@@ -246,7 +246,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     }
 
     [McpServerTool(Name = "delete_conversation", Destructive = true)]
-    [Description("Delete a saved conversation with its entries and audio, from the list and from disk. Needs confirm=true (the window asks first). Refused while it has a recording, an answer or a replay in progress.")]
+    [Description("Delete a saved conversation with its entries and audio, from the list and from disk. Needs confirm=true (the window asks first). Refused while it has a recording, an answer or a replay in progress, and while the night's memory check still needs it: a conversation with an exchange less than 24 h old can be deleted 24 h after that exchange (the refusal gives the time; the « Tâches » conversation and a check turned off are not held back).")]
     public Task<ControlState> DeleteConversation(
         [Description("The conversation's id.")] string id,
         [Description("Must be true: deleting cannot be undone.")] bool confirm = false,
@@ -258,7 +258,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     }
 
     [McpServerTool(Name = "delete_all_conversations", Destructive = true)]
-    [Description("Delete every saved conversation with its entries and audio, from the list and from disk, like « Tout supprimer »; a new empty conversation becomes current. Long-term memories (Mem0) are kept. Needs confirm=true (the window asks first). Refused while a recording, an answer or a replay is in progress. Returns how many were deleted and the state.")]
+    [Description("Delete every saved conversation with its entries and audio, from the list and from disk, like « Tout supprimer »; a new empty conversation becomes current. Long-term memories (Mem0) are kept. Needs confirm=true (the window asks first). Refused while a recording, an answer or a replay is in progress. A conversation with an exchange less than 24 h old is kept while the night's memory check is on (it rereads them): returns how many were deleted, how many were kept, and the state.")]
     public Task<DeleteAllResult> DeleteAllConversations(
         [Description("Must be true: deleting cannot be undone.")] bool confirm = false,
         CancellationToken ct = default)

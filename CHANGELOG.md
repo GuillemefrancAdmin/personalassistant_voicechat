@@ -10,6 +10,7 @@ L'application lit ce fichier (à côté de l'exe) pour le bandeau « Nouveautés
 - Chaque nuit à 23 h 30, il relit les conversations du jour et corrige la mémoire de chaque personne, puis rend compte.
 - Tes propres tâches : une phrase à une heure ou à un rythme (« Chaque soir à 22 h, résume-moi ma journée »), créée dans Outils › Tâches ou à la voix.
 - Les résultats arrivent dans la conversation « Tâches », avec une notification, à voix haute si tu es là, ou au prochain échange.
+- Une conversation se supprime 24 h après son dernier échange, le temps que la vérification de la nuit la relise.
 - La mémoire suit la personne qui parle : chaque voix reconnue a la sienne, les inconnus partagent une mémoire d'invité.
 
 ## 0.2.0 — 2026-12-06

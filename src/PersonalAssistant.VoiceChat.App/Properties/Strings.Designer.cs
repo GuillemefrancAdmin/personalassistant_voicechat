@@ -4561,6 +4561,24 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Cette conversation sera relue cette nuit pour vérifier la mémoire : elle pourra être supprimée à partir du {0}..
+        /// </summary>
+        public static string Tasks_ConversationKept {
+            get {
+                return ResourceManager.GetString("Tasks_ConversationKept", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} conversation(s) récente(s) gardée(s) 24 h pour la vérification de la mémoire de cette nuit..
+        /// </summary>
+        public static string Tasks_ConversationsKept {
+            get {
+                return ResourceManager.GetString("Tasks_ConversationsKept", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Supprimer.
         /// </summary>
         public static string Tasks_Delete {

@@ -283,6 +283,7 @@ public sealed class AssistantControlAdapter : IAssistantController
             RequireConversation(id);
             if (_vm.ConversationInUse(id))
                 throw new ControlException("This conversation is in use: wait for its answer, recording or replay to end.");
+            if (_vm.ConversationKeptReason(id) is { } kept) throw new ControlException(kept);
             return _vm.DeleteConversationByIdAsync(id);
         }).ConfigureAwait(false);
         if (!await deleting.ConfigureAwait(false))
@@ -298,9 +299,9 @@ public sealed class AssistantControlAdapter : IAssistantController
                 throw new ControlException("A conversation is in use: wait for the answer, recording or replay to end.");
             return _vm.DeleteAllConversationsNowAsync();
         }).ConfigureAwait(false);
-        var (count, ok) = await deleting.ConfigureAwait(false);
+        var (count, ok, kept) = await deleting.ConfigureAwait(false);
         if (!ok) throw new ControlException($"{count} conversations were removed from the list, but some of their files could not be erased.");
-        return new DeleteAllResult(count, await OnUi(State).ConfigureAwait(false));
+        return new DeleteAllResult(count, await OnUi(State).ConfigureAwait(false)) { Kept = kept };
     }
 
     private void RequireConversation(string id)

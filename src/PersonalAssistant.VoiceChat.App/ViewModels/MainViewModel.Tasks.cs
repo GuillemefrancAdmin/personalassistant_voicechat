@@ -388,6 +388,18 @@ public partial class MainViewModel
         TaskFormOpen = true;
     }
 
+    // ---- conversations kept for the memory check
+
+    /// <summary>How long a conversation is kept after its newest exchange: 24 h while the night's memory check runs (it rereads them), none
+    /// when « Tâches programmées » or the check is off.</summary>
+    internal TimeSpan ConversationKeep =>
+        ScheduledTasksEnabled && _taskStore?.Get(ScheduledTask.MemoryCheckId)?.Enabled == true ? ConversationLibrary.KeptForMemoryCheck : TimeSpan.Zero;
+
+    /// <summary>Why the conversation cannot be deleted yet (French, with the time it can), or null.</summary>
+    internal string? ConversationKeptReason(string id) => _library.KeptUntil(id, ConversationKeep) is { } until
+        ? string.Format(Strings.Tasks_ConversationKept, until.ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.GetCultureInfo("fr-CA")))
+        : null;
+
     // ---- creating a task by voice
 
     private TaskProposal? _pendingTask;

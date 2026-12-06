@@ -201,15 +201,38 @@ public sealed class ConversationLibrary
     /// many were removed, and false when some files could not be erased.</summary>
     public async Task<(int Count, bool Ok)> DeleteAllAsync()
     {
-        var ids = _saved.Select(c => c.Id).ToList();
-        if (Current.Entries.Count > 0 && !ids.Contains(Current.Id)) ids.Add(Current.Id);
-        _saved.Clear();
+        var (count, ok, _) = await DeleteAllAsync(TimeSpan.Zero).ConfigureAwait(false);
+        return (count, ok);
+    }
+
+    /// <summary>« Tout supprimer », keeping the conversations that <see cref="KeptUntil"/> holds back for <paramref name="keep"/>. Gives how
+    /// many were removed, false when some files could not be erased, and how many were kept.</summary>
+    public async Task<(int Count, bool Ok, int Kept)> DeleteAllAsync(TimeSpan keep)
+    {
+        var all = _saved.Select(c => c.Id).ToList();
+        if (Current.Entries.Count > 0 && !all.Contains(Current.Id)) all.Add(Current.Id);
+        var ids = all.Where(id => KeptUntil(id, keep) is null).ToList();
+        _saved.RemoveAll(c => ids.Contains(c.Id));
         foreach (var id in ids) _deleted.Add(id);
         StartNew();
         var ok = true;
         if (_store is not null)
             foreach (var id in ids) ok &= await _store.DeleteAsync(id).ConfigureAwait(false);
-        return (ids.Count, ok);
+        return (ids.Count, ok, all.Count - ids.Count);
+    }
+
+    /// <summary>How long the night's memory check needs a conversation (it rereads the exchanges of the last 24 hours).</summary>
+    public static readonly TimeSpan KeptForMemoryCheck = TimeSpan.FromHours(24);
+
+    /// <summary>Until when the conversation <paramref name="id"/> cannot be deleted: <paramref name="keep"/> after its newest exchange, so
+    /// the memory check can still read it. Null when it can be deleted now (old enough, empty, unknown, or the « Tâches » conversation,
+    /// which the check does not read).</summary>
+    public DateTimeOffset? KeptUntil(string id, TimeSpan keep)
+    {
+        if (keep <= TimeSpan.Zero || id == TasksConversationId) return null;
+        if (Find(id) is not { Entries.Count: > 0 } c) return null;
+        var until = c.Entries.Max(e => e.Time) + keep;
+        return until > _time.GetUtcNow() ? until : null;
     }
 
     /// <summary>A conversation by id: a saved one, or the current one.</summary>

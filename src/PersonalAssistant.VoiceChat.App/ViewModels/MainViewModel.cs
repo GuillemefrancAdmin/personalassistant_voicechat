@@ -1694,6 +1694,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ShowProblem(Strings.Main_CetteConversationEstEnCours, kind: FriendlyError.ConversationBusy);
             return;
         }
+        if (ConversationKeptReason(item.Id) is { } kept)
+        {
+            ShowProblem(kept, kind: FriendlyError.ConversationBusy);
+            return;
+        }
         var answer = System.Windows.MessageBox.Show(
             string.Format(Strings.Main_SupprimerLaConversationSesEchanges, item.Title),
             Strings.Main_SupprimerLaConversation, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question,
@@ -1734,21 +1739,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Strings.Main_SupprimerToutesLesConversations_Name, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning,
             System.Windows.MessageBoxResult.No);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
-        var (_, ok) = await DeleteAllConversationsNowAsync();
+        var (_, ok, kept) = await DeleteAllConversationsNowAsync();
         if (!ok) ShowProblem(Strings.Main_LesConversationsOntEteRetirees, kind: FriendlyError.ConversationBusy);
+        else if (kept > 0) ShowNotice(string.Format(Strings.Tasks_ConversationsKept, kept), sticky: false);
     }
 
     /// <summary>Removes every conversation and its audio, without asking (the window asks first; an agent confirms).
     /// Gives how many were removed, and false when some files could not be erased.</summary>
-    internal async Task<(int Count, bool Ok)> DeleteAllConversationsNowAsync()
+    internal async Task<(int Count, bool Ok, int Kept)> DeleteAllConversationsNowAsync()
     {
         _replay.Stop();
         _previousSpeakerId = null;
-        var deleting = _library.DeleteAllAsync();
+        var deleting = _library.DeleteAllAsync(ConversationKeep);
         ShowCurrentConversation();
         var result = await deleting;
-        AppLog.Write($"conversations deleted: all ({result.Count}{(result.Ok ? "" : ", some files left")})");
-        Report("conversations_deleted", new { count = result.Count });
+        AppLog.Write($"conversations deleted: all ({result.Count}{(result.Ok ? "" : ", some files left")}{(result.Kept > 0 ? $", {result.Kept} kept for the memory check" : "")})");
+        Report("conversations_deleted", new { count = result.Count, kept = result.Kept });
         return result;
     }
 

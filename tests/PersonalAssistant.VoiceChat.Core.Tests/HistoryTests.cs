@@ -406,6 +406,44 @@ public class ConversationLibraryTests
     }
 
     [Fact]
+    public void A_conversation_is_kept_24_h_after_its_newest_exchange_for_the_memory_check()
+    {
+        var (lib, time) = NewLibrary();
+        Ask(lib, "première");
+        var id = lib.Current.Id;
+        var keep = ConversationLibrary.KeptForMemoryCheck;
+        Assert.Equal(time.GetUtcNow() + keep, lib.KeptUntil(id, keep));
+        Assert.Null(lib.KeptUntil(id, TimeSpan.Zero)); // the check is off: nothing held back
+        time.Advance(TimeSpan.FromHours(20));
+        Ask(lib, "encore"); // a new exchange pushes the time back
+        time.Advance(TimeSpan.FromHours(5));
+        Assert.NotNull(lib.KeptUntil(id, keep));
+        time.Advance(TimeSpan.FromHours(20));
+        Assert.Null(lib.KeptUntil(id, keep));
+        lib.AppendEntry(ConversationLibrary.TasksConversationId, ConversationLibrary.TasksTitle, Exchange("tâche"));
+        Assert.Null(lib.KeptUntil(ConversationLibrary.TasksConversationId, keep)); // the check never reads « Tâches »
+    }
+
+    [Fact]
+    public async Task Delete_all_keeps_the_conversations_the_memory_check_still_needs()
+    {
+        var store = new ConversationStore(Path.Combine(Path.GetTempPath(), "pa-keep-" + Guid.NewGuid().ToString("N")));
+        var (lib, time) = NewLibrary(store);
+        Ask(lib, "ancienne");
+        var old = lib.Current.Id;
+        time.Advance(TimeSpan.FromHours(30));
+        lib.StartNew();
+        Ask(lib, "récente");
+        var recent = lib.Current.Id;
+
+        var (count, ok, kept) = await lib.DeleteAllAsync(ConversationLibrary.KeptForMemoryCheck);
+
+        Assert.Equal((1, true, 1), (count, ok, kept));
+        Assert.Equal([recent], lib.Items.Select(i => i.Id));
+        Assert.Null(lib.Find(old));
+    }
+
+    [Fact]
     public async Task An_answer_finishing_after_delete_all_is_not_saved_again()
     {
         var (lib, _) = NewLibrary();
