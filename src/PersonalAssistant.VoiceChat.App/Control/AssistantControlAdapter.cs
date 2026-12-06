@@ -157,6 +157,12 @@ public sealed class AssistantControlAdapter : IAssistantController
             else _vm.SetMainSideView(view);
         }
         if (o.ToolsWindow is { } tools) _vm.SetToolsWindow(tools);
+        if (o.SettingsPage is { } page)
+        {
+            if (o.SettingsWindow == false) _vm.SelectSettingsPage(page); // chosen for next time, the window closes below
+            else _vm.OpenSettingsPage(page); // opens Réglages on it
+        }
+        if (o.SettingsWindow is { } settings) _vm.SetSettingsWindow(settings);
         if (o.SideBar is { } sideBar) _vm.SideBarOpen = sideBar;
         if (o.HistoryPane is { } history) _vm.HistoryOpen = history;
         return State();
@@ -637,6 +643,8 @@ public sealed class AssistantControlAdapter : IAssistantController
         MainSideView = _vm.MainSideView,
         ToolsView = _vm.ToolsView,
         ToolsWindowOpen = _vm.ToolsWindowOpen,
+        SettingsWindowOpen = _vm.SettingsWindowOpen,
+        SettingsPage = _vm.SettingsPage,
         SideBar = _vm.SideBarOpen,
         HistoryPane = _vm.HistoryOpen,
         HeadYaw = Math.Round(MainViewModel.WrapDegrees(_vm.HeadYaw), 1),

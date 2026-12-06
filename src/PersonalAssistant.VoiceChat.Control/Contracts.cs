@@ -342,12 +342,16 @@ public sealed record ControlState
     public string? FaceModel { get; init; }
     /// <summary>What the side bar shows: "conversations", "assistant", "settings", "voices", "server", "diagnostics" or "journal".</summary>
     public string? SideView { get; init; }
-    /// <summary>What the main side bar shows: "conversations", "assistant", "settings" or "voices".</summary>
+    /// <summary>What the main side bar shows: "conversations", "assistant" or "voices" ("settings" opens the Réglages window).</summary>
     public string? MainSideView { get; init; }
     /// <summary>The tool Outils shows (also while closed): "server", "diagnostics" or "journal".</summary>
     public string? ToolsView { get; init; }
     /// <summary>The Outils window is open.</summary>
     public bool ToolsWindowOpen { get; init; }
+    /// <summary>The Réglages window is open.</summary>
+    public bool SettingsWindowOpen { get; init; }
+    /// <summary>The page Réglages shows (also while closed): "listening", "answer", "web", "appearance" or "updates".</summary>
+    public string SettingsPage { get; init; } = "listening";
     public bool SideBar { get; init; }
     public bool HistoryPane { get; init; }
     /// <summary>The turn the head is moving toward, in degrees (yaw in -180..180, pitch in -35..35).</summary>
@@ -504,6 +508,10 @@ public sealed record ControlOptions
     public string? SideView { get; init; }
     /// <summary>Open or activate (true) or close (false) the Outils window.</summary>
     public bool? ToolsWindow { get; init; }
+    /// <summary>Open or activate (true) or close (false) the Réglages window.</summary>
+    public bool? SettingsWindow { get; init; }
+    /// <summary>"listening", "answer", "web", "appearance" or "updates": opens Réglages on that page.</summary>
+    public string? SettingsPage { get; init; }
     public bool? SideBar { get; init; }
     public bool? HistoryPane { get; init; }
 }

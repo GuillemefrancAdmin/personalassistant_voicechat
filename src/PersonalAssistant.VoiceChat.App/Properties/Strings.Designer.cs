@@ -3328,6 +3328,15 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to L&apos;appareil qui t&apos;entend : enregistrement, mains libres et entraînement des commandes..
+        /// </summary>
+        public static string Microphone_Desc {
+            get {
+                return ResourceManager.GetString("Microphone_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Micro.
         /// </summary>
         public static string Microphone_Label {
@@ -3567,6 +3576,249 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         public static string ServerSetting_Vide {
             get {
                 return ResourceManager.GetString("ServerSetting_Vide", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ces réglages servent en mode Répondre..
+        /// </summary>
+        public static string Settings_AnswerOnly {
+            get {
+                return ResourceManager.GetString("Settings_AnswerOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to La recherche part sans te demander la permission..
+        /// </summary>
+        public static string Settings_AutoSearch_Desc {
+            get {
+                return ResourceManager.GetString("Settings_AutoSearch_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Active d&apos;abord « Recherche web »..
+        /// </summary>
+        public static string Settings_AutoSearch_Reason {
+            get {
+                return ResourceManager.GetString("Settings_AutoSearch_Reason", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Cherche les nouvelles versions et les prépare ; rien ne s&apos;installe sans toi..
+        /// </summary>
+        public static string Settings_AutoUpdate_Desc {
+            get {
+                return ResourceManager.GetString("Settings_AutoUpdate_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to L&apos;assistant ouvre les pages trouvées pour y lire la réponse..
+        /// </summary>
+        public static string Settings_Browse_Desc {
+            get {
+                return ResourceManager.GetString("Settings_Browse_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Indisponible : Edge ou Chrome est nécessaire..
+        /// </summary>
+        public static string Settings_BrowserOff_Reason {
+            get {
+                return ResourceManager.GetString("Settings_BrowserOff_Reason", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to La réponse dit quand elle s&apos;appuie sur un souvenir..
+        /// </summary>
+        public static string Settings_CiteMemory_Desc {
+            get {
+                return ResourceManager.GetString("Settings_CiteMemory_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to L&apos;assistant se souvient de ce qui a été dit plus tôt dans la conversation..
+        /// </summary>
+        public static string Settings_Conversation_Desc {
+            get {
+                return ResourceManager.GetString("Settings_Conversation_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Le micro reste ouvert et ta question part quand tu te tais..
+        /// </summary>
+        public static string Settings_HandsFree_Desc {
+            get {
+                return ResourceManager.GetString("Settings_HandsFree_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Les réglages de l&apos;assistant, par thème..
+        /// </summary>
+        public static string Settings_Menu_Tip {
+            get {
+                return ResourceManager.GetString("Settings_Menu_Tip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Réduire ou fermer la fenêtre la range près de l&apos;horloge ; l&apos;assistant reste prêt..
+        /// </summary>
+        public static string Settings_MinimizeToTray_Desc {
+            get {
+                return ResourceManager.GetString("Settings_MinimizeToTray_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ce que l&apos;assistant fait quand il entend une nouvelle voix..
+        /// </summary>
+        public static string Settings_NewVoiceMode_Desc {
+            get {
+                return ResourceManager.GetString("Settings_NewVoiceMode_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Active d&apos;abord « Proposer un profil aux nouvelles voix »..
+        /// </summary>
+        public static string Settings_NewVoiceMode_Reason {
+            get {
+                return ResourceManager.GetString("Settings_NewVoiceMode_Reason", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Les questions sur tes carnets sont répondues depuis NotebookLM..
+        /// </summary>
+        public static string Settings_Notebooks_Desc {
+            get {
+                return ResourceManager.GetString("Settings_Notebooks_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Quand une voix inconnue parle, l&apos;assistant propose de créer son profil..
+        /// </summary>
+        public static string Settings_OfferProfiles_Desc {
+            get {
+                return ResourceManager.GetString("Settings_OfferProfiles_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to L&apos;assistant reconnaît qui parle et applique ses réglages..
+        /// </summary>
+        public static string Settings_RecognizeSpeakers_Desc {
+            get {
+                return ResourceManager.GetString("Settings_RecognizeSpeakers_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Une petite fenêtre, en bas à gauche, montre la page en cours de lecture..
+        /// </summary>
+        public static string Settings_ShowWebView_Desc {
+            get {
+                return ResourceManager.GetString("Settings_ShowWebView_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Sombre, clair, ou comme Windows..
+        /// </summary>
+        public static string Settings_Theme_Desc {
+            get {
+                return ResourceManager.GetString("Settings_Theme_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Thème.
+        /// </summary>
+        public static string Settings_Theme_Label {
+            get {
+                return ResourceManager.GetString("Settings_Theme_Label", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to « Système » suit le mode des applications de Windows. S&apos;applique tout de suite à toutes les fenêtres..
+        /// </summary>
+        public static string Settings_Theme_Tip {
+            get {
+                return ResourceManager.GetString("Settings_Theme_Tip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Réglages.
+        /// </summary>
+        public static string Settings_Title {
+            get {
+                return ResourceManager.GetString("Settings_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Indisponible : {0}..
+        /// </summary>
+        public static string Settings_UpdatesOff_Reason {
+            get {
+                return ResourceManager.GetString("Settings_UpdatesOff_Reason", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Des mots courts comme « stop » ou « pause » agissent tout de suite..
+        /// </summary>
+        public static string Settings_VoiceCommands_Desc {
+            get {
+                return ResourceManager.GetString("Settings_VoiceCommands_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ces réglages servent en mode Répondre, quand le relais est activé..
+        /// </summary>
+        public static string Settings_WebOnly {
+            get {
+                return ResourceManager.GetString("Settings_WebOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Quand la question demande une information récente, l&apos;assistant cherche sur le web..
+        /// </summary>
+        public static string Settings_WebSearch_Desc {
+            get {
+                return ResourceManager.GetString("Settings_WebSearch_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Une transcription plus rapide et plus juste, par le serveur Whisper..
+        /// </summary>
+        public static string Settings_Whisper_Desc {
+            get {
+                return ResourceManager.GetString("Settings_Whisper_Desc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Indisponible : WHISPER_URL n&apos;est pas défini dans .env..
+        /// </summary>
+        public static string Settings_WhisperOff_Reason {
+            get {
+                return ResourceManager.GetString("Settings_WhisperOff_Reason", resourceCulture);
             }
         }
         

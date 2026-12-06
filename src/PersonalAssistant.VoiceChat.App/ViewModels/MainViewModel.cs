@@ -383,7 +383,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public const string LogView = "journal";
     private static readonly string[] SideViews = [ConversationsView, AssistantView, SettingsView, VoicesView, ServerView, DiagnosticsView, LogView];
 
-    private static readonly string[] MainViews = [ConversationsView, AssistantView, SettingsView, VoicesView];
+    /// <summary>The side bar's own views. « settings » is not one any more: it opens the Réglages window.</summary>
+    private static readonly string[] MainViews = [ConversationsView, AssistantView, VoicesView];
     private static readonly string[] ToolViews = [ServerView, DiagnosticsView, LogView];
 
     /// <summary>Server, diagnostics and journal are tools of the Outils window; the others are side bar views.</summary>
@@ -396,7 +397,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>What the main window's side bar shows: conversations, Assistant, Réglages or Voix reconnues.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(SettingsActive), nameof(VoicesActive), nameof(SideViewTitle))]
+    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(VoicesActive), nameof(SideViewTitle))]
     public partial string MainSideView { get; set; } = ConversationsView;
 
     /// <summary>The tool the Outils window shows (Serveur, Vérifications or Journal), also while the window is closed.</summary>
@@ -410,7 +411,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>The side bar is shown (clicking the active icon hides it; remembered).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(SettingsActive), nameof(VoicesActive),
+    [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(VoicesActive),
         nameof(SideBarWidth), nameof(SideBarMinWidth))]
     public partial bool SideBarOpen { get; set; } = true;
 
@@ -425,7 +426,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool ConversationsActive => SideBarOpen && MainSideView == ConversationsView;
     public bool AssistantActive => SideBarOpen && MainSideView == AssistantView;
-    public bool SettingsActive => SideBarOpen && MainSideView == SettingsView;
     public bool VoicesActive => SideBarOpen && MainSideView == VoicesView;
     public bool ServerActive => ToolsView == ServerView;
     public bool DiagnosticsActive => ToolsView == DiagnosticsView;
@@ -451,7 +451,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string SideViewTitle => MainSideView switch
     {
         AssistantView => Strings.Main_Assistant_Name,
-        SettingsView => Strings.Main_Reglages_Name,
         VoicesView => Strings.Main_VoixReconnues_Name,
         _ => Strings.Main_Conversations,
     };
@@ -463,16 +462,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ShowSideView(string? view)
     {
         if (view is not null && ToolViews.Contains(view)) { OpenTool(view); return; }
+        if (view == SettingsView) { SetSettingsWindow(true); return; } // the Réglages window; the side bar keeps its view
         view = MainViews.Contains(view) ? view! : ConversationsView;
         MainSideView = SideBarOpen && MainSideView == view ? ConversationsView : view;
         SideView = MainSideView;
-        if (MainSideView == SettingsView) RefreshMicrophones(); // « Micro » lists the devices plugged in now
         SideBarOpen = true;
     }
 
     /// <summary>Sets the main side bar's view without toggling, opening the side bar (set_options side_view).</summary>
     internal void SetMainSideView(string view)
     {
+        if (view == SettingsView) { SetSettingsWindow(true); return; }
         MainSideView = view;
         SideView = view;
         SideBarOpen = true;
@@ -1068,8 +1068,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!Settings.WebSearchConfigured) reason = Strings.Main_LaRechercheWebNEst;
         else if (Settings.BrowseMaxPages <= 0) reason = Strings.Main_BROWSEMAXPAGESVaut0;
         else reason = await Task.Run(() => _pageBrowser.CheckAsync(CancellationToken.None));
+        var browserFailed = reason is not null && Settings.WebSearchConfigured && Settings.BrowseMaxPages > 0;
         Post(() =>
         {
+            _browserFailed = browserFailed;
             BrowserAvailable = reason is null;
             BrowserStatus = reason ?? "";
             AppLog.Write(reason is null ? $"browser: {Settings.BrowserChannel} ready" : $"browser unavailable: {reason}");

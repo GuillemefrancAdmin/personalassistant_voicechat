@@ -68,9 +68,12 @@ internal sealed class FakeController : IAssistantController
         {
             // The three tools open Outils and select the tool; the rest navigates the side bar (the app does the same).
             if (sv is "server" or "diagnostics" or "journal") State = State with { SideView = sv, ToolsView = sv, ToolsWindowOpen = true };
+            else if (sv == "settings") State = State with { SettingsWindowOpen = true }; // the Réglages window; the side bar stays
             else State = State with { SideView = sv, MainSideView = sv };
         }
         if (options.ToolsWindow is { } tw) State = State with { ToolsWindowOpen = tw };
+        if (options.SettingsPage is { } page) State = State with { SettingsPage = page, SettingsWindowOpen = options.SettingsWindow ?? true };
+        if (options.SettingsWindow is { } sw) State = State with { SettingsWindowOpen = sw };
         if (options.AutoUpdate is { } autoUpdate) State = State with { AutoUpdate = autoUpdate };
         var display = options.VoiceDisplay ?? (options.Face is { } face ? VoiceDisplays.ForFaceOption(face) : State.VoiceDisplay);
         State = State with { VoiceDisplay = display, Face = display == VoiceDisplays.Face, VoiceDisplayColor = options.VoiceDisplayColor ?? State.VoiceDisplayColor };
@@ -1166,6 +1169,38 @@ public sealed class ControlServerTests : IAsyncLifetime
         state = await set("tools_window", true);
         Assert.True(state.GetProperty("toolsWindowOpen").GetBoolean());
         Assert.Equal("journal", state.GetProperty("toolsView").GetString()); // the last tool is kept
+    }
+
+    [Fact]
+    public async Task Set_options_opens_Reglages_on_a_page_and_side_view_settings_keeps_the_side_bar()
+    {
+        await using var client = await Connect();
+        var set = async (string name, object? value) => Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { [name] = value }));
+        Assert.Contains("settings_window", ControlTools.OptionNames);
+        Assert.Contains("settings_page", ControlTools.OptionNames);
+
+        var state = Json(await client.CallToolAsync("get_state"));
+        Assert.False(state.GetProperty("settingsWindowOpen").GetBoolean());
+        Assert.Equal("listening", state.GetProperty("settingsPage").GetString());
+
+        await set("side_view", "voices");
+        state = await set("side_view", "settings");
+        Assert.True(state.GetProperty("settingsWindowOpen").GetBoolean());
+        Assert.Equal("voices", state.GetProperty("mainSideView").GetString());
+
+        state = await set("settings_page", " Web ");
+        Assert.Equal("web", _app.LastOptions!.SettingsPage);
+        Assert.Equal("web", state.GetProperty("settingsPage").GetString());
+        Assert.True(state.GetProperty("settingsWindowOpen").GetBoolean());
+
+        state = await set("settings_window", false);
+        Assert.False(_app.LastOptions!.SettingsWindow!.Value);
+        Assert.False(state.GetProperty("settingsWindowOpen").GetBoolean());
+        Assert.Equal("web", state.GetProperty("settingsPage").GetString()); // the page is kept
+
+        var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["settings_page"] = "voix" });
+        Assert.True(bad.IsError);
+        Assert.Contains("listening, answer, web, appearance, updates", Text(bad));
     }
 
     [Fact]

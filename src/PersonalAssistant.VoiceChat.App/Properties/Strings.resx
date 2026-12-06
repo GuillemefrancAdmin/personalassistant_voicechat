@@ -433,4 +433,88 @@
   <data name="Updates_LInstallateurNAPas" xml:space="preserve"><value>L'installateur n'a pas démarré : {0}</value></data>
   <data name="Updates_VerifieLe" xml:space="preserve"><value> · vérifié le {0:dd/MM à HH:mm}</value></data>
   <data name="Updates_VersionInstallationDesQueL" xml:space="preserve"><value>Version {0} : installation dès que l'assistant a fini…</value></data>
+  <data name="Settings_Title" xml:space="preserve">
+    <value>Réglages</value>
+  </data>
+  <data name="Settings_Menu_Tip" xml:space="preserve">
+    <value>Les réglages de l'assistant, par thème.</value>
+  </data>
+  <data name="Microphone_Desc" xml:space="preserve">
+    <value>L'appareil qui t'entend : enregistrement, mains libres et entraînement des commandes.</value>
+  </data>
+  <data name="Settings_HandsFree_Desc" xml:space="preserve">
+    <value>Le micro reste ouvert et ta question part quand tu te tais.</value>
+  </data>
+  <data name="Settings_VoiceCommands_Desc" xml:space="preserve">
+    <value>Des mots courts comme « stop » ou « pause » agissent tout de suite.</value>
+  </data>
+  <data name="Settings_RecognizeSpeakers_Desc" xml:space="preserve">
+    <value>L'assistant reconnaît qui parle et applique ses réglages.</value>
+  </data>
+  <data name="Settings_OfferProfiles_Desc" xml:space="preserve">
+    <value>Quand une voix inconnue parle, l'assistant propose de créer son profil.</value>
+  </data>
+  <data name="Settings_NewVoiceMode_Desc" xml:space="preserve">
+    <value>Ce que l'assistant fait quand il entend une nouvelle voix.</value>
+  </data>
+  <data name="Settings_NewVoiceMode_Reason" xml:space="preserve">
+    <value>Active d'abord « Proposer un profil aux nouvelles voix ».</value>
+  </data>
+  <data name="Settings_Whisper_Desc" xml:space="preserve">
+    <value>Une transcription plus rapide et plus juste, par le serveur Whisper.</value>
+  </data>
+  <data name="Settings_WhisperOff_Reason" xml:space="preserve">
+    <value>Indisponible : WHISPER_URL n'est pas défini dans .env.</value>
+  </data>
+  <data name="Settings_Conversation_Desc" xml:space="preserve">
+    <value>L'assistant se souvient de ce qui a été dit plus tôt dans la conversation.</value>
+  </data>
+  <data name="Settings_CiteMemory_Desc" xml:space="preserve">
+    <value>La réponse dit quand elle s'appuie sur un souvenir.</value>
+  </data>
+  <data name="Settings_WebSearch_Desc" xml:space="preserve">
+    <value>Quand la question demande une information récente, l'assistant cherche sur le web.</value>
+  </data>
+  <data name="Settings_AutoSearch_Desc" xml:space="preserve">
+    <value>La recherche part sans te demander la permission.</value>
+  </data>
+  <data name="Settings_AutoSearch_Reason" xml:space="preserve">
+    <value>Active d'abord « Recherche web ».</value>
+  </data>
+  <data name="Settings_Browse_Desc" xml:space="preserve">
+    <value>L'assistant ouvre les pages trouvées pour y lire la réponse.</value>
+  </data>
+  <data name="Settings_BrowserOff_Reason" xml:space="preserve">
+    <value>Indisponible : Edge ou Chrome est nécessaire.</value>
+  </data>
+  <data name="Settings_ShowWebView_Desc" xml:space="preserve">
+    <value>Une petite fenêtre, en bas à gauche, montre la page en cours de lecture.</value>
+  </data>
+  <data name="Settings_Notebooks_Desc" xml:space="preserve">
+    <value>Les questions sur tes carnets sont répondues depuis NotebookLM.</value>
+  </data>
+  <data name="Settings_Theme_Label" xml:space="preserve">
+    <value>Thème</value>
+  </data>
+  <data name="Settings_Theme_Desc" xml:space="preserve">
+    <value>Sombre, clair, ou comme Windows.</value>
+  </data>
+  <data name="Settings_Theme_Tip" xml:space="preserve">
+    <value>« Système » suit le mode des applications de Windows. S'applique tout de suite à toutes les fenêtres.</value>
+  </data>
+  <data name="Settings_MinimizeToTray_Desc" xml:space="preserve">
+    <value>Réduire ou fermer la fenêtre la range près de l'horloge ; l'assistant reste prêt.</value>
+  </data>
+  <data name="Settings_AutoUpdate_Desc" xml:space="preserve">
+    <value>Cherche les nouvelles versions et les prépare ; rien ne s'installe sans toi.</value>
+  </data>
+  <data name="Settings_UpdatesOff_Reason" xml:space="preserve">
+    <value>Indisponible : {0}.</value>
+  </data>
+  <data name="Settings_AnswerOnly" xml:space="preserve">
+    <value>Ces réglages servent en mode Répondre.</value>
+  </data>
+  <data name="Settings_WebOnly" xml:space="preserve">
+    <value>Ces réglages servent en mode Répondre, quand le relais est activé.</value>
+  </data>
 </root>

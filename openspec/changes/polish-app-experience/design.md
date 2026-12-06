@@ -119,6 +119,9 @@ moved option groups. A new `SettingsOption` control (label, description, content
 `MainWindow.xaml.cs` exactly like Outils, with the same hide/show-with-owner logic, factored into one `OwnedWindowHost`
 helper used by both. `ShowSideView("settings")` now calls `SetSettingsWindow(true)` and leaves `MainSideView` unchanged.
 This mirrors how `journal` is handled.
+In the end the five pages stayed inline in `SettingsWindow.xaml` (one panel each, shown by `SettingsPage`): they are
+small, and inline they share the window's resources. `settings_page` with `settings_window: false` chooses the page
+without opening the window, so no opened/closed pair is reported.
 
 ### 8. Mise en route
 Shown in a `SetupWindow` (modal-free, owned, centred, no taskbar button). It is a step state machine in Core

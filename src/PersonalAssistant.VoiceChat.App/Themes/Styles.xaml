@@ -2,7 +2,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:p="clr-namespace:PersonalAssistant.VoiceChat.App.Properties"
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime"
-                    xmlns:vm="clr-namespace:PersonalAssistant.VoiceChat.App.ViewModels">
+                    xmlns:vm="clr-namespace:PersonalAssistant.VoiceChat.App.ViewModels"
+                    xmlns:c="clr-namespace:PersonalAssistant.VoiceChat.App.Controls">
 
     <!-- One interface font (Segoe UI Variable). Monospace is for technical values only: version, stats chips, log lines,
          setting keys and values. -->
@@ -205,6 +206,38 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusMedium}" />
         <Setter Property="Padding" Value="14,8" />
+    </Style>
+
+    <!-- An option of Réglages: its control, then its description in a quieter style; while disabled, why (when known) -->
+    <Style TargetType="c:SettingsOption">
+        <Setter Property="Margin" Value="0,2,0,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="c:SettingsOption">
+                    <StackPanel Background="Transparent">
+                        <ContentPresenter />
+                        <TextBlock x:Name="Description" Text="{TemplateBinding Description}" Margin="{TemplateBinding DescriptionMargin}"
+                                   FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="Reason" Text="{TemplateBinding DisabledReason}" Margin="{TemplateBinding DescriptionMargin}" Visibility="Collapsed"
+                                   FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource WarnTextE6}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <!-- Later triggers win: disabled shows the reason instead of the description, unless there is none -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Reason" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Description" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="DisabledReason" Value="">
+                            <Setter TargetName="Reason" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="Description" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="Description" Value="">
+                            <Setter TargetName="Description" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="SmallCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">

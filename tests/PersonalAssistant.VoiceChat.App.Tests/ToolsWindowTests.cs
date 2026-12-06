@@ -63,10 +63,10 @@ public sealed class ToolsWindowTests
     [Fact]
     public Task A_saved_main_view_is_restored_and_the_default_tool_is_Serveur() => WpfHost.RunAsync(async () =>
     {
-        using var t = new TestWindow(sideView: "settings");
-        Assert.Equal(MainViewModel.SettingsView, t.View.MainSideView);
+        using var t = new TestWindow(sideView: "voices");
+        Assert.Equal(MainViewModel.VoicesView, t.View.MainSideView);
         Assert.Equal(MainViewModel.ServerView, t.View.ToolsView);
-        Assert.Equal(MainViewModel.SettingsView, t.View.SideView);
+        Assert.Equal(MainViewModel.VoicesView, t.View.SideView);
         await Settle();
     });
 
@@ -208,7 +208,7 @@ public sealed class ToolsWindowTests
         try
         {
             main.Show();
-            t.View.ShowSideViewCommand.Execute("settings");
+            t.View.ShowSideViewCommand.Execute("voices");
             t.View.ShowToolCommand.Execute("server");
             t.View.OpenToolsWindowCommand.Execute(null);
             await Settle();
@@ -227,7 +227,7 @@ public sealed class ToolsWindowTests
             Assert.True(t.View.HasServerEdits);
             Assert.Equal(saved + "-edited", t.View.ServerSettings.First(s => s.Key == setting.Key).Value);
             Assert.Equal(saved, t.View.ServerSettings.First(s => s.Key == setting.Key).Saved); // not saved until « Enregistrer »
-            Assert.Equal(MainViewModel.SettingsView, t.View.MainSideView);
+            Assert.Equal(MainViewModel.VoicesView, t.View.MainSideView);
             t.View.CancelServerEditsCommand.Execute(null);
             Assert.False(t.View.HasServerEdits);
         }

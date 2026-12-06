@@ -52,6 +52,8 @@ public static class ControlCoverage
         ["MainViewModel.UseBuiltInFaceModelCommand"] = new Option("face_model"),
         ["MainViewModel.ShowSideViewCommand"] = new Option("side_view"),
         ["MainViewModel.OpenToolsWindowCommand"] = new Option("tools_window"),
+        ["MainViewModel.OpenSettingsWindowCommand"] = new Option("settings_window"),
+        ["MainViewModel.ShowSettingsPageCommand"] = new Option("settings_page"),
         ["MainViewModel.ShowToolCommand"] = new Option("side_view"), // server, diagnostics and journal select the tool in Outils
         ["MainViewModel.SetActiveProfileCommand"] = new Tool("set_active_profile"),
         ["MainViewModel.ToggleProfileMenuCommand"] = new Exempt("only unfolds the profile menu on screen; set_active_profile chooses directly"),

@@ -309,7 +309,7 @@
                         AutomationProperties.Name="{x:Static p:Strings.Main_AfficherLePanneau_Name}" ToolTip="{x:Static p:Strings.Main_AfficherLePanneau_Name}" />
                 <Button Style="{StaticResource ActivityButton}" Content="&#xE710;" Command="{Binding NewConversationCommand}"
                         AutomationProperties.Name="{x:Static p:Strings.Main_NouvelleConversation_Name}" ToolTip="{x:Static p:Strings.Main_NouvelleConversation_Name}" />
-                <Button Style="{StaticResource ActivityButton}" Content="&#xE713;" Command="{Binding ShowSideViewCommand}" CommandParameter="settings"
+                <Button Style="{StaticResource ActivityButton}" Content="&#xE713;" Command="{Binding OpenSettingsWindowCommand}"
                         AutomationProperties.Name="{x:Static p:Strings.Main_Reglages_Name}" ToolTip="{x:Static p:Strings.Main_Reglages_Name}" />
             </StackPanel>
         </Border>
@@ -399,7 +399,7 @@
                             <TextBlock Style="{StaticResource NavIcon}" Text="&#xE99A;" /><TextBlock Text="{x:Static p:Strings.Main_Assistant_Name}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource NavItem}" Tag="{Binding SettingsActive}" Command="{Binding ShowSideViewCommand}" CommandParameter="settings"
+                    <Button Style="{StaticResource NavItem}" Tag="{Binding SettingsWindowOpen}" Command="{Binding OpenSettingsWindowCommand}"
                             AutomationProperties.Name="{x:Static p:Strings.Main_Reglages_Name}" ToolTip="{x:Static p:Strings.Main_ReglagesEcouteReponseVoixWeb_Tip}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource NavIcon}" Text="&#xE713;" /><TextBlock Text="{x:Static p:Strings.Main_Reglages_Name}" VerticalAlignment="Center" />
@@ -510,135 +510,6 @@
                             </ItemsControl>
                         </ScrollViewer>
                     </DockPanel>
-
-                    <!-- Réglages: the options (the mode is chosen at the top of the centre pane) -->
-                    <ScrollViewer Visibility="{Binding SettingsActive, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Margin="0,0,4,12">
-                            <TextBlock Text="{Binding SettingsOwnerLabel}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource BlueSoft}" Margin="6,6,0,0" TextWrapping="Wrap"
-                                       ToolTip="{x:Static p:Strings.Main_CesReglagesSontCeuxDe_Tip}" />
-                            <StackPanel Margin="0,0,0,6">
-                                <TextBlock Text="{x:Static p:Strings.Main_Ecoute}" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
-                                <Border Style="{StaticResource SettingsGroup}">
-                                    <StackPanel>
-                                    <!-- « Micro »: the capture device for recording, hands-free, training and enrolment -->
-                                    <StackPanel Margin="0,2,0,4" ToolTip="{x:Static p:Strings.Microphone_Tip}">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                                            <TextBlock Text="{x:Static p:Strings.Microphone_Label}" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox x:Name="MicrophoneChoice" Style="{StaticResource SmallCombo}" ItemsSource="{Binding MicrophoneOptions}" DisplayMemberPath="Name"
-                                                      SelectedValuePath="Id" SelectedValue="{Binding ChosenMicrophone}" MinWidth="200" MaxWidth="260"
-                                                      AutomationProperties.Name="{x:Static p:Strings.Microphone_Label}" />
-                                        </StackPanel>
-                                        <TextBlock Text="{Binding MicrophoneMissingText}" Visibility="{Binding MicrophoneMissing, Converter={StaticResource Visible}}"
-                                                   FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource WarnTextE6}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                    </StackPanel>
-                                    <CheckBox Content="{x:Static p:Strings.Main_MainsLibresDetectionDeLa}" IsChecked="{Binding HandsFree}" Style="{StaticResource SideCheck}"
-                                              ToolTip="{x:Static p:Strings.Main_LeMicroResteOuvertQuand_Tip}" />
-                                    <CheckBox Content="{x:Static p:Strings.Main_CommandesVocales}" IsChecked="{Binding VoiceCommandsEnabled}" Style="{StaticResource SideCheck}"
-                                              ToolTipService.ShowOnDisabled="True" ToolTip="{Binding VoiceCommandsTooltip}" />
-                                    <StackPanel Margin="22,2,0,4" Visibility="{Binding VoiceCommandsEnabled, Converter={StaticResource Visible}}">
-                                        <WrapPanel Visibility="{Binding IsTrainingCommands, Converter={x:Static vm:FalseToVisibility.Instance}}">
-                                            <Button Content="{x:Static p:Strings.Main_EntrainerLesCommandes}" Command="{Binding StartCommandTrainingCommand}" Style="{StaticResource FlatButton}"
-                                                    Padding="10,3" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4" IsEnabled="{Binding CommandModelAvailable}" ToolTipService.ShowOnDisabled="True"
-                                                    ToolTip="{x:Static p:Strings.Main_DisChaqueCommandeDeuxFois_Tip}" />
-                                            <Button Content="{x:Static p:Strings.Main_Liste}" Command="{Binding RunHelpCommand}" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
-                                                    ToolTip="{x:Static p:Strings.Main_AfficherToutesLesCommandesQuelles_Tip}" />
-                                        </WrapPanel>
-                                        <!-- Training: each command twice -->
-                                        <Border Visibility="{Binding IsTrainingCommands, Converter={StaticResource Visible}}" Background="{DynamicResource Veil0A}" BorderBrush="{DynamicResource Hairline}"
-                                                BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="12" Margin="0,4,0,4">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding TrainingCounter}" Style="{StaticResource LabelText}" Foreground="{DynamicResource BlueSoft}" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,0,4" />
-                                                <TextBlock Text="{Binding TrainingCommandText}" FontSize="{DynamicResource FontSizeBodyLarge}" TextWrapping="Wrap"
-                                                           Foreground="{DynamicResource Text}" Margin="0,0,0,8" />
-                                                <TextBlock Text="{Binding TrainingMessage}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource AccentD9}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                                <WrapPanel>
-                                                    <Button Content="{Binding TrainingRecordLabel}" Command="{Binding RecordCommandSampleCommand}" Style="{StaticResource FlatButton}"
-                                                            Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4" />
-                                                    <Button Content="{x:Static p:Strings.Main_Passer}" Command="{Binding SkipCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4" />
-                                                    <Button Content="{x:Static p:Strings.Main_Terminer}" Command="{Binding CancelCommandTrainingCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4" />
-                                                </WrapPanel>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                    <CheckBox Content="{x:Static p:Strings.Main_ReconnaitreLesVoix}" IsChecked="{Binding RecognizeSpeakers}" Style="{StaticResource SideCheck}"
-                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                                              ToolTip="{x:Static p:Strings.Main_LAssistantReconnaitTaVoix_Tip}" />
-                                    <CheckBox Content="{x:Static p:Strings.Main_ProposerUnProfilAuxNouvelles}" IsChecked="{Binding OfferProfiles}" Style="{StaticResource SideCheck}"
-                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                                              ToolTip="{x:Static p:Strings.Main_QuandUneVoixQueL_Tip}" />
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
-                                                Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}" IsEnabled="{Binding OfferProfiles}"
-                                                ToolTip="{x:Static p:Strings.Main_DemanderLePrenomLAssistant_Tip}">
-                                        <TextBlock Text="{x:Static p:Strings.Main_AccueilDUneNouvelleVoix}" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding NewVoiceModeOptions}" DisplayMemberPath="Label"
-                                                  SelectedValuePath="Id" SelectedValue="{Binding NewVoiceMode}" MinWidth="200" />
-                                    </StackPanel>
-                                    <CheckBox Content="{x:Static p:Strings.Main_TranscriptionWhisper}" IsChecked="{Binding UseWhisper}" Style="{StaticResource SideCheck}"
-                                              IsEnabled="{Binding WhisperAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding WhisperTooltip}" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                            <StackPanel Margin="0,0,0,6" Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}">
-                                <TextBlock Text="{x:Static p:Strings.Main_Reponse}" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
-                                <Border Style="{StaticResource SettingsGroup}">
-                                    <StackPanel>
-                                    <CheckBox Content="{x:Static p:Strings.Main_Conversation}" IsChecked="{Binding ConversationEnabled}" Style="{StaticResource SideCheck}"
-                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                                              ToolTip="{x:Static p:Strings.Main_LAssistantSeSouvientDes_Tip}" />
-                                    <CheckBox Content="{x:Static p:Strings.Main_CiterLaMemoire}" IsChecked="{Binding CiteMemory}" Style="{StaticResource SideCheck}"
-                                              Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}"
-                                              ToolTip="{x:Static p:Strings.Main_QuandLiteLLMDonneAuModele_Tip}" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                            <StackPanel Margin="0,0,0,6" Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}">
-                                <TextBlock Text="{x:Static p:Strings.Main_Web}" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
-                                <Border Style="{StaticResource SettingsGroup}">
-                                    <StackPanel>
-                                    <CheckBox Content="{x:Static p:Strings.Main_RechercheWeb}" IsChecked="{Binding WebSearch}" Style="{StaticResource SideCheck}"
-                                              Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
-                                              ToolTip="{x:Static p:Strings.Main_QuandLaQuestionDemandeUne_Tip}" />
-                                    <CheckBox Content="{x:Static p:Strings.Main_RechercheAutomatique}" IsChecked="{Binding AutoSearch}" Style="{StaticResource SideCheck}" Margin="22,3,0,3"
-                                              IsEnabled="{Binding WebSearch}"
-                                              Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
-                                              ToolTip="{x:Static p:Strings.Main_QuandUneRechercheEstNecessaire_Tip}" />
-                                    <CheckBox Content="{x:Static p:Strings.Main_LireLesPagesWeb}" IsChecked="{Binding BrowsePages}" Style="{StaticResource SideCheck}" Margin="22,3,0,3"
-                                              IsEnabled="{Binding BrowserAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding BrowseTooltip}"
-                                              Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}" />
-                                    <CheckBox Content="{x:Static p:Strings.Main_AfficherLaPageWeb}" IsChecked="{Binding ShowWebView}" Style="{StaticResource SideCheck}" Margin="44,3,0,3"
-                                              IsEnabled="{Binding BrowserAvailable}"
-                                              Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}"
-                                              ToolTip="{x:Static p:Strings.Main_UnePetiteFenetreEnBas_Tip}" />
-                                    <CheckBox Content="{x:Static p:Strings.Main_CarnetsNotebookLM}" IsChecked="{Binding Notebooks}" Style="{StaticResource SideCheck}"
-                                              IsEnabled="{Binding NotebooksAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding NotebooksTooltip}"
-                                              Visibility="{Binding ShowWebSearchOption, Converter={StaticResource Visible}}" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                            <StackPanel Margin="0,0,0,6">
-                                <TextBlock Text="{x:Static p:Strings.Main_Apparence}" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
-                                <Border Style="{StaticResource SettingsGroup}">
-                                    <StackPanel>
-                                    <CheckBox Content="{x:Static p:Strings.Main_ReduireDansLaZoneDe}" IsChecked="{Binding MinimizeToTray}" Style="{StaticResource SideCheck}"
-                                              ToolTip="{x:Static p:Strings.Main_ReduireOuFermerLaFenetre_Tip}" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                            <StackPanel Margin="0,0,0,6">
-                                <TextBlock Text="{x:Static p:Strings.Main_MisesAJour}" Style="{StaticResource SectionLabel}" Margin="6,8,0,6" />
-                                <Border Style="{StaticResource SettingsGroup}">
-                                    <StackPanel>
-                                    <CheckBox Content="{x:Static p:Strings.Main_VerifierLesMisesAJour}" IsChecked="{Binding AutoUpdate}" Style="{StaticResource SideCheck}"
-                                              IsEnabled="{Binding UpdatesAvailable}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding AutoUpdateTooltip}" />
-                                    <TextBlock Text="{Binding UpdateSummary}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="10,4,6,4" />
-                                    <Button Content="{x:Static p:Strings.Main_VerifierMaintenant}" Command="{Binding CheckUpdatesCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}"
-                                            HorizontalAlignment="Left" Margin="10,2,0,6"
-                                            ToolTip="{x:Static p:Strings.Main_ChercheToutDeSuiteUne_Tip}" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </StackPanel>
-                    </ScrollViewer>
 
                     <!-- Assistant: who it is (name, character, tu/vous: .env settings, applied after a restart), what it says by
                          itself, its voice and face, and its way of answering (the last three per person, applied at once) -->

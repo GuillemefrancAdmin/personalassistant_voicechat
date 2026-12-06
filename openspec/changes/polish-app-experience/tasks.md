@@ -36,10 +36,10 @@
 
 ## 6. Réglages window
 
-- [ ] 6.1 Factor the Outils owned-window logic of `MainWindow.xaml.cs` into `OwnedWindowHost` and keep Outils on it; verify `ToolsWindowTests` still pass
-- [ ] 6.2 Add the `SettingsOption` control (label, description, disabled reason, tooltip) and `SettingsWindow` with pages Écoute, Réponse, Web, Apparence (Thème, notification area), Mises à jour, moving the Réglages content out of the side bar, with the header of whose settings are in force; verify every option of the old view is present (checklist against the old XAML) with its description
-- [ ] 6.3 View model: `SettingsWindowOpen`, `SettingsPage`, `OpenSettingsWindowCommand`, `ShowSettingsPageCommand`; side bar Réglages and the rail icon open the window; `ShowSideView("settings")` opens it without changing `MainSideView`; add `SettingsWindowTests` (App.Tests: one instance, hidden with owner, closed on quit); verify they pass
-- [ ] 6.4 Control: `settings_window` and `settings_page` options, `get_state` `settingsWindowOpen`/`settingsPage`, events without duplicates, `ControlCoverage` for the new commands; Core.Tests against `FakeController`; update `docs` for `side_view: "settings"`; verify live (open on `web`, close twice → one event)
+- [x] 6.1 Factor the Outils owned-window logic of `MainWindow.xaml.cs` into `OwnedWindowHost` and keep Outils on it; verify `ToolsWindowTests` still pass
+- [x] 6.2 Add the `SettingsOption` control (label, description, disabled reason, tooltip) and `SettingsWindow` with pages Écoute, Réponse, Web, Apparence (Thème, notification area), Mises à jour, moving the Réglages content out of the side bar, with the header of whose settings are in force; verify every option of the old view is present (checklist against the old XAML) with its description
+- [x] 6.3 View model: `SettingsWindowOpen`, `SettingsPage`, `OpenSettingsWindowCommand`, `ShowSettingsPageCommand`; side bar Réglages and the rail icon open the window; `ShowSideView("settings")` opens it without changing `MainSideView`; add `SettingsWindowTests` (App.Tests: one instance, hidden with owner, closed on quit); verify they pass
+- [x] 6.4 Control: `settings_window` and `settings_page` options, `get_state` `settingsWindowOpen`/`settingsPage`, events without duplicates, `ControlCoverage` for the new commands; Core.Tests against `FakeController`; update `docs` for `side_view: "settings"`; verify live (open on `web`, close twice → one event)
 
 ## 7. Empty conversation
 
