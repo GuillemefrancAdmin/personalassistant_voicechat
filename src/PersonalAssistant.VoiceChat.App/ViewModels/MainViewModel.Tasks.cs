@@ -66,6 +66,7 @@ public partial class MainViewModel
 
     private void TaskTick()
     {
+        RefreshArchive();
         if (_planner is null) return;
         if (!ScheduledTasksEnabled)
         {

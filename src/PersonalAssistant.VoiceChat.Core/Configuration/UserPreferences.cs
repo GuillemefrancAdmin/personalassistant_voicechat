@@ -141,6 +141,9 @@ public sealed record UserPreferences
     /// <summary>« Tâches programmées »: the assistant runs its scheduled tasks (the memory check and the user's instructions) at their
     /// time while the app runs (default on, shared by the computer).</summary>
     public bool ScheduledTasks { get; init; } = true;
+    /// <summary>« Archiver les conversations après 24 h »: a conversation whose newest exchange is more than a day old is listed in the
+    /// folded « Archives » group (default on, shared by the computer).</summary>
+    public bool ArchiveConversations { get; init; } = true;
     /// <summary>« Vérifier les mises à jour »: versions published on GitHub are looked for, downloaded and offered (default on,
     /// shared by the computer). Nothing is installed without « Mettre à jour ».</summary>
     public bool AutoUpdate { get; init; } = true;

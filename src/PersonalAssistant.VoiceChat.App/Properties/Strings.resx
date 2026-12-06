@@ -59,6 +59,9 @@
   <data name="Exchange_HeaderTranscript" xml:space="preserve"><value>Transcription #{0}</value></data>
   <data name="Exchange_Hier" xml:space="preserve"><value>Hier</value></data>
   <data name="Exchange_PlusAncien" xml:space="preserve"><value>Plus ancien</value></data>
+  <data name="Exchange_Archives" xml:space="preserve"><value>Archives</value></data>
+  <data name="Main_ArchiverConversations" xml:space="preserve"><value>Archiver après 24 h</value></data>
+  <data name="Main_ArchiverConversations_Tip" xml:space="preserve"><value>Une conversation sans nouvel échange depuis 24 h passe dans le groupe « Archives », replié au bas de la liste. Elle s'ouvre et se supprime comme les autres.</value></data>
   <data name="Exchange_QuestionDe" xml:space="preserve"><value>Question de {0}</value></data>
   <data name="Exchange_QuestionReponse" xml:space="preserve"><value>Question : {0}&#10;Réponse : {1}</value></data>
   <data name="Exchange_ReecouterTaQuestionPuisLa" xml:space="preserve"><value>Réécouter : ta question puis la réponse</value></data>

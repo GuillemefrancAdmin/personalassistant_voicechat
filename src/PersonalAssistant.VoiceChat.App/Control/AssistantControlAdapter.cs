@@ -134,6 +134,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         if (o.StartupGreeting is { } greeting) _vm.StartupGreeting = greeting;
         if (o.Nudges is { } nudges) _vm.NudgesEnabled = nudges;
         if (o.ScheduledTasks is { } scheduledTasks) _vm.ScheduledTasksEnabled = scheduledTasks;
+        if (o.ArchiveConversations is { } archive) _vm.ArchiveConversations = archive;
         if (o.AutoUpdate is { } autoUpdate) _vm.AutoUpdate = autoUpdate;
         if (o.AssistantName is { } assistantName) _vm.AssistantName = assistantName;
         if (o.AssistantSex is { } assistantSex) _vm.AssistantSex = assistantSex;
@@ -262,6 +263,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         IReadOnlyList<ConversationInfo> list = [.. _vm.ConversationSummaries.Select(c => new ConversationInfo
         {
             Id = c.Id, Title = c.Title, LastUsed = c.LastUsed, Exchanges = c.ExchangeCount, Current = c.Id == _vm.CurrentConversationId,
+            Archived = _vm.IsArchived(c.Id),
         })];
         return list;
     });
@@ -701,6 +703,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         AssistantTutoiement = _vm.AssistantTutoiement,
         Nudges = _vm.NudgesEnabled,
         ScheduledTasks = _vm.ScheduledTasksEnabled,
+        ArchiveConversations = _vm.ArchiveConversations,
         TaskCount = _vm.TaskCount,
         NextTask = _vm.ControlTaskState().Name,
         NextTaskAt = _vm.ControlTaskState().At,

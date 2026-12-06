@@ -1760,12 +1760,41 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool HasConversations => Conversations.Count > 0;
 
-    /// <summary>Rebuilds the left pane from the library.</summary>
+    /// <summary>« Archiver les conversations après 24 h »: conversations untouched for a day go to the folded « Archives » group
+    /// (remembered, shared by the computer, on by default).</summary>
+    [ObservableProperty]
+    public partial bool ArchiveConversations { get; set; } = true;
+
+    partial void OnArchiveConversationsChanged(bool value)
+    {
+        AppLog.Write($"archive conversations: {(value ? "on" : "off")}");
+        RefreshConversations();
+        QueueSave();
+    }
+
+    private TimeSpan ArchiveAge => ArchiveConversations ? ConversationLibrary.ArchiveAfter : TimeSpan.Zero;
+
+    /// <summary>The conversation <paramref name="id"/> is listed in « Archives ».</summary>
+    internal bool IsArchived(string id) => _library.IsArchived(id, ArchiveAge);
+
+    private string _archivedKey = "";
+
+    /// <summary>From the 30 s timer: rebuilds the list when a conversation has just become old enough for « Archives ».</summary>
+    private void RefreshArchive()
+    {
+        if (ArchivedKey() != _archivedKey) RefreshConversations();
+    }
+
+    private string ArchivedKey() => string.Join(',', _library.Items.Where(c => IsArchived(c.Id)).Select(c => c.Id));
+
+    /// <summary>Rebuilds the left pane from the library: dated groups first, then « Archives ».</summary>
     private void RefreshConversations()
     {
         Conversations.Clear();
-        foreach (var c in _library.Items)
-            Conversations.Add(new ConversationItemViewModel(c, c.Id == _library.Current.Id, this));
+        var items = _library.Items.Select(c => (c, archived: IsArchived(c.Id))).ToList();
+        foreach (var (c, archived) in items.Where(x => !x.archived).Concat(items.Where(x => x.archived)))
+            Conversations.Add(new ConversationItemViewModel(c, c.Id == _library.Current.Id, this, archived));
+        _archivedKey = ArchivedKey();
         OnPropertyChanged(nameof(HasConversations));
         OnPropertyChanged(nameof(CurrentConversationTitle));
         OnPropertyChanged(nameof(CurrentConversationId));
@@ -2255,6 +2284,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 StartupGreeting = StartupGreeting,
                 Nudges = NudgesEnabled,
                 ScheduledTasks = ScheduledTasksEnabled,
+                ArchiveConversations = ArchiveConversations,
                 AutoUpdate = AutoUpdate,
                 LastGreeting = _lastGreeting,
                 HandsFree = HandsFree,

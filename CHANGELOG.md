@@ -11,6 +11,7 @@ L'application lit ce fichier (à côté de l'exe) pour le bandeau « Nouveautés
 - Tes propres tâches : une phrase à une heure ou à un rythme (« Chaque soir à 22 h, résume-moi ma journée »), créée dans Outils › Tâches ou à la voix.
 - Les résultats arrivent dans la conversation « Tâches », avec une notification, à voix haute si tu es là, ou au prochain échange.
 - Une conversation se supprime 24 h après son dernier échange, le temps que la vérification de la nuit la relise.
+- « Archiver après 24 h » : les conversations sans nouvel échange depuis un jour passent dans le groupe « Archives », replié au bas de la liste (option sous la liste, activée par défaut).
 - La mémoire suit la personne qui parle : chaque voix reconnue a la sienne, les inconnus partagent une mémoire d'invité.
 
 ## 0.2.0 — 2026-12-06

@@ -475,6 +475,8 @@ public sealed record ControlState
     public bool Nudges { get; init; }
     /// <summary>« Tâches programmées »: scheduled tasks run at their time.</summary>
     public bool ScheduledTasks { get; init; }
+    /// <summary>« Archiver après 24 h »: conversations without an exchange for a day are listed in the folded « Archives » group.</summary>
+    public bool ArchiveConversations { get; init; }
     /// <summary>How many scheduled tasks there are (the memory check included).</summary>
     public int TaskCount { get; init; }
     /// <summary>The name and local time (ISO) of the next task due, or null when none is.</summary>
@@ -563,6 +565,8 @@ public sealed record ControlOptions
     public bool? Nudges { get; init; }
     /// <summary>« Tâches programmées » on (true) or off (false).</summary>
     public bool? ScheduledTasks { get; init; }
+    /// <summary>« Archiver après 24 h » on (true) or off (false).</summary>
+    public bool? ArchiveConversations { get; init; }
     /// <summary>« Vérifier les mises à jour » on (true) or off (false).</summary>
     public bool? AutoUpdate { get; init; }
     public bool? Expressive { get; init; }
@@ -659,6 +663,8 @@ public sealed record ConversationInfo
     public DateTimeOffset LastUsed { get; init; }
     public int Exchanges { get; init; }
     public bool Current { get; init; }
+    /// <summary>Listed in the « Archives » group (no exchange for 24 h, with « Archiver après 24 h » on).</summary>
+    public bool Archived { get; init; }
 }
 
 public sealed record HistoryItem

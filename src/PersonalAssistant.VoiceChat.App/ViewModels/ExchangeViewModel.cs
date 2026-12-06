@@ -128,7 +128,7 @@ public sealed partial class SpeakerProfileViewModel(string id, string name, Main
 }
 
 /// <summary>A conversation in the left pane.</summary>
-public sealed partial class ConversationItemViewModel(ConversationSummary summary, bool isCurrent, MainViewModel owner) : ObservableObject
+public sealed partial class ConversationItemViewModel(ConversationSummary summary, bool isCurrent, MainViewModel owner, bool archived = false) : ObservableObject
 {
     public string Id { get; } = summary.Id;
     public string Title { get; } = summary.Title;
@@ -138,8 +138,10 @@ public sealed partial class ConversationItemViewModel(ConversationSummary summar
     public string LastUsedText { get; } = FormatTime(summary.LastUsed.ToLocalTime());
     public string CountText { get; } = summary.ExchangeCount == 1 ? Strings.Exchange_1Echange : string.Format(Strings.Exchange_Echanges, summary.ExchangeCount);
     public bool IsCurrent { get; } = isCurrent;
-    /// <summary>The date heading it is listed under in the side bar.</summary>
-    public string Group { get; } = GroupOf(summary.LastUsed.ToLocalTime());
+    /// <summary>In the folded « Archives » group (« Archiver les conversations après 24 h »).</summary>
+    public bool Archived { get; } = archived;
+    /// <summary>The heading it is listed under in the side bar: « Archives », or its date.</summary>
+    public string Group { get; } = archived ? Strings.Exchange_Archives : GroupOf(summary.LastUsed.ToLocalTime());
 
     /// <summary>« Aujourd'hui », « Hier », « 7 derniers jours », « 30 derniers jours », then « Plus ancien ».</summary>
     public static string GroupOf(DateTimeOffset t)

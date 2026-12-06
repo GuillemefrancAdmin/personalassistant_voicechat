@@ -763,6 +763,15 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Archives.
+        /// </summary>
+        public static string Exchange_Archives {
+            get {
+                return ResourceManager.GetString("Exchange_Archives", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Arrêter la lecture.
         /// </summary>
         public static string Exchange_ArreterLaLecture {
@@ -1074,6 +1083,24 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         public static string Main_AProposDeCettePersonne_Name {
             get {
                 return ResourceManager.GetString("Main_AProposDeCettePersonne_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Archiver après 24 h.
+        /// </summary>
+        public static string Main_ArchiverConversations {
+            get {
+                return ResourceManager.GetString("Main_ArchiverConversations", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Une conversation sans nouvel échange depuis 24 h passe dans le groupe « Archives », replié au bas de la liste. Elle s&apos;ouvre et se supprime comme les autres..
+        /// </summary>
+        public static string Main_ArchiverConversations_Tip {
+            get {
+                return ResourceManager.GetString("Main_ArchiverConversations_Tip", resourceCulture);
             }
         }
         

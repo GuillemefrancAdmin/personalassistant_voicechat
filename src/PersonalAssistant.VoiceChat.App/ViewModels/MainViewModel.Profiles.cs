@@ -99,6 +99,7 @@ public sealed partial class MainViewModel
         StartupGreeting = prefs.StartupGreeting;
         NudgesEnabled = prefs.Nudges;
         ScheduledTasksEnabled = prefs.ScheduledTasks;
+        ArchiveConversations = prefs.ArchiveConversations;
         _lastGreeting = prefs.LastGreeting;
         _profileSettings = new ProfileSettingsStore(ProfileSettingsStore.PathNextTo(Path.GetFullPath(preferencesPath)));
         if (_profileSettings.BrokenFileMovedTo is { } moved)

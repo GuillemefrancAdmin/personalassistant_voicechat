@@ -235,6 +235,18 @@ public sealed class ConversationLibrary
         return until > _time.GetUtcNow() ? until : null;
     }
 
+    /// <summary>How old a conversation's newest exchange must be to go to the « Archives » group (« Archiver les conversations après 24 h »).</summary>
+    public static readonly TimeSpan ArchiveAfter = TimeSpan.FromHours(24);
+
+    /// <summary>The conversation <paramref name="id"/> is listed in « Archives »: its newest exchange is at least <paramref name="after"/> old.
+    /// Never the current conversation, the « Tâches » one, an empty or unknown one, nor any when <paramref name="after"/> is zero (option off).</summary>
+    public bool IsArchived(string id, TimeSpan after)
+    {
+        if (after <= TimeSpan.Zero || id == TasksConversationId || Current.Id == id) return false;
+        if (Find(id) is not { Entries.Count: > 0 } c) return false;
+        return c.Entries.Max(e => e.Time) + after <= _time.GetUtcNow();
+    }
+
     /// <summary>A conversation by id: a saved one, or the current one.</summary>
     public SavedConversation? Find(string id) =>
         _saved.FirstOrDefault(c => c.Id == id) ?? (Current.Id == id && Current.Entries.Count > 0 ? Current : null);

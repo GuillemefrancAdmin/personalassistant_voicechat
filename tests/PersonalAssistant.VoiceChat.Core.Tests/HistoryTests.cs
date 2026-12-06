@@ -425,6 +425,32 @@ public class ConversationLibraryTests
     }
 
     [Fact]
+    public void A_conversation_is_archived_24_h_after_its_newest_exchange_unless_in_use()
+    {
+        var (lib, time) = NewLibrary();
+        var after = ConversationLibrary.ArchiveAfter;
+        Ask(lib, "ancienne");
+        var old = lib.Current.Id;
+        time.Advance(TimeSpan.FromHours(23));
+        Assert.False(lib.IsArchived(old, after)); // the conversation in use
+        lib.StartNew();
+        Assert.False(lib.IsArchived(old, after)); // not a day old yet
+        time.Advance(TimeSpan.FromHours(2));
+        Assert.True(lib.IsArchived(old, after));
+        Assert.False(lib.IsArchived(old, TimeSpan.Zero)); // the option is off
+
+        lib.AppendEntry(ConversationLibrary.TasksConversationId, ConversationLibrary.TasksTitle, Exchange("tâche"));
+        time.Advance(TimeSpan.FromHours(30));
+        Assert.False(lib.IsArchived(ConversationLibrary.TasksConversationId, after)); // « Tâches » is never archived
+
+        Assert.True(lib.Open(old));
+        Assert.False(lib.IsArchived(old, after)); // opened again: in use
+        Ask(lib, "de retour");
+        lib.StartNew();
+        Assert.False(lib.IsArchived(old, after)); // a new exchange brings it back
+    }
+
+    [Fact]
     public async Task Delete_all_keeps_the_conversations_the_memory_check_still_needs()
     {
         var store = new ConversationStore(Path.Combine(Path.GetTempPath(), "pa-keep-" + Guid.NewGuid().ToString("N")));

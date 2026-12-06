@@ -434,7 +434,9 @@
                         <TextBlock DockPanel.Dock="Top" Text="{x:Static p:Strings.Main_AucuneConversationEnregistreePoseUne}" FontSize="{DynamicResource FontSizeCaption}"
                                    Foreground="{DynamicResource Ink59}" TextWrapping="Wrap" Margin="4,0,0,0"
                                    Visibility="{Binding Conversations.Count, Converter={x:Static vm:ZeroToVisibility.Instance}}" />
-                        <!-- « Tout supprimer » under the list -->
+                        <!-- « Archiver après 24 h » and « Tout supprimer » under the list -->
+                        <CheckBox DockPanel.Dock="Bottom" KeyboardNavigation.TabIndex="3" Content="{x:Static p:Strings.Main_ArchiverConversations}" IsChecked="{Binding ArchiveConversations}"
+                                  Style="{StaticResource SideCheck}" Margin="4,6,0,0" ToolTip="{x:Static p:Strings.Main_ArchiverConversations_Tip}" />
                         <Button DockPanel.Dock="Bottom" KeyboardNavigation.TabIndex="2" Content="{x:Static p:Strings.Main_ToutSupprimer}" Command="{Binding DeleteAllConversationsCommand}" Style="{StaticResource FlatButton}"
                                 HorizontalAlignment="Left" Padding="12,6" Margin="0,8,0,0" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextCC}"
                                 IsEnabled="{Binding ModeEnabled}" Visibility="{Binding HasConversations, Converter={StaticResource Visible}}"
@@ -449,6 +451,30 @@
                                                 <TextBlock Text="{Binding Name}" Style="{StaticResource SectionLabel}" />
                                             </DataTemplate>
                                         </GroupStyle.HeaderTemplate>
+                                        <!-- « Archives »: folded, opens on a click; the dated groups stay as they are -->
+                                        <GroupStyle.ContainerStyle>
+                                            <Style TargetType="GroupItem">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Name}" Value="{x:Static p:Strings.Exchange_Archives}">
+                                                        <Setter Property="Template">
+                                                            <Setter.Value>
+                                                                <ControlTemplate TargetType="GroupItem">
+                                                                    <Expander IsExpanded="False" Margin="0,6,0,0" Foreground="{DynamicResource Ink59}"
+                                                                              AutomationProperties.Name="{x:Static p:Strings.Exchange_Archives}">
+                                                                        <Expander.Header>
+                                                                            <TextBlock Style="{StaticResource SectionLabel}" Margin="0">
+                                                                                <Run Text="{Binding Name, Mode=OneWay}" /><Run Text=" (" /><Run Text="{Binding ItemCount, Mode=OneWay}" /><Run Text=")" />
+                                                                            </TextBlock>
+                                                                        </Expander.Header>
+                                                                        <ItemsPresenter />
+                                                                    </Expander>
+                                                                </ControlTemplate>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </GroupStyle.ContainerStyle>
                                     </GroupStyle>
                                 </ItemsControl.GroupStyle>
                                 <ItemsControl.ItemTemplate>

@@ -173,6 +173,7 @@ public static class ControlCoverage
         ["StartupGreeting"] = new Option("startup_greeting"),
         ["Nudges"] = new Option("nudges"),
         ["ScheduledTasks"] = new Option("scheduled_tasks"),
+        ["ArchiveConversations"] = new Option("archive_conversations"),
         ["AutoUpdate"] = new Option("auto_update"),
         ["AssistantName"] = new Option("assistant_name"),
         ["AssistantSex"] = new Option("assistant_sex"),

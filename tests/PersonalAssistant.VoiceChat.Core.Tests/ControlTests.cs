@@ -67,6 +67,7 @@ internal sealed class FakeController : IAssistantController
             AssistantTutoiement = options.AssistantTutoiement ?? State.AssistantTutoiement };
         if (options.Nudges is { } nudges) State = State with { Nudges = nudges, NextNudgeSeconds = nudges ? 600 : null };
         if (options.ScheduledTasks is { } scheduled) State = State with { ScheduledTasks = scheduled };
+        if (options.ArchiveConversations is { } archive) State = State with { ArchiveConversations = archive };
         if (options.SideView is { } sv)
         {
             // The three tools open Outils and select the tool; the rest navigates the side bar (the app does the same).
@@ -285,7 +286,7 @@ internal sealed class FakeController : IAssistantController
         IReadOnlyList<ConversationInfo> list =
         [
             new ConversationInfo { Id = "c2", Title = "Récente", Exchanges = 1, Current = true, LastUsed = new DateTimeOffset(2026, 11, 21, 10, 0, 0, TimeSpan.Zero) },
-            new ConversationInfo { Id = "c1", Title = "Ancienne", Exchanges = 3, LastUsed = new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero) },
+            new ConversationInfo { Id = "c1", Title = "Ancienne", Exchanges = 3, Archived = State.ArchiveConversations, LastUsed = new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero) },
         ];
         return Task.FromResult(list);
     }
@@ -1752,6 +1753,24 @@ public sealed class ControlServerTests : IAsyncLifetime
         var off = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["scheduled_tasks"] = false }));
         Assert.False(_app.LastOptions!.ScheduledTasks!.Value);
         Assert.False(off.GetProperty("scheduledTasks").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Archive_conversations_option_is_set_and_reported()
+    {
+        await using var client = await Connect();
+        Assert.Contains("archive_conversations", ControlTools.OptionNames);
+        var on = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["archive_conversations"] = true }));
+        Assert.True(_app.LastOptions!.ArchiveConversations!.Value);
+        Assert.True(on.GetProperty("archiveConversations").GetBoolean());
+        var list = Json(await client.CallToolAsync("list_conversations", new Dictionary<string, object?>()));
+        Assert.Contains(list.EnumerateArray(), c => c.GetProperty("id").GetString() == "c1" && c.GetProperty("archived").GetBoolean());
+
+        var off = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["archive_conversations"] = false }));
+        Assert.False(_app.LastOptions!.ArchiveConversations!.Value);
+        Assert.False(off.GetProperty("archiveConversations").GetBoolean());
+        list = Json(await client.CallToolAsync("list_conversations", new Dictionary<string, object?>()));
+        Assert.DoesNotContain(list.EnumerateArray(), c => c.GetProperty("archived").GetBoolean());
     }
 
     [Fact]

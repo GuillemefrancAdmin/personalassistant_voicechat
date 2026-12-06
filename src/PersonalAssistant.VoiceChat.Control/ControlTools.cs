@@ -26,7 +26,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "tools_window", "side_bar", "history_pane",
         "cite_memory", "browse_pages", "auto_search", "show_web_view", "notebooks", "voice_commands", "transcription", "voices_url", "acknowledge", "minimize_to_tray",
-        "offer_profiles", "new_voice_mode", "startup_greeting", "voice_display", "voice_display_color", "nudges", "scheduled_tasks", "auto_update",
+        "offer_profiles", "new_voice_mode", "startup_greeting", "voice_display", "voice_display_color", "nudges", "scheduled_tasks", "archive_conversations", "auto_update",
         "assistant_name", "assistant_sex", "assistant_character", "tutoiement", "theme", "microphone", "settings_window", "settings_page",
     ];
 
@@ -82,6 +82,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("The colour of the \"eye\", \"orb\" and \"ring\" displays, one of the state's voice_display_color_options: \"auto\" (each style's own: warm amber eye, blue-violet orb, orange-magenta ring), \"red\", \"amber\", \"blue\", \"violet\" or \"green\". Belongs to the active person, applies at once and is remembered.")] string? voice_display_color = null,
         [Description("« Relances »: the assistant invites the user to talk 60, 120 and 180 s after launch while nobody has spoken, and after 10 minutes of silence (twice at most, then it waits). Shared by the computer, remembered; on by default. get_state reports next_nudge_seconds.")] bool? nudges = null,
         [Description("« Tâches programmées »: the assistant runs its scheduled tasks (the nightly memory check and the user's instructions: see list_tasks) at their time while the app runs, once the app is quiet; a time passed while the app was closed is caught up once at start. Off: nothing runs and the times that pass are skipped. Shared by the computer, remembered; on by default. get_state reports scheduled_tasks, task_count, next_task, next_task_at and running_task.")] bool? scheduled_tasks = null,
+        [Description("« Archiver après 24 h » (under the conversation list): a conversation without a new exchange for 24 h is listed in the folded « Archives » group at the bottom of the list instead of under its date; the current conversation and « Tâches » never are. Archived ones still open and delete as usual; nothing is moved on disk. Shared by the computer, remembered; on by default. list_conversations reports archived.")] bool? archive_conversations = null,
         [Description("« Vérifier les mises à jour »: look for a newer version published on GitHub 1 minute after start and every UPDATE_CHECK_HOURS, download and verify it (get_state: update_ready, update_status; event update_available). Nothing is installed without install_update or « Mettre à jour ». Shared by the computer, remembered; on by default. Has no effect without GITHUB_UPDATE_TOKEN.")] bool? auto_update = null,
         [Description("The assistant's first name for the active person (Assistant › Identité): what it answers to and says when asked, in every answer prompt. Empty: back to the computer's (the guest's choice, else ASSISTANT_NAME). Belongs to the active person, applies at once and is remembered; with nobody recognised it is the computer's value, which people who chose none follow.")] string? assistant_name = null,
         [Description("The assistant's sex for the active person, \"homme\" or \"femme\" (« un homme », « une femme » work too): it speaks of itself with the matching French agreement (« je suis ravi » / « ravie »). Does not change the voice or the face. Belongs to the active person, applies at once and is remembered.")] string? assistant_sex = null,
@@ -143,7 +144,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             CiteMemory = cite_memory, MinimizeToTray = minimize_to_tray, Acknowledge = acknowledge, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view, Notebooks = notebooks,
             VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
             OfferProfiles = offer_profiles, NewVoiceMode = newVoiceMode, StartupGreeting = startup_greeting,
-            VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor, Nudges = nudges, ScheduledTasks = scheduled_tasks, AutoUpdate = auto_update,
+            VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor, Nudges = nudges, ScheduledTasks = scheduled_tasks, ArchiveConversations = archive_conversations, AutoUpdate = auto_update,
             AssistantName = assistant_name?.Trim(), AssistantSex = assistantSex, AssistantCharacter = assistant_character, AssistantTutoiement = tutoiement, Theme = themeChoice,
             Microphone = microphone?.Trim(), SettingsWindow = settings_window, SettingsPage = page,
         };
@@ -223,7 +224,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run("get_history", () => app.GetHistoryAsync(Math.Clamp(limit, 1, 500), ct));
 
     [McpServerTool(Name = "list_conversations", ReadOnly = true)]
-    [Description("The saved conversations, most recently used first: id, title, last-used time, number of exchanges, and whether it is the current one.")]
+    [Description("The saved conversations, most recently used first: id, title, last-used time, number of exchanges, whether it is the current one, and whether it is in the « Archives » group (archived).")]
     public Task<IReadOnlyList<ConversationInfo>> ListConversations(CancellationToken ct = default) =>
         Run("list_conversations", () => app.ListConversationsAsync(ct));
 
