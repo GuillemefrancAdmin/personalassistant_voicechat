@@ -21,11 +21,18 @@ When hands-free mode is off, the round button SHALL read "Enregistrer". Pressing
 - **THEN** the record button is disabled
 
 ### Requirement: Microphone unavailable
-If the microphone cannot be opened, the app SHALL show the error "Microphone access denied. Please allow microphone permissions." and SHALL stay idle.
+If the microphone cannot be opened, the app SHALL stay idle and show the error card « Le micro n'est pas accessible »
+with a hint saying how to allow desktop apps to use the microphone in Windows, and the actions « Ouvrir les paramètres
+du micro » and « Réessayer ». When no capture device exists at all, the card SHALL say « Aucun micro trouvé » and ask to
+plug one in.
 
 #### Scenario: No microphone
 - **WHEN** the user presses "Enregistrer" and no capture device can be opened
-- **THEN** the error message is shown and no recording starts
+- **THEN** the error card is shown in French with its actions, and no recording starts
+
+#### Scenario: Access blocked by Windows
+- **WHEN** Windows privacy settings deny microphone access to desktop apps and the user presses Écouter
+- **THEN** the card reads « Le micro n'est pas accessible », and « Ouvrir les paramètres du micro » opens the Windows microphone privacy page
 
 ### Requirement: Recording format sent to the model
 Every recording sent to Gemma SHALL be converted to 16 kHz, mono, 16-bit PCM WAV. The resampling SHALL be band-limited, so the audio is free of aliasing.
@@ -232,3 +239,11 @@ In hands-free mode with Whisper as the transcriber, once a pause reaches 150 ms 
 #### Scenario: Speech resumes before the transcript
 - **WHEN** the user goes on speaking 400 ms into the pause
 - **THEN** the early transcript is discarded and the pause rules start again at the next pause
+
+### Requirement: Capture from the chosen microphone
+Recording, hands-free listening, command training and enrolment SHALL capture from the microphone chosen in
+Réglages › Écoute or « Mise en route ». « Par défaut (Windows) » SHALL follow the Windows default capture device.
+
+#### Scenario: Chosen device used
+- **WHEN** the user chose a USB microphone that is not the Windows default and starts hands-free listening
+- **THEN** speech is detected from the USB microphone

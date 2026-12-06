@@ -6,14 +6,14 @@ Organises everything the user says to the assistant into saved conversations: a 
 ## Requirements
 
 ### Requirement: Two-pane window
-The window SHALL have, left to right, an activity bar (Conversations, Réglages, Voix reconnues, Serveur), a side bar showing the active icon's view, a centre pane with the talking head large and centred and, under it, the round Enregistrer / Écouter button, Arrêter and the status line, and a history pane with the selected conversation's entries, and a right activity bar whose Historique icon shows that pane. Clicking an active icon SHALL hide its pane. Both panes SHALL be resizable.
+The window SHALL have, left to right, a side bar (conversations, with a menu for Assistant, Réglages, Voix reconnues and Outils; a narrow rail when it is hidden), a centre pane with the talking head large and centred and, under it, the round Enregistrer / Écouter button, Arrêter and the status line, and a history pane with the selected conversation's entries, and a right activity bar whose Historique icon shows that pane. Réglages and Outils SHALL open in windows of their own. Clicking an active icon SHALL hide its pane. Both panes SHALL be resizable.
 
 #### Scenario: Window layout
 - **WHEN** the app starts for the first time
-- **THEN** the activity bar is on the far left, the side bar shows the conversation list, the talking head is in the centre with the round button under it, and the selected conversation's entries are in the history pane on the right
+- **THEN** the side bar shows the conversation list, the talking head is in the centre with the round button under it, and the selected conversation's entries are in the history pane on the right
 
 #### Scenario: Options folded away
-- **WHEN** the user clicks the active icon of the activity bar
+- **WHEN** the user hides the side bar
 - **THEN** the side bar is hidden and the conversation pane widens, and the side bar's view, open state and width are remembered at the next start
 
 #### Scenario: Record card stays in view
@@ -21,8 +21,8 @@ The window SHALL have, left to right, an activity bar (Conversations, Réglages,
 - **THEN** that exchange is scrolled into view in the history pane, and the face stays visible in the centre
 
 #### Scenario: Settings in the side bar
-- **WHEN** the user clicks the Réglages icon
-- **THEN** the side bar shows the mode selector and every option, and the conversation pane holds no options
+- **WHEN** the user clicks Réglages in the side bar menu
+- **THEN** the Réglages window opens with every option, the side bar keeps its view, and the conversation pane holds no options
 
 #### Scenario: History hidden
 - **WHEN** the user clicks the active Historique icon in the right activity bar

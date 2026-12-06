@@ -37,9 +37,9 @@ Activating Arrêter, or pressing Escape while the window has focus, SHALL do all
 - **THEN** the replay stops and the remaining entries are not played
 
 ### Requirement: Status line
-Below the record button, the app SHALL show one status line chosen in this order:
+Below the record button, the app SHALL show one status line, in French and in sentence case, chosen in this order:
 1. "Je t'écoute…" (speech detected)
-2. a spinner with "Transcribing with Gemma 4…" (processing)
+2. a spinner with "Transcription en cours…" (processing)
 3. a recording hint
 4. "Mains libres — parle quand tu veux" (listening)
 5. "Mains libres — appuie sur Écouter pour commencer l'écoute"
@@ -48,6 +48,10 @@ Below the record button, the app SHALL show one status line chosen in this order
 #### Scenario: Listening idle
 - **WHEN** hands-free listening is on and nobody is speaking
 - **THEN** the status line reads "Mains libres — parle quand tu veux"
+
+#### Scenario: Processing in French
+- **WHEN** a recording is being processed
+- **THEN** the status line shows the spinner with "Transcription en cours…"
 
 ### Requirement: Mode lock while busy
 The Transcrire/Répondre mode selector SHALL be disabled while recording or processing.

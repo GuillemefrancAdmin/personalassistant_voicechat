@@ -43,11 +43,15 @@ Speaking SHALL follow the loudness of the voice heard, in time with it. Listenin
 - **THEN** its colours swirl until the answer's first sound, then it follows the voice
 
 ### Requirement: Display colour
-« Affichage de la voix » SHALL offer a colour for Œil, Orbe and Anneau: Auto (each style's own colour: red for Œil, blue-violet for Orbe, orange-magenta for Anneau), Rouge, Ambre, Bleu, Violet or Vert. The colour SHALL apply at once and be remembered. It SHALL NOT be offered for Visage or Onde.
+« Affichage de la voix » SHALL offer a colour for Œil, Orbe and Anneau: Auto (each style's own colour: warm amber for Œil, blue-violet for Orbe, orange-magenta for Anneau), Rouge, Ambre, Bleu, Violet or Vert. The colour SHALL apply at once and be remembered. It SHALL NOT be offered for Visage or Onde.
 
 #### Scenario: Blue eye
 - **WHEN** the user chooses Œil and the colour Bleu
 - **THEN** the lens glows blue
+
+#### Scenario: Auto eye is amber
+- **WHEN** the user chooses Œil with the colour Auto
+- **THEN** the lens glows warm amber in a light grey housing, and Rouge still gives a red lens
 
 ### Requirement: Display reduced motion
 When Windows animations are turned off, Œil, Orbe and Anneau SHALL NOT breathe, swirl or turn on their own. They SHALL still follow the voice and the microphone, and show their state by colour.
