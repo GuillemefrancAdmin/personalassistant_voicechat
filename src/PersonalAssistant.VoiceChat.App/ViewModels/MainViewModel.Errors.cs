@@ -18,8 +18,13 @@ public partial class MainViewModel
     private bool _settingError;
 
     /// <summary>The card shown, or null.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasErrorDetail))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasErrorDetail), nameof(ErrorAnnouncement))]
     public partial FriendlyError? CurrentError { get; set; }
+
+    /// <summary>What a screen reader reads when the card appears: its title and what to do.</summary>
+    public string ErrorAnnouncement => CurrentError is { } card
+        ? (string.IsNullOrWhiteSpace(card.Hint) ? card.Title : $"{card.Title}. {card.Hint}")
+        : Properties.Strings.Main_ErrorCard_Name;
 
     public bool HasErrorDetail => !string.IsNullOrWhiteSpace(CurrentError?.Detail);
 

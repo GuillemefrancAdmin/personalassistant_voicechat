@@ -28,7 +28,7 @@
 
         <!-- Stat chips of one message -->
         <DataTemplate x:Key="StatsTemplate" DataType="{x:Type vm:MessageStatsViewModel}">
-            <ItemsControl ItemsSource="{Binding Groups}" Margin="0,14,0,0">
+            <ItemsControl Focusable="False" ItemsSource="{Binding Groups}" Margin="0,14,0,0">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel />
@@ -39,7 +39,7 @@
                         <WrapPanel Margin="0,6,14,0">
                             <TextBlock Text="{Binding Name}" Style="{StaticResource LabelText}"
                                        FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource OrangeFaint}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                            <ItemsControl ItemsSource="{Binding Chips}">
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Chips}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <WrapPanel />
@@ -91,7 +91,7 @@
                            ToolTip="{x:Static p:Strings.Main_GemmaNAPasCette_Tip}">
                     <Run Text="{x:Static p:Strings.Main_RechercheProposee}" /><Run Text="{Binding Proposed, Mode=OneWay}" /><Run Text="{x:Static p:Strings.Main_RepondsOuiOuNon}" />
                 </TextBlock>
-                <ItemsControl ItemsSource="{Binding Searches}">
+                <ItemsControl Focusable="False" ItemsSource="{Binding Searches}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <TextBlock Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource VioletTextD9}" TextWrapping="Wrap" Margin="0,0,0,2"
@@ -101,7 +101,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <ItemsControl ItemsSource="{Binding PagesRead}">
+                <ItemsControl Focusable="False" ItemsSource="{Binding PagesRead}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <TextBlock Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource InfoD9}" TextWrapping="Wrap" Margin="0,0,0,2"
@@ -111,7 +111,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <ItemsControl ItemsSource="{Binding NotebookLines}">
+                <ItemsControl Focusable="False" ItemsSource="{Binding NotebookLines}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Grid>
@@ -139,6 +139,7 @@
             <Setter Property="IsEnabled" Value="{Binding RecordButtonEnabled}" />
             <Setter Property="ToolTip" Value="{Binding RecordButtonTooltip}" />
             <Setter Property="AutomationProperties.Name" Value="{Binding RecordButtonLabel}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingRound}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -185,29 +186,15 @@
                                                         <Setter Property="Opacity" Value="0.4" />
                                                         <Setter Property="Cursor" Value="Wait" />
                                                     </Trigger>
+                                                    <!-- The glow shows, and breathes when Windows animations are on (Motion) -->
                                                     <DataTrigger Binding="{Binding IsRecording}" Value="True">
-                                                        <DataTrigger.EnterActions>
-                                                            <BeginStoryboard x:Name="PulseRec">
-                                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                                                                    <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" From="0.4" To="1" Duration="0:0:1" />
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </DataTrigger.EnterActions>
-                                                        <DataTrigger.ExitActions>
-                                                            <StopStoryboard BeginStoryboardName="PulseRec" />
-                                                        </DataTrigger.ExitActions>
+                                                        <Setter TargetName="Glow" Property="Opacity" Value="0.85" />
+                                                        <Setter TargetName="Glow" Property="controls:Motion.Pulse" Value="True" />
                                                     </DataTrigger>
+                                                    <!-- The glow shows, and breathes when Windows animations are on (Motion) -->
                                                     <DataTrigger Binding="{Binding IsSpeechDetected}" Value="True">
-                                                        <DataTrigger.EnterActions>
-                                                            <BeginStoryboard x:Name="PulseVad">
-                                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                                                                    <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" From="0.4" To="1" Duration="0:0:1" />
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </DataTrigger.EnterActions>
-                                                        <DataTrigger.ExitActions>
-                                                            <StopStoryboard BeginStoryboardName="PulseVad" />
-                                                        </DataTrigger.ExitActions>
+                                                        <Setter TargetName="Glow" Property="Opacity" Value="0.85" />
+                                                        <Setter TargetName="Glow" Property="controls:Motion.Pulse" Value="True" />
                                                     </DataTrigger>
                                                     <!-- Hands-free: blue while listening with no sound, green while speech is detected
                                                          (after the red "active" trigger, so these win). -->
@@ -217,6 +204,8 @@
                                                         <Setter TargetName="Square" Property="Background" Value="{DynamicResource Blue}" />
                                                         <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource InfoF2}" />
                                                         <Setter TargetName="Glow" Property="Fill" Value="{DynamicResource Info40}" />
+                                                        <Setter TargetName="Glow" Property="Opacity" Value="0.85" />
+                                                        <Setter TargetName="Glow" Property="controls:Motion.Pulse" Value="True" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsSpeechDetected}" Value="True">
                                                         <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Ok99}" />
@@ -233,11 +222,12 @@
         <!-- The web view's content (picture, caption, ⛶ and ×), shown docked, floating or full window -->
         <DataTemplate x:Key="WebViewPanel" DataType="{x:Type vm:WebViewViewModel}">
             <DockPanel>
-                <DockPanel DockPanel.Dock="Bottom" Margin="4,5,2,2">
-                    <Button DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10" Width="22" Height="22" Padding="0"
+                <!-- Right-docked buttons are declared right to left: TabIndex puts them back left to right -->
+                <DockPanel DockPanel.Dock="Bottom" Margin="4,5,2,2" KeyboardNavigation.TabNavigation="Local">
+                    <Button DockPanel.Dock="Right" KeyboardNavigation.TabIndex="1" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10" Width="22" Height="22" Padding="0"
                             Style="{StaticResource FlatButton}" Command="{Binding DataContext.HideWebViewCommand, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center"
                             AutomationProperties.AutomationId="WebViewClose" AutomationProperties.Name="{x:Static p:Strings.Main_FermerLaPageWeb_Name}" ToolTip="{x:Static p:Strings.Main_FermerRevientALaProchaine_Tip}" />
-                    <Button DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" FontSize="10" Width="22" Height="22" Padding="0" Margin="0,0,4,0"
+                    <Button DockPanel.Dock="Right" KeyboardNavigation.TabIndex="0" FontFamily="Segoe MDL2 Assets" FontSize="10" Width="22" Height="22" Padding="0" Margin="0,0,4,0"
                             Command="{Binding DataContext.ToggleWebViewExpandedCommand, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center"
                             AutomationProperties.AutomationId="WebViewExpand">
                         <Button.Style>
@@ -318,7 +308,8 @@
         <Border Grid.Column="1" Background="{DynamicResource Raised66}" Visibility="{Binding SideBarOpen, Converter={StaticResource Visible}}">
             <DockPanel Margin="12,18,10,12">
                 <!-- Title, version, and the button that hides the side bar -->
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                <!-- Tab goes in reading order: the title, the view (its header, then its body), then the menu at the bottom (declared before the body, as a dock panel needs) -->
+                <DockPanel KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" DockPanel.Dock="Top" Margin="0,0,0,14">
                     <Button DockPanel.Dock="Right" Style="{StaticResource NavItem}" Padding="6" Margin="0" VerticalAlignment="Top"
                             Command="{Binding ToggleSideBarCommand}" AutomationProperties.Name="{x:Static p:Strings.Main_MasquerLePanneau_Name}" ToolTip="{x:Static p:Strings.Main_MasquerLePanneau_Name}">
                         <TextBlock Style="{StaticResource NavIcon}" Margin="0" Text="&#xE89F;" />
@@ -344,7 +335,7 @@
                                         AutomationProperties.Name="{x:Static p:Strings.Main_Invite_Name}" ToolTip="{x:Static p:Strings.Main_SansProfilLesReglagesDe_Tip}">
                                     <TextBlock Text="{x:Static p:Strings.Main_Invite_Name}" FontSize="{DynamicResource FontSizeCaption}" />
                                 </Button>
-                                <ItemsControl ItemsSource="{Binding ProfileChoices}">
+                                <ItemsControl Focusable="False" ItemsSource="{Binding ProfileChoices}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:SpeakerProfileViewModel}">
                                             <Button Style="{StaticResource NavItem}" Padding="8,5" Margin="0" AutomationProperties.Name="{Binding Name}"
@@ -361,7 +352,7 @@
                 </DockPanel>
 
                 <!-- Bottom menu: Réglages, Voix reconnues, and the tools folded under « Outils » -->
-                <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                <StackPanel KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3" DockPanel.Dock="Bottom" Margin="0,10,0,0">
                     <Border Height="1" Background="{DynamicResource Veil14}" Margin="4,0,4,8" />
                     <!-- Whose settings are in force (also at the top): the choices unfold above it -->
                     <Border Visibility="{Binding BottomProfileMenuOpen, Converter={StaticResource Visible}}" Background="{DynamicResource Veil0A}" BorderBrush="{DynamicResource Hairline}"
@@ -371,7 +362,7 @@
                                     AutomationProperties.Name="{x:Static p:Strings.Main_Invite_Name}" ToolTip="{x:Static p:Strings.Main_SansProfilLesReglagesDe_Tip}">
                                 <TextBlock Text="{x:Static p:Strings.Main_Invite_Name}" FontSize="{DynamicResource FontSizeCaption}" />
                             </Button>
-                            <ItemsControl ItemsSource="{Binding ProfileChoices}">
+                            <ItemsControl Focusable="False" ItemsSource="{Binding ProfileChoices}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:SpeakerProfileViewModel}">
                                         <Button Style="{StaticResource NavItem}" Padding="8,5" Margin="0" AutomationProperties.Name="{Binding Name}"
@@ -420,7 +411,7 @@
                 </StackPanel>
 
                 <!-- Another view than the conversations: its title, and the way back -->
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="{Binding ConversationsActive, Converter={x:Static vm:FalseToVisibility.Instance}}">
+                <DockPanel KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1" DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="{Binding ConversationsActive, Converter={x:Static vm:FalseToVisibility.Instance}}">
                     <Button Style="{StaticResource NavItem}" Padding="6" Margin="0,0,6,0" Command="{Binding ShowSideViewCommand}" CommandParameter="conversations"
                             AutomationProperties.Name="{x:Static p:Strings.Main_RetourAuxConversations_Name}" ToolTip="{x:Static p:Strings.Main_RetourAuxConversations_Name}">
                         <TextBlock Style="{StaticResource NavIcon}" Margin="0" FontSize="13" Text="&#xE72B;" />
@@ -428,10 +419,11 @@
                     <TextBlock Text="{Binding SideViewTitle}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold"
                                Foreground="{DynamicResource Text}" VerticalAlignment="Center" />
                 </DockPanel>
-                <Grid>
+                <Grid KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
                     <!-- Conversations -->
-                    <DockPanel Visibility="{Binding ConversationsActive, Converter={StaticResource Visible}}">
-                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Veil26}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Margin="0,0,0,8">
+                    <!-- Tab: « Nouvelle conversation », the list, then « Tout supprimer » (declared before the list, as a dock panel needs) -->
+                    <DockPanel Visibility="{Binding ConversationsActive, Converter={StaticResource Visible}}" KeyboardNavigation.TabNavigation="Local">
+                        <Border DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" BorderBrush="{DynamicResource Veil26}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Margin="0,0,0,8">
                             <Button Style="{StaticResource NavItem}" Margin="0" Command="{Binding NewConversationCommand}" AutomationProperties.Name="{x:Static p:Strings.Main_NouvelleConversation_Name}"
                                     ToolTip="{x:Static p:Strings.Main_CommencerUneNouvelleConversationLa_Tip}">
                                 <StackPanel Orientation="Horizontal">
@@ -443,13 +435,13 @@
                                    Foreground="{DynamicResource Ink59}" TextWrapping="Wrap" Margin="4,0,0,0"
                                    Visibility="{Binding Conversations.Count, Converter={x:Static vm:ZeroToVisibility.Instance}}" />
                         <!-- « Tout supprimer » under the list -->
-                        <Button DockPanel.Dock="Bottom" Content="{x:Static p:Strings.Main_ToutSupprimer}" Command="{Binding DeleteAllConversationsCommand}" Style="{StaticResource FlatButton}"
+                        <Button DockPanel.Dock="Bottom" KeyboardNavigation.TabIndex="2" Content="{x:Static p:Strings.Main_ToutSupprimer}" Command="{Binding DeleteAllConversationsCommand}" Style="{StaticResource FlatButton}"
                                 HorizontalAlignment="Left" Padding="12,6" Margin="0,8,0,0" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextCC}"
                                 IsEnabled="{Binding ModeEnabled}" Visibility="{Binding HasConversations, Converter={StaticResource Visible}}"
                                 AutomationProperties.Name="{x:Static p:Strings.Main_SupprimerToutesLesConversations_Name}"
                                 ToolTip="{x:Static p:Strings.Main_SupprimerToutesLesConversationsEt_Tip}" />
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl ItemsSource="{Binding Source={StaticResource GroupedConversations}}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Source={StaticResource GroupedConversations}}">
                                 <ItemsControl.GroupStyle>
                                     <GroupStyle>
                                         <GroupStyle.HeaderTemplate>
@@ -461,7 +453,7 @@
                                 </ItemsControl.GroupStyle>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:ConversationItemViewModel}">
-                                        <Button Command="{Binding OpenCommand}" Cursor="Hand" Margin="0,0,0,1" AutomationProperties.Name="{Binding Title}"
+                                        <Button Command="{Binding OpenCommand}" Cursor="Hand" Margin="0,0,0,1" AutomationProperties.Name="{Binding Title}" FocusVisualStyle="{StaticResource FocusRing}"
                                                 IsEnabled="{Binding DataContext.ModeEnabled, RelativeSource={RelativeSource AncestorType=Window}}">
                                             <Button.ContextMenu>
                                                 <ContextMenu>
@@ -572,7 +564,7 @@
                                                   ToolTip="{x:Static p:Strings.Main_CocheLAssistantDitTu_Tip}" />
                                     </StackPanel>
                                 </Border>
-                                <ItemsControl ItemsSource="{Binding AssistantIdentitySettings}" ItemTemplate="{StaticResource ServerSettingCard}" />
+                                <ItemsControl Focusable="False" ItemsSource="{Binding AssistantIdentitySettings}" ItemTemplate="{StaticResource ServerSettingCard}" />
 
                                 <TextBlock Text="{x:Static p:Strings.Main_Phrases}" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
                                 <Border Style="{StaticResource SettingsGroup}" Margin="0,0,0,4">
@@ -581,7 +573,7 @@
                                                   ToolTip="{x:Static p:Strings.Main_AuDemarrageLAssistantDit_Tip}" />
                                     </StackPanel>
                                 </Border>
-                                <ItemsControl ItemsSource="{Binding AssistantPhraseSettings}" ItemTemplate="{StaticResource ServerSettingCard}" />
+                                <ItemsControl Focusable="False" ItemsSource="{Binding AssistantPhraseSettings}" ItemTemplate="{StaticResource ServerSettingCard}" />
 
                                 <TextBlock Text="{x:Static p:Strings.Main_Relances}" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
                                 <Border Style="{StaticResource SettingsGroup}" Margin="0,0,0,4">
@@ -590,7 +582,7 @@
                                                   ToolTip="{x:Static p:Strings.Main_LAssistantTInviteA_Tip}" />
                                     </StackPanel>
                                 </Border>
-                                <ItemsControl ItemsSource="{Binding AssistantNudgeSettings}" ItemTemplate="{StaticResource ServerSettingCard}" />
+                                <ItemsControl Focusable="False" ItemsSource="{Binding AssistantNudgeSettings}" ItemTemplate="{StaticResource ServerSettingCard}" />
 
                                 <StackPanel Margin="0,0,0,6" Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}">
                                     <TextBlock Text="{x:Static p:Strings.Main_Voix}" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
@@ -606,10 +598,10 @@
                                                     Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}">
                                             <TextBlock Text="{x:Static p:Strings.Main_Voix}" Style="{StaticResource LabelText}" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,6,8,0"
                                                    ToolTip="{x:Static p:Strings.Main_LaVoixDeLAssistant_Tip}" />
-                                            <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="↻" Command="{Binding LoadVoicesCommand}" ToolTip="{x:Static p:Strings.Main_RechargerLaListeDesVoix_Tip}" Style="{StaticResource FlatButton}"
+                                            <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="↻" Command="{Binding LoadVoicesCommand}" AutomationProperties.Name="{x:Static p:Strings.Main_RechargerLaListeDesVoix_Tip}" ToolTip="{x:Static p:Strings.Main_RechargerLaListeDesVoix_Tip}" Style="{StaticResource FlatButton}"
                                                     Background="Transparent" BorderThickness="0" FontSize="{DynamicResource FontSizeBody}" Padding="8,2" Margin="4,0,0,0" />
                                             <Grid>
-                                                <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding Source={StaticResource GroupedVoices}}"
+                                                <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding Source={StaticResource GroupedVoices}}" AutomationProperties.Name="{x:Static p:Strings.Main_Voix}"
                                                           DisplayMemberPath="Display" SelectedValuePath="Id" SelectedValue="{Binding Voice}"
                                                           IsEnabled="{Binding VoicesEnabled}" MinWidth="170" MaxWidth="220"
                                                           Visibility="{Binding ShowVoiceRadios, Converter={x:Static vm:FalseToVisibility.Instance}}">
@@ -636,6 +628,8 @@
                                                     </ListBox.ItemsPanel>
                                                     <ListBox.ItemContainerStyle>
                                                         <Style TargetType="ListBoxItem">
+                                                            <Setter Property="AutomationProperties.Name" Value="{Binding Display}" />
+                                                            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
                                                             <Setter Property="Template">
                                                                 <Setter.Value>
                                                                     <ControlTemplate TargetType="ListBoxItem">
@@ -665,7 +659,7 @@
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,6,0,2"
                                                     Visibility="{Binding ShowSpeakOptions, Converter={StaticResource Visible}}" ToolTip="{Binding ChunkingHelp}">
                                             <TextBlock Text="{x:Static p:Strings.Main_Decoupage}" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding ChunkingOptions}" DisplayMemberPath="Label"
+                                            <ComboBox Style="{StaticResource SmallCombo}" ItemsSource="{Binding ChunkingOptions}" AutomationProperties.Name="{x:Static p:Strings.Main_Decoupage}" DisplayMemberPath="Label"
                                                       SelectedValuePath="Id" SelectedValue="{Binding TtsChunkingId}" MinWidth="160" />
                                         </StackPanel>
                                         </StackPanel>
@@ -772,6 +766,7 @@
                                                         <Setter Property="Cursor" Value="Hand" />
                                                         <Setter Property="ToolTip" Value="{Binding Label}" />
                                                         <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                                                        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingRound}" />
                                                         <Setter Property="Template">
                                                             <Setter.Value>
                                                                 <ControlTemplate TargetType="ListBoxItem">
@@ -845,14 +840,14 @@
                                            Visibility="{Binding HasSpeakerStatus, Converter={StaticResource Visible}}" />
                                 <TextBlock Text="{x:Static p:Strings.Main_AucuneVoixEnregistree}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink59}" Margin="0,0,0,8"
                                            Visibility="{Binding SpeakerProfiles.Count, Converter={x:Static vm:ZeroToVisibility.Instance}}" />
-                                <ItemsControl ItemsSource="{Binding SpeakerProfiles}">
+                                <ItemsControl Focusable="False" ItemsSource="{Binding SpeakerProfiles}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:SpeakerProfileViewModel}">
                                             <StackPanel>
-                                            <DockPanel Margin="0,0,0,6">
-                                                <Button DockPanel.Dock="Right" Content="{x:Static p:Strings.Main_Supprimer}" Command="{Binding DeleteCommand}" Style="{StaticResource FlatButton}"
+                                            <DockPanel Margin="0,0,0,6" KeyboardNavigation.TabNavigation="Local">
+                                                <Button DockPanel.Dock="Right" KeyboardNavigation.TabIndex="1" Content="{x:Static p:Strings.Main_Supprimer}" Command="{Binding DeleteCommand}" Style="{StaticResource FlatButton}"
                                                         Padding="10,3" FontSize="{DynamicResource FontSizeCaption}" Margin="6,0,0,0" />
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="{DynamicResource FontSizeCaption}"
+                                                <Button DockPanel.Dock="Right" KeyboardNavigation.TabIndex="0" Style="{StaticResource FlatButton}" Padding="10,3" FontSize="{DynamicResource FontSizeCaption}"
                                                         Command="{Binding RenameCommand}">
                                                     <Button.Content>
                                                         <TextBlock>
@@ -872,7 +867,7 @@
                                                 <Grid VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource Text}"
                                                                Visibility="{Binding IsEditing, Converter={x:Static vm:FalseToVisibility.Instance}}" />
-                                                    <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40"
+                                                    <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" AutomationProperties.Name="{x:Static p:Strings.Main_EditName_Name}"
                                                              Visibility="{Binding IsEditing, Converter={StaticResource Visible}}">
                                                         <TextBox.InputBindings>
                                                             <KeyBinding Key="Return" Command="{Binding RenameCommand}" />
@@ -913,13 +908,13 @@
                                         BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="14" Margin="0,8,0,0">
                                     <StackPanel>
                                         <TextBlock Text="{x:Static p:Strings.Main_Prenom}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink80}" Margin="0,0,0,4" />
-                                        <TextBox Text="{Binding EnrollName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" Margin="0,0,0,12"
+                                        <TextBox Text="{Binding EnrollName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" AutomationProperties.Name="{x:Static p:Strings.Main_Prenom}" Margin="0,0,0,12"
                                                  IsEnabled="{Binding EnrollBusy, Converter={x:Static vm:InvertBool.Instance}}" />
                                         <TextBlock Style="{StaticResource LabelText}" Foreground="{DynamicResource BlueSoft}" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,0,6">
                                             <Run Text="{x:Static p:Strings.Main_LisCesPhrasesAVoix}" /><Run Text="{Binding EnrollCounter, Mode=OneWay}" />
                                         </TextBlock>
                                         <!-- All three sentences: the one to read now stands out, the ones done are ticked -->
-                                        <ItemsControl ItemsSource="{Binding EnrollSentenceItems}" Margin="0,0,0,10" AutomationProperties.Name="{x:Static p:Strings.Main_PhrasesALire_Name}">
+                                        <ItemsControl Focusable="False" ItemsSource="{Binding EnrollSentenceItems}" Margin="0,0,0,10" AutomationProperties.Name="{x:Static p:Strings.Main_PhrasesALire_Name}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <DockPanel Margin="0,0,0,6">
@@ -965,7 +960,7 @@
         </Border>
 
         <GridSplitter Grid.Column="2" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
-                      Background="{DynamicResource Veil14}" ToolTip="{x:Static p:Strings.Main_FaireGlisserPourElargirLe_Tip}"
+                      Background="{DynamicResource Veil14}" ToolTip="{x:Static p:Strings.Main_FaireGlisserPourElargirLe_Tip}" AutomationProperties.Name="{x:Static p:Strings.Main_FaireGlisserPourElargirLe_Tip}"
                       Visibility="{Binding SideBarOpen, Converter={StaticResource Visible}}" />
 
         <!-- Centre: the talking head, large and centred, with the round Enregistrer / Écouter button, Arrêter and the status line under it -->
@@ -1004,7 +999,7 @@
                         </StackPanel>
                     </Border>
                     <!-- The last run ended with an error: its report, offered once -->
-                    <Border x:Name="CrashBanner" Visibility="{Binding ShowCrashBanner, Converter={StaticResource Visible}}" Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}"
+                    <Border x:Name="CrashBanner" controls:Motion.Appear="True" Visibility="{Binding ShowCrashBanner, Converter={StaticResource Visible}}" Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}"
                             BorderThickness="1" CornerRadius="{DynamicResource RadiusLarge}" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="{x:Static p:Strings.Crash_BannerTitle}">
                         <StackPanel>
                             <TextBlock Text="{x:Static p:Strings.Crash_BannerTitle}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
@@ -1016,13 +1011,13 @@
                         </StackPanel>
                     </Border>
                     <!-- The proxy's NotebookLM login expired: sign in to Google again, or later -->
-                    <Border x:Name="SignInBanner" Visibility="{Binding ShowSignInBanner, Converter={StaticResource Visible}}" Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}"
+                    <Border x:Name="SignInBanner" controls:Motion.Appear="True" Visibility="{Binding ShowSignInBanner, Converter={StaticResource Visible}}" Background="{DynamicResource Warn1F}" BorderBrush="{DynamicResource Warn66}"
                             BorderThickness="1" CornerRadius="{DynamicResource RadiusLarge}" Padding="18,14" Margin="0,0,0,18" AutomationProperties.Name="{x:Static p:Strings.Main_ConnexionGoogleRequise_Name}">
                         <StackPanel>
                             <TextBlock Text="{x:Static p:Strings.Main_ConnexionGoogleRequisePourTes}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
                             <TextBlock x:Name="SignInBannerText" Text="{Binding SignInBannerText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource InkCC}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                       AutomationProperties.LiveSetting="Polite" />
+                                       AutomationProperties.LiveSetting="Polite" controls:LiveRegion.Announce="True" />
                             <WrapPanel Margin="0,12,0,0">
                                 <Button x:Name="SignInButton" Content="{x:Static p:Strings.Main_SeConnecterAGoogle}" Command="{Binding SignInToGoogleCommand}" Style="{StaticResource FlatButton}" Padding="12,4" FontSize="{DynamicResource FontSizeCaption}" Margin="0,0,6,4"
                                         IsEnabled="{Binding SigningIn, Converter={x:Static vm:InvertBool.Instance}}"
@@ -1144,7 +1139,7 @@
                                 Visibility="{Binding ShowPauseButton, Converter={StaticResource Visible}}" ToolTip="{Binding PauseButtonTooltip}"
                                 AutomationProperties.AutomationId="PauseButton" />
                         <!-- Relances on / off: the assistant invites the user to talk at launch and after a long silence -->
-                        <ToggleButton IsChecked="{Binding NudgesEnabled}" Content="{Binding NudgeToggleLabel}" Margin="10,0,0,0" VerticalAlignment="Center"
+                        <ToggleButton IsChecked="{Binding NudgesEnabled}" Content="{Binding NudgeToggleLabel}" Margin="10,0,0,0" VerticalAlignment="Center" FocusVisualStyle="{StaticResource FocusRingRound}"
                                       ToolTip="{Binding NudgeTooltip}" AutomationProperties.Name="{x:Static p:Strings.Main_Relances}" AutomationProperties.AutomationId="NudgesToggle">
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
@@ -1183,10 +1178,10 @@
                             BorderBrush="{DynamicResource Hairline}" BorderThickness="1" Visibility="{Binding CommandHelpOpen, Converter={StaticResource Visible}}">
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseCommandHelpCommand}" Style="{StaticResource FlatButton}" Padding="6,1" FontSize="{DynamicResource FontSizeCaption}" />
+                                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseCommandHelpCommand}" AutomationProperties.Name="{x:Static p:Strings.Main_CloseCommandHelp_Name}" Style="{StaticResource FlatButton}" Padding="6,1" FontSize="{DynamicResource FontSizeCaption}" />
                                 <TextBlock Text="{x:Static p:Strings.Main_CommandesVocales}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink73}" VerticalAlignment="Center" />
                             </DockPanel>
-                            <ItemsControl ItemsSource="{Binding CommandList}">
+                            <ItemsControl Focusable="False" ItemsSource="{Binding CommandList}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:CommandLine}">
                                         <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" Margin="0,1">
@@ -1215,7 +1210,7 @@
                                 </EventTrigger>
                             </Ellipse.Triggers>
                         </Ellipse>
-                        <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeCaption}">
+                        <TextBlock x:Name="StatusLine" Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeCaption}" controls:LiveRegion.Announce="True">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
@@ -1229,9 +1224,9 @@
                         </TextBlock>
                     </StackPanel>
                     <!-- Error card: title, what to do, its buttons, « Détails » folded, × (error-reporting) -->
-                    <Border x:Name="ErrorCard" Visibility="{Binding HasError, Converter={StaticResource Visible}}" Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger40}"
+                    <Border x:Name="ErrorCard" controls:Motion.Appear="True" Visibility="{Binding HasError, Converter={StaticResource Visible}}" Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger40}"
                             BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="16,12" Margin="0,8,0,0" MaxWidth="520"
-                            AutomationProperties.Name="{x:Static p:Strings.Main_ErrorCard_Name}" AutomationProperties.LiveSetting="Assertive">
+                            AutomationProperties.Name="{Binding ErrorAnnouncement}" AutomationProperties.LiveSetting="Assertive" controls:LiveRegion.Announce="True">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -1239,7 +1234,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock x:Name="ErrorTitle" Text="{Binding CurrentError.Title}" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource DangerD9}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+                                           Foreground="{DynamicResource DangerD9}" TextWrapping="Wrap" />
                                 <TextBlock x:Name="ErrorHint" Text="{Binding CurrentError.Hint}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Text}"
                                            TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <ItemsControl ItemsSource="{Binding CurrentError.Actions}" Margin="0,8,0,0" Focusable="False">
@@ -1273,7 +1268,7 @@
         </Grid>
 
         <GridSplitter Grid.Column="4" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
-                      Background="{DynamicResource Veil14}" ToolTip="{x:Static p:Strings.Main_FaireGlisserPourElargirL_Tip}"
+                      Background="{DynamicResource Veil14}" ToolTip="{x:Static p:Strings.Main_FaireGlisserPourElargirL_Tip}" AutomationProperties.Name="{x:Static p:Strings.Main_FaireGlisserPourElargirL_Tip}"
                       Visibility="{Binding HistoryOpen, Converter={StaticResource Visible}}" />
 
         <!-- Right: the selected conversation's history (can be hidden) -->
@@ -1332,34 +1327,22 @@
                                 </ItemsControl>
                             </StackPanel>
                             <!-- Live preview -->
-                            <Border Style="{StaticResource Card}" BorderBrush="{DynamicResource Info4D}" Margin="0,0,0,24"
+                            <Border Style="{StaticResource Card}" BorderBrush="{DynamicResource Info4D}" Margin="0,0,0,24" controls:Motion.Appear="True"
                                     Visibility="{Binding ShowLivePreview, Converter={StaticResource Visible}}">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource Blue}" Margin="0,0,8,0">
-                                            <Ellipse.Triggers>
-                                                <EventTrigger RoutedEvent="Loaded">
-                                                    <BeginStoryboard Storyboard="{StaticResource Pulse}" />
-                                                </EventTrigger>
-                                            </Ellipse.Triggers>
-                                        </Ellipse>
+                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource Blue}" Margin="0,0,8,0" controls:Motion.Pulse="True" />
                                         <TextBlock Text="{x:Static p:Strings.Main_ApercuEnDirect}" Style="{StaticResource CardHeader}" Foreground="{DynamicResource BlueSoft}" />
                                     </StackPanel>
                                     <TextBlock Text="{Binding LiveText}" Style="{StaticResource Body}" FontStyle="Italic" Foreground="{DynamicResource InkBF}" />
                                 </StackPanel>
                             </Border>
                             <!-- Streaming -->
-                            <Border Style="{StaticResource Card}" BorderBrush="{DynamicResource Accent4D}" Margin="0,0,0,24"
+                            <Border x:Name="StreamingCard" Style="{StaticResource Card}" BorderBrush="{DynamicResource Accent4D}" Margin="0,0,0,24" controls:Motion.Appear="True"
                                     Visibility="{Binding ShowStreaming, Converter={StaticResource Visible}}">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource Orange}" Margin="0,0,8,0">
-                                            <Ellipse.Triggers>
-                                                <EventTrigger RoutedEvent="Loaded">
-                                                    <BeginStoryboard Storyboard="{StaticResource Pulse}" />
-                                                </EventTrigger>
-                                            </Ellipse.Triggers>
-                                        </Ellipse>
+                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource Orange}" Margin="0,0,8,0" controls:Motion.Pulse="True" />
                                         <TextBlock Text="{x:Static p:Strings.Main_ReponseEnCours}" Style="{StaticResource CardHeader}" />
                                     </StackPanel>
                                     <ContentControl Content="{Binding StreamingQuestion}" ContentTemplate="{StaticResource QuestionTemplate}"
@@ -1367,9 +1350,16 @@
                                     <ContentControl Content="{Binding StreamingSearches}" ContentTemplate="{StaticResource SearchLinesTemplate}"
                                                     Visibility="{Binding StreamingSearches.HasAny, Converter={StaticResource Visible}}" />
                                     <TextBlock Text="{Binding StreamingText}" Style="{StaticResource Body}" />
+                                    <!-- Before the answer's first words: three dots, still when Windows animations are off -->
+                                    <StackPanel x:Name="TypingDots" Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding ShowTypingDots, Converter={StaticResource Visible}}"
+                                                AutomationProperties.Name="{x:Static p:Strings.Main_TypingDots_Name}" AutomationProperties.LiveSetting="Polite" controls:LiveRegion.Announce="True">
+                                        <Ellipse Width="7" Height="7" Fill="{DynamicResource Orange}" Margin="0,0,5,0" controls:Motion.Pulse="True" />
+                                        <Ellipse Width="7" Height="7" Fill="{DynamicResource Orange}" Margin="0,0,5,0" controls:Motion.Pulse="True" controls:Motion.PulseDelay="0:0:0.25" />
+                                        <Ellipse Width="7" Height="7" Fill="{DynamicResource Orange}" controls:Motion.Pulse="True" controls:Motion.PulseDelay="0:0:0.5" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
-                            <ItemsControl x:Name="History" ItemsSource="{Binding Exchanges}">
+                            <ItemsControl Focusable="False" x:Name="History" ItemsSource="{Binding Exchanges}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:ExchangeViewModel}">
                                         <Border>
@@ -1384,9 +1374,9 @@
                                                 </Style>
                                             </Border.Style>
                                             <StackPanel>
-                                                <DockPanel Margin="0,0,0,8">
-                                                    <Button DockPanel.Dock="Right" Content="{x:Static p:Strings.Main_Copy}" Command="{Binding CopyCommand}" Style="{StaticResource CopyButton}" />
-                                                    <Button DockPanel.Dock="Right" Content="{Binding PlayLabel}" Command="{Binding PlayCommand}" Style="{StaticResource CopyButton}" AutomationProperties.Name="{Binding Header, StringFormat=Réécouter {0}}"
+                                                <DockPanel Margin="0,0,0,8" KeyboardNavigation.TabNavigation="Local">
+                                                    <Button DockPanel.Dock="Right" KeyboardNavigation.TabIndex="1" Content="{x:Static p:Strings.Main_Copy}" Command="{Binding CopyCommand}" Style="{StaticResource CopyButton}" />
+                                                    <Button DockPanel.Dock="Right" KeyboardNavigation.TabIndex="0" Content="{Binding PlayLabel}" Command="{Binding PlayCommand}" Style="{StaticResource CopyButton}" AutomationProperties.Name="{Binding Header, StringFormat=Réécouter {0}}"
                                                             Margin="0,0,6,0" ToolTip="{Binding PlayTooltip}"
                                                             Visibility="{Binding HasAudio, Converter={StaticResource Visible}}">
                                                         <Button.IsEnabled>
@@ -1407,7 +1397,7 @@
                                                 <StackPanel Margin="0,12,0,0" Visibility="{Binding HasMemories, Converter={StaticResource Visible}}"
                                                             ToolTip="{x:Static p:Strings.Main_SouvenirsALongTermeMem0_Tip}">
                                                     <TextBlock Text="{x:Static p:Strings.Main_Memoire}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource OkTextB3}" Margin="0,0,0,4" />
-                                                    <ItemsControl ItemsSource="{Binding Memories}">
+                                                    <ItemsControl Focusable="False" ItemsSource="{Binding Memories}">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate DataType="{x:Type vm:MemoryLine}">
                                                                 <TextBlock x:Name="Line" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource OkTextE6}" TextWrapping="Wrap" Margin="0,0,0,2">

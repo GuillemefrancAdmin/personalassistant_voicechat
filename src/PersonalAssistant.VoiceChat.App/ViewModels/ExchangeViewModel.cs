@@ -54,6 +54,9 @@ public sealed partial class SpeakerProfileViewModel(string id, string name, Main
     public string Id { get; } = id;
     public string Name { get; } = name;
 
+    /// <summary>What a screen reader says for its row (an item's name is its text).</summary>
+    public override string ToString() => Name;
+
     [ObservableProperty]
     public partial bool IsEditing { get; set; }
 
@@ -129,6 +132,9 @@ public sealed partial class ConversationItemViewModel(ConversationSummary summar
 {
     public string Id { get; } = summary.Id;
     public string Title { get; } = summary.Title;
+
+    /// <summary>What a screen reader says for its row.</summary>
+    public override string ToString() => Title;
     public string LastUsedText { get; } = FormatTime(summary.LastUsed.ToLocalTime());
     public string CountText { get; } = summary.ExchangeCount == 1 ? Strings.Exchange_1Echange : string.Format(Strings.Exchange_Echanges, summary.ExchangeCount);
     public bool IsCurrent { get; } = isCurrent;

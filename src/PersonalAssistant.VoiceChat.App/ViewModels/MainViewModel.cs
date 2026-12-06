@@ -37,7 +37,11 @@ public enum VadState { Off, Listening, Speech }
 public sealed record VoiceOption(string Id, string Display, string Group);
 
 /// <summary>A Découpage choice.</summary>
-public sealed record ChunkingOption(string Id, string Label, string Help);
+public sealed record ChunkingOption(string Id, string Label, string Help)
+{
+    /// <summary>What a screen reader says for the choice.</summary>
+    public override string ToString() => Label;
+}
 public sealed record ReactivityOption(string Id, string Label, string Help);
 
 /// <summary>Application state and behaviour (port of the web UI's main component).</summary>
@@ -671,7 +675,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public const int LogCopyBytes = 200 * 1024;
 
     /// <summary>One line of the log view: its text (key values hidden) and whether to draw it in red.</summary>
-    public sealed record LogLine(string Text, bool Failed);
+    public sealed record LogLine(string Text, bool Failed)
+    {
+        /// <summary>What a screen reader says for the line: the line itself.</summary>
+        public override string ToString() => Text;
+    }
 
     /// <summary>The lines shown, newest first.</summary>
     public IReadOnlyList<LogLine> LogLinesShown { get; private set; } = [];
@@ -969,7 +977,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(StatusText), nameof(ModeEnabled), nameof(RecordButtonLabel), nameof(RecordButtonActive), nameof(RecordButtonTooltip), nameof(WaveformActive), nameof(CanReplay), nameof(ShowSmallWaveform))]
     public partial bool IsRecording { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(StatusText), nameof(ModeEnabled), nameof(RecordButtonEnabled), nameof(ShowStreaming), nameof(CanReplay))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(StatusText), nameof(ModeEnabled), nameof(RecordButtonEnabled), nameof(ShowStreaming), nameof(ShowTypingDots), nameof(CanReplay))]
     public partial bool IsProcessing { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SomethingToStop), nameof(CanReplay), nameof(ShowPauseButton))]
@@ -978,7 +986,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowLivePreview))]
     public partial string LiveText { get; set; } = "";
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowStreaming))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowStreaming), nameof(ShowTypingDots))]
     public partial string StreamingText { get; set; } = "";
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowStreaming), nameof(HasStreamingQuestion))]
@@ -1243,6 +1251,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public sealed record EnrollSentenceItem(int Number, string Text, bool Done, bool Current)
     {
         public string Mark => Done ? "✓" : Current ? "▶" : $"{Number}.";
+
+        /// <summary>What a screen reader says for the sentence, and whether it is read or to read now.</summary>
+        public override string ToString() => string.Format(
+            Done ? Strings.Enroll_SentenceSpoken_Done : Current ? Strings.Enroll_SentenceSpoken_Current : Strings.Enroll_SentenceSpoken_Next, Number, Text);
     }
 
     /// <summary>All three sentences, so the person sees what is coming; the current one stands out.</summary>
@@ -1349,6 +1361,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool VoicesEnabled => !(HasVoicesError && Voices.Count == 0);
     public bool ShowLivePreview => IsRecording && LiveText.Length > 0;
     public bool ShowStreaming => IsProcessing && (StreamingText.Length > 0 || StreamingQuestion.Length > 0);
+
+    /// <summary>The streaming card's typing dots: a question is on its way and the answer has no words yet.</summary>
+    public bool ShowTypingDots => IsProcessing && StreamingText.Length == 0;
     public bool HasStreamingQuestion => StreamingQuestion.Length > 0;
     public bool WaveformActive => IsRecording || VadState != VadState.Off;
     public bool IsSpeechDetected => VadState == VadState.Speech;

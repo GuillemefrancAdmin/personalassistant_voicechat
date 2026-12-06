@@ -565,6 +565,33 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0}. {1}, à lire maintenant.
+        /// </summary>
+        public static string Enroll_SentenceSpoken_Current {
+            get {
+                return ResourceManager.GetString("Enroll_SentenceSpoken_Current", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}. {1}, lue.
+        /// </summary>
+        public static string Enroll_SentenceSpoken_Done {
+            get {
+                return ResourceManager.GetString("Enroll_SentenceSpoken_Done", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}. {1}.
+        /// </summary>
+        public static string Enroll_SentenceSpoken_Next {
+            get {
+                return ResourceManager.GetString("Enroll_SentenceSpoken_Next", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to 1 échange.
         /// </summary>
         public static string Exchange_1Echange {
@@ -1168,6 +1195,15 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Fermer l&apos;aide des commandes vocales.
+        /// </summary>
+        public static string Main_CloseCommandHelp_Name {
+            get {
+                return ResourceManager.GetString("Main_CloseCommandHelp_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Coché : l&apos;assistant dit « tu » à la personne active. Décoché : « vous »..
         /// </summary>
         public static string Main_CocheLAssistantDitTu_Tip {
@@ -1380,6 +1416,15 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         public static string Main_EcouterCommencerLEcouteMains {
             get {
                 return ResourceManager.GetString("Main_EcouterCommencerLEcouteMains", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Nouveau prénom.
+        /// </summary>
+        public static string Main_EditName_Name {
+            get {
+                return ResourceManager.GetString("Main_EditName_Name", resourceCulture);
             }
         }
         
@@ -3229,6 +3274,15 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to L&apos;assistant prépare sa réponse.
+        /// </summary>
+        public static string Main_TypingDots_Name {
+            get {
+                return ResourceManager.GetString("Main_TypingDots_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Un avatar VRM (0.x ou 1.0) avec les expressions de bouche aa, ih, ou, ee, oh. Le fichier reste sur cet ordinateur..
         /// </summary>
         public static string Main_UnAvatarVRM0X_Tip {
@@ -4188,6 +4242,42 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         public static string Setup_Step_Voice {
             get {
                 return ResourceManager.GetString("Setup_Step_Voice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, fait.
+        /// </summary>
+        public static string Setup_StepSpoken_Completed {
+            get {
+                return ResourceManager.GetString("Setup_StepSpoken_Completed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, étape en cours.
+        /// </summary>
+        public static string Setup_StepSpoken_Current {
+            get {
+                return ResourceManager.GetString("Setup_StepSpoken_Current", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, à venir.
+        /// </summary>
+        public static string Setup_StepSpoken_Pending {
+            get {
+                return ResourceManager.GetString("Setup_StepSpoken_Pending", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, passé.
+        /// </summary>
+        public static string Setup_StepSpoken_Skipped {
+            get {
+                return ResourceManager.GetString("Setup_StepSpoken_Skipped", resourceCulture);
             }
         }
         

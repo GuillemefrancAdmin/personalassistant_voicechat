@@ -59,12 +59,12 @@ public sealed class VoiceDisplayView : FrameworkElement
     private (Rgb Primary, Rgb Accent, double Thickness) _penKey;
     private Pen[] _pens = [];
 
-    // Brushes that never change.
+    // Brushes that never change. The housing is a light brushed grey, so the lens reads on both themes.
     private static readonly Brush MetalBrush = Frozen(new LinearGradientBrush(
-        [new GradientStop(Color.FromRgb(120, 124, 134), 0), new GradientStop(Color.FromRgb(34, 36, 42), 0.45), new GradientStop(Color.FromRgb(70, 73, 82), 1)],
+        [new GradientStop(Color.FromRgb(226, 228, 233), 0), new GradientStop(Color.FromRgb(150, 154, 163), 0.45), new GradientStop(Color.FromRgb(196, 199, 206), 1)],
         new Point(0.15, 0), new Point(0.85, 1)));
     private static readonly Brush BevelBrush = Frozen(new LinearGradientBrush(
-        [new GradientStop(Color.FromRgb(12, 12, 15), 0), new GradientStop(Color.FromRgb(46, 48, 56), 1)],
+        [new GradientStop(Color.FromRgb(70, 73, 80), 0), new GradientStop(Color.FromRgb(128, 132, 141), 1)],
         new Point(0.2, 0), new Point(0.8, 1)));
     private static readonly Brush GlassBrush = Frozen(new RadialGradientBrush(
         [new GradientStop(Color.FromRgb(16, 16, 20), 0), new GradientStop(Color.FromRgb(2, 2, 3), 1)])

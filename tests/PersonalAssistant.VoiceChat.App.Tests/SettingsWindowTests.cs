@@ -62,7 +62,7 @@ public sealed class SettingsWindowTests
             t.View.ShowSideViewCommand.Execute("settings"); // the old route: the same window
             await Settle();
             Assert.Same(settings, main.SettingsWin);
-            Assert.Single(Application.Current.Windows.OfType<SettingsWindow>());
+            Assert.Single(Application.Current.Windows.OfType<SettingsWindow>(), w => w.Owner == main); // other test classes run windows at the same time
             Assert.Equal(MainViewModel.ConversationsView, t.View.MainSideView);
             Assert.Equal(MainViewModel.ListeningPage, t.View.SettingsPage);
         }

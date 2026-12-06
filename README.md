@@ -138,7 +138,7 @@ In the centre, the talking head, large and centred (480 × 340 px), with **Arrê
 | Style | What it is |
 |---|---|
 | **Visage** | The 3D head described below, with its model (**Femme**, **Homme**, **Choisir un fichier VRM…**, shown only for this style). The default. |
-| **Œil** | A glowing lens in a dark metal ring, an original design in the spirit of science-fiction computer eyes: the iris light breathes at rest, brightens and swells with the assistant's voice, narrows and turns cyan while you speak, and a pale arc sweeps the lens while it thinks. Red by default. |
+| **Œil** | A glowing lens in a light grey metal ring, an original design in the spirit of science-fiction computer eyes: the iris light breathes at rest, brightens and swells with the assistant's voice, narrows and turns cyan while you speak, and a pale arc sweeps the lens while it thinks. Warm amber by default. |
 | **Orbe** | A sphere of soft light: its surface ripples with the voice and the light swirls inside while it thinks. Blue-violet by default. |
 | **Anneau** | A ring of 48 bars around a dark centre: they burst outward with the assistant's voice, grow inward from the microphone while you speak, and one bright arc turns around the ring while it thinks. Orange to magenta by default. |
 | **Onde** | The level waveform, as without any display style. |
@@ -187,6 +187,12 @@ In the middle of the record card the assistant has a 3D head (the **Visage** sty
 - **Journal** (Outils): the app log inside the window, failed lines in red, with **Copier** and **Rafraîchir**. See [Read and share the log](#read-and-share-the-log).
 
 Every choice above is remembered in `%APPDATA%\PersonalAssistantVoiceChat\preferences.json`.
+
+### Keyboard, screen reader and motion
+
+- **Keyboard**: Tab goes through the side bar, the centre and the history pane in reading order, and the focused control shows a 2 px ring in the accent colour.
+- **Screen reader**: every control has a French name (a list row says its text, a setup step says « Serveur, étape en cours »). The status line is announced when it changes, and an error card is announced at once with its title and what to do.
+- **Motion**: banners and cards fade and slide in (200 ms), the Écouter button breathes while listening, and three dots show between a question and the answer's first words. When Windows animation effects are off (Paramètres › Accessibilité › Effets visuels), nothing moves; the states still show. Switching the setting applies at once.
 
 ## Requirements
 

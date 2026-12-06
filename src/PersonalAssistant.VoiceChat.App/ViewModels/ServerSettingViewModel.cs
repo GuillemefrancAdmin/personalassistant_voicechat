@@ -11,6 +11,9 @@ public sealed partial class ServerSettingViewModel(ServerSetting setting, MainVi
 {
     public string Key { get; } = setting.Info.Key;
     public string Label { get; } = setting.Info.Label;
+
+    /// <summary>What a screen reader says for its row (an item's name is its text).</summary>
+    public override string ToString() => Label;
     public string Group { get; } = setting.Info.Group;
     public SettingKind Kind { get; } = setting.Info.Kind;
     /// <summary>The tooltip: what it does, what value it takes, its default.</summary>

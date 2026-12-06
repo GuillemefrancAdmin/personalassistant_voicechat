@@ -11,7 +11,8 @@
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
         Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}"
         FontFamily="{StaticResource UiFont}" FontSize="{DynamicResource FontSizeBody}">
-    <DockPanel Margin="24,20,24,18">
+    <!-- Tab: « Détails », then the buttons (declared first, as a dock panel needs) -->
+    <DockPanel Margin="24,20,24,18" KeyboardNavigation.TabNavigation="Local">
         <StackPanel DockPanel.Dock="Top">
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                 <TextBlock Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="22" Foreground="{DynamicResource WarnTextE6}"
@@ -20,14 +21,14 @@
             </StackPanel>
             <TextBlock Text="{x:Static p:Strings.Crash_Explanation}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,14" />
         </StackPanel>
-        <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,14,0,0">
+        <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,14,0,0" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
             <Button x:Name="CopyReportButton" Content="{x:Static p:Strings.Crash_Copy}" Command="{Binding CopyCrashReportCommand}" Style="{StaticResource FlatButton}" Padding="12,6" Margin="0,0,8,0" />
             <Button x:Name="OpenLogButton" Content="{x:Static p:Strings.Crash_OpenLog}" Command="{Binding OpenCrashInJournalCommand}" Style="{StaticResource FlatButton}" Padding="12,6" Margin="0,0,8,0" />
             <Button x:Name="RestartButton" Content="{x:Static p:Strings.Crash_Restart}" Command="{Binding RestartAfterCrashCommand}" Style="{StaticResource FlatButton}" Padding="12,6" Margin="0,0,8,0" />
             <Button x:Name="ContinueButton" Content="{x:Static p:Strings.Crash_Continue}" Command="{Binding ContinueAfterCrashCommand}" Style="{StaticResource FlatButton}" Padding="16,6"
                     Foreground="{DynamicResource Orange}" BorderBrush="{DynamicResource Accent66}" IsDefault="True" />
         </WrapPanel>
-        <Expander Header="{x:Static p:Strings.Crash_Details}" Foreground="{DynamicResource Text}">
+        <Expander KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" Header="{x:Static p:Strings.Crash_Details}" Foreground="{DynamicResource Text}">
             <TextBox x:Name="CrashDetails" Text="{Binding CrashText, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}"
                      TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="300" Margin="0,8,0,0" AutomationProperties.Name="{x:Static p:Strings.Crash_Details}" />
         </Expander>

@@ -72,7 +72,10 @@ public sealed class VoiceDisplayTests : IDisposable
         var eye = VoiceDisplayColors.Palette(VoiceDisplays.Eye, "auto").Primary;
         var orb = VoiceDisplayColors.Palette(VoiceDisplays.Orb, "auto").Primary;
         var ring = VoiceDisplayColors.Palette(VoiceDisplays.Ring, "auto");
-        Assert.True(eye.R > 200 && eye.G < 100 && eye.B < 100, "a red eye");
+        Assert.True(eye.R > 230 && eye.G is > 110 and < 170 && eye.B < 60, "a warm amber eye");
+        Assert.NotEqual(VoiceDisplayColors.Palette(VoiceDisplays.Eye, "amber").Primary, eye); // Auto and Ambre stay apart
+        var red = VoiceDisplayColors.Palette(VoiceDisplays.Eye, "red").Primary;
+        Assert.True(red.R > 200 && red.G < 100 && red.B < 100, "Rouge still gives a red eye");
         Assert.True(orb.B > orb.R && orb.B > orb.G, "a blue-violet orb");
         Assert.True(ring.Primary.R > 200 && ring.Accent.B > 200, "orange to magenta");
 

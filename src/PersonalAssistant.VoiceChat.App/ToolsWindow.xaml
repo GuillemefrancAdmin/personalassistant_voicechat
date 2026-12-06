@@ -1,6 +1,7 @@
 ﻿<Window x:Class="PersonalAssistant.VoiceChat.App.ToolsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:lr="clr-namespace:PersonalAssistant.VoiceChat.App.Controls"
         xmlns:p="clr-namespace:PersonalAssistant.VoiceChat.App.Properties"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -64,7 +65,7 @@
                         </DockPanel>
                     </Button>
                     <TextBlock x:Name="ToolsUpdateStatus" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="10,0,6,4"
-                               AutomationProperties.LiveSetting="Polite">
+                               AutomationProperties.LiveSetting="Polite" lr:LiveRegion.Announce="True">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Text" Value="{Binding UpdateSummary}" />
@@ -132,7 +133,7 @@
 
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="0,0,4,12">
-                                <ItemsControl ItemsSource="{Binding Source={StaticResource GroupedServerSettings}}" ItemTemplate="{StaticResource ServerSettingCard}">
+                                <ItemsControl Focusable="False" ItemsSource="{Binding Source={StaticResource GroupedServerSettings}}" ItemTemplate="{StaticResource ServerSettingCard}">
                                     <ItemsControl.GroupStyle>
                                         <GroupStyle>
                                             <GroupStyle.HeaderTemplate>
@@ -254,7 +255,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </ScrollViewer.Style>
-                            <ItemsControl ItemsSource="{Binding Checks}" Margin="0,0,4,8">
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Checks}" Margin="0,0,4,8">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border CornerRadius="{DynamicResource RadiusMedium}" Padding="10,7" Margin="0,0,0,4" BorderThickness="1" ToolTipService.ShowDuration="60000">
@@ -400,7 +401,7 @@
                         <TextBlock DockPanel.Dock="Bottom" Text="{Binding LogHiddenLabel, Mode=OneWay}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}"
                                    Foreground="{DynamicResource TextFaint}" Margin="4,6,6,0" />
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl ItemsSource="{Binding LogLinesShown}">
+                            <ItemsControl Focusable="False" ItemsSource="{Binding LogLinesShown}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Margin="4,0,6,2"

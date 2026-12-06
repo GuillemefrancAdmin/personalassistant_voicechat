@@ -62,9 +62,9 @@
 
 ## 10. Œil, motion and accessibility
 
-- [ ] 10.1 Change the Auto colour of Œil to warm amber and lighten its housing in `VoiceDisplayColors` and `VoiceDisplayView`, and update the Auto swatch; update `VoiceDisplayTests`; verify by a screenshot of Œil Auto and Œil Rouge
-- [ ] 10.2 Add the `Motion` behaviour and storyboards (fade/slide banners, Écouter pulse while listening, typing dots before the first words), all off when Windows animations are off; verify both ways by hand
-- [ ] 10.3 Accessibility pass: a focus visual style for every button and toggle style, tab order across side bar, centre and history, accessible names on every control, live regions on status and error; verify a full keyboard walk-through and the names with the agent-desktop snapshot
+- [x] 10.1 Change the Auto colour of Œil to warm amber and lighten its housing in `VoiceDisplayColors` and `VoiceDisplayView`, and update the Auto swatch; update `VoiceDisplayTests`; verify by a screenshot of Œil Auto and Œil Rouge
+- [x] 10.2 Add the `Motion` behaviour and storyboards (fade/slide banners, Écouter pulse while listening, typing dots before the first words), all off when Windows animations are off; verify both ways by hand
+- [x] 10.3 Accessibility pass: a focus visual style for every button and toggle style, tab order across side bar, centre and history, accessible names on every control, live regions on status and error; verify a full keyboard walk-through and the names with the agent-desktop snapshot
 
 ## 11. Changelog, Nouveautés, À propos
 

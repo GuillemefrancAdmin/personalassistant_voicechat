@@ -12,6 +12,9 @@ public sealed record SetupServiceLine(string Id, string Name, string Status, str
     public const string Checking = "checking";
 
     public string Glyph => Status switch { Ok => "✓", Failed => "✗", NotConfigured => "—", _ => "…" };
+
+    /// <summary>What a screen reader says for the line: « Transcription : Ça marche ».</summary>
+    public override string ToString() => $"{Name} : {Text}";
 }
 
 /// <summary>The checks of « Vérifications » as the four plain lines of the Serveur step: Modèle de réponse, Transcription,

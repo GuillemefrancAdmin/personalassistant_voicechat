@@ -14,6 +14,15 @@ public sealed record SetupStepItem(string Id, string Label, string Status)
     public bool IsCurrent => Status == SetupFlow.Current;
     public bool IsCompleted => Status == SetupFlow.Completed;
     public bool IsSkipped => Status == SetupFlow.Skipped;
+
+    /// <summary>What a screen reader says for the row: « Serveur, étape en cours ».</summary>
+    public override string ToString() => string.Format(Status switch
+    {
+        SetupFlow.Current => Strings.Setup_StepSpoken_Current,
+        SetupFlow.Completed => Strings.Setup_StepSpoken_Completed,
+        SetupFlow.Skipped => Strings.Setup_StepSpoken_Skipped,
+        _ => Strings.Setup_StepSpoken_Pending,
+    }, Label);
 }
 
 /// <summary>« Mise en route »: the guided first start (Micro, Serveur, Voix, Google, Terminé), shown in its own window

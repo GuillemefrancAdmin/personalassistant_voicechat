@@ -17,7 +17,11 @@ using PersonalAssistant.VoiceChat.App.Properties;
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
 /// <summary>A line of the command list (help notice and Réglages).</summary>
-public sealed record CommandLine(string Label, string Phrases);
+public sealed record CommandLine(string Label, string Phrases)
+{
+    /// <summary>What a screen reader says for the line: « pause : « pause », « attends » ».</summary>
+    public override string ToString() => $"{Label} : {Phrases}";
+}
 
 /// <summary>« Commandes vocales »: short spoken commands recognized on the PC (Vosk, restricted to the command phrases)
 /// and run at once, without Gemma; pausing and resuming the spoken answer; sleep; training on the user's voice.</summary>

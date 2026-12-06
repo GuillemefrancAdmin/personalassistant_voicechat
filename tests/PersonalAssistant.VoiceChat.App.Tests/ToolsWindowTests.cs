@@ -133,7 +133,7 @@ public sealed class ToolsWindowTests
             await Settle();
             Assert.Same(tools, main.Tools);
             Assert.Equal(1, events.Count(e => e == "tools_window_opened")); // activated, not opened again
-            Assert.Single(Application.Current.Windows.OfType<ToolsWindow>());
+            Assert.Single(Application.Current.Windows.OfType<ToolsWindow>(), w => w.Owner == main); // other test classes run windows at the same time
 
             tools.Close();
             await Settle();

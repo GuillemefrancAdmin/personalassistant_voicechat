@@ -7,7 +7,11 @@ using PersonalAssistant.VoiceChat.Core.Audio;
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
 /// <summary>A choice of « Micro »: the device id (<c>""</c> for the Windows default) and its name.</summary>
-public sealed record MicrophoneOption(string Id, string Name);
+public sealed record MicrophoneOption(string Id, string Name)
+{
+    /// <summary>What a screen reader says for the choice.</summary>
+    public override string ToString() => Name;
+}
 
 /// <summary>« Micro » (Réglages › Écoute, voice-capture « Capture from the chosen microphone »): the capture device used for
 /// recording, hands-free listening, command training and enrolment (one capture serves them all). Shared by the computer,

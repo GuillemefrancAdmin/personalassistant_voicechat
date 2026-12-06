@@ -129,4 +129,21 @@ public sealed partial class ThemeContrastTests
         }
         Assert.True(failures.Count == 0, $"{theme} theme text below its contrast ratio:\n  " + string.Join("\n  ", failures));
     }
+
+    [Theory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void The_focus_ring_reaches_3_to_1_on_every_surface(string theme)
+    {
+        var tokens = Tokens(theme);
+        Assert.True(tokens.TryGetValue("Focus", out var ring), $"{theme}: the Focus token is not defined");
+        Assert.Equal(1, ring.A); // opaque: a ring must not fade into what is under it
+        foreach (var bg in Backgrounds(theme))
+        {
+            Assert.True(Ratio(ring, bg) >= IconRatio, $"{theme}: Focus on the window background: {Ratio(ring, bg):0.00}");
+            foreach (var overlay in Overlays)
+                if (tokens.TryGetValue(overlay, out var o))
+                    Assert.True(Ratio(ring, o.Over(bg)) >= IconRatio, $"{theme}: Focus on {overlay}: {Ratio(ring, o.Over(bg)):0.00}");
+        }
+    }
 }

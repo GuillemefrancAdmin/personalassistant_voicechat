@@ -36,4 +36,8 @@ public static class ThemeChoices
     };
 }
 
-public sealed record ThemeChoice(string Id, string Label);
+public sealed record ThemeChoice(string Id, string Label)
+{
+    /// <summary>What a screen reader says for the choice.</summary>
+    public override string ToString() => Label;
+}

@@ -655,4 +655,34 @@
   <data name="Crash_ReportName" xml:space="preserve">
     <value>Rapport de plantage : {0}</value>
   </data>
+  <data name="Main_TypingDots_Name" xml:space="preserve">
+    <value>L'assistant prépare sa réponse</value>
+  </data>
+  <data name="Main_EditName_Name" xml:space="preserve">
+    <value>Nouveau prénom</value>
+  </data>
+  <data name="Main_CloseCommandHelp_Name" xml:space="preserve">
+    <value>Fermer l'aide des commandes vocales</value>
+  </data>
+  <data name="Setup_StepSpoken_Current" xml:space="preserve">
+    <value>{0}, étape en cours</value>
+  </data>
+  <data name="Setup_StepSpoken_Completed" xml:space="preserve">
+    <value>{0}, fait</value>
+  </data>
+  <data name="Setup_StepSpoken_Skipped" xml:space="preserve">
+    <value>{0}, passé</value>
+  </data>
+  <data name="Setup_StepSpoken_Pending" xml:space="preserve">
+    <value>{0}, à venir</value>
+  </data>
+  <data name="Enroll_SentenceSpoken_Done" xml:space="preserve">
+    <value>{0}. {1}, lue</value>
+  </data>
+  <data name="Enroll_SentenceSpoken_Current" xml:space="preserve">
+    <value>{0}. {1}, à lire maintenant</value>
+  </data>
+  <data name="Enroll_SentenceSpoken_Next" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
 </root>

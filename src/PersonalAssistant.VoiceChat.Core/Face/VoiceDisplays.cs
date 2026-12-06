@@ -111,20 +111,22 @@ public static class VoiceDisplayColors
     /// <summary>What the assistant looks like when it is the user's turn: a cool cyan, distinct from every colour above.</summary>
     public static readonly Rgb Listening = new(34, 211, 238);
 
+    /// <summary>The Auto eye: a warm amber, deeper than the « Ambre » choice so the two stay apart.</summary>
+    private static readonly Rgb EyeAuto = new(255, 140, 26);
     private static readonly Rgb RedMain = new(255, 59, 48);
     private static readonly Rgb AmberMain = new(255, 176, 32);
     private static readonly Rgb BlueMain = new(56, 140, 255);
     private static readonly Rgb VioletMain = new(168, 85, 247);
     private static readonly Rgb GreenMain = new(52, 211, 153);
 
-    /// <summary>The colours to draw <paramref name="style"/> with. Auto: a red eye, a blue-violet orb, an orange-to-magenta ring.</summary>
+    /// <summary>The colours to draw <paramref name="style"/> with. Auto: a warm amber eye, a blue-violet orb, an orange-to-magenta ring.</summary>
     public static DisplayPalette Palette(string style, string? color)
     {
         var id = Resolve(color);
         if (id == Auto)
             return style switch
             {
-                VoiceDisplays.Eye => new(RedMain, new Rgb(255, 214, 200)),
+                VoiceDisplays.Eye => new(EyeAuto, new Rgb(255, 232, 190)),
                 VoiceDisplays.Orb => new(new Rgb(112, 110, 255), new Rgb(196, 120, 255)),
                 _ => new(new Rgb(251, 146, 60), new Rgb(217, 70, 239)),
             };

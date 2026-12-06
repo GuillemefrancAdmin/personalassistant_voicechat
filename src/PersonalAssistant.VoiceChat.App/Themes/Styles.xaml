@@ -33,6 +33,27 @@
     <Thickness x:Key="GroupSpacing">0,0,0,16</Thickness>
     <Thickness x:Key="ControlSpacing">0,0,0,8</Thickness>
 
+    <!-- The keyboard focus ring of every custom button, toggle and tile (FocusVisualStyle shows only for keyboard focus):
+         a 2 px Focus outline just outside the control; the round one for pills and round buttons -->
+    <Style x:Key="FocusRing">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="-3" CornerRadius="{DynamicResource RadiusMedium}" BorderBrush="{DynamicResource Focus}" BorderThickness="2" SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="FocusRingRound">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="-3" CornerRadius="999" BorderBrush="{DynamicResource Focus}" BorderThickness="2" SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Ramp styles for new views -->
     <Style x:Key="TextCaption" TargetType="TextBlock">
         <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
@@ -124,7 +145,7 @@
                 <ControlTemplate TargetType="Button">
                     <Grid Background="Transparent">
                         <Border x:Name="Marker" Width="2" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" Background="{DynamicResource Orange}" Visibility="Collapsed" />
-                        <Border x:Name="Focus" Margin="6" CornerRadius="{DynamicResource RadiusSmall}" BorderBrush="{DynamicResource Accent66}" BorderThickness="1" Visibility="Collapsed" />
+                        <Border x:Name="Focus" Margin="6" CornerRadius="{DynamicResource RadiusSmall}" BorderBrush="{DynamicResource Focus}" BorderThickness="2" Visibility="Collapsed" />
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -169,8 +190,11 @@
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent33}" />
                             <Setter Property="Foreground" Value="{DynamicResource Text}" />
                         </DataTrigger>
+                        <!-- The focus ring, as FocusRing draws it elsewhere (2 px, Margin -1 keeps the content still) -->
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent66}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Focus}" />
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                            <Setter TargetName="Bd" Property="Margin" Value="-1" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
@@ -265,6 +289,7 @@
         <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
         <Setter Property="Padding" Value="16,8" />
         <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -298,6 +323,7 @@
         <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
         <Setter Property="Foreground" Value="{DynamicResource Ink99}" />
         <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
@@ -326,6 +352,7 @@
         <Setter Property="Foreground" Value="{DynamicResource InkB3}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Margin" Value="0,0,6,6" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
@@ -351,6 +378,8 @@
     <Style x:Key="StopButton" TargetType="Button">
         <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
         <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingRound}" />
+        <Setter Property="AutomationProperties.Name" Value="{x:Static p:Strings.Common_Arreter}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -376,9 +405,6 @@
     </Style>
 
     <!-- Live-preview / streaming dot -->
-    <Storyboard x:Key="Pulse" RepeatBehavior="Forever" AutoReverse="True">
-        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.75" />
-    </Storyboard>
 
     <!-- One setting of the Serveur view and of Assistant: shared by the main window and the Outils window -->
     <BooleanToVisibilityConverter x:Key="Visible" />

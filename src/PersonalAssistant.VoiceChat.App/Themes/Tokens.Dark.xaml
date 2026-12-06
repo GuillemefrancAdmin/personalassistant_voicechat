@@ -25,6 +25,8 @@
     <SolidColorBrush x:Key="Veil14" Color="#14FFFFFF" />
     <SolidColorBrush x:Key="DangerE6" Color="#FFF36666" />
     <SolidColorBrush x:Key="Accent99" Color="#D1FB923C" />
+    <!-- The keyboard focus ring: opaque, at least 3:1 on every surface -->
+    <SolidColorBrush x:Key="Focus" Color="#FFFB923C" />
     <SolidColorBrush x:Key="Accent1A" Color="#1AFB923C" />
     <SolidColorBrush x:Key="Ink8C" Color="#8CEDE9E4" />
     <SolidColorBrush x:Key="InkE6" Color="#E6EDE9E4" />
