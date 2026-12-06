@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using PersonalAssistant.VoiceChat.App.Audio;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Nudges;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -43,7 +44,7 @@ public partial class MainViewModel
     }
 
     /// <summary>The centre toggle's text.</summary>
-    public string NudgeToggleLabel => NudgesEnabled ? "Relances ✓" : "Relances ✕";
+    public string NudgeToggleLabel => NudgesEnabled ? Strings.Nudges_RelancesOn : Strings.Nudges_RelancesOff;
 
     /// <summary>Seconds until the next relance (0 when it waits for a free moment), or null when none is planned.</summary>
     public double? NextNudgeSeconds => _nudges?.NextDue() is { } due ? Math.Max(0, (due - _time.GetUtcNow()).TotalSeconds) : null;
@@ -53,12 +54,12 @@ public partial class MainViewModel
     {
         get
         {
-            const string what = "Relances : l'assistant t'invite à parler au démarrage et après un long silence, à partir de ce qu'il sait de toi.";
-            if (!NudgesEnabled) return what + " Désactivées : clique pour les activer.";
+            var what = Strings.Nudges_RelancesLAssistantTInvite;
+            if (!NudgesEnabled) return what + Strings.Nudges_DesactiveesCliquePourLesActiver;
             var next = NextNudgeSeconds is { } s
-                ? s < 60 ? $" Prochaine dans {Math.Ceiling(s):0} s." : $" Prochaine dans {Math.Ceiling(s / 60):0} min."
-                : " Aucune prévue tant que personne ne parle.";
-            return what + next + " Clique pour les désactiver.";
+                ? s < 60 ? string.Format(Strings.Nudges_ProchaineDansS, Math.Ceiling(s)) : string.Format(Strings.Nudges_ProchaineDansMin, Math.Ceiling(s / 60))
+                : Strings.Nudges_AucunePrevueTantQuePersonne;
+            return what + next + Strings.Nudges_CliquePourLesDesactiver;
         }
     }
 

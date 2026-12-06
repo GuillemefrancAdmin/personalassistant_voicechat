@@ -17,9 +17,9 @@
 
 ## 3. Strings in resources
 
-- [ ] 3.1 Add `Properties/Strings.resx` (public accessor) and script-extract the literal texts from every XAML view to keys; verify the app builds and the window text is unchanged (screenshot)
-- [ ] 3.2 Move the view-model strings shown in the window (errors, status, labels, tooltips) to `Strings`, translate the English ones (« Transcribing with Gemma 4… » → « Transcription en cours… »…); update tests that assert those texts; verify `dotnet test` passes
-- [ ] 3.3 Add `UiTextTests` (App.Tests) failing on a literal in `Content`, `Text`, `ToolTip`, `Header`, `Title` or `AutomationProperties.Name` of any view (glyphs, punctuation, bindings allowed); verify it passes, and fails when a test literal is added
+- [x] 3.1 Add `Properties/Strings.resx` (public accessor) and script-extract the literal texts from every XAML view to keys; verify the app builds and the window text is unchanged (screenshot)
+- [x] 3.2 Move the view-model strings shown in the window (errors, status, labels, tooltips) to `Strings`, translate the English ones (« Transcribing with Gemma 4… » → « Transcription en cours… »…); update tests that assert those texts; verify `dotnet test` passes
+- [x] 3.3 Add `UiTextTests` (App.Tests) failing on a literal in `Content`, `Text`, `ToolTip`, `Header`, `Title` or `AutomationProperties.Name` of any view (glyphs, punctuation, bindings allowed); verify it passes, and fails when a test literal is added
 
 ## 4. Friendly errors
 

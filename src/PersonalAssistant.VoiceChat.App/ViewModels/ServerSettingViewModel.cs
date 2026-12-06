@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -28,7 +29,7 @@ public sealed partial class ServerSettingViewModel(ServerSetting setting, MainVi
     public bool IsLine => Kind is SettingKind.Text or SettingKind.Number || (IsSecret && Revealed);
     /// <summary>A key not shown: dots, and « Afficher ».</summary>
     public bool IsMasked => IsSecret && !Revealed;
-    public string MaskedText => Value.Length == 0 ? "(vide)" : SettingsCatalog.Mask(Value);
+    public string MaskedText => Value.Length == 0 ? Strings.ServerSetting_Vide : SettingsCatalog.Mask(Value);
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsModified), nameof(BoolValue), nameof(MaskedText))]
     public partial string Value { get; set; } = setting.Value;

@@ -12,6 +12,7 @@ using PersonalAssistant.VoiceChat.Core.History;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Text;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -62,11 +63,11 @@ public sealed partial class MainViewModel
     public partial bool CommandModelAvailable { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(VoiceCommandsTooltip))]
-    public partial string CommandModelStatus { get; set; } = "Chargement du modèle de commandes…";
+    public partial string CommandModelStatus { get; set; } = Strings.Commands_ChargementDuModeleDeCommandes;
 
     public string VoiceCommandsTooltip => CommandModelAvailable
-        ? "Dis une commande courte, seule : « pause », « continue », « stop », « redis », « voix suivante », « change de visage », « mets-toi en veille »… Elle agit tout de suite, sans passer par Gemma. « quelles sont les commandes » les affiche toutes."
-        : $"Commandes reconnues seulement par la transcription de Gemma (plus lent) : {CommandModelStatus}";
+        ? Strings.Commands_DisUneCommandeCourteSeule
+        : string.Format(Strings.Commands_CommandesReconnuesSeulementParLa, CommandModelStatus);
 
     /// <summary>The spoken answer is paused by the user (⏸, « pause »).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PauseButtonLabel), nameof(PauseButtonTooltip), nameof(ShowPauseButton))]
@@ -75,8 +76,8 @@ public sealed partial class MainViewModel
     partial void OnAnswerPausedChanged(bool value) => _answerPausedForVad = value;
 
     public bool ShowPauseButton => IsSpeaking || AnswerPaused;
-    public string PauseButtonLabel => AnswerPaused ? "▶  REPRENDRE" : "⏸  PAUSE";
-    public string PauseButtonTooltip => AnswerPaused ? "Reprendre la réponse là où elle s'est arrêtée (« continue »)" : "Mettre la réponse en pause (« pause »)";
+    public string PauseButtonLabel => AnswerPaused ? Strings.Commands_Reprendre : Strings.Commands_Pause;
+    public string PauseButtonTooltip => AnswerPaused ? Strings.Commands_ReprendreLaReponseLaOu : Strings.Commands_MettreLaReponseEnPause;
 
     /// <summary>Asleep (« mets-toi en veille »): hands-free listening ignores everything but « reviens ». Not remembered.</summary>
     [ObservableProperty]
@@ -123,7 +124,7 @@ public sealed partial class MainViewModel
     internal string RunCommand(VoiceCommand command, string source, string? heard = null, double? confidence = null)
     {
         var (done, text) = Execute(command);
-        var notice = done ? $"Commande : {text}" : text;
+        var notice = done ? string.Format(Strings.Commands_Commande, text) : text;
         AppLog.Write($"command: {command.Name} from {source}{(heard is null ? "" : $" (heard \"{heard}\" {confidence:0.00})")} -> {notice}");
         Report("voice_command", new { name = command.Name, heard, confidence, source, done, notice });
         if (source != "window") ShowNotice(notice, sticky: command == VoiceCommands.Help && done);
@@ -135,8 +136,8 @@ public sealed partial class MainViewModel
     {
         if (c == VoiceCommands.Pause)
         {
-            if (AnswerPaused) return (false, "Déjà en pause");
-            if (!_pausedByBargeIn && !_speech.IsSpeaking && !_replay.IsReplaying) return (false, "Rien à mettre en pause");
+            if (AnswerPaused) return (false, Strings.Commands_DejaEnPause);
+            if (!_pausedByBargeIn && !_speech.IsSpeaking && !_replay.IsReplaying) return (false, Strings.Commands_RienAMettreEnPause);
             _playback.Paused = true;
             _pausedAtTs = _time.GetTimestamp();
             _pausedByBargeIn = false;
@@ -145,7 +146,7 @@ public sealed partial class MainViewModel
         }
         if (c == VoiceCommands.Continue)
         {
-            if (!AnswerPaused && !_pausedByBargeIn) return (false, "Rien en pause");
+            if (!AnswerPaused && !_pausedByBargeIn) return (false, Strings.Commands_RienEnPause);
             ResumeVoice();
             return (true, c.Label);
         }
@@ -157,8 +158,8 @@ public sealed partial class MainViewModel
         if (c == VoiceCommands.Repeat)
         {
             var last = Exchanges.FirstOrDefault(e => e.HasAudio);
-            if (last is null) return (false, "Aucune réponse à répéter");
-            if (!CanReplay) return (false, "Pas pendant une réponse");
+            if (last is null) return (false, Strings.Commands_AucuneReponseARepeter);
+            if (!CanReplay) return (false, Strings.Commands_PasPendantUneReponse);
             Error = null;
             _replay.Play([ItemFor(last)]);
             return (true, c.Label);
@@ -171,11 +172,11 @@ public sealed partial class MainViewModel
         if (c == VoiceCommands.NextVoice || c == VoiceCommands.PreviousVoice)
         {
             var list = Voices.Where(v => v.Group.Length > 0).ToList();
-            if (list.Count < 2) return (false, "Une seule voix disponible");
+            if (list.Count < 2) return (false, Strings.Commands_UneSeuleVoixDisponible);
             var i = list.FindIndex(v => v.Id == Voice);
             var next = list[((i < 0 ? 0 : i) + (c == VoiceCommands.NextVoice ? 1 : list.Count - 1)) % list.Count];
             Voice = next.Id;
-            return (true, $"voix « {next.Display} »");
+            return (true, string.Format(Strings.Commands_Voix, next.Display));
         }
         if (c == VoiceCommands.ChangeAvatar || c == VoiceCommands.MaleHead || c == VoiceCommands.FemaleHead)
         {
@@ -184,23 +185,23 @@ public sealed partial class MainViewModel
                 : _faceModelPath is not null ? _builtInHead
                 : _builtInHead == MaleHead ? FemaleHead : MaleHead;
             _ = UseBuiltInFaceModelCommand.ExecuteAsync(head);
-            return (true, head == MaleHead ? "visage homme" : "visage femme");
+            return (true, head == MaleHead ? Strings.Commands_VisageHomme : Strings.Commands_VisageFemme);
         }
         if (c == VoiceCommands.Sleep)
         {
-            if (!Listening) return (false, "La veille demande l'écoute mains libres");
+            if (!Listening) return (false, Strings.Commands_LaVeilleDemandeLEcoute);
             Asleep = true;
             return (true, c.Label);
         }
         if (c == VoiceCommands.Wake)
         {
-            if (!Asleep) return (false, "Déjà à l'écoute");
+            if (!Asleep) return (false, Strings.Commands_DejaALEcoute);
             Asleep = false;
             return (true, c.Label);
         }
         if (c == VoiceCommands.ExpandWebView || c == VoiceCommands.ShrinkWebView || c == VoiceCommands.CloseWebView)
         {
-            if (!WebView.Visible) return (false, "Aucune page affichée");
+            if (!WebView.Visible) return (false, Strings.Commands_AucunePageAffichee);
             if (c == VoiceCommands.CloseWebView) HideWebView();
             else SetWebViewExpanded(c == VoiceCommands.ExpandWebView);
             return (true, c.Label);
@@ -210,7 +211,7 @@ public sealed partial class MainViewModel
             CommandHelpOpen = true;
             return (true, c.Label);
         }
-        return (false, "Commande inconnue");
+        return (false, Strings.Commands_CommandeInconnue);
     }
 
     private void ShowNotice(string text, bool sticky)
@@ -573,9 +574,9 @@ public sealed partial class MainViewModel
     public partial bool TrainingBusy { get; set; }
 
     private VoiceCommand TrainingCommand => VoiceCommands.All[Math.Clamp(TrainingIndex, 0, VoiceCommands.All.Count - 1)];
-    public string TrainingCommandText => $"Dis « {TrainingCommand.Phrases[0]} »";
-    public string TrainingCounter => $"Commande {TrainingIndex + 1}/{VoiceCommands.All.Count} · essai {Math.Min(TrainingSample + 1, TrainingSamples)}/{TrainingSamples}";
-    public string TrainingRecordLabel => IsRecording && IsTrainingCommands ? "Arrêter" : "Enregistrer";
+    public string TrainingCommandText => string.Format(Strings.Commands_Dis, TrainingCommand.Phrases[0]);
+    public string TrainingCounter => string.Format(Strings.Commands_CommandeEssai, TrainingIndex + 1, VoiceCommands.All.Count, Math.Min(TrainingSample + 1, TrainingSamples), TrainingSamples);
+    public string TrainingRecordLabel => IsRecording && IsTrainingCommands ? Strings.Common_Arreter : Strings.Main_Enregistrer;
 
     /// <summary>« Entraîner les commandes »: each command said twice with the record button. Hands-free pauses meanwhile.</summary>
     [RelayCommand]
@@ -584,7 +585,7 @@ public sealed partial class MainViewModel
         if (IsTrainingCommands || IsRecording || IsProcessing || IsEnrolling) return;
         if (!CommandModelAvailable)
         {
-            Error = $"Entraînement impossible : {CommandModelStatus}";
+            Error = string.Format(Strings.Commands_EntrainementImpossible, CommandModelStatus);
             return;
         }
         Error = null;
@@ -593,7 +594,7 @@ public sealed partial class MainViewModel
         _trainingHeard.Clear();
         TrainingIndex = 0;
         TrainingSample = 0;
-        TrainingMessage = "Appuie sur Enregistrer, dis la commande, puis appuie de nouveau.";
+        TrainingMessage = Strings.Commands_AppuieSurEnregistrerDisLa;
         _resumeListeningAfterTraining = Listening;
         if (Listening) Listening = false;
         IsTrainingCommands = true;
@@ -613,7 +614,7 @@ public sealed partial class MainViewModel
     private void SkipCommandTraining()
     {
         if (!IsTrainingCommands || IsRecording) return;
-        NextTrainingCommand($"« {TrainingCommand.Phrases[0]} » passée.");
+        NextTrainingCommand(string.Format(Strings.Commands_Passee, TrainingCommand.Phrases[0]));
     }
 
     [RelayCommand]
@@ -635,7 +636,7 @@ public sealed partial class MainViewModel
         if (TrainingIndex + 1 >= VoiceCommands.All.Count)
         {
             EndCommandTraining();
-            ShowNotice($"Entraînement terminé : {_commandTraining.Thresholds.Count} commandes ajustées à ta voix", sticky: false);
+            ShowNotice(string.Format(Strings.Commands_EntrainementTermineCommandesAjusteesA, _commandTraining.Thresholds.Count), sticky: false);
             return;
         }
         TrainingIndex++;
@@ -664,19 +665,19 @@ public sealed partial class MainViewModel
             if (_trainingHeard.Count < TrainingSamples)
             {
                 TrainingSample = _trainingHeard.Count;
-                TrainingMessage = $"Entendu : « {heard} ». Encore une fois.";
+                TrainingMessage = string.Format(Strings.Commands_EntenduEncoreUneFois, heard);
                 return;
             }
             var result = TrainCommand(TrainingCommand, _trainingHeard.ToList());
             if (result.Ok)
             {
-                NextTrainingCommand($"« {TrainingCommand.Phrases[0]} » reconnue (seuil {result.Threshold:0.00}).");
+                NextTrainingCommand(string.Format(Strings.Commands_ReconnueSeuil, TrainingCommand.Phrases[0], result.Threshold));
                 return;
             }
             _trainingHeard.Clear();
             TrainingSample = 0;
-            TrainingMessage = $"Pas reconnue (entendu : « {heard} »)."
-                + (result.Suggestions.Count > 0 ? $" Essaie plutôt : {string.Join(", ", result.Suggestions.Select(s => $"« {s} »"))}, ou passe." : " Recommence ou passe.");
+            TrainingMessage = string.Format(Strings.Commands_PasReconnueEntendu, heard)
+                + (result.Suggestions.Count > 0 ? string.Format(Strings.Commands_EssaiePlutotOuPasse, string.Join(", ", result.Suggestions.Select(s => $"« {s} »"))) : Strings.Commands_RecommenceOuPasse);
         }
         finally
         {
@@ -697,7 +698,7 @@ public sealed partial class MainViewModel
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Error = $"Entraînement non enregistré : {e.Message}";
+                Error = string.Format(Strings.Commands_EntrainementNonEnregistre, e.Message);
             }
         }
         return result;

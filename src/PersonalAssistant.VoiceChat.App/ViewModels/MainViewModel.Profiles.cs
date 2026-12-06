@@ -6,6 +6,7 @@ using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Speakers;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -31,12 +32,12 @@ public sealed partial class MainViewModel
         : _speakers.Store?.Profiles.FirstOrDefault(p => p.Id == ActiveProfileId)?.Name;
 
     /// <summary>What the window shows for the active profile.</summary>
-    public string ActiveProfileLabel => ActiveProfileName ?? "Invité";
+    public string ActiveProfileLabel => ActiveProfileName ?? Strings.Main_Invite_Name;
 
     public bool IsGuest => ActiveProfileId is null;
 
     /// <summary>The subtitle of Réglages: whose settings these are.</summary>
-    public string SettingsOwnerLabel => ActiveProfileName is { } name ? $"Paramètres de {name}" : "Paramètres de l'invité";
+    public string SettingsOwnerLabel => ActiveProfileName is { } name ? string.Format(Strings.Profiles_ParametresDe, name) : Strings.Profiles_ParametresDeLInvite;
 
     /// <summary>The menu under the active profile in the side bar is unfolded.</summary>
     [ObservableProperty]

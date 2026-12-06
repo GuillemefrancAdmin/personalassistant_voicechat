@@ -1,6 +1,7 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.Core.Notebooks;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -35,9 +36,9 @@ public partial class MainViewModel
     public bool ShowSignInBanner => Notebooks && !SignInDismissed && NotebooksAuth != AuthOk;
 
     public string SignInBannerText => SigningIn
-        ? "Connexion Google en cours : connecte-toi dans la fenêtre Chrome qui vient de s'ouvrir…"
+        ? Strings.SignIn_ConnexionGoogleEnCoursConnecte
         : SignInMessage.Length > 0 ? SignInMessage
-        : "Ta connexion Google a expiré : l'assistant ne peut plus lire tes carnets NotebookLM.";
+        : Strings.SignIn_TaConnexionGoogleAExpire;
 
 
     /// <summary>The catalog's view of the login, after each list; reports the change to expired once.</summary>
@@ -65,7 +66,7 @@ public partial class MainViewModel
     private async Task<SignInOutcome> RunSignInAsync()
     {
         if (_notebookSignIn is null || _notebookCatalog is null)
-            return Ended(new(SignInOutcome.Failed, "Les carnets NotebookLM ne sont pas configurés (NOTEBOOK_SERVER)."));
+            return Ended(new(SignInOutcome.Failed, Strings.SignIn_LesCarnetsNotebookLMNeSont));
         var before = NotebooksAuth;
         NotebooksAuth = AuthSigningIn;
         SignInMessage = "";
@@ -81,19 +82,19 @@ public partial class MainViewModel
                 await _notebookCatalog.RefreshAsync();
                 if (_notebookCatalog.AuthExpired)
                     outcome = new(SignInOutcome.NotShared,
-                        "Connexion Google rétablie sur ce PC, mais le proxy ne la voit pas : son serveur notebooklm doit utiliser le dossier ~/.notebooklm-mcp-cli de ce PC. Sinon, il faut lancer « nlm login » là où tourne le proxy.");
+                        Strings.SignIn_ConnexionGoogleRetablieSurCe);
                 else if (!_notebookCatalog.Available)
                     outcome = new(SignInOutcome.Failed,
-                        $"Connexion Google rétablie sur ce PC, mais le proxy ne donne pas les carnets ({_notebookCatalog.UnavailableReason}).");
+                        string.Format(Strings.SignIn_ConnexionGoogleRetablieSurCe2, _notebookCatalog.UnavailableReason));
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            outcome = new(SignInOutcome.Cancelled, "Connexion Google annulée.");
+            outcome = new(SignInOutcome.Cancelled, Strings.SignIn_ConnexionGoogleAnnulee);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            outcome = new(SignInOutcome.Failed, $"La connexion Google a échoué : {e.Message}");
+            outcome = new(SignInOutcome.Failed, string.Format(Strings.SignIn_LaConnexionGoogleAEchoue, e.Message));
         }
         finally
         {
@@ -139,7 +140,7 @@ public partial class MainViewModel
     {
         var running = _signInTask;
         if (running is not { IsCompleted: false } || !CancelSignIn())
-            return new(SignInOutcome.NoneRunning, "Aucune connexion Google en cours.");
+            return new(SignInOutcome.NoneRunning, Strings.SignIn_AucuneConnexionGoogleEnCours);
         return await running;
     }
 

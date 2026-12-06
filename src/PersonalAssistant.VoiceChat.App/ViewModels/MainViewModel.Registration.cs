@@ -13,6 +13,7 @@ using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Text;
 using PersonalAssistant.VoiceChat.Core.Tts;
 using GreetingPhrases = PersonalAssistant.VoiceChat.Core.Text.StartupGreeting;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -74,12 +75,12 @@ public sealed partial class MainViewModel
 
     public string RegistrationTitle => RegistrationState switch
     {
-        RegistrationStep.Offered => "Créer un profil pour ta voix ?",
-        RegistrationStep.AskingName => "Dis-moi ton prénom.",
-        RegistrationStep.ConfirmingName => $"Je t'appelle {RegistrationName}, c'est bien ça ?",
-        RegistrationStep.Reading => $"{RegistrationName} : lis la phrase {RegistrationCounter}.",
-        RegistrationStep.Enrolling => $"{RegistrationName} : je retiens ta voix…",
-        RegistrationStep.ExtraSentence => $"{RegistrationName} : dis une phrase sur toi.",
+        RegistrationStep.Offered => Strings.Registration_CreerUnProfilPourTa,
+        RegistrationStep.AskingName => Strings.Registration_DisMoiTonPrenom,
+        RegistrationStep.ConfirmingName => string.Format(Strings.Registration_JeTAppelleCEst, RegistrationName),
+        RegistrationStep.Reading => string.Format(Strings.Registration_LisLaPhrase, RegistrationName, RegistrationCounter),
+        RegistrationStep.Enrolling => string.Format(Strings.Registration_JeRetiensTaVoix, RegistrationName),
+        RegistrationStep.ExtraSentence => string.Format(Strings.Registration_DisUnePhraseSurToi, RegistrationName),
         _ => "",
     };
 
@@ -385,7 +386,7 @@ public sealed partial class MainViewModel
             catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
             {
                 AppLog.Write($"registration: saving failed: {e.Message}");
-                return _registration.EnrollFailed($"Impossible d'enregistrer la voix : {e.Message}");
+                return _registration.EnrollFailed(string.Format(Strings.Main_ImpossibleDEnregistrerLaVoix, e.Message));
             }
         }
         try
@@ -394,7 +395,7 @@ public sealed partial class MainViewModel
             if (result.TooShort.Count > 0 || result.Profile is null)
             {
                 _registrationWavs.Clear();
-                return _registration.EnrollFailed("Un enregistrement était trop court.");
+                return _registration.EnrollFailed(Strings.Registration_UnEnregistrementEtaitTropCourt);
             }
             AddEnrolledVoice(result.Profile, "spoken");
             _registrationCreated = result.Profile;
@@ -409,7 +410,7 @@ public sealed partial class MainViewModel
         {
             AppLog.Write($"registration: saving failed: {e.Message}");
             _registrationWavs.Clear();
-            return _registration.EnrollFailed($"Impossible d'enregistrer la voix : {e.Message}");
+            return _registration.EnrollFailed(string.Format(Strings.Main_ImpossibleDEnregistrerLaVoix, e.Message));
         }
     }
 

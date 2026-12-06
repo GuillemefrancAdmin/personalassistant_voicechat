@@ -3,6 +3,7 @@ using System.Windows.Interop;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 using PersonalAssistant.VoiceChat.Core.Presentation;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App;
 
@@ -24,11 +25,11 @@ public sealed class TrayIcon : IDisposable
     public TrayIcon(string appName)
     {
         _appName = appName;
-        var show = new Forms.ToolStripMenuItem("Afficher") { Font = new Drawing.Font(Forms.SystemInformation.MenuFont, Drawing.FontStyle.Bold) };
+        var show = new Forms.ToolStripMenuItem(Strings.Common_Afficher) { Font = new Drawing.Font(Forms.SystemInformation.MenuFont, Drawing.FontStyle.Bold) };
         show.Click += (_, _) => ShowRequested?.Invoke();
-        _listening = new Forms.ToolStripMenuItem("Mains libres");
+        _listening = new Forms.ToolStripMenuItem(Strings.TrayIcon_MainsLibres);
         _listening.Click += (_, _) => ToggleListeningRequested?.Invoke();
-        var quit = new Forms.ToolStripMenuItem("Quitter");
+        var quit = new Forms.ToolStripMenuItem(Strings.TrayIcon_Quitter);
         quit.Click += (_, _) => QuitRequested?.Invoke();
         _menu = new Forms.ContextMenuStrip();
         _menu.Items.AddRange([show, _listening, new Forms.ToolStripSeparator(), quit]);

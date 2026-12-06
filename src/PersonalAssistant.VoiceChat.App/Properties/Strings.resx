@@ -1,0 +1,429 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="App_ControlNoToken" xml:space="preserve"><value>non démarré : CONTROL_MCP_TOKEN est vide</value></data>
+  <data name="App_LAssistantResteActifIci" xml:space="preserve"><value>L'assistant reste actif ici, dans la zone de notification. Clic droit sur l'icône › Quitter pour le fermer.</value></data>
+  <data name="App_NAPasPuDemarrer" xml:space="preserve"><value>n'a pas pu démarrer sur le port {0} : {1}</value></data>
+  <data name="Commands_AppuieSurEnregistrerDisLa" xml:space="preserve"><value>Appuie sur Enregistrer, dis la commande, puis appuie de nouveau.</value></data>
+  <data name="Commands_AucunePageAffichee" xml:space="preserve"><value>Aucune page affichée</value></data>
+  <data name="Commands_AucuneReponseARepeter" xml:space="preserve"><value>Aucune réponse à répéter</value></data>
+  <data name="Commands_ChargementDuModeleDeCommandes" xml:space="preserve"><value>Chargement du modèle de commandes…</value></data>
+  <data name="Commands_Commande" xml:space="preserve"><value>Commande : {0}</value></data>
+  <data name="Commands_CommandeEssai" xml:space="preserve"><value>Commande {0}/{1} · essai {2}/{3}</value></data>
+  <data name="Commands_CommandeInconnue" xml:space="preserve"><value>Commande inconnue</value></data>
+  <data name="Commands_CommandesReconnuesSeulementParLa" xml:space="preserve"><value>Commandes reconnues seulement par la transcription de Gemma (plus lent) : {0}</value></data>
+  <data name="Commands_DejaALEcoute" xml:space="preserve"><value>Déjà à l'écoute</value></data>
+  <data name="Commands_DejaEnPause" xml:space="preserve"><value>Déjà en pause</value></data>
+  <data name="Commands_Dis" xml:space="preserve"><value>Dis « {0} »</value></data>
+  <data name="Commands_DisUneCommandeCourteSeule" xml:space="preserve"><value>Dis une commande courte, seule : « pause », « continue », « stop », « redis », « voix suivante », « change de visage », « mets-toi en veille »… Elle agit tout de suite, sans passer par Gemma. « quelles sont les commandes » les affiche toutes.</value></data>
+  <data name="Commands_EntenduEncoreUneFois" xml:space="preserve"><value>Entendu : « {0} ». Encore une fois.</value></data>
+  <data name="Commands_EntrainementImpossible" xml:space="preserve"><value>Entraînement impossible : {0}</value></data>
+  <data name="Commands_EntrainementNonEnregistre" xml:space="preserve"><value>Entraînement non enregistré : {0}</value></data>
+  <data name="Commands_EntrainementTermineCommandesAjusteesA" xml:space="preserve"><value>Entraînement terminé : {0} commandes ajustées à ta voix</value></data>
+  <data name="Commands_EssaiePlutotOuPasse" xml:space="preserve"><value> Essaie plutôt : {0}, ou passe.</value></data>
+  <data name="Commands_LaVeilleDemandeLEcoute" xml:space="preserve"><value>La veille demande l'écoute mains libres</value></data>
+  <data name="Commands_MettreLaReponseEnPause" xml:space="preserve"><value>Mettre la réponse en pause (« pause »)</value></data>
+  <data name="Commands_PasPendantUneReponse" xml:space="preserve"><value>Pas pendant une réponse</value></data>
+  <data name="Commands_PasReconnueEntendu" xml:space="preserve"><value>Pas reconnue (entendu : « {0} »).</value></data>
+  <data name="Commands_Passee" xml:space="preserve"><value>« {0} » passée.</value></data>
+  <data name="Commands_Pause" xml:space="preserve"><value>⏸  Pause</value></data>
+  <data name="Commands_RecommenceOuPasse" xml:space="preserve"><value> Recommence ou passe.</value></data>
+  <data name="Commands_ReconnueSeuil" xml:space="preserve"><value>« {0} » reconnue (seuil {1:0.00}).</value></data>
+  <data name="Commands_Reprendre" xml:space="preserve"><value>▶  Reprendre</value></data>
+  <data name="Commands_ReprendreLaReponseLaOu" xml:space="preserve"><value>Reprendre la réponse là où elle s'est arrêtée (« continue »)</value></data>
+  <data name="Commands_RienAMettreEnPause" xml:space="preserve"><value>Rien à mettre en pause</value></data>
+  <data name="Commands_RienEnPause" xml:space="preserve"><value>Rien en pause</value></data>
+  <data name="Commands_UneSeuleVoixDisponible" xml:space="preserve"><value>Une seule voix disponible</value></data>
+  <data name="Commands_VisageFemme" xml:space="preserve"><value>visage femme</value></data>
+  <data name="Commands_VisageHomme" xml:space="preserve"><value>visage homme</value></data>
+  <data name="Commands_Voix" xml:space="preserve"><value>voix « {0} »</value></data>
+  <data name="Common_Afficher" xml:space="preserve"><value>Afficher</value></data>
+  <data name="Common_AfficherLaClePourLa_Tip" xml:space="preserve"><value>Afficher la clé pour la lire ou la modifier</value></data>
+  <data name="Common_Arreter" xml:space="preserve"><value>Arrêter</value></data>
+  <data name="Common_AuProchainDemarrage" xml:space="preserve"><value>· au prochain démarrage</value></data>
+  <data name="Common_Masquer" xml:space="preserve"><value>Masquer</value></data>
+  <data name="Common_Personnalise" xml:space="preserve"><value>· personnalisé</value></data>
+  <data name="Common_Retablir" xml:space="preserve"><value>Rétablir</value></data>
+  <data name="Common_RevenirALaValeurDe_Tip" xml:space="preserve"><value>Revenir à la valeur de .env (ou à celle par défaut)</value></data>
+  <data name="Exchange_1Echange" xml:space="preserve"><value>1 échange</value></data>
+  <data name="Exchange_30DerniersJours" xml:space="preserve"><value>30 derniers jours</value></data>
+  <data name="Exchange_7DerniersJours" xml:space="preserve"><value>7 derniers jours</value></data>
+  <data name="Exchange_ArreterLaLecture" xml:space="preserve"><value>Arrêter la lecture</value></data>
+  <data name="Exchange_AujourdHui" xml:space="preserve"><value>Aujourd'hui</value></data>
+  <data name="Exchange_Cite" xml:space="preserve"><value>· cité</value></data>
+  <data name="Exchange_Echanges" xml:space="preserve"><value>{0} échanges</value></data>
+  <data name="Exchange_HeaderQa" xml:space="preserve"><value>Échange #{0}</value></data>
+  <data name="Exchange_HeaderTranscript" xml:space="preserve"><value>Transcription #{0}</value></data>
+  <data name="Exchange_Hier" xml:space="preserve"><value>Hier</value></data>
+  <data name="Exchange_PlusAncien" xml:space="preserve"><value>Plus ancien</value></data>
+  <data name="Exchange_QuestionDe" xml:space="preserve"><value>Question de {0}</value></data>
+  <data name="Exchange_QuestionReponse" xml:space="preserve"><value>Question : {0}&#10;Réponse : {1}</value></data>
+  <data name="Exchange_ReecouterTaQuestionPuisLa" xml:space="preserve"><value>Réécouter : ta question puis la réponse</value></data>
+  <data name="Exchange_Tour" xml:space="preserve"><value> · tour {0}</value></data>
+  <data name="Exchange_ViaControleIA" xml:space="preserve"><value> · via contrôle IA</value></data>
+  <data name="Identity_AuServiceDepuisLe" xml:space="preserve"><value>Au service depuis le {0}</value></data>
+  <data name="Main_ALEcoute" xml:space="preserve"><value>à l'écoute</value></data>
+  <data name="Main_AProposCeQueCette_Tip" xml:space="preserve"><value>« À propos » : ce que cette personne dit d'elle-même. Donné à l'assistant quand elle parle.</value></data>
+  <data name="Main_AProposDeCettePersonne_Name" xml:space="preserve"><value>À propos de cette personne</value></data>
+  <data name="Main_AbandonnerLaCreationDuProfil_Tip" xml:space="preserve"><value>Abandonner la création du profil : rien n'est enregistré</value></data>
+  <data name="Main_AccueilDUneNouvelleVoix" xml:space="preserve"><value>Accueil d'une nouvelle voix</value></data>
+  <data name="Main_AccuseDeReception" xml:space="preserve"><value>Accusé de réception</value></data>
+  <data name="Main_AffichageDeLaVoix" xml:space="preserve"><value>Affichage de la voix</value></data>
+  <data name="Main_AfficherLaPageWeb" xml:space="preserve"><value>Afficher la page web</value></data>
+  <data name="Main_AfficherLePanneau_Name" xml:space="preserve"><value>Afficher le panneau</value></data>
+  <data name="Main_AfficherToutesLesCommandesQuelles_Tip" xml:space="preserve"><value>Afficher toutes les commandes (« quelles sont les commandes »)</value></data>
+  <data name="Main_AgrandirATouteLaFenetre_Tip" xml:space="preserve"><value>Agrandir à toute la fenêtre</value></data>
+  <data name="Main_AgrandirLaPageWeb_Name" xml:space="preserve"><value>Agrandir la page web</value></data>
+  <data name="Main_AjouterUneVoix" xml:space="preserve"><value>Ajouter une voix</value></data>
+  <data name="Main_AliasOpenAI" xml:space="preserve"><value>Alias OpenAI</value></data>
+  <data name="Main_Anneau_Name" xml:space="preserve"><value>Anneau</value></data>
+  <data name="Main_Annuler" xml:space="preserve"><value>Annuler</value></data>
+  <data name="Main_ApercuEnDirect" xml:space="preserve"><value>Aperçu en direct</value></data>
+  <data name="Main_Apparence" xml:space="preserve"><value>Apparence</value></data>
+  <data name="Main_AppuieSurEnregistrerPuisDe" xml:space="preserve"><value>Appuie sur Enregistrer, puis de nouveau pour envoyer</value></data>
+  <data name="Main_AppuieSurEnregistrerUneFois" xml:space="preserve"><value>Appuie sur Enregistrer une fois, puis lis les phrases : chacune s'arrête toute seule quand tu as fini, et la suivante démarre. Environ 3 secondes par phrase, dans le même environnement que d'habitude (même micro, même distance).</value></data>
+  <data name="Main_ApresUneRechercheOuQuand" xml:space="preserve"><value>Après une recherche (ou quand tu nommes un site), l'assistant ouvre les pages dans un Edge invisible, lit leur texte, regarde une capture et peut suivre quelques liens (horaires, prix…). Session privée, rien n'est gardé ; jamais de clic, de formulaire ni de téléchargement. Ajoute 2 à 8 s.</value></data>
+  <data name="Main_ArreteLaConnexionGoogleEn_Tip" xml:space="preserve"><value>Arrête la connexion Google en cours</value></data>
+  <data name="Main_Arreter" xml:space="preserve"><value>■ Arrêter</value></data>
+  <data name="Main_ArreterCeQuiEstEnregistre_Tip" xml:space="preserve"><value>Arrêter : ce qui est enregistré est gardé, et l'assistant ne le reproposera pas</value></data>
+  <data name="Main_ArreterEtEnvoyer" xml:space="preserve"><value>Arrêter et envoyer</value></data>
+  <data name="Main_ArreterLEcoute" xml:space="preserve"><value>Arrêter l'écoute</value></data>
+  <data name="Main_ArreterLaVoixLaReponse_Tip" xml:space="preserve"><value>Arrêter la voix, la réponse en cours, l'enregistrement et l'écoute mains libres (Échap)</value></data>
+  <data name="Main_AssistantSonPrenomSonCaractere_Tip" xml:space="preserve"><value>Assistant : son prénom, son caractère, tu ou vous, ses phrases, sa voix, son visage et sa façon de répondre</value></data>
+  <data name="Main_Assistant_Name" xml:space="preserve"><value>Assistant</value></data>
+  <data name="Main_AttendQueLAssistantAit_Tip" xml:space="preserve"><value>Attend que l'assistant ait fini de parler, installe la nouvelle version et la redémarre</value></data>
+  <data name="Main_AuDemarrageLAssistantDit_Tip" xml:space="preserve"><value>Au démarrage, l'assistant dit une courte phrase d'introduction (« Bonsoir, je suis Georges. J'attends tes questions. ») : ta première réponse permet de te reconnaître. Rien n'est dit après un redémarrage depuis Serveur ni si la voix est indisponible. Commun à l'ordinateur.</value></data>
+  <data name="Main_AucuneConversationEnregistreePoseUne" xml:space="preserve"><value>Aucune conversation enregistrée : pose une question pour commencer.</value></data>
+  <data name="Main_AucuneVoixEnregistree" xml:space="preserve"><value>Aucune voix enregistrée.</value></data>
+  <data name="Main_BROWSEMAXPAGESVaut0" xml:space="preserve"><value>BROWSE_MAX_PAGES vaut 0</value></data>
+  <data name="Main_CaFonctionneAvecProblemes" xml:space="preserve"><value>Ça fonctionne, avec {0} problèmes</value></data>
+  <data name="Main_CaFonctionneAvecUnProbleme" xml:space="preserve"><value>Ça fonctionne, avec un problème</value></data>
+  <data name="Main_CaNeFonctionnePas" xml:space="preserve"><value>Ça ne fonctionne pas</value></data>
+  <data name="Main_Caractere" xml:space="preserve"><value>Caractère</value></data>
+  <data name="Main_CaractereDeLAssistant_Name" xml:space="preserve"><value>Caractère de l'assistant</value></data>
+  <data name="Main_CarnetsNotebookLM" xml:space="preserve"><value>Carnets NotebookLM</value></data>
+  <data name="Main_CarnetsNotebookLMIndisponibles" xml:space="preserve"><value>Carnets NotebookLM indisponibles : {0}</value></data>
+  <data name="Main_CesReglagesSontCeuxDe_Tip" xml:space="preserve"><value>Ces réglages sont ceux de la personne active : la recherche web, la conversation et la transcription lui sont propres (la voix, la réactivité, le relais, l'accusé et le visage aussi, dans « Assistant »). Les autres (mains libres, panneaux, commandes vocales, serveur…) sont communs à l'ordinateur.</value></data>
+  <data name="Main_CetteConversationEstEnCours" xml:space="preserve"><value>Cette conversation est en cours d'utilisation : attends la fin de la réponse, de l'enregistrement ou de la lecture.</value></data>
+  <data name="Main_CetteConversationNAPas" xml:space="preserve"><value>Cette conversation n'a pas pu être ouverte.</value></data>
+  <data name="Main_ChaqueServiceEstInterrogeQuelques" xml:space="preserve"><value>Chaque service est interrogé, quelques secondes.</value></data>
+  <data name="Main_Chargement" xml:space="preserve"><value>Chargement…</value></data>
+  <data name="Main_ChercheToutDeSuiteUne_Tip" xml:space="preserve"><value>Cherche tout de suite une nouvelle version, la télécharge et la vérifie</value></data>
+  <data name="Main_ChoisirUnAvatarVRM" xml:space="preserve"><value>Choisir un avatar VRM</value></data>
+  <data name="Main_ChoisirUnFichierVRM" xml:space="preserve"><value>Choisir un fichier VRM…</value></data>
+  <data name="Main_CiterLaMemoire" xml:space="preserve"><value>Citer la mémoire</value></data>
+  <data name="Main_CocheLAssistantDitTu_Tip" xml:space="preserve"><value>Coché : l'assistant dit « tu » à la personne active. Décoché : « vous ».</value></data>
+  <data name="Main_CommandesVocales" xml:space="preserve"><value>Commandes vocales</value></data>
+  <data name="Main_CommencerUneNouvelleConversationLa_Tip" xml:space="preserve"><value>Commencer une nouvelle conversation : la prochaine question repart de zéro ; les autres restent dans la liste.</value></data>
+  <data name="Main_ConnexionGoogleRequisePourTes" xml:space="preserve"><value>Connexion Google requise pour tes carnets</value></data>
+  <data name="Main_ConnexionGoogleRequise_Name" xml:space="preserve"><value>Connexion Google requise</value></data>
+  <data name="Main_ControleIA" xml:space="preserve"><value>Contrôle IA : {0}</value></data>
+  <data name="Main_Conversation" xml:space="preserve"><value>Conversation</value></data>
+  <data name="Main_Conversations" xml:space="preserve"><value>Conversations</value></data>
+  <data name="Main_Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="Main_CorrigeLePrenomPuisEnregistre" xml:space="preserve"><value> Corrige le prénom puis enregistre de nouveau la dernière phrase.</value></data>
+  <data name="Main_Couleur" xml:space="preserve"><value>Couleur</value></data>
+  <data name="Main_CouleurDeLAffichage_Name" xml:space="preserve"><value>Couleur de l'affichage</value></data>
+  <data name="Main_CreationDUnProfil_Name" xml:space="preserve"><value>Création d'un profil</value></data>
+  <data name="Main_CreerUnProfil" xml:space="preserve"><value>Créer un profil</value></data>
+  <data name="Main_Decoupage" xml:space="preserve"><value>Découpage</value></data>
+  <data name="Main_DemanderLePrenomLAssistant_Tip" xml:space="preserve"><value>« Demander le prénom » : l'assistant demande tout de suite « Comment t'appelles-tu ? » et retient la voix à partir de ce que la personne a dit, sans phrases à lire ; chaque nouvelle voix est interrogée une fois par session. « Proposer un profil (trois phrases) » : il demande d'abord s'il faut créer un profil, puis la personne lit trois phrases ; une fois par session.</value></data>
+  <data name="Main_DesBarresEnCercleVers_Tip" xml:space="preserve"><value>Des barres en cercle : vers l'extérieur avec la voix de l'assistant, vers l'intérieur avec ton micro.</value></data>
+  <data name="Main_Desactive" xml:space="preserve"><value>désactivé</value></data>
+  <data name="Main_DesactiveCONTROLMCPENABLED" xml:space="preserve"><value>désactivé (CONTROL_MCP_ENABLED)</value></data>
+  <data name="Main_DesactiveeWebSearchEmpty" xml:space="preserve"><value>désactivée (WEB_SEARCH_TOOL vide)</value></data>
+  <data name="Main_DisChaqueCommandeDeuxFois_Tip" xml:space="preserve"><value>Dis chaque commande deux fois : l'assistant ajuste sa reconnaissance à ta voix. Aucun enregistrement n'est gardé.</value></data>
+  <data name="Main_Ecoute" xml:space="preserve"><value>Écoute</value></data>
+  <data name="Main_Ecouter" xml:space="preserve"><value>Écouter</value></data>
+  <data name="Main_EcouterCommencerLEcouteMains" xml:space="preserve"><value>Écouter : commencer l'écoute mains libres</value></data>
+  <data name="Main_EnVeille" xml:space="preserve"><value>en veille</value></data>
+  <data name="Main_EnVeilleDisReviens" xml:space="preserve"><value>En veille — dis « reviens »</value></data>
+  <data name="Main_EnregistreRedemarreLApplicationPour" xml:space="preserve"><value>Enregistré : redémarre l'application pour l'appliquer.</value></data>
+  <data name="Main_Enregistrement" xml:space="preserve"><value>enregistrement…</value></data>
+  <data name="Main_EnregistrementTropCourtSDe" xml:space="preserve"><value>Enregistrement trop court ({0:0.0} s de voix, 2 s au minimum) : relis cette phrase.</value></data>
+  <data name="Main_Enregistrer" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="Main_EnregistrerLAssistant_Name" xml:space="preserve"><value>Enregistrer l'assistant</value></data>
+  <data name="Main_EntrainerLesCommandes" xml:space="preserve"><value>Entraîner les commandes</value></data>
+  <data name="Main_Envoyer" xml:space="preserve"><value>Envoyer</value></data>
+  <data name="Main_EnvoyerMaintenantCeQueTu" xml:space="preserve"><value>Envoyer maintenant ce que tu viens de dire, sans attendre la pause</value></data>
+  <data name="Main_Equilibre" xml:space="preserve"><value>Équilibré</value></data>
+  <data name="Main_ExpressionsRiresSoupirs" xml:space="preserve"><value>Expressions (rires, soupirs…)</value></data>
+  <data name="Main_FaconDeRepondre" xml:space="preserve"><value>Façon de répondre</value></data>
+  <data name="Main_FaireConnaissance" xml:space="preserve"><value>Faire connaissance</value></data>
+  <data name="Main_FaireGlisserPourElargirL_Tip" xml:space="preserve"><value>Faire glisser pour élargir l'historique</value></data>
+  <data name="Main_FaireGlisserPourElargirLe_Tip" xml:space="preserve"><value>Faire glisser pour élargir le panneau</value></data>
+  <data name="Main_Femme" xml:space="preserve"><value>Femme</value></data>
+  <data name="Main_FermerLaPageWeb_Name" xml:space="preserve"><value>Fermer la page web</value></data>
+  <data name="Main_FermerRevientALaProchaine_Tip" xml:space="preserve"><value>Fermer (revient à la prochaine page lue)</value></data>
+  <data name="Main_GemmaAjouteDansSaReponse_Tip" xml:space="preserve"><value>Gemma ajoute dans sa réponse des balises que Voice Studio transforme en sons : rire, soupir, surprise, hésitation. Elles sont masquées dans le texte affiché.</value></data>
+  <data name="Main_GemmaEcritLeDebutDe_Tip" xml:space="preserve"><value>Gemma écrit le début de la réponse (premier mot très rapide). Pendant qu'il est lu, un modèle plus intelligent (CONTINUE_MODEL dans .env) écrit la suite. Une réponse courte reste entièrement à Gemma.</value></data>
+  <data name="Main_GemmaNAPasCette_Tip" xml:space="preserve"><value>Gemma n'a pas cette information : réponds « oui » à voix haute pour lancer la recherche, « non » pour arrêter</value></data>
+  <data name="Main_GlisserPourAgrandirOuReduire_Tip" xml:space="preserve"><value>Glisser pour agrandir ou réduire la page web</value></data>
+  <data name="Main_HistoriqueDeLaConversation_Tip" xml:space="preserve"><value>Historique de la conversation</value></data>
+  <data name="Main_Historique_Name" xml:space="preserve"><value>Historique</value></data>
+  <data name="Main_Homme" xml:space="preserve"><value>Homme</value></data>
+  <data name="Main_Identite" xml:space="preserve"><value>Identité</value></data>
+  <data name="Main_Il_Name" xml:space="preserve"><value>Œil</value></data>
+  <data name="Main_ImpossibleDEnregistrerLaVoix" xml:space="preserve"><value>Impossible d'enregistrer la voix : {0}</value></data>
+  <data name="Main_ImpossibleDOuvrirLeCarnet" xml:space="preserve"><value>Impossible d'ouvrir le carnet : {0}</value></data>
+  <data name="Main_Invite_Name" xml:space="preserve"><value>Invité</value></data>
+  <data name="Main_JAimeraisEcouterDeLa" xml:space="preserve"><value>J'aimerais écouter de la musique douce ce soir.</value></data>
+  <data name="Main_JeTEcoute" xml:space="preserve"><value>Je t'écoute…</value></data>
+  <data name="Main_JeTEcoute2" xml:space="preserve"><value>je t'écoute…</value></data>
+  <data name="Main_LAssistantEstUnHomme_Name" xml:space="preserve"><value>L'assistant est un homme</value></data>
+  <data name="Main_LAssistantEstUneFemme_Name" xml:space="preserve"><value>L'assistant est une femme</value></data>
+  <data name="Main_LAssistantLitSaReponse_Tip" xml:space="preserve"><value>L'assistant lit sa réponse avec la voix choisie ci-dessous (Voice Studio). Décoché : la réponse est seulement écrite.</value></data>
+  <data name="Main_LAssistantNePeutNi" xml:space="preserve"><value>L'assistant ne peut ni t'écouter ni répondre.</value></data>
+  <data name="Main_LAssistantPeutRepondreMais" xml:space="preserve"><value>L'assistant peut répondre, mais pas t'écouter.</value></data>
+  <data name="Main_LAssistantPeutTEcouter" xml:space="preserve"><value>L'assistant peut t'écouter et te répondre.</value></data>
+  <data name="Main_LAssistantPeutTranscrireMais" xml:space="preserve"><value>L'assistant peut transcrire, mais pas répondre.</value></data>
+  <data name="Main_LAssistantPoseQuelquesQuestions_Tip" xml:space="preserve"><value>L'assistant pose quelques questions à cette personne, la laisse choisir comment il est, et lui montre les commandes vocales. Il devient son profil actif.</value></data>
+  <data name="Main_LAssistantReconnaitTaVoix_Tip" xml:space="preserve"><value>L'assistant reconnaît ta voix (parmi celles enregistrées dans les réglages, « Voix reconnues ») et t'appelle par ton prénom : en début de conversation et quand la personne change. Une voix inconnue reçoit quand même une réponse, sans prénom. Les empreintes vocales restent sur cet ordinateur.</value></data>
+  <data name="Main_LAssistantSeSouvientDes_Tip" xml:space="preserve"><value>L'assistant se souvient des questions et réponses précédentes de la conversation choisie à gauche, comme ChatGPT, Gemini ou Claude : tu peux poser des questions de suivi (« Et pourquoi ? »), même après un redémarrage. Décoché : chaque question est traitée seule, mais elle est quand même ajoutée à la conversation.</value></data>
+  <data name="Main_LAssistantTInviteA_Tip" xml:space="preserve"><value>L'assistant t'invite à parler au démarrage (tant que personne n'a parlé) et après un long silence, par une question sur ce qu'il sait de toi, ou une invitation générale. Jamais pendant une réponse, en veille ou quand l'écoute mains libres est coupée. Commun à l'ordinateur ; aussi sous l'affichage de la voix.</value></data>
+  <data name="Main_LaConversationAEteRetiree" xml:space="preserve"><value>La conversation a été retirée de la liste, mais ses fichiers n'ont pas pu être effacés.</value></data>
+  <data name="Main_LaFormeDOndeDu_Tip" xml:space="preserve"><value>La forme d'onde du son.</value></data>
+  <data name="Main_LaRechercheWebNEst" xml:space="preserve"><value>la recherche web n'est pas configurée (WEB_SEARCH_TOOL)</value></data>
+  <data name="Main_LaReconnaissanceDesVoixN" xml:space="preserve"><value>La reconnaissance des voix n'est pas disponible.</value></data>
+  <data name="Main_LaTeteEn3DDont_Tip" xml:space="preserve"><value>La tête en 3D, dont les lèvres suivent la voix.</value></data>
+  <data name="Main_LaTeteIntegreeDHomme_Tip" xml:space="preserve"><value>La tête intégrée d'homme.</value></data>
+  <data name="Main_LaTeteIntegreeDeFemme_Tip" xml:space="preserve"><value>La tête intégrée de femme.</value></data>
+  <data name="Main_LaTeteIntegreeNePeut" xml:space="preserve"><value>La tête intégrée ne peut pas être chargée : {0}</value></data>
+  <data name="Main_LaVoixDeLAssistant_Tip" xml:space="preserve"><value>La voix de l'assistant, parmi celles de Voice Studio. ↻ relit la liste (après avoir ajouté une voix dans Voice Studio).</value></data>
+  <data name="Main_LaVoixLeVisageL_Tip" xml:space="preserve"><value>La voix, le visage, l'accusé, le relais, la réactivité et l'identité de l'assistant (prénom, sexe, caractère, tu ou vous) sont propres à la personne active et s'appliquent tout de suite. Les consignes d'identité et les phrases sont communes à l'ordinateur (elles s'appliquent au prochain démarrage).</value></data>
+  <data name="Main_LanceUneVerificationPourSavoir" xml:space="preserve"><value>Lance une vérification pour savoir si tout répond.</value></data>
+  <data name="Main_LeMicroResteOuvertQuand_Tip" xml:space="preserve"><value>Le micro reste ouvert : quand tu parles, la voix s'arrête et l'enregistrement commence ; quand tu fais une pause, ta question est envoyée. Avec des haut-parleurs, la voix de l'assistant peut déclencher l'écoute : un casque évite ce problème.</value></data>
+  <data name="Main_LePetitChatGrisSaute" xml:space="preserve"><value>Le petit chat gris saute sur la table de la cuisine.</value></data>
+  <data name="Main_LePrenomDeLAssistant_Tip" xml:space="preserve"><value>Le prénom de l'assistant pour la personne active. Vide : celui de l'ordinateur. Il s'applique tout de suite.</value></data>
+  <data name="Main_LePrenomEstDejaUtilise" xml:space="preserve"><value>Le prénom « {0} » est déjà utilisé.</value></data>
+  <data name="Main_LectureDeLaListeDes" xml:space="preserve"><value>Lecture de la liste des carnets…</value></data>
+  <data name="Main_LectureDesPagesIndisponible" xml:space="preserve"><value>Lecture des pages indisponible : {0}</value></data>
+  <data name="Main_LesConversationsOntEteRetirees" xml:space="preserve"><value>Les conversations ont été retirées de la liste, mais certains fichiers n'ont pas pu être effacés.</value></data>
+  <data name="Main_LesLignesLesPlusRecentes" xml:space="preserve"><value>(les {0} lignes les plus récentes sur {1} ; journal limité à {2} ko)&#10;</value></data>
+  <data name="Main_LesVoixQueLAssistant_Tip" xml:space="preserve"><value>Les voix que l'assistant reconnaît, pour t'appeler par ton prénom</value></data>
+  <data name="Main_LignesPlusAnciennesNonAffichees" xml:space="preserve"><value>{0} lignes plus anciennes non affichées</value></data>
+  <data name="Main_LireLaReponseAVoix" xml:space="preserve"><value>Lire la réponse à voix haute</value></data>
+  <data name="Main_LireLesPagesWeb" xml:space="preserve"><value>Lire les pages web</value></data>
+  <data name="Main_LisCesPhrasesAVoix" xml:space="preserve"><value>Lis ces phrases à voix haute, une à la fois · </value></data>
+  <data name="Main_Liste" xml:space="preserve"><value>Liste</value></data>
+  <data name="Main_ListeDesVoix" xml:space="preserve"><value>Liste des voix : {0}&#10;</value></data>
+  <data name="Main_LiteLLMModele" xml:space="preserve"><value>LiteLLM : {0}&#10;Modèle : {1}&#10;</value></data>
+  <data name="Main_LiveLabel" xml:space="preserve"><value>Aperçu en direct (toutes les {0} s pendant l'enregistrement)</value></data>
+  <data name="Main_MainsLibresAppuieSurEcouter" xml:space="preserve"><value>Mains libres — appuie sur Écouter pour commencer l'écoute</value></data>
+  <data name="Main_MainsLibresDetectionDeLa" xml:space="preserve"><value>Mains libres (détection de la voix)</value></data>
+  <data name="Main_MainsLibresParleQuandTu" xml:space="preserve"><value>Mains libres — parle quand tu veux</value></data>
+  <data name="Main_MasquerLHistorique_Name" xml:space="preserve"><value>Masquer l'historique</value></data>
+  <data name="Main_MasquerLePanneau_Name" xml:space="preserve"><value>Masquer le panneau</value></data>
+  <data name="Main_MemeChoseQueDireOui_Tip" xml:space="preserve"><value>Même chose que dire « oui » : l'assistant te demande ton prénom, puis tu lis trois phrases</value></data>
+  <data name="Main_MemeChoseQueDireOui_Tip2" xml:space="preserve"><value>Même chose que dire « oui » : on reprend là où on s'était arrêté</value></data>
+  <data name="Main_Memoire" xml:space="preserve"><value>Mémoire</value></data>
+  <data name="Main_MettreAJour" xml:space="preserve"><value>Mettre à jour</value></data>
+  <data name="Main_MettreDeCoteCeQui_Tip" xml:space="preserve"><value>Mettre de côté : ce qui est fait est gardé, et l'assistant le proposera de nouveau</value></data>
+  <data name="Main_MiseAJourPrete_Name" xml:space="preserve"><value>Mise à jour prête</value></data>
+  <data name="Main_MisesAJour" xml:space="preserve"><value>Mises à jour</value></data>
+  <data name="Main_Modele" xml:space="preserve"><value>Modèle</value></data>
+  <data name="Main_NePlusAfficherJusquAu_Tip" xml:space="preserve"><value>Ne plus afficher jusqu'au prochain démarrage ou à une version plus récente</value></data>
+  <data name="Main_NePlusAfficherJusquAu_Tip2" xml:space="preserve"><value>Ne plus afficher jusqu'au prochain démarrage</value></data>
+  <data name="Main_NePlusDemander" xml:space="preserve"><value>Ne plus demander</value></data>
+  <data name="Main_NePlusJamaisProposerDe_Tip" xml:space="preserve"><value>Ne plus jamais proposer de créer un profil (réglable dans Réglages, « Proposer un profil aux nouvelles voix »)</value></data>
+  <data name="Main_NePlusProposerDeFinir_Tip" xml:space="preserve"><value>Ne plus proposer de finir. « Faire connaissance » dans Voix reconnues le relance.</value></data>
+  <data name="Main_NePlusProposerJusquAu_Tip" xml:space="preserve"><value>Ne plus proposer jusqu'au prochain démarrage de l'application</value></data>
+  <data name="Main_Non" xml:space="preserve"><value>Non</value></data>
+  <data name="Main_NonPrecise" xml:space="preserve"><value>Non précisé</value></data>
+  <data name="Main_NotebooksNotConfigured" xml:space="preserve"><value>NOTEBOOK_SERVER, NOTEBOOK_LIST_TOOL ou NOTEBOOK_ASK_TOOL est vide dans .env</value></data>
+  <data name="Main_NotebooksTip" xml:space="preserve"><value>Quand ta question parle de tes carnets (« Qu'est-ce que dit mon carnet sur… », « Regarde dans mes carnets… »), l'assistant interroge NotebookLM et te répond à partir de ses sources. Il le dit tout de suite ; la réponse prend 25 à 90 s. Carnets : {0}.</value></data>
+  <data name="Main_NouvelleConversation_Name" xml:space="preserve"><value>Nouvelle conversation</value></data>
+  <data name="Main_OK" xml:space="preserve"><value>OK</value></data>
+  <data name="Main_Onde_Name" xml:space="preserve"><value>Onde</value></data>
+  <data name="Main_Orbe_Name" xml:space="preserve"><value>Orbe</value></data>
+  <data name="Main_OublierLesModificationsNonEnregistrees_Tip" xml:space="preserve"><value>Oublier les modifications non enregistrées</value></data>
+  <data name="Main_Oui" xml:space="preserve"><value>Oui</value></data>
+  <data name="Main_OutilsServeurVerificationsJournalMises_Tip" xml:space="preserve"><value>Outils : Serveur, Vérifications, Journal, mises à jour et redémarrage, dans une fenêtre séparée</value></data>
+  <data name="Main_Outils_Name" xml:space="preserve"><value>Outils</value></data>
+  <data name="Main_OuvreLaConnexionGoogleDans_Tip" xml:space="preserve"><value>Ouvre la connexion Google dans Chrome si besoin ; une fois connecté, l'application vérifie la connexion et relit tes carnets</value></data>
+  <data name="Main_OuvrirCeCarnetNotebookLMDans_Tip" xml:space="preserve"><value>Ouvrir ce carnet NotebookLM dans Chrome</value></data>
+  <data name="Main_PageLue" xml:space="preserve"><value>🌐 Page lue : </value></data>
+  <data name="Main_PageWebLueAgrandie_Name" xml:space="preserve"><value>Page web lue (agrandie)</value></data>
+  <data name="Main_PageWebLue_Name" xml:space="preserve"><value>Page web lue</value></data>
+  <data name="Main_PasEncoreVerifie" xml:space="preserve"><value>Pas encore vérifié</value></data>
+  <data name="Main_Passer" xml:space="preserve"><value>Passer</value></data>
+  <data name="Main_PersonalAssistant" xml:space="preserve"><value>Personal Assistant</value></data>
+  <data name="Main_PersonalAssistantVoicechat" xml:space="preserve"><value>Personal Assistant Voicechat {0}</value></data>
+  <data name="Main_Phrases" xml:space="preserve"><value>Phrases</value></data>
+  <data name="Main_PhrasesALire_Name" xml:space="preserve"><value>Phrases à lire</value></data>
+  <data name="Main_PlusTard" xml:space="preserve"><value>Plus tard</value></data>
+  <data name="Main_PourQueLAssistantS_Tip" xml:space="preserve"><value>Pour que l'assistant s'accorde en français quand il parle de lui (« je suis ravi » ou « ravie »). Ne change ni la voix ni le visage.</value></data>
+  <data name="Main_Prenom" xml:space="preserve"><value>Prénom</value></data>
+  <data name="Main_PrenomDeLAssistant_Name" xml:space="preserve"><value>Prénom de l'assistant</value></data>
+  <data name="Main_Pret" xml:space="preserve"><value>prêt</value></data>
+  <data name="Main_ProfilActifMenu_Name" xml:space="preserve"><value>Profil actif (menu)</value></data>
+  <data name="Main_ProfilActif_Name" xml:space="preserve"><value>Profil actif</value></data>
+  <data name="Main_ProfilsVoiceStudio" xml:space="preserve"><value>Profils Voice Studio</value></data>
+  <data name="Main_ProposerUnProfilAuxNouvelles" xml:space="preserve"><value>Proposer un profil aux nouvelles voix</value></data>
+  <data name="Main_PropulseParGemma4V" xml:space="preserve"><value>Propulsé par Gemma 4 · v{0}</value></data>
+  <data name="Main_Qualite" xml:space="preserve"><value>Qualité</value></data>
+  <data name="Main_QuandLaQuestionDemandeUne_Tip" xml:space="preserve"><value>Quand la question demande une information récente (actualités, météo, prix…), l'assistant cherche sur le web (ou te le propose, selon « Recherche automatique »). Une recherche ajoute 1 à 3 s. Nécessite WEB_SEARCH_TOOL dans .env.</value></data>
+  <data name="Main_QuandLiteLLMDonneAuModele_Tip" xml:space="preserve"><value>Quand LiteLLM donne au modèle des souvenirs à long terme (Mem0), la réponse marque chaque phrase qui s'en sert : [M1], [M2]… La liste « Mémoire » sous la réponse montre ces souvenirs dans tous les cas. Les repères ne sont jamais lus à voix haute.</value></data>
+  <data name="Main_QuandTuPosesUneQuestion_Tip" xml:space="preserve"><value>Quand tu poses une question en mains libres, l'assistant fait aussitôt un petit bruit de réaction (« Mm. », « Alors… », « Voyons. »), dans la voix choisie, avant le premier mot de la réponse. Rien n'est lu pour une commande vocale ni pour une question tapée.</value></data>
+  <data name="Main_QuandUneRechercheEstNecessaire_Tip" xml:space="preserve"><value>Quand une recherche est nécessaire, l'assistant la lance tout de suite (« Je regarde sur le web ») au lieu de demander « oui » ou « non ». Décoché : il te la propose et attend ta réponse. Ta question part au moteur de recherche sans confirmation.</value></data>
+  <data name="Main_QuandUneVoixQueL_Tip" xml:space="preserve"><value>Quand une voix que l'assistant ne reconnaît pas pose une question, il y répond puis apprend à la connaître, comme choisi dans « Accueil d'une nouvelle voix ». Les réglages sont ensuite mémorisés pour cette personne. Commun à l'ordinateur.</value></data>
+  <data name="Main_QuelleHeureEstIlA" xml:space="preserve"><value>Quelle heure est-il à Montréal en ce moment ?</value></data>
+  <data name="Main_QuiParleLesReglagesDe_Tip" xml:space="preserve"><value>Qui parle : les réglages de cette personne sont utilisés (voix, réactivité, relais…). L'assistant change de profil tout seul quand il reconnaît une voix ; clique pour choisir sans parler.</value></data>
+  <data name="Main_QuiParleLesReglagesDe_Tip2" xml:space="preserve"><value>Qui parle : les réglages de cette personne sont utilisés. L'assistant change de profil tout seul quand il reconnaît une voix ; clique pour choisir sans parler.</value></data>
+  <data name="Main_Rapide" xml:space="preserve"><value>Rapide</value></data>
+  <data name="Main_Reactivite" xml:space="preserve"><value>Réactivité</value></data>
+  <data name="Main_RechargerLaListeDesVoix_Tip" xml:space="preserve"><value>Recharger la liste des voix</value></data>
+  <data name="Main_Recherche" xml:space="preserve"><value>🔎 Recherche : </value></data>
+  <data name="Main_RechercheAutomatique" xml:space="preserve"><value>Recherche automatique</value></data>
+  <data name="Main_RechercheProposee" xml:space="preserve"><value>🔎 Recherche proposée : </value></data>
+  <data name="Main_RechercheWeb" xml:space="preserve"><value>Recherche web</value></data>
+  <data name="Main_RechercheWebFaiteParLe_Tip" xml:space="preserve"><value>Recherche web faite par le modèle avancé pour cette réponse</value></data>
+  <data name="Main_ReconnaissanceDesVoixIndisponible" xml:space="preserve"><value>Reconnaissance des voix indisponible : {0}</value></data>
+  <data name="Main_ReconnaissanceDesVoixSeuilModele" xml:space="preserve"><value>Reconnaissance des voix : seuil {0}, modèle {1}&#10;</value></data>
+  <data name="Main_ReconnaitreLesVoix" xml:space="preserve"><value>Reconnaître les voix</value></data>
+  <data name="Main_RedemarreLApplicationPourAppliquer_Tip" xml:space="preserve"><value>Redémarre l'application pour appliquer le prénom, le caractère et les phrases enregistrés</value></data>
+  <data name="Main_Redemarrer" xml:space="preserve"><value>Redémarrer</value></data>
+  <data name="Main_ReduireDansLaZoneDe" xml:space="preserve"><value>Réduire dans la zone de notification</value></data>
+  <data name="Main_ReduireLaPageWeb_Name" xml:space="preserve"><value>Réduire la page web</value></data>
+  <data name="Main_ReduireOuFermerLaFenetre_Tip" xml:space="preserve"><value>Réduire ou fermer la fenêtre la cache dans la zone de notification (à côté de l'horloge) : l'assistant continue d'écouter et de répondre. Pour le quitter : clic droit sur son icône › Quitter. Décoché : réduire laisse un bouton dans la barre des tâches et fermer quitte l'application.</value></data>
+  <data name="Main_ReecouterTouteLaConversationDe_Tip" xml:space="preserve"><value>Réécouter toute la conversation, de la plus ancienne question à la plus récente</value></data>
+  <data name="Main_ReglagesEcouteReponseVoixWeb_Tip" xml:space="preserve"><value>Réglages : écoute, réponse, voix, web, apparence</value></data>
+  <data name="Main_Reglages_Name" xml:space="preserve"><value>Réglages</value></data>
+  <data name="Main_RelaisModeleAvance" xml:space="preserve"><value>Relais modèle avancé</value></data>
+  <data name="Main_RelancerLaConversation" xml:space="preserve"><value>Relancer la conversation</value></data>
+  <data name="Main_Relances" xml:space="preserve"><value>Relances</value></data>
+  <data name="Main_RemettreASaPlace_Tip" xml:space="preserve"><value>Remettre à sa place</value></data>
+  <data name="Main_Renommer" xml:space="preserve"><value>Renommer</value></data>
+  <data name="Main_Repondre" xml:space="preserve"><value>Répondre</value></data>
+  <data name="Main_RepondsOuiOuNon" xml:space="preserve"><value> — réponds « oui » ou « non »</value></data>
+  <data name="Main_Reponse" xml:space="preserve"><value>Réponse</value></data>
+  <data name="Main_ReponseEnCours" xml:space="preserve"><value>Réponse en cours…</value></data>
+  <data name="Main_ReponseEnCours2" xml:space="preserve"><value>réponse en cours…</value></data>
+  <data name="Main_RetourAuxConversations_Name" xml:space="preserve"><value>Retour aux conversations</value></data>
+  <data name="Main_Reveiller" xml:space="preserve"><value>Réveiller</value></data>
+  <data name="Main_RienNAEteEnregistre" xml:space="preserve"><value>Rien n'a été enregistré :</value></data>
+  <data name="Main_SaPersonnaliteSonTonSa_Tip" xml:space="preserve"><value>Sa personnalité, son ton, sa façon de parler. Écris-le comme une consigne ; {nom} devient son prénom. Il s'applique tout de suite.</value></data>
+  <data name="Main_SaluerAuDemarrage" xml:space="preserve"><value>Saluer au démarrage</value></data>
+  <data name="Main_SansProfilLesReglagesDe_Tip" xml:space="preserve"><value>Sans profil : les réglages de l'ordinateur</value></data>
+  <data name="Main_SauterCetteQuestionRienN_Tip" xml:space="preserve"><value>Sauter cette question : rien n'est enregistré pour elle</value></data>
+  <data name="Main_SeConnecterAGoogle" xml:space="preserve"><value>Se connecter à Google</value></data>
+  <data name="Main_ServerRelay" xml:space="preserve"><value>Modèle avancé (relais) : {0}&#10;</value></data>
+  <data name="Main_ServerWebSearch" xml:space="preserve"><value>Recherche web : {0}&#10;</value></data>
+  <data name="Main_Sexe" xml:space="preserve"><value>Sexe</value></data>
+  <data name="Main_Sexe2" xml:space="preserve"><value>Sexe :</value></data>
+  <data name="Main_SexeDeLaPersonneFemme_Name" xml:space="preserve"><value>Sexe de la personne : femme</value></data>
+  <data name="Main_SexeDeLaPersonneHomme_Name" xml:space="preserve"><value>Sexe de la personne : homme</value></data>
+  <data name="Main_SexeDeLaPersonneNon_Name" xml:space="preserve"><value>Sexe de la personne : non précisé</value></data>
+  <data name="Main_SouvenirsALongTermeMem0_Tip" xml:space="preserve"><value>Souvenirs à long terme (Mem0) que LiteLLM a donnés au modèle pour cette réponse. « cité » : la réponse s'appuie dessus ([M1] dans le texte).</value></data>
+  <data name="Main_StatusRecordingAnswer" xml:space="preserve"><value>Enregistrement — appuie pour arrêter et obtenir la réponse</value></data>
+  <data name="Main_StatusRecordingLive" xml:space="preserve"><value>Enregistrement — aperçu en direct actif</value></data>
+  <data name="Main_StatusTapToStop" xml:space="preserve"><value>Appuie pour arrêter</value></data>
+  <data name="Main_StatusTranscribing" xml:space="preserve"><value>Transcription en cours…</value></data>
+  <data name="Main_Supprimer" xml:space="preserve"><value>Supprimer</value></data>
+  <data name="Main_SupprimerCetteConversationEtSes_Tip" xml:space="preserve"><value>Supprimer cette conversation et ses enregistrements</value></data>
+  <data name="Main_SupprimerLaConversation" xml:space="preserve"><value>Supprimer la conversation</value></data>
+  <data name="Main_SupprimerLaConversationSesEchanges" xml:space="preserve"><value>Supprimer la conversation « {0} » ? Ses échanges et leurs enregistrements audio seront effacés du disque.</value></data>
+  <data name="Main_SupprimerLaVoixDeSon" xml:space="preserve"><value>Supprimer la voix de « {0} » ? Son empreinte vocale sera effacée.</value></data>
+  <data name="Main_SupprimerLesConversationsLeursEchanges" xml:space="preserve"><value>Supprimer les {0} conversations ? Leurs échanges et leurs enregistrements audio seront effacés du disque. Les souvenirs à long terme (Mem0) sont conservés.</value></data>
+  <data name="Main_SupprimerToutesLesConversationsEt_Tip" xml:space="preserve"><value>Supprimer toutes les conversations et leurs enregistrements (une confirmation est demandée)</value></data>
+  <data name="Main_SupprimerToutesLesConversations_Name" xml:space="preserve"><value>Supprimer toutes les conversations</value></data>
+  <data name="Main_TaQuestion" xml:space="preserve"><value>Ta question</value></data>
+  <data name="Main_Terminer" xml:space="preserve"><value>Terminer</value></data>
+  <data name="Main_TeteIntegreeFemme" xml:space="preserve"><value>Tête intégrée (femme)</value></data>
+  <data name="Main_TeteIntegreeHomme" xml:space="preserve"><value>Tête intégrée (homme)</value></data>
+  <data name="Main_ToutFonctionne" xml:space="preserve"><value>Tout fonctionne</value></data>
+  <data name="Main_ToutLire" xml:space="preserve"><value>▶ Tout lire</value></data>
+  <data name="Main_ToutSupprimer" xml:space="preserve"><value>Tout supprimer</value></data>
+  <data name="Main_TranscriptionWhisper" xml:space="preserve"><value>Transcription Whisper</value></data>
+  <data name="Main_Transcriptions" xml:space="preserve"><value>Transcriptions (</value></data>
+  <data name="Main_Transcrire" xml:space="preserve"><value>Transcrire</value></data>
+  <data name="Main_TutoyerDecocheVouvoyer" xml:space="preserve"><value>Tutoyer (décoché : vouvoyer)</value></data>
+  <data name="Main_UnAvatarVRM0X_Tip" xml:space="preserve"><value>Un avatar VRM (0.x ou 1.0) avec les expressions de bouche aa, ih, ou, ee, oh. Le fichier reste sur cet ordinateur.</value></data>
+  <data name="Main_UnEnregistrementEtaitTropCourt" xml:space="preserve"><value>Un enregistrement était trop court : recommence les trois phrases.</value></data>
+  <data name="Main_UneConversationEstEnCours" xml:space="preserve"><value>Une conversation est en cours d'utilisation : attends la fin de la réponse, de l'enregistrement ou de la lecture.</value></data>
+  <data name="Main_UneLentilleLumineuseDansUn_Tip" xml:space="preserve"><value>Une lentille lumineuse dans un anneau de métal : sa lumière suit la voix.</value></data>
+  <data name="Main_UnePetiteFenetreEnBas_Tip" xml:space="preserve"><value>Une petite fenêtre en bas à gauche montre la page que l'assistant est en train de lire, en direct. Rien n'est enregistré.</value></data>
+  <data name="Main_UneSphereDeLumiereDont_Tip" xml:space="preserve"><value>Une sphère de lumière dont la surface ondule avec la voix.</value></data>
+  <data name="Main_VerificationDuNavigateur" xml:space="preserve"><value>Vérification du navigateur…</value></data>
+  <data name="Main_VerificationsDu" xml:space="preserve"><value>Vérifications du {0:dd/MM HH:mm}</value></data>
+  <data name="Main_VerifieEtEnregistreLesConsignes_Tip" xml:space="preserve"><value>Vérifie et enregistre les consignes et les phrases modifiées (elles s'appliquent au prochain démarrage)</value></data>
+  <data name="Main_VerifierLesMisesAJour" xml:space="preserve"><value>Vérifier les mises à jour</value></data>
+  <data name="Main_VerifierMaintenant" xml:space="preserve"><value>Vérifier maintenant</value></data>
+  <data name="Main_Version" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="Main_Version_Name" xml:space="preserve"><value>Version</value></data>
+  <data name="Main_Visage_Name" xml:space="preserve"><value>Visage</value></data>
+  <data name="Main_Voix" xml:space="preserve"><value>Voix</value></data>
+  <data name="Main_VoixEnregistreesInutilisables" xml:space="preserve"><value>Voix enregistrées inutilisables : {0}</value></data>
+  <data name="Main_VoixIndisponibles" xml:space="preserve"><value>Voix indisponibles : {0}</value></data>
+  <data name="Main_VoixReconnues_Name" xml:space="preserve"><value>Voix reconnues</value></data>
+  <data name="Main_VoixSyntheseAudioSpeech" xml:space="preserve"><value>Voix (synthèse) : {0}/audio/speech&#10;</value></data>
+  <data name="Main_Web" xml:space="preserve"><value>Web</value></data>
+  <data name="Main_WhisperIndisponibleWHISPERURLN" xml:space="preserve"><value>Whisper indisponible : WHISPER_URL n'est pas défini dans .env (voir deploy/whisper). Gemma transcrit.</value></data>
+  <data name="Main_WhisperLargeV3TurboFaster" xml:space="preserve"><value>Whisper large-v3-turbo (faster-whisper) transcrit l'enregistrement au lieu de Gemma : en Transcrire, et pour la question en Répondre (Gemma écrit toujours la réponse). Décoché : Gemma transcrit, comme avant.</value></data>
+  <data name="Nudges_AucunePrevueTantQuePersonne" xml:space="preserve"><value> Aucune prévue tant que personne ne parle.</value></data>
+  <data name="Nudges_CliquePourLesDesactiver" xml:space="preserve"><value> Clique pour les désactiver.</value></data>
+  <data name="Nudges_DesactiveesCliquePourLesActiver" xml:space="preserve"><value> Désactivées : clique pour les activer.</value></data>
+  <data name="Nudges_ProchaineDansMin" xml:space="preserve"><value> Prochaine dans {0:0} min.</value></data>
+  <data name="Nudges_ProchaineDansS" xml:space="preserve"><value> Prochaine dans {0:0} s.</value></data>
+  <data name="Nudges_RelancesLAssistantTInvite" xml:space="preserve"><value>Relances : l'assistant t'invite à parler au démarrage et après un long silence, à partir de ce qu'il sait de toi.</value></data>
+  <data name="Nudges_RelancesOff" xml:space="preserve"><value>Relances ✕</value></data>
+  <data name="Nudges_RelancesOn" xml:space="preserve"><value>Relances ✓</value></data>
+  <data name="Onboarding_FaireConnaissanceAvec" xml:space="preserve"><value>Faire connaissance avec {0}</value></data>
+  <data name="Onboarding_FaireConnaissanceLAssistant" xml:space="preserve"><value>Faire connaissance : l'assistant</value></data>
+  <data name="Onboarding_FaireConnaissanceLesCommandesVocales" xml:space="preserve"><value>Faire connaissance : les commandes vocales</value></data>
+  <data name="Onboarding_FinirDeFaireConnaissance" xml:space="preserve"><value>{0} : finir de faire connaissance ?</value></data>
+  <data name="Pipeline_LiteLlmUnreachable" xml:space="preserve"><value>LiteLLM injoignable : {0}</value></data>
+  <data name="Pipeline_NothingReturned" xml:space="preserve"><value>{0} n'a rien renvoyé pour cet enregistrement (aucun texte).</value></data>
+  <data name="Profiles_ParametresDe" xml:space="preserve"><value>Paramètres de {0}</value></data>
+  <data name="Profiles_ParametresDeLInvite" xml:space="preserve"><value>Paramètres de l'invité</value></data>
+  <data name="Registration_CreerUnProfilPourTa" xml:space="preserve"><value>Créer un profil pour ta voix ?</value></data>
+  <data name="Registration_DisMoiTonPrenom" xml:space="preserve"><value>Dis-moi ton prénom.</value></data>
+  <data name="Registration_DisUnePhraseSurToi" xml:space="preserve"><value>{0} : dis une phrase sur toi.</value></data>
+  <data name="Registration_JeRetiensTaVoix" xml:space="preserve"><value>{0} : je retiens ta voix…</value></data>
+  <data name="Registration_JeTAppelleCEst" xml:space="preserve"><value>Je t'appelle {0}, c'est bien ça ?</value></data>
+  <data name="Registration_LisLaPhrase" xml:space="preserve"><value>{0} : lis la phrase {1}.</value></data>
+  <data name="Registration_UnEnregistrementEtaitTropCourt" xml:space="preserve"><value>Un enregistrement était trop court.</value></data>
+  <data name="ServerSetting_Vide" xml:space="preserve"><value>(vide)</value></data>
+  <data name="SignIn_AucuneConnexionGoogleEnCours" xml:space="preserve"><value>Aucune connexion Google en cours.</value></data>
+  <data name="SignIn_ConnexionGoogleAnnulee" xml:space="preserve"><value>Connexion Google annulée.</value></data>
+  <data name="SignIn_ConnexionGoogleEnCoursConnecte" xml:space="preserve"><value>Connexion Google en cours : connecte-toi dans la fenêtre Chrome qui vient de s'ouvrir…</value></data>
+  <data name="SignIn_ConnexionGoogleRetablieSurCe" xml:space="preserve"><value>Connexion Google rétablie sur ce PC, mais le proxy ne la voit pas : son serveur notebooklm doit utiliser le dossier ~/.notebooklm-mcp-cli de ce PC. Sinon, il faut lancer « nlm login » là où tourne le proxy.</value></data>
+  <data name="SignIn_ConnexionGoogleRetablieSurCe2" xml:space="preserve"><value>Connexion Google rétablie sur ce PC, mais le proxy ne donne pas les carnets ({0}).</value></data>
+  <data name="SignIn_LaConnexionGoogleAEchoue" xml:space="preserve"><value>La connexion Google a échoué : {0}</value></data>
+  <data name="SignIn_LesCarnetsNotebookLMNeSont" xml:space="preserve"><value>Les carnets NotebookLM ne sont pas configurés (NOTEBOOK_SERVER).</value></data>
+  <data name="SignIn_TaConnexionGoogleAExpire" xml:space="preserve"><value>Ta connexion Google a expiré : l'assistant ne peut plus lire tes carnets NotebookLM.</value></data>
+  <data name="Tools_ChercheUneNouvelleVersionLa_Tip" xml:space="preserve"><value>Cherche une nouvelle version, la télécharge et la vérifie sans l'installer</value></data>
+  <data name="Tools_ControleIA" xml:space="preserve"><value>Contrôle IA : </value></data>
+  <data name="Tools_Copier" xml:space="preserve"><value>Copier</value></data>
+  <data name="Tools_CopierLeJournalLesCles_Tip" xml:space="preserve"><value>Copier le journal (les clés sont masquées) pour le coller dans une autre discussion</value></data>
+  <data name="Tools_EnEchec_Tip" xml:space="preserve"><value>En échec</value></data>
+  <data name="Tools_Etat" xml:space="preserve"><value>État</value></data>
+  <data name="Tools_FermeEtRelanceLApplication_Tip" xml:space="preserve"><value>Ferme et relance l'application, comme si tu l'ouvrais : elle repart sur « Invité », dit sa phrase d'accueil, et ta première question à voix haute te fait reconnaître.</value></data>
+  <data name="Tools_Fonctionnent_Tip" xml:space="preserve"><value>Fonctionnent</value></data>
+  <data name="Tools_JournalLeFichierDeLog_Tip" xml:space="preserve"><value>Journal : le fichier de log, erreurs en rouge, à copier</value></data>
+  <data name="Tools_Journal_Name" xml:space="preserve"><value>Journal</value></data>
+  <data name="Tools_NonConfigureesOptionDesactiveeOu_Tip" xml:space="preserve"><value>Non configurées (option désactivée ou vide dans .env)</value></data>
+  <data name="Tools_Rafraichir" xml:space="preserve"><value>Rafraîchir</value></data>
+  <data name="Tools_RedemarreLApplicationPourAppliquer_Tip" xml:space="preserve"><value>Redémarre l'application pour appliquer les réglages enregistrés</value></data>
+  <data name="Tools_RedemarrerLApplication_Name" xml:space="preserve"><value>Redémarrer l'application</value></data>
+  <data name="Tools_ReglagesEnregistresRedemarreLApplication" xml:space="preserve"><value>Réglages enregistrés : redémarre l'application pour les appliquer.</value></data>
+  <data name="Tools_ReglagesPersonnalises" xml:space="preserve"><value>Réglages personnalisés : </value></data>
+  <data name="Tools_RelanceToutesLesVerificationsN_Tip" xml:space="preserve"><value>Relance toutes les vérifications ; n'interrompt pas une question en cours</value></data>
+  <data name="Tools_RelireLesDernieresLignesSans_Tip" xml:space="preserve"><value>Relire les dernières lignes sans fermer la vue</value></data>
+  <data name="Tools_ResultatDesVerifications_Name" xml:space="preserve"><value>Résultat des vérifications</value></data>
+  <data name="Tools_ServeurConfigurationActiveEnvEt_Tip" xml:space="preserve"><value>Serveur : configuration active (.env) et aperçu en direct</value></data>
+  <data name="Tools_Serveur_Name" xml:space="preserve"><value>Serveur</value></data>
+  <data name="Tools_VerificationEnCours" xml:space="preserve"><value>Vérification en cours…</value></data>
+  <data name="Tools_VerificationsToutCeDontL_Tip" xml:space="preserve"><value>Vérifications : tout ce dont l'application a besoin répond-il ?</value></data>
+  <data name="Tools_Verifications_Name" xml:space="preserve"><value>Vérifications</value></data>
+  <data name="Tools_VerifieEtEnregistreLesReglages_Tip" xml:space="preserve"><value>Vérifie et enregistre les réglages modifiés (ils s'appliquent au prochain démarrage)</value></data>
+  <data name="TrayIcon_MainsLibres" xml:space="preserve"><value>Mains libres</value></data>
+  <data name="TrayIcon_Quitter" xml:space="preserve"><value>Quitter</value></data>
+  <data name="Updates_ChercheUneNouvelleVersion1" xml:space="preserve"><value>Cherche une nouvelle version 1 minute après le démarrage, puis toutes les {0} h, la télécharge et la vérifie. Rien n'est installé sans « Mettre à jour ».</value></data>
+  <data name="Updates_LInstallateurNAPas" xml:space="preserve"><value>L'installateur n'a pas démarré : {0}</value></data>
+  <data name="Updates_VerifieLe" xml:space="preserve"><value> · vérifié le {0:dd/MM à HH:mm}</value></data>
+  <data name="Updates_VersionInstallationDesQueL" xml:space="preserve"><value>Version {0} : installation dès que l'assistant a fini…</value></data>
+</root>

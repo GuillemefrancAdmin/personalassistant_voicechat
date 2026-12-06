@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.Core.History;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Presentation;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -41,7 +42,7 @@ public sealed record MemoryLine(CitedMemory Memory)
     public string Tag => Memory.Tag;
     public string Text => Memory.Text;
     public bool Cited => Memory.Cited;
-    public string CitedLabel => Cited ? "· cité" : "";
+    public string CitedLabel => Cited ? Strings.Exchange_Cite : "";
 }
 
 /// <summary>A question with its label (« Ta question », or « Question de Marie » when the voice is recognised).</summary>
@@ -129,7 +130,7 @@ public sealed partial class ConversationItemViewModel(ConversationSummary summar
     public string Id { get; } = summary.Id;
     public string Title { get; } = summary.Title;
     public string LastUsedText { get; } = FormatTime(summary.LastUsed.ToLocalTime());
-    public string CountText { get; } = summary.ExchangeCount == 1 ? "1 échange" : $"{summary.ExchangeCount} échanges";
+    public string CountText { get; } = summary.ExchangeCount == 1 ? Strings.Exchange_1Echange : string.Format(Strings.Exchange_Echanges, summary.ExchangeCount);
     public bool IsCurrent { get; } = isCurrent;
     /// <summary>The date heading it is listed under in the side bar.</summary>
     public string Group { get; } = GroupOf(summary.LastUsed.ToLocalTime());
@@ -138,8 +139,8 @@ public sealed partial class ConversationItemViewModel(ConversationSummary summar
     public static string GroupOf(DateTimeOffset t)
     {
         var days = (DateTime.Today - t.Date).TotalDays;
-        return days <= 0 ? "Aujourd'hui" : days <= 1 ? "Hier" : days <= 7 ? "7 derniers jours"
-            : days <= 30 ? "30 derniers jours" : "Plus ancien";
+        return days <= 0 ? Strings.Exchange_AujourdHui : days <= 1 ? Strings.Exchange_Hier : days <= 7 ? Strings.Exchange_7DerniersJours
+            : days <= 30 ? Strings.Exchange_30DerniersJours : Strings.Exchange_PlusAncien;
     }
 
     [RelayCommand]
@@ -212,7 +213,7 @@ public sealed partial class ExchangeViewModel : ObservableObject
     public partial bool IsPlaying { get; set; }
 
     public string PlayLabel => IsPlaying ? "■" : "▶";
-    public string PlayTooltip => IsPlaying ? "Arrêter la lecture" : "Réécouter : ta question puis la réponse";
+    public string PlayTooltip => IsPlaying ? Strings.Exchange_ArreterLaLecture : Strings.Exchange_ReecouterTaQuestionPuisLa;
 
     [RelayCommand]
     private void Play() => _togglePlay?.Invoke(this);
@@ -231,18 +232,18 @@ public sealed partial class ExchangeViewModel : ObservableObject
     /// <summary>The question and its label: « TA QUESTION », or the speaker's name when recognised;
     /// « via contrôle IA » when an agent asked it.</summary>
     public QuestionBlock QuestionBlock => new(
-        (SpeakerName is { } n ? $"Question de {n}" : "Ta question") + (FromControl ? " · via contrôle IA" : ""), Question ?? "");
+        (SpeakerName is { } n ? string.Format(Strings.Exchange_QuestionDe, n) : Strings.Main_TaQuestion) + (FromControl ? Strings.Exchange_ViaControleIA : ""), Question ?? "");
 
     public bool IsQa => Answer is not null;
     public bool HasQuestion => !string.IsNullOrEmpty(Question);
     /// <summary>Turn number in the conversation (Conversation option), or null.</summary>
     public int? Turn { get; }
-    public string Header => $"{(IsQa ? "Échange" : "Transcript")} #{Number}" + (Turn is { } t ? $" · tour {t}" : "");
+    public string Header => string.Format(IsQa ? Strings.Exchange_HeaderQa : Strings.Exchange_HeaderTranscript, Number) + (Turn is { } t ? string.Format(Strings.Exchange_Tour, t) : "");
     public string Body => IsQa ? Answer! : Text ?? "";
 
     /// <summary>What Copy puts on the clipboard.</summary>
     public string CopyText => IsQa
-        ? HasQuestion ? $"Question : {Question}\nRéponse : {Answer}" : Answer!
+        ? HasQuestion ? string.Format(Strings.Exchange_QuestionReponse, Question, Answer) : Answer!
         : Text ?? "";
 
     [RelayCommand]

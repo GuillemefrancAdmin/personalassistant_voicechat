@@ -12,6 +12,7 @@ using PersonalAssistant.VoiceChat.Core.Onboarding;
 using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Tts;
 using OnboardingVoice = PersonalAssistant.VoiceChat.Core.Onboarding.VoiceOption;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -84,10 +85,10 @@ public sealed partial class MainViewModel
 
     public string OnboardingTitle => OnboardingStepId switch
     {
-        OnboardingOfferId => $"{OnboardingName} : finir de faire connaissance ?",
-        OnboardingSteps.About => $"Faire connaissance avec {OnboardingName}",
-        OnboardingSteps.Assistant => "Faire connaissance : l'assistant",
-        OnboardingSteps.Commands => "Faire connaissance : les commandes vocales",
+        OnboardingOfferId => string.Format(Strings.Onboarding_FinirDeFaireConnaissance, OnboardingName),
+        OnboardingSteps.About => string.Format(Strings.Onboarding_FaireConnaissanceAvec, OnboardingName),
+        OnboardingSteps.Assistant => Strings.Onboarding_FaireConnaissanceLAssistant,
+        OnboardingSteps.Commands => Strings.Onboarding_FaireConnaissanceLesCommandesVocales,
         _ => "",
     };
 

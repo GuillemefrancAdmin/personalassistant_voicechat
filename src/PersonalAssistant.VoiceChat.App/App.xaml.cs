@@ -6,6 +6,7 @@ using PersonalAssistant.VoiceChat.App.Themes;
 using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Configuration;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App;
 
@@ -132,7 +133,7 @@ public partial class App : Application
     {
         window.Hide();
         if (vm.TrayNoticeShown) return;
-        _tray?.Notify(AppName, "L'assistant reste actif ici, dans la zone de notification. Clic droit sur l'icône › Quitter pour le fermer.");
+        _tray?.Notify(AppName, Strings.App_LAssistantResteActifIci);
         vm.MarkTrayNoticeShown();
     }
 
@@ -177,7 +178,7 @@ public partial class App : Application
         if (!settings.ControlMcpEnabled) return;
         if (settings.ControlMcpToken.Length == 0)
         {
-            vm.ControlStatus = "non démarré : CONTROL_MCP_TOKEN est vide";
+            vm.ControlStatus = Strings.App_ControlNoToken;
             return;
         }
         var events = new ControlEventLog();
@@ -191,7 +192,7 @@ public partial class App : Application
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or System.Net.Sockets.SocketException)
         {
-            vm.ControlStatus = $"n'a pas pu démarrer sur le port {settings.ControlMcpPort} : {e.Message}";
+            vm.ControlStatus = string.Format(Strings.App_NAPasPuDemarrer, settings.ControlMcpPort, e.Message);
             AppLog.Write($"control point failed to start: {e.Message}");
         }
     }

@@ -1,12 +1,13 @@
 ﻿<Window x:Class="PersonalAssistant.VoiceChat.App.ToolsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:p="clr-namespace:PersonalAssistant.VoiceChat.App.Properties"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:PersonalAssistant.VoiceChat.App.ViewModels"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-        Title="Outils" Icon="Resources/app.ico" Width="980" Height="680" MinWidth="640" MinHeight="420"
+        Title="{x:Static p:Strings.Main_Outils_Name}" Icon="Resources/app.ico" Width="980" Height="680" MinWidth="640" MinHeight="420"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}"
         FontFamily="{StaticResource UiFont}" FontSize="{DynamicResource FontSizeCaption}">
@@ -29,31 +30,31 @@
         <Border Grid.Column="0" Background="{DynamicResource Raised66}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="10,16,8,12" KeyboardNavigation.DirectionalNavigation="Cycle">
-                    <TextBlock Text="Outils" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="6,0,0,12" />
+                    <TextBlock Text="{x:Static p:Strings.Main_Outils_Name}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="6,0,0,12" />
                     <Button Style="{StaticResource NavItem}" Padding="10,6" Tag="{Binding ServerActive}" Command="{Binding ShowToolCommand}" CommandParameter="server"
-                            AutomationProperties.Name="Serveur" ToolTip="Serveur : configuration active (.env) et aperçu en direct">
+                            AutomationProperties.Name="{x:Static p:Strings.Tools_Serveur_Name}" ToolTip="{x:Static p:Strings.Tools_ServeurConfigurationActiveEnvEt_Tip}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE968;" /><TextBlock Text="Serveur" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE968;" /><TextBlock Text="{x:Static p:Strings.Tools_Serveur_Name}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource NavItem}" Padding="10,6" Tag="{Binding DiagnosticsActive}" Command="{Binding ShowToolCommand}" CommandParameter="diagnostics"
-                            AutomationProperties.Name="Vérifications" ToolTip="Vérifications : tout ce dont l'application a besoin répond-il ?">
+                            AutomationProperties.Name="{x:Static p:Strings.Tools_Verifications_Name}" ToolTip="{x:Static p:Strings.Tools_VerificationsToutCeDontL_Tip}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE9F9;" /><TextBlock Text="Vérifications" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE9F9;" /><TextBlock Text="{x:Static p:Strings.Tools_Verifications_Name}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource NavItem}" Padding="10,6" Tag="{Binding LogActive}" Command="{Binding ShowToolCommand}" CommandParameter="journal"
-                            AutomationProperties.Name="Journal" ToolTip="Journal : le fichier de log, erreurs en rouge, à copier">
+                            AutomationProperties.Name="{x:Static p:Strings.Tools_Journal_Name}" ToolTip="{x:Static p:Strings.Tools_JournalLeFichierDeLog_Tip}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE7C3;" /><TextBlock Text="Journal" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE7C3;" /><TextBlock Text="{x:Static p:Strings.Tools_Journal_Name}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="ToolsUpdateButton" Style="{StaticResource NavItem}" Padding="10,6" Command="{Binding CheckUpdatesCommand}"
-                            AutomationProperties.Name="Vérifier les mises à jour"
-                            ToolTip="Cherche une nouvelle version, la télécharge et la vérifie sans l'installer">
+                            AutomationProperties.Name="{x:Static p:Strings.Main_VerifierLesMisesAJour}"
+                            ToolTip="{x:Static p:Strings.Tools_ChercheUneNouvelleVersionLa_Tip}">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Left" Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE72C;" />
-                            <TextBlock Text="Vérifier les mises à jour" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Static p:Strings.Main_VerifierLesMisesAJour}" TextWrapping="Wrap" VerticalAlignment="Center" />
                         </DockPanel>
                     </Button>
                     <TextBlock x:Name="ToolsUpdateStatus" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource Ink99}" TextWrapping="Wrap" Margin="10,0,6,4"
@@ -63,17 +64,17 @@
                                 <Setter Property="Text" Value="{Binding UpdateSummary}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding CheckingUpdates}" Value="True">
-                                        <Setter Property="Text" Value="Vérification en cours…" />
+                                        <Setter Property="Text" Value="{x:Static p:Strings.Tools_VerificationEnCours}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
                     <Button x:Name="ToolsRestartButton" Style="{StaticResource NavItem}" Padding="10,6" Command="{Binding RestartFreshCommand}"
-                            AutomationProperties.Name="Redémarrer l'application"
-                            ToolTip="Ferme et relance l'application, comme si tu l'ouvrais : elle repart sur « Invité », dit sa phrase d'accueil, et ta première question à voix haute te fait reconnaître.">
+                            AutomationProperties.Name="{x:Static p:Strings.Tools_RedemarrerLApplication_Name}"
+                            ToolTip="{x:Static p:Strings.Tools_FermeEtRelanceLApplication_Tip}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE72C;" /><TextBlock Text="Redémarrer l'application" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource NavIcon}" FontSize="13" Text="&#xE72C;" /><TextBlock Text="{x:Static p:Strings.Tools_RedemarrerLApplication_Name}" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -91,13 +92,13 @@
                                     Visibility="{Binding RestartNeeded, Converter={StaticResource Visible}}">
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Command="{Binding RestartCommand}" Style="{StaticResource FlatButton}" Padding="12,5" Margin="8,0,0,0"
-                                            VerticalAlignment="Center" AutomationProperties.Name="Redémarrer" ToolTip="Redémarre l'application pour appliquer les réglages enregistrés">
+                                            VerticalAlignment="Center" AutomationProperties.Name="{x:Static p:Strings.Main_Redemarrer}" ToolTip="{x:Static p:Strings.Tools_RedemarreLApplicationPourAppliquer_Tip}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xE777;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                            <TextBlock Text="Redémarrer" VerticalAlignment="Center" />
+                                            <TextBlock Text="{x:Static p:Strings.Main_Redemarrer}" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
-                                    <TextBlock Text="Réglages enregistrés : redémarre l'application pour les appliquer." FontSize="{DynamicResource FontSizeCaption}"
+                                    <TextBlock Text="{x:Static p:Strings.Tools_ReglagesEnregistresRedemarreLApplication}" FontSize="{DynamicResource FontSizeCaption}"
                                                Foreground="{DynamicResource WarnTextFF}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
@@ -105,21 +106,21 @@
                             <Border Background="{DynamicResource Danger1A}" BorderBrush="{DynamicResource Danger59}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}" Padding="12,10" Margin="0,0,0,8"
                                     Visibility="{Binding HasServerSettingsErrors, Converter={StaticResource Visible}}">
                                 <StackPanel>
-                                    <TextBlock Text="Rien n'a été enregistré :" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource DangerTextFF}" />
+                                    <TextBlock Text="{x:Static p:Strings.Main_RienNAEteEnregistre}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource DangerTextFF}" />
                                     <TextBlock Text="{Binding ServerSettingsErrors}" FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DangerTextFF}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                             <DockPanel LastChildFill="False">
                                 <Button DockPanel.Dock="Left" Command="{Binding SaveServerEditsCommand}" IsEnabled="{Binding HasServerEdits}" Style="{StaticResource FlatButton}"
-                                        Padding="14,6" Foreground="{DynamicResource Orange}" BorderBrush="{DynamicResource Accent66}" AutomationProperties.Name="Enregistrer"
-                                        ToolTip="Vérifie et enregistre les réglages modifiés (ils s'appliquent au prochain démarrage)">
+                                        Padding="14,6" Foreground="{DynamicResource Orange}" BorderBrush="{DynamicResource Accent66}" AutomationProperties.Name="{x:Static p:Strings.Main_Enregistrer}"
+                                        ToolTip="{x:Static p:Strings.Tools_VerifieEtEnregistreLesReglages_Tip}">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE74E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                        <TextBlock Text="Enregistrer" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static p:Strings.Main_Enregistrer}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
-                                <Button DockPanel.Dock="Left" Content="Annuler" Command="{Binding CancelServerEditsCommand}" IsEnabled="{Binding HasServerEdits}"
-                                        Style="{StaticResource FlatButton}" Padding="12,6" Margin="8,0,0,0" ToolTip="Oublier les modifications non enregistrées" />
+                                <Button DockPanel.Dock="Left" Content="{x:Static p:Strings.Main_Annuler}" Command="{Binding CancelServerEditsCommand}" IsEnabled="{Binding HasServerEdits}"
+                                        Style="{StaticResource FlatButton}" Padding="12,6" Margin="8,0,0,0" ToolTip="{x:Static p:Strings.Main_OublierLesModificationsNonEnregistrees_Tip}" />
                             </DockPanel>
                         </StackPanel>
 
@@ -137,14 +138,14 @@
                                     </ItemsControl.GroupStyle>
                                 </ItemsControl>
 
-                                <TextBlock Text="État" Style="{StaticResource SectionLabel}" Margin="6,16,0,6" />
+                                <TextBlock Text="{x:Static p:Strings.Tools_Etat}" Style="{StaticResource SectionLabel}" Margin="6,16,0,6" />
                                 <Border Style="{StaticResource SettingsGroup}">
                                     <StackPanel>
                                         <TextBlock FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap">
-                                            <Run Text="Contrôle IA : " /><Run Text="{Binding ControlStatus, Mode=OneWay}" />
+                                            <Run Text="{x:Static p:Strings.Tools_ControleIA}" /><Run Text="{Binding ControlStatus, Mode=OneWay}" />
                                         </TextBlock>
                                         <TextBlock FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap" Margin="0,6,0,0">
-                                            <Run Text="Réglages personnalisés : " /><Run Text="{Binding ServerOverridesPath, Mode=OneWay}" />
+                                            <Run Text="{x:Static p:Strings.Tools_ReglagesPersonnalises}" /><Run Text="{Binding ServerOverridesPath, Mode=OneWay}" />
                                         </TextBlock>
                                         <CheckBox Content="{Binding LiveLabel, Mode=OneWay}" IsChecked="{Binding LiveEnabled}" Style="{StaticResource SideCheck}" Margin="0,8,0,0" />
                                     </StackPanel>
@@ -200,7 +201,7 @@
                                     </Border>
                                     <StackPanel>
                                         <TextBlock Text="{Binding ChecksHeadline}" FontSize="{DynamicResource FontSizeBodyLarge}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Text}" TextWrapping="Wrap" AutomationProperties.Name="Résultat des vérifications" />
+                                                   Foreground="{DynamicResource Text}" TextWrapping="Wrap" AutomationProperties.Name="{x:Static p:Strings.Tools_ResultatDesVerifications_Name}" />
                                         <TextBlock Text="{Binding ChecksSubline}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource InkBF}"
                                                    TextWrapping="Wrap" Margin="0,3,0,0" />
                                         <TextBlock Text="{Binding ChecksAtLabel, Mode=OneWay}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}"
@@ -212,24 +213,24 @@
                             <!-- Counters and the run button -->
                             <DockPanel Margin="0,10,0,0" LastChildFill="False">
                                 <Button DockPanel.Dock="Right" Command="{Binding RunChecksCommand}" Style="{StaticResource FlatButton}" Padding="12,6"
-                                        ToolTip="Relance toutes les vérifications ; n'interrompt pas une question en cours" AutomationProperties.Name="Vérifier maintenant">
+                                        ToolTip="{x:Static p:Strings.Tools_RelanceToutesLesVerificationsN_Tip}" AutomationProperties.Name="{x:Static p:Strings.Main_VerifierMaintenant}">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBlock Text="Vérifier maintenant" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static p:Strings.Main_VerifierMaintenant}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding ChecksSummary}">
-                                    <Border Background="{DynamicResource Ok26}" CornerRadius="{DynamicResource RadiusMedium}" Padding="8,2" Margin="0,0,6,0" ToolTip="Fonctionnent">
+                                    <Border Background="{DynamicResource Ok26}" CornerRadius="{DynamicResource RadiusMedium}" Padding="8,2" Margin="0,0,6,0" ToolTip="{x:Static p:Strings.Tools_Fonctionnent_Tip}">
                                         <TextBlock Foreground="{DynamicResource OkText4ADE80FF}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold">
                                             <Run Text="✓ " /><Run Text="{Binding ChecksOkCount, Mode=OneWay}" />
                                         </TextBlock>
                                     </Border>
-                                    <Border Background="{DynamicResource Danger26}" CornerRadius="{DynamicResource RadiusMedium}" Padding="8,2" Margin="0,0,6,0" ToolTip="En échec">
+                                    <Border Background="{DynamicResource Danger26}" CornerRadius="{DynamicResource RadiusMedium}" Padding="8,2" Margin="0,0,6,0" ToolTip="{x:Static p:Strings.Tools_EnEchec_Tip}">
                                         <TextBlock Foreground="{DynamicResource DangerTextFF}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold">
                                             <Run Text="✕ " /><Run Text="{Binding ChecksFailedCount, Mode=OneWay}" />
                                         </TextBlock>
                                     </Border>
-                                    <Border Background="{DynamicResource Veil14}" CornerRadius="{DynamicResource RadiusMedium}" Padding="8,2" ToolTip="Non configurées (option désactivée ou vide dans .env)">
+                                    <Border Background="{DynamicResource Veil14}" CornerRadius="{DynamicResource RadiusMedium}" Padding="8,2" ToolTip="{x:Static p:Strings.Tools_NonConfigureesOptionDesactiveeOu_Tip}">
                                         <TextBlock Foreground="{DynamicResource Ink99}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold">
                                             <Run Text="– " /><Run Text="{Binding ChecksSkippedCount, Mode=OneWay}" />
                                         </TextBlock>
@@ -347,10 +348,10 @@
                             <TextBlock Text="{Binding LogPath, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="{DynamicResource FontSizeCaption}"
                                        Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button Content="Copier" Command="{Binding CopyLogCommand}" Style="{StaticResource FlatButton}"
-                                        ToolTip="Copier le journal (les clés sont masquées) pour le coller dans une autre discussion" />
-                                <Button Content="Rafraîchir" Command="{Binding RefreshLogCommandCommand}" Style="{StaticResource FlatButton}"
-                                        Margin="8,0,0,0" ToolTip="Relire les dernières lignes sans fermer la vue" />
+                                <Button Content="{x:Static p:Strings.Tools_Copier}" Command="{Binding CopyLogCommand}" Style="{StaticResource FlatButton}"
+                                        ToolTip="{x:Static p:Strings.Tools_CopierLeJournalLesCles_Tip}" />
+                                <Button Content="{x:Static p:Strings.Tools_Rafraichir}" Command="{Binding RefreshLogCommandCommand}" Style="{StaticResource FlatButton}"
+                                        Margin="8,0,0,0" ToolTip="{x:Static p:Strings.Tools_RelireLesDernieresLignesSans_Tip}" />
                             </StackPanel>
                         </StackPanel>
                         <TextBlock DockPanel.Dock="Bottom" Text="{Binding LogHiddenLabel, Mode=OneWay}" Style="{StaticResource LabelText}" FontSize="{DynamicResource FontSizeCaption}"

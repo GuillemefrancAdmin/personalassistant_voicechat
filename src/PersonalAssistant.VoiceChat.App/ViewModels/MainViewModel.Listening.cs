@@ -25,6 +25,7 @@ using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Stt;
 using PersonalAssistant.VoiceChat.Core.Text;
 using PersonalAssistant.VoiceChat.Core.Tts;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 

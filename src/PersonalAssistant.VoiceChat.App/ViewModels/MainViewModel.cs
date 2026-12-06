@@ -26,6 +26,7 @@ using PersonalAssistant.VoiceChat.Core.Stt;
 using PersonalAssistant.VoiceChat.Core.Text;
 using PersonalAssistant.VoiceChat.Core.Updates;
 using PersonalAssistant.VoiceChat.Core.Tts;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -267,7 +268,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _initialized = true;
         _ = CheckBrowserAsync();
         if (_notebookCatalog is not null) _ = _notebookCatalog.RefreshAsync(); // the titles, read in the background
-        else NotebooksStatus = "NOTEBOOK_SERVER, NOTEBOOK_LIST_TOOL ou NOTEBOOK_ASK_TOOL est vide dans .env";
+        else NotebooksStatus = Strings.Main_NotebooksNotConfigured;
     }
 
     private readonly bool _initialized;
@@ -438,18 +439,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
         .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? AppVersion;
 
-    public string VersionLabel => $"Propulsé par Gemma 4 · v{AppVersion}";
+    public string VersionLabel => string.Format(Strings.Main_PropulseParGemma4V, AppVersion);
 
-    public string VersionToolTip => $"Version {AppBuild}";
+    public string VersionToolTip => string.Format(Strings.Main_Version, AppBuild);
 
-    public string WindowTitle => $"Personal Assistant Voicechat {AppVersion}";
+    public string WindowTitle => string.Format(Strings.Main_PersonalAssistantVoicechat, AppVersion);
 
     public string SideViewTitle => MainSideView switch
     {
-        AssistantView => "Assistant",
-        SettingsView => "Réglages",
-        VoicesView => "Voix reconnues",
-        _ => "Conversations",
+        AssistantView => Strings.Main_Assistant_Name,
+        SettingsView => Strings.Main_Reglages_Name,
+        VoicesView => Strings.Main_VoixReconnues_Name,
+        _ => Strings.Main_Conversations,
     };
 
     /// <summary>An item of the side bar's menu: shows that view, or goes back to the conversations when it is the one
@@ -567,27 +568,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string ChecksHeadline => ChecksVerdict switch
     {
-        "running" => "Vérification en cours…",
-        "none" => "Pas encore vérifié",
-        "ok" => "Tout fonctionne",
-        "partial" => ChecksRun!.FailedCount == 1 ? "Ça fonctionne, avec un problème" : $"Ça fonctionne, avec {ChecksRun!.FailedCount} problèmes",
-        _ => "Ça ne fonctionne pas",
+        "running" => Strings.Tools_VerificationEnCours,
+        "none" => Strings.Main_PasEncoreVerifie,
+        "ok" => Strings.Main_ToutFonctionne,
+        "partial" => ChecksRun!.FailedCount == 1 ? Strings.Main_CaFonctionneAvecUnProbleme : string.Format(Strings.Main_CaFonctionneAvecProblemes, ChecksRun!.FailedCount),
+        _ => Strings.Main_CaNeFonctionnePas,
     };
 
     public string ChecksSubline => ChecksVerdict switch
     {
-        "running" => "Chaque service est interrogé, quelques secondes.",
-        "none" => "Lance une vérification pour savoir si tout répond.",
-        _ => ChecksRun!.CanTranscribe && ChecksRun.CanAnswer ? "L'assistant peut t'écouter et te répondre."
-            : ChecksRun.CanTranscribe ? "L'assistant peut transcrire, mais pas répondre."
-            : ChecksRun.CanAnswer ? "L'assistant peut répondre, mais pas t'écouter."
-            : "L'assistant ne peut ni t'écouter ni répondre.",
+        "running" => Strings.Main_ChaqueServiceEstInterrogeQuelques,
+        "none" => Strings.Main_LanceUneVerificationPourSavoir,
+        _ => ChecksRun!.CanTranscribe && ChecksRun.CanAnswer ? Strings.Main_LAssistantPeutTEcouter
+            : ChecksRun.CanTranscribe ? Strings.Main_LAssistantPeutTranscrireMais
+            : ChecksRun.CanAnswer ? Strings.Main_LAssistantPeutRepondreMais
+            : Strings.Main_LAssistantNePeutNi,
     };
 
     /// <summary>The banner's glyph (Segoe Fluent Icons): a check, a warning, an error, a clock or a question.</summary>
     public string ChecksVerdictGlyph => ChecksVerdict switch
     {
-        "ok" => "\uE73E", "partial" => "\uE7BA", "fail" => "\uE711", "running" => "\uE895", _ => "\uE9CE",
+        "ok" => "\\uE73E", "partial" => "\\uE7BA", "fail" => "\\uE711", "running" => "\\uE895", _ => "\\uE9CE",
     };
 
     public int ChecksOkCount => ChecksRun?.OkCount ?? 0;
@@ -599,7 +600,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public partial string ChecksSummary { get; private set; } = "";
 
     /// <summary>When the last run finished (« Vérifications du 26/11 14:02 »), or « en cours » while one runs.</summary>
-    public string ChecksAtLabel => ChecksRun is null ? "" : $"Vérifications du {ChecksRun.At.LocalDateTime:dd/MM HH:mm}";
+    public string ChecksAtLabel => ChecksRun is null ? "" : string.Format(Strings.Main_VerificationsDu, ChecksRun.At.LocalDateTime);
 
     /// <summary>A run is going: the view says so and a second click joins it instead of starting another.</summary>
     public bool ChecksRunning => ChecksAreRunning;
@@ -682,7 +683,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _logRaw = [.. AppLogReader.Tail(AppLog.LogPath, LogLines)];
         int total = AppLogReader.CountLines(AppLog.LogPath);
         int hidden = Math.Max(0, total - _logRaw.Count);
-        LogHiddenLabel = hidden > 0 ? $"{hidden} lignes plus anciennes non affichées" : "";
+        LogHiddenLabel = hidden > 0 ? string.Format(Strings.Main_LignesPlusAnciennesNonAffichees, hidden) : "";
         var secrets = LogRedaction.SecretValues(Settings);
         LogLinesShown = [.. _logRaw.Select(l =>
         {
@@ -716,7 +717,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             taken++;
         }
         if (taken < _logRaw.Count)
-            sb.Insert(0, $"(les {taken} lignes les plus récentes sur {_logRaw.Count} ; journal limité à {maxBytes / 1024} ko)\n");
+            sb.Insert(0, string.Format(Strings.Main_LesLignesLesPlusRecentes, taken, _logRaw.Count, maxBytes / 1024));
         return sb.ToString();
     }
 
@@ -782,7 +783,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>The model on screen is the built-in head of <see cref="_builtInHead"/>.</summary>
     private bool _showingBuiltIn;
 
-    public static string BuiltInFaceLabelFor(string head) => head == MaleHead ? "Tête intégrée (homme)" : "Tête intégrée (femme)";
+    public static string BuiltInFaceLabelFor(string head) => head == MaleHead ? Strings.Main_TeteIntegreeHomme : Strings.Main_TeteIntegreeFemme;
     private int _faceLoadId;
 
     /// <summary>The 3D model the face shows; the previous one stays until a new one has loaded.</summary>
@@ -812,7 +813,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Choisir un avatar VRM",
+            Title = Strings.Main_ChoisirUnAvatarVRM,
             Filter = "Avatar VRM (*.vrm)|*.vrm|Tous les fichiers (*.*)|*.*",
             CheckFileExists = true,
         };
@@ -861,7 +862,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (ModelLoadException e)
         {
-            return path is null ? $"La tête intégrée ne peut pas être chargée : {e.Message}" : e.UserMessage;
+            return path is null ? string.Format(Strings.Main_LaTeteIntegreeNePeut, e.Message) : e.UserMessage;
         }
     }
 
@@ -892,7 +893,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (id != _faceLoadId) return;
             if (path is null)
             {
-                Error = $"La tête intégrée ne peut pas être chargée : {e.Message}";
+                Error = string.Format(Strings.Main_LaTeteIntegreeNePeut, e.Message);
                 Trace.WriteLine($"[face3d] built-in head: {e.Message} ({BuiltInFacePath(head)})");
                 return;
             }
@@ -944,7 +945,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Play buttons can be used: no answer being made or read aloud, no recording.</summary>
     public bool CanReplay => !IsProcessing && !IsSpeaking && !IsRecording;
     public bool HasReplayableAudio => Exchanges.Any(e => e.HasAudio);
-    public string ReplayAllLabel => IsReplayingAll ? "■ Arrêter" : "▶ Tout lire";
+    public string ReplayAllLabel => IsReplayingAll ? Strings.Main_Arreter : Strings.Main_ToutLire;
 
     /// <summary>The entry being replayed changed (the window scrolls it into view).</summary>
     public event Action<ExchangeViewModel>? PlayingEntryChanged;
@@ -1029,8 +1030,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string TranscriberId => UseWhisper && WhisperAvailable ? Transcribers.Whisper : Transcribers.Gemma;
 
     public string WhisperTooltip => WhisperAvailable
-        ? "Whisper large-v3-turbo (faster-whisper) transcrit l'enregistrement au lieu de Gemma : en Transcrire, et pour la question en Répondre (Gemma écrit toujours la réponse). Décoché : Gemma transcrit, comme avant."
-        : "Whisper indisponible : WHISPER_URL n'est pas défini dans .env (voir deploy/whisper). Gemma transcrit.";
+        ? Strings.Main_WhisperLargeV3TurboFaster
+        : Strings.Main_WhisperIndisponibleWHISPERURLN;
 
     /// <summary>« Afficher la page web »: the panel (bottom-left) showing the page being read, live.</summary>
     [ObservableProperty]
@@ -1049,19 +1050,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Why browsing is unavailable, or "" (shown in the option's tooltip).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(BrowseTooltip))]
-    public partial string BrowserStatus { get; set; } = "Vérification du navigateur…";
+    public partial string BrowserStatus { get; set; } = Strings.Main_VerificationDuNavigateur;
 
     public string BrowseTooltip => BrowserAvailable
-        ? "Après une recherche (ou quand tu nommes un site), l'assistant ouvre les pages dans un Edge invisible, lit leur texte, regarde une capture et peut suivre quelques liens (horaires, prix…). Session privée, rien n'est gardé ; jamais de clic, de formulaire ni de téléchargement. Ajoute 2 à 8 s."
-        : $"Lecture des pages indisponible : {BrowserStatus}";
+        ? Strings.Main_ApresUneRechercheOuQuand
+        : string.Format(Strings.Main_LectureDesPagesIndisponible, BrowserStatus);
 
     private readonly PersonalAssistant.VoiceChat.Browser.PlaywrightPageBrowser _pageBrowser;
 
     private async Task CheckBrowserAsync()
     {
         string? reason;
-        if (!Settings.WebSearchConfigured) reason = "la recherche web n'est pas configurée (WEB_SEARCH_TOOL)";
-        else if (Settings.BrowseMaxPages <= 0) reason = "BROWSE_MAX_PAGES vaut 0";
+        if (!Settings.WebSearchConfigured) reason = Strings.Main_LaRechercheWebNEst;
+        else if (Settings.BrowseMaxPages <= 0) reason = Strings.Main_BROWSEMAXPAGESVaut0;
         else reason = await Task.Run(() => _pageBrowser.CheckAsync(CancellationToken.None));
         Post(() =>
         {
@@ -1081,14 +1082,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Why notebook answers are unavailable, or "" (shown in the option's tooltip).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NotebooksTooltip))]
-    public partial string NotebooksStatus { get; set; } = "Lecture de la liste des carnets…";
+    public partial string NotebooksStatus { get; set; } = Strings.Main_LectureDeLaListeDes;
 
     /// <summary>The notebook titles known now.</summary>
     public IReadOnlyList<string> NotebookTitles => _notebookCatalog is null ? [] : [.. _notebookCatalog.Current.Select(n => n.Title)];
 
     public string NotebooksTooltip => NotebooksAvailable
-        ? $"Quand ta question parle de tes carnets (« Qu'est-ce que dit mon carnet sur… », « Regarde dans mes carnets… »), l'assistant interroge NotebookLM et te répond à partir de ses sources. Il le dit tout de suite ; la réponse prend 25 à 90 s. Carnets : {string.Join(", ", NotebookTitles)}."
-        : $"Carnets NotebookLM indisponibles : {NotebooksStatus}";
+        ? string.Format(Strings.Main_NotebooksTip, string.Join(", ", NotebookTitles))
+        : string.Format(Strings.Main_CarnetsNotebookLMIndisponibles, NotebooksStatus);
 
     /// <summary>A question about the notebooks waiting for the user to say which notebook.</summary>
     internal string? PendingNotebookQuestion => _pendingNotebook?.Question;
@@ -1112,7 +1113,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             AppLog.Write($"notebook not opened: {e.Message}");
-            Error = $"Impossible d'ouvrir le carnet : {e.Message}";
+            Error = string.Format(Strings.Main_ImpossibleDOuvrirLeCarnet, e.Message);
             return null;
         }
     }
@@ -1250,16 +1251,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public static readonly IReadOnlyList<string> EnrollSentences =
     [
-        "Le petit chat gris saute sur la table de la cuisine.",
-        "Quelle heure est-il à Montréal en ce moment ?",
-        "J'aimerais écouter de la musique douce ce soir.",
+        Strings.Main_LePetitChatGrisSaute,
+        Strings.Main_QuelleHeureEstIlA,
+        Strings.Main_JAimeraisEcouterDeLa,
     ];
 
     public string EnrollSentence => EnrollSentences[Math.Min(EnrollStep, EnrollSentences.Count - 1)];
     public string EnrollCounter => $"{Math.Min(EnrollStep + 1, EnrollSentences.Count)}/{EnrollSentences.Count}";
     public bool HasEnrollMessage => EnrollMessage.Length > 0;
     public bool EnrollCanRecord => IsEnrolling && !EnrollBusy && (IsRecording || EnrollName.Trim().Length > 0);
-    public string EnrollRecordLabel => IsRecording ? "Arrêter" : "Enregistrer";
+    public string EnrollRecordLabel => IsRecording ? Strings.Common_Arreter : Strings.Main_Enregistrer;
 
     [ObservableProperty]
     public partial SearchLines StreamingSearches { get; set; } = SearchLines.Empty;
@@ -1348,35 +1349,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Hands-free listening while speech is detected: the round button sends what was said now (« Envoyer »)
     /// instead of stopping the listening, which discarded it (2026-11-29).</summary>
     public bool CanEndTurnNow => HandsFree && Listening && VadState == VadState.Speech;
-    public string RecordButtonLabel => CanEndTurnNow ? "Envoyer" : IsRecording || Listening ? "Arrêter" : HandsFree ? "Écouter" : "Enregistrer";
+    public string RecordButtonLabel => CanEndTurnNow ? Strings.Main_Envoyer : IsRecording || Listening ? Strings.Common_Arreter : HandsFree ? Strings.Main_Ecouter : Strings.Main_Enregistrer;
     public string RecordButtonTooltip => HandsFree
-        ? CanEndTurnNow ? "Envoyer maintenant ce que tu viens de dire, sans attendre la pause"
-        : Listening ? "Arrêter l'écoute" : "Écouter : commencer l'écoute mains libres"
-        : IsRecording ? "Arrêter et envoyer" : "Enregistrer";
+        ? CanEndTurnNow ? Strings.Main_EnvoyerMaintenantCeQueTu
+        : Listening ? Strings.Main_ArreterLEcoute : Strings.Main_EcouterCommencerLEcouteMains
+        : IsRecording ? Strings.Main_ArreterEtEnvoyer : Strings.Main_Enregistrer;
     public string DurationText => $"{Duration / 60:00}:{Duration % 60:00}";
     public string ChunkingHelp => TtsChunking.All.FirstOrDefault(c => c.Id == TtsChunkingId).Help ?? "";
     public string ReactivityHelp => Reactif.All.FirstOrDefault(c => c.Id == ReactivityId).Help ?? "";
-    public string LiveLabel => $"Live transcription (every {LiveIntervalMs / 1000}s while recording)";
+    public string LiveLabel => string.Format(Strings.Main_LiveLabel, LiveIntervalMs / 1000);
 
     public string StatusText =>
-        VadState == VadState.Speech ? "Je t'écoute…"
-        : IsProcessing ? (TranscriberId == Transcribers.Whisper ? "Transcribing with Whisper…" : "Transcribing with Gemma 4…")
+        VadState == VadState.Speech ? Strings.Main_JeTEcoute
+        : IsProcessing ? Strings.Main_StatusTranscribing
         : IsRecording ? Mode == PipelineMode.Answer
-            ? "Recording — tap to stop and get the answer"
-            : LiveEnabled ? "Recording — live transcription active" : "Tap to stop"
-        : VadState == VadState.Listening ? "Mains libres — parle quand tu veux"
-        : HandsFree ? "Mains libres — appuie sur Écouter pour commencer l'écoute"
-        : "Appuie sur Enregistrer, puis de nouveau pour envoyer";
+            ? Strings.Main_StatusRecordingAnswer
+            : LiveEnabled ? Strings.Main_StatusRecordingLive : Strings.Main_StatusTapToStop
+        : VadState == VadState.Listening ? Strings.Main_MainsLibresParleQuandTu
+        : HandsFree ? Strings.Main_MainsLibresAppuieSurEcouter
+        : Strings.Main_AppuieSurEnregistrerPuisDe;
 
     // Active configuration shown in the settings panel (never the keys).
     public string ConfigSummary =>
-        $"LiteLLM : {Settings.LiteLlmBaseUrl}\nModèle : {Settings.LiteLlmModel}\n" +
-        $"Modèle avancé (relais) : {(Settings.RelayAvailable ? Settings.ContinueModel : "désactivé")}\n" +
-        $"Recherche web : {(Settings.WebSearchConfigured ? Settings.WebSearchTool : "désactivée (WEB_SEARCH_TOOL vide)")}\n" +
-        $"Reconnaissance des voix : seuil {StatsPresenter.FormatScore(Settings.SpeakerThreshold)}, modèle {System.IO.Path.GetFileName(Settings.SpeakerModel)}\n" +
-        $"Voix (synthèse) : {Settings.LiteLlmBaseUrl}/audio/speech\n" +
-        $"Liste des voix : {VoicesUrl}\n" +
-        $"Contrôle IA : {ControlStatus}";
+        string.Format(Strings.Main_LiteLLMModele, Settings.LiteLlmBaseUrl, Settings.LiteLlmModel) +
+        string.Format(Strings.Main_ServerRelay, Settings.RelayAvailable ? Settings.ContinueModel : Strings.Main_Desactive) +
+        string.Format(Strings.Main_ServerWebSearch, Settings.WebSearchConfigured ? Settings.WebSearchTool : Strings.Main_DesactiveeWebSearchEmpty) +
+        string.Format(Strings.Main_ReconnaissanceDesVoixSeuilModele, StatsPresenter.FormatScore(Settings.SpeakerThreshold), System.IO.Path.GetFileName(Settings.SpeakerModel)) +
+        string.Format(Strings.Main_VoixSyntheseAudioSpeech, Settings.LiteLlmBaseUrl) +
+        string.Format(Strings.Main_ListeDesVoix, VoicesUrl) +
+        string.Format(Strings.Main_ControleIA, ControlStatus);
 
     // ---- Serveur: every .env setting, editable; saved to settings.env, applied at the next start ----
 
@@ -1498,7 +1499,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>The local control point: its address, or why it is not running.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ConfigSummary))]
-    public partial string ControlStatus { get; set; } = "désactivé (CONTROL_MCP_ENABLED)";
+    public partial string ControlStatus { get; set; } = Strings.Main_DesactiveCONTROLMCPENABLED;
 
     /// <summary>The control server bound its port (set by App once it starts). The « Point de contrôle » check reads it.</summary>
     public bool ControlPortUp { get; set; }
@@ -1636,7 +1637,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _replay.Stop();
         if (!_library.Open(id))
         {
-            Error = "Cette conversation n'a pas pu être ouverte.";
+            Error = Strings.Main_CetteConversationNAPas;
             return false;
         }
         _previousSpeakerId = null;
@@ -1656,15 +1657,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (ConversationInUse(item.Id))
         {
-            Error = "Cette conversation est en cours d'utilisation : attends la fin de la réponse, de l'enregistrement ou de la lecture.";
+            Error = Strings.Main_CetteConversationEstEnCours;
             return;
         }
         var answer = System.Windows.MessageBox.Show(
-            $"Supprimer la conversation « {item.Title} » ? Ses échanges et leurs enregistrements audio seront effacés du disque.",
-            "Supprimer la conversation", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question,
+            string.Format(Strings.Main_SupprimerLaConversationSesEchanges, item.Title),
+            Strings.Main_SupprimerLaConversation, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question,
             System.Windows.MessageBoxResult.No);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
-        if (!await DeleteConversationByIdAsync(item.Id)) Error = "La conversation a été retirée de la liste, mais ses fichiers n'ont pas pu être effacés.";
+        if (!await DeleteConversationByIdAsync(item.Id)) Error = Strings.Main_LaConversationAEteRetiree;
     }
 
     /// <summary>Removes a conversation and its audio, without asking (the window asks first; an agent confirms). False
@@ -1691,16 +1692,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (Conversations.Count == 0) return;
         if (AnyConversationInUse)
         {
-            Error = "Une conversation est en cours d'utilisation : attends la fin de la réponse, de l'enregistrement ou de la lecture.";
+            Error = Strings.Main_UneConversationEstEnCours;
             return;
         }
         var answer = System.Windows.MessageBox.Show(
-            $"Supprimer les {Conversations.Count} conversations ? Leurs échanges et leurs enregistrements audio seront effacés du disque. Les souvenirs à long terme (Mem0) sont conservés.",
-            "Supprimer toutes les conversations", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning,
+            string.Format(Strings.Main_SupprimerLesConversationsLeursEchanges, Conversations.Count),
+            Strings.Main_SupprimerToutesLesConversations_Name, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning,
             System.Windows.MessageBoxResult.No);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
         var (_, ok) = await DeleteAllConversationsNowAsync();
-        if (!ok) Error = "Les conversations ont été retirées de la liste, mais certains fichiers n'ont pas pu être effacés.";
+        if (!ok) Error = Strings.Main_LesConversationsOntEteRetirees;
     }
 
     /// <summary>Removes every conversation and its audio, without asking (the window asks first; an agent confirms).
@@ -1789,8 +1790,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (!_speakersLoaded) return;
         SpeakerStatus = _speakers.UnavailableReason is { } reason
-            ? $"Reconnaissance des voix indisponible : {reason}"
-            : _speakers.Store?.IgnoredReason is { } ignored ? $"Voix enregistrées inutilisables : {ignored}" : "";
+            ? string.Format(Strings.Main_ReconnaissanceDesVoixIndisponible, reason)
+            : _speakers.Store?.IgnoredReason is { } ignored ? string.Format(Strings.Main_VoixEnregistreesInutilisables, ignored) : "";
         SpeakerProfiles.Clear();
         foreach (var p in _speakers.Store?.Profiles ?? [])
             SpeakerProfiles.Add(new SpeakerProfileViewModel(p.Id, p.Name, this));
@@ -1806,7 +1807,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsEnrolling || IsRecording || IsProcessing) return;
         if (!_speakers.Available)
         {
-            Error = _speakers.UnavailableReason ?? "La reconnaissance des voix n'est pas disponible.";
+            Error = _speakers.UnavailableReason ?? Strings.Main_LaReconnaissanceDesVoixN;
             return;
         }
         Error = null;
@@ -1853,7 +1854,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var clean = SpeakerProfileStore.CleanName(name);
             return _speakers.Store!.Profiles.Any(p => SpeakerProfileStore.NameKey(p.Name) == SpeakerProfileStore.NameKey(clean))
-                ? $"Le prénom « {clean} » est déjà utilisé."
+                ? string.Format(Strings.Main_LePrenomEstDejaUtilise, clean)
                 : null;
         }
         catch (SpeakerProfileException e)
@@ -1904,7 +1905,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var speechMs = SpeakerAudio.Prepare(wav).SpeechMs;
             if (speechMs < SpeakerIdentifier.EnrollmentMinSpeechMs)
             {
-                EnrollMessage = $"Enregistrement trop court ({speechMs / 1000:0.0} s de voix, 2 s au minimum) : relis cette phrase.";
+                EnrollMessage = string.Format(Strings.Main_EnregistrementTropCourtSDe, speechMs / 1000);
                 _ = ContinueEnrollmentAsync();
                 return;
             }
@@ -1924,7 +1925,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 // Not expected (each recording was checked), but nothing was saved: start the sentences over.
                 _enrollWavs.Clear();
                 EnrollStep = 0;
-                EnrollMessage = "Un enregistrement était trop court : recommence les trois phrases.";
+                EnrollMessage = Strings.Main_UnEnregistrementEtaitTropCourt;
                 return;
             }
             AddEnrolledVoice(result.Profile!, "window");
@@ -1936,12 +1937,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             // Name taken or invalid at the last moment: keep the recordings, let the user fix the name.
             _enrollWavs.RemoveAt(_enrollWavs.Count - 1);
             EnrollStep = _enrollWavs.Count;
-            EnrollMessage = e.Message + " Corrige le prénom puis enregistre de nouveau la dernière phrase.";
+            EnrollMessage = e.Message + Strings.Main_CorrigeLePrenomPuisEnregistre;
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             AppLog.Write($"voice enrolment failed: {e.Message}");
-            EnrollMessage = $"Impossible d'enregistrer la voix : {e.Message}";
+            EnrollMessage = string.Format(Strings.Main_ImpossibleDEnregistrerLaVoix, e.Message);
         }
         finally
         {
@@ -1998,7 +1999,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal async Task<(string? Id, string? Problem)> EnrollFromRecordingsAsync(string name, IReadOnlyList<(float[] Mono, int Rate)> recordings)
     {
         if (IsEnrolling) return (null, "The window's voice enrolment is open: finish or cancel it first.");
-        if (!_speakers.Available) return (null, _speakers.UnavailableReason ?? "La reconnaissance des voix n'est pas disponible.");
+        if (!_speakers.Available) return (null, _speakers.UnavailableReason ?? Strings.Main_LaReconnaissanceDesVoixN);
         if (EnrollNameProblem(name) is { } nameProblem) return (null, nameProblem);
         var wavs = await Task.Run(() => recordings
             .Select(r => WavEncoder.Encode16BitMono(Resampler.To16kMono([r.Mono], r.Rate), Resampler.ModelSampleRate)).ToList());
@@ -2024,15 +2025,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             AppLog.Write($"voice enrolment failed: {e.Message}");
-            return (null, $"Impossible d'enregistrer la voix : {e.Message}");
+            return (null, string.Format(Strings.Main_ImpossibleDEnregistrerLaVoix, e.Message));
         }
     }
 
     internal void DeleteSpeaker(SpeakerProfileViewModel profile)
     {
         var answer = System.Windows.MessageBox.Show(
-            $"Supprimer la voix de « {profile.Name} » ? Son empreinte vocale sera effacée.",
-            "Voix reconnues", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+            string.Format(Strings.Main_SupprimerLaVoixDeSon, profile.Name),
+            Strings.Main_VoixReconnues_Name, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
         Error = DeleteSpeakerById(profile.Id);
     }
@@ -2052,7 +2053,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (VoiceStudioException e)
         {
-            VoicesError = $"Voix indisponibles : {e.Message}";
+            VoicesError = string.Format(Strings.Main_VoixIndisponibles, e.Message);
             if (string.IsNullOrEmpty(Voice)) Voice = Settings.VoiceStudioVoice;
             SetVoiceOptions([]);
         }
@@ -2069,7 +2070,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!voices.Any(v => v.Id == current))
             Voices.Add(new VoiceOption(current, current, ""));
         foreach (var v in voices)
-            Voices.Add(new VoiceOption(v.Id, v.Display, v.IsProfile ? "Profils Voice Studio" : "Alias OpenAI"));
+            Voices.Add(new VoiceOption(v.Id, v.Display, v.IsProfile ? Strings.Main_ProfilsVoiceStudio : Strings.Main_AliasOpenAI));
         Voice = current; // keep the selection after the list was rebuilt
         OnPropertyChanged(nameof(Voice));
         OnPropertyChanged(nameof(ShowVoiceRadios));
@@ -2120,12 +2121,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>What the notification-area icon says the assistant is doing, in a few words.</summary>
     public string TrayState =>
-        Asleep ? "en veille"
-        : VadState == VadState.Speech ? "je t'écoute…"
-        : IsProcessing ? "réponse en cours…"
-        : Listening ? "à l'écoute"
-        : IsRecording ? "enregistrement…"
-        : "prêt";
+        Asleep ? Strings.Main_EnVeille
+        : VadState == VadState.Speech ? Strings.Main_JeTEcoute2
+        : IsProcessing ? Strings.Main_ReponseEnCours2
+        : Listening ? Strings.Main_ALEcoute
+        : IsRecording ? Strings.Main_Enregistrement
+        : Strings.Main_Pret;
 
     [RelayCommand]
     private void RecordButton()

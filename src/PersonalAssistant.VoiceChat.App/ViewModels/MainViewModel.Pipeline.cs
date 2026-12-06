@@ -25,6 +25,7 @@ using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Stt;
 using PersonalAssistant.VoiceChat.Core.Text;
 using PersonalAssistant.VoiceChat.Core.Tts;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -343,7 +344,7 @@ public partial class MainViewModel
             if (full.Length == 0)
             {
                 AppLog.Write("empty transcript: nothing to show");
-                Error = $"{(TranscriberId == Transcribers.Whisper ? "Whisper" : "Gemma")} n'a rien renvoyé pour cet enregistrement (aucun texte).";
+                Error = string.Format(Strings.Pipeline_NothingReturned, TranscriberId == Transcribers.Whisper ? "Whisper" : "Gemma");
             }
             if (full.Length > 0)
             {
@@ -426,7 +427,7 @@ public partial class MainViewModel
         {
             Finish("failed", $"LiteLLM unreachable: {e.Message}");
             Report("failed", new { id = msg.Id, control_id = control?.Id, status = "failed", error = e.Message });
-            Error = $"LiteLLM unreachable: {e.Message}";
+            Error = string.Format(Strings.Pipeline_LiteLlmUnreachable, e.Message);
             SetStreamingText("");
             StreamingQuestion = "";
             StreamingSearches = SearchLines.Empty;

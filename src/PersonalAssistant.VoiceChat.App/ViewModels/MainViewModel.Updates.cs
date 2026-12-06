@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Updates;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -64,7 +65,7 @@ public partial class MainViewModel
     public bool UpdatesAvailable => _updates?.Configured == true;
 
     public string AutoUpdateTooltip => UpdatesAvailable
-        ? $"Cherche une nouvelle version 1 minute après le démarrage, puis toutes les {Settings.UpdateCheckHours} h, la télécharge et la vérifie. Rien n'est installé sans « Mettre à jour »."
+        ? string.Format(Strings.Updates_ChercheUneNouvelleVersion1, Settings.UpdateCheckHours)
         : UpdateChecker.MissingTokenText;
 
     /// <summary>The version ready to install, or null.</summary>
@@ -73,7 +74,7 @@ public partial class MainViewModel
     public bool ShowUpdateBanner => _banner.Shows(UpdateReadyVersion, UpdateInstalling);
 
     public string UpdateBannerText => UpdateInstalling
-        ? $"Version {UpdateReadyVersion} : installation dès que l'assistant a fini…"
+        ? string.Format(Strings.Updates_VersionInstallationDesQueL, UpdateReadyVersion)
         : UpdateChecker.ReadyText(UpdateReadyVersion ?? "");
 
     /// <summary>« Mettre à jour » was pressed (or install_update called): waiting for a quiet moment, then installing.</summary>
@@ -100,8 +101,8 @@ public partial class MainViewModel
     {
         get
         {
-            var text = $"Version {AppVersion}";
-            if (UpdateLastCheck is { } at) text += $" · vérifié le {at.ToLocalTime():dd/MM à HH:mm}";
+            var text = string.Format(Strings.Main_Version, AppVersion);
+            if (UpdateLastCheck is { } at) text += string.Format(Strings.Updates_VerifieLe, at.ToLocalTime());
             if (UpdateStatus is { } status) text += $" · {status}";
             return text;
         }
@@ -181,7 +182,7 @@ public partial class MainViewModel
         {
             AppLog.Write($"update: the installer did not start: {e.Message}");
             UpdateInstalling = false;
-            UpdateError = $"L'installateur n'a pas démarré : {e.Message}";
+            UpdateError = string.Format(Strings.Updates_LInstallateurNAPas, e.Message);
             Report("update_failed", new { version = ready.Version, error = e.Message });
             RefreshUpdates();
             return;

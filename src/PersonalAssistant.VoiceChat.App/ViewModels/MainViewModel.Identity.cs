@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Speakers;
+using PersonalAssistant.VoiceChat.App.Properties;
 
 namespace PersonalAssistant.VoiceChat.App.ViewModels;
 
@@ -142,7 +143,7 @@ public sealed partial class MainViewModel
 
     /// <summary>« Au service depuis le 30 novembre 2026 », or "" when the voice has no enrolment date.</summary>
     internal string SinceTextOf(string id) => ServiceSince(id) is { } created
-        ? $"Au service depuis le {Core.Search.FrenchDates.Date(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(created, TimeZoneInfo.Local).DateTime))}"
+        ? string.Format(Strings.Identity_AuServiceDepuisLe, Core.Search.FrenchDates.Date(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(created, TimeZoneInfo.Local).DateTime)))
         : "";
 
     /// <summary>The day a voice was enrolled (ISO date, local calendar), or null.</summary>
