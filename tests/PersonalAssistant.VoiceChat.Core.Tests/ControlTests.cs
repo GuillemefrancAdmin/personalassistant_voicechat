@@ -10,6 +10,7 @@ using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Llm;
+using PersonalAssistant.VoiceChat.Core.Presentation;
 
 namespace PersonalAssistant.VoiceChat.Core.Tests;
 
@@ -25,6 +26,7 @@ internal sealed class FakeController : IAssistantController
         Face = true, VoiceDisplay = "face", VoiceDisplayOptions = ["face", "eye", "orb", "ring", "waveform"],
         VoiceDisplayColor = "auto", VoiceDisplayColorOptions = ["auto", "red", "amber", "blue", "violet", "green"],
         Theme = "system", ThemeOptions = ["system", "dark", "light"], ThemeApplied = "dark",
+        Suggestions = [Suggestions.Story, Suggestions.Dinner, Suggestions.Rainbow, Suggestions.Day],
         Microphones = [new ControlMicrophone("{0.0.1.00000000}.{aaa}", "Micro (Realtek)"), new ControlMicrophone("{0.0.1.00000000}.{bbb}", "Casque (Razer Barracuda X)")],
     };
     /// <summary>What get_state reports after a run: the app fills these from its last DiagnosticsRun.</summary>
@@ -1169,6 +1171,18 @@ public sealed class ControlServerTests : IAsyncLifetime
         state = await set("tools_window", true);
         Assert.True(state.GetProperty("toolsWindowOpen").GetBoolean());
         Assert.Equal("journal", state.GetProperty("toolsView").GetString()); // the last tool is kept
+    }
+
+    [Fact]
+    public async Task Get_state_lists_the_sample_questions_of_the_empty_conversation()
+    {
+        await using var client = await Connect();
+        var state = Json(await client.CallToolAsync("get_state"));
+        var samples = state.GetProperty("suggestions").EnumerateArray().Select(s => s.GetString()!).ToList();
+        Assert.Equal(4, samples.Count);
+        Assert.DoesNotContain(samples, s => s.Contains("carnet", StringComparison.OrdinalIgnoreCase));
+        await client.CallToolAsync("ask_text", new Dictionary<string, object?> { ["question"] = samples[0] });
+        Assert.Contains("text:" + samples[0], _app.Calls);
     }
 
     [Fact]

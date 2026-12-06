@@ -239,6 +239,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Theme = ThemeChoices.Resolve(prefs.Theme);
         ChosenMicrophone = MicrophoneChoice.Normalize(prefs.Microphone);
         RefreshMicrophones();
+        InitSuggestions();
         _trayNoticeShown = prefs.TrayNoticeShown;
         InitVoiceCommands(appDirectory ?? AppContext.BaseDirectory, prefs.VoiceCommands);
         InitUpdates(prefs, updateSource, updatesFolder);

@@ -53,6 +53,7 @@ public static class ControlCoverage
         ["MainViewModel.ShowSideViewCommand"] = new Option("side_view"),
         ["MainViewModel.OpenToolsWindowCommand"] = new Option("tools_window"),
         ["MainViewModel.OpenSettingsWindowCommand"] = new Option("settings_window"),
+        ["MainViewModel.AskSuggestionCommand"] = new Tool("ask_text"), // get_state suggestions lists the samples shown
         ["MainViewModel.ShowSettingsPageCommand"] = new Option("settings_page"),
         ["MainViewModel.ShowToolCommand"] = new Option("side_view"), // server, diagnostics and journal select the tool in Outils
         ["MainViewModel.SetActiveProfileCommand"] = new Tool("set_active_profile"),

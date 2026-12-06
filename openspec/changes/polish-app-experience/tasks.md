@@ -43,9 +43,9 @@
 
 ## 7. Empty conversation
 
-- [ ] 7.1 Add Core `Suggestions.For(mode, options, name)` with Core.Tests (notebook sample only with notebooks on, none in Transcrire); verify they pass
-- [ ] 7.2 Add the empty state to the history pane (greeting, sample buttons, Transcrire sentence) and `AskSuggestionCommand` on the `ask_text` path; verify clicking a sample answers it aloud and it becomes the first entry
-- [ ] 7.3 Control: `get_state.suggestions`, `ControlCoverage` (`AskSuggestionCommand` → `ask_text`), Core.Tests against `FakeController`; verify live
+- [x] 7.1 Add Core `Suggestions.For(mode, options, name)` with Core.Tests (notebook sample only with notebooks on, none in Transcrire); verify they pass
+- [x] 7.2 Add the empty state to the history pane (greeting, sample buttons, Transcrire sentence) and `AskSuggestionCommand` on the `ask_text` path; verify clicking a sample answers it aloud and it becomes the first entry
+- [x] 7.3 Control: `get_state.suggestions`, `ControlCoverage` (`AskSuggestionCommand` → `ask_text`), Core.Tests against `FakeController`; verify live
 
 ## 8. Mise en route
 

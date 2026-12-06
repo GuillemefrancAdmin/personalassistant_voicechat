@@ -645,6 +645,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         ToolsWindowOpen = _vm.ToolsWindowOpen,
         SettingsWindowOpen = _vm.SettingsWindowOpen,
         SettingsPage = _vm.SettingsPage,
+        Suggestions = [.. _vm.VisibleSuggestions],
         SideBar = _vm.SideBarOpen,
         HistoryPane = _vm.HistoryOpen,
         HeadYaw = Math.Round(MainViewModel.WrapDegrees(_vm.HeadYaw), 1),

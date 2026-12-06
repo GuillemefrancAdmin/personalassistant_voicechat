@@ -350,6 +350,8 @@ public sealed record ControlState
     public bool ToolsWindowOpen { get; init; }
     /// <summary>The Réglages window is open.</summary>
     public bool SettingsWindowOpen { get; init; }
+    /// <summary>The sample questions the empty conversation shows (empty when it shows none): ask one with ask_text.</summary>
+    public IReadOnlyList<string> Suggestions { get; init; } = [];
     /// <summary>The page Réglages shows (also while closed): "listening", "answer", "web", "appearance" or "updates".</summary>
     public string SettingsPage { get; init; } = "listening";
     public bool SideBar { get; init; }
