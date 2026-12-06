@@ -4525,6 +4525,393 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Ajouter une tâche.
+        /// </summary>
+        public static string Tasks_Add {
+            get {
+                return ResourceManager.GetString("Tasks_Add", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Une tâche est déjà en cours..
+        /// </summary>
+        public static string Tasks_Busy {
+            get {
+                return ResourceManager.GetString("Tasks_Busy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Annuler.
+        /// </summary>
+        public static string Tasks_Cancel {
+            get {
+                return ResourceManager.GetString("Tasks_Cancel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Ce résultat n&apos;est plus dans la conversation « Tâches »..
+        /// </summary>
+        public static string Tasks_ConversationEmpty {
+            get {
+                return ResourceManager.GetString("Tasks_ConversationEmpty", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Supprimer.
+        /// </summary>
+        public static string Tasks_Delete {
+            get {
+                return ResourceManager.GetString("Tasks_Delete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Supprimer la tâche « {0} » ? Ses résultats restent dans la conversation « Tâches »..
+        /// </summary>
+        public static string Tasks_DeleteBody {
+            get {
+                return ResourceManager.GetString("Tasks_DeleteBody", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Supprimer la tâche.
+        /// </summary>
+        public static string Tasks_DeleteTitle {
+            get {
+                return ResourceManager.GetString("Tasks_DeleteTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Désactivée.
+        /// </summary>
+        public static string Tasks_Disabled {
+            get {
+                return ResourceManager.GetString("Tasks_Disabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Modifier.
+        /// </summary>
+        public static string Tasks_Edit {
+            get {
+                return ResourceManager.GetString("Tasks_Edit", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Activée.
+        /// </summary>
+        public static string Tasks_Enabled {
+            get {
+                return ResourceManager.GetString("Tasks_Enabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Jours (lun, mer), heures (3) ou date (2026-12-25).
+        /// </summary>
+        public static string Tasks_FieldDetail {
+            get {
+                return ResourceManager.GetString("Tasks_FieldDetail", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Instruction (une phrase).
+        /// </summary>
+        public static string Tasks_FieldInstruction {
+            get {
+                return ResourceManager.GetString("Tasks_FieldInstruction", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Nom.
+        /// </summary>
+        public static string Tasks_FieldName {
+            get {
+                return ResourceManager.GetString("Tasks_FieldName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Pour.
+        /// </summary>
+        public static string Tasks_FieldPerson {
+            get {
+                return ResourceManager.GetString("Tasks_FieldPerson", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Heure (HH:mm).
+        /// </summary>
+        public static string Tasks_FieldTime {
+            get {
+                return ResourceManager.GetString("Tasks_FieldTime", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Quand.
+        /// </summary>
+        public static string Tasks_FieldWhen {
+            get {
+                return ResourceManager.GetString("Tasks_FieldWhen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Tâches programmées.
+        /// </summary>
+        public static string Tasks_Heading {
+            get {
+                return ResourceManager.GetString("Tasks_Heading", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to L&apos;assistant se réveille à l&apos;heure dite, tant que l&apos;application tourne, et fait le travail. Les résultats arrivent dans la conversation « Tâches »..
+        /// </summary>
+        public static string Tasks_Intro {
+            get {
+                return ResourceManager.GetString("Tasks_Intro", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Chaque jour.
+        /// </summary>
+        public static string Tasks_KindDaily {
+            get {
+                return ResourceManager.GetString("Tasks_KindDaily", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Toutes les N heures.
+        /// </summary>
+        public static string Tasks_KindEveryHours {
+            get {
+                return ResourceManager.GetString("Tasks_KindEveryHours", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Une seule fois.
+        /// </summary>
+        public static string Tasks_KindOnce {
+            get {
+                return ResourceManager.GetString("Tasks_KindOnce", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Certains jours.
+        /// </summary>
+        public static string Tasks_KindWeekdays {
+            get {
+                return ResourceManager.GetString("Tasks_KindWeekdays", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Dernière : {0} ({1}).
+        /// </summary>
+        public static string Tasks_LastRun {
+            get {
+                return ResourceManager.GetString("Tasks_LastRun", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Mémoire du compte.
+        /// </summary>
+        public static string Tasks_MemoryAccount {
+            get {
+                return ResourceManager.GetString("Tasks_MemoryAccount", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Relit les conversations du jour et corrige la mémoire de chaque personne..
+        /// </summary>
+        public static string Tasks_MemoryCheckHint {
+            get {
+                return ResourceManager.GetString("Tasks_MemoryCheckHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Tâches.
+        /// </summary>
+        public static string Tasks_Name {
+            get {
+                return ResourceManager.GetString("Tasks_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Jamais lancée.
+        /// </summary>
+        public static string Tasks_NeverRun {
+            get {
+                return ResourceManager.GetString("Tasks_NeverRun", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Prochaine : {0}.
+        /// </summary>
+        public static string Tasks_NextRun {
+            get {
+                return ResourceManager.GetString("Tasks_NextRun", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Aucune prochaine exécution.
+        /// </summary>
+        public static string Tasks_NoNextRun {
+            get {
+                return ResourceManager.GetString("Tasks_NoNextRun", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Tâche introuvable..
+        /// </summary>
+        public static string Tasks_NotFound {
+            get {
+                return ResourceManager.GetString("Tasks_NotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Voir le résultat.
+        /// </summary>
+        public static string Tasks_OpenResult {
+            get {
+                return ResourceManager.GetString("Tasks_OpenResult", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Tâches programmées.
+        /// </summary>
+        public static string Tasks_OptionLabel {
+            get {
+                return ResourceManager.GetString("Tasks_OptionLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Quand c&apos;est coché, l&apos;assistant lance les tâches à l&apos;heure prévue (ou une fois au démarrage si l&apos;heure est passée pendant que l&apos;application était fermée)..
+        /// </summary>
+        public static string Tasks_OptionTip {
+            get {
+                return ResourceManager.GetString("Tasks_OptionTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to échec.
+        /// </summary>
+        public static string Tasks_OutcomeFailed {
+            get {
+                return ResourceManager.GetString("Tasks_OutcomeFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to réussie.
+        /// </summary>
+        public static string Tasks_OutcomeOk {
+            get {
+                return ResourceManager.GetString("Tasks_OutcomeOk", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Invité.
+        /// </summary>
+        public static string Tasks_PersonGuest {
+            get {
+                return ResourceManager.GetString("Tasks_PersonGuest", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Personne en particulier.
+        /// </summary>
+        public static string Tasks_PersonNobody {
+            get {
+                return ResourceManager.GetString("Tasks_PersonNobody", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} — {1}.
+        /// </summary>
+        public static string Tasks_Question {
+            get {
+                return ResourceManager.GetString("Tasks_Question", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Lancer maintenant.
+        /// </summary>
+        public static string Tasks_RunNow {
+            get {
+                return ResourceManager.GetString("Tasks_RunNow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Enregistrer.
+        /// </summary>
+        public static string Tasks_Save {
+            get {
+                return ResourceManager.GetString("Tasks_Save", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Tâches programmées : la vérification de la mémoire et vos propres instructions..
+        /// </summary>
+        public static string Tasks_Tip {
+            get {
+                return ResourceManager.GetString("Tasks_Tip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to D&apos;accord, je ne programme rien..
+        /// </summary>
+        public static string Tasks_VoiceCancelled {
+            get {
+                return ResourceManager.GetString("Tasks_VoiceCancelled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to C&apos;est programmé. Tu la retrouves dans les tâches..
+        /// </summary>
+        public static string Tasks_VoiceDone {
+            get {
+                return ResourceManager.GetString("Tasks_VoiceDone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Cherche une nouvelle version, la télécharge et la vérifie sans l&apos;installer.
         /// </summary>
         public static string Tools_ChercheUneNouvelleVersionLa_Tip {

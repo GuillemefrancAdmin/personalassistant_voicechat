@@ -26,7 +26,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         "mode", "speak", "relay", "web_search", "conversation", "recognize_speakers", "expressive",
         "chunking", "reactivity", "voice", "live", "hands_free", "face", "listening", "face_model", "side_view", "tools_window", "side_bar", "history_pane",
         "cite_memory", "browse_pages", "auto_search", "show_web_view", "notebooks", "voice_commands", "transcription", "voices_url", "acknowledge", "minimize_to_tray",
-        "offer_profiles", "new_voice_mode", "startup_greeting", "voice_display", "voice_display_color", "nudges", "auto_update",
+        "offer_profiles", "new_voice_mode", "startup_greeting", "voice_display", "voice_display_color", "nudges", "scheduled_tasks", "auto_update",
         "assistant_name", "assistant_sex", "assistant_character", "tutoiement", "theme", "microphone", "settings_window", "settings_page",
     ];
 
@@ -34,7 +34,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
     public static readonly IReadOnlyList<string> SettingsPages = ["listening", "answer", "web", "appearance", "updates"];
 
     /// <summary>The side bar views <c>side_view</c> accepts.</summary>
-    public static readonly IReadOnlyList<string> SideViews = ["conversations", "assistant", "settings", "voices", "server", "diagnostics", "journal", "about"];
+    public static readonly IReadOnlyList<string> SideViews = ["conversations", "assistant", "settings", "voices", "server", "diagnostics", "tasks", "journal", "about"];
 
     /// <summary>Recordings <c>enroll_speaker</c> needs, as the window's three sentences.</summary>
     public const int EnrollRecordings = 3;
@@ -61,7 +61,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("Animated face in the record card: true chooses voice_display \"face\", false chooses \"waveform\". A voice_display given with it wins.")] bool? face = null,
         [Description("Start (true) or stop (false) hands-free listening; opens or closes the microphone.")] bool? listening = null,
         [Description("Face model: \"female\" or \"male\" (built-in heads), or the full path of a .vrm or .glb avatar file on this PC. A file that cannot be used is refused with its reason.")] string? face_model = null,
-        [Description("What the side bar shows: \"conversations\", \"assistant\" (its name, character, tu/vous, phrases, voice, face, way of answering), \"settings\", \"voices\", \"server\", \"diagnostics\", \"journal\" (the app log) or \"about\" (« À propos »: version, licence, components, changelog). \"settings\" opens the « Réglages » window on its last page (like settings_window true) and leaves the side bar as it is. The last four open the « Outils » window on that tool (tools_view in get_state) and leave the side bar as it is; the others show that view in the side bar and open it (main_side_view in get_state; side_view reports the last one chosen).")] string? side_view = null,
+        [Description("What the side bar shows: \"conversations\", \"assistant\" (its name, character, tu/vous, phrases, voice, face, way of answering), \"settings\", \"voices\", \"server\", \"diagnostics\", \"tasks\", \"journal\" (the app log) or \"about\" (« À propos »: version, licence, components, changelog). \"settings\" opens the « Réglages » window on its last page (like settings_window true) and leaves the side bar as it is. The last four open the « Outils » window on that tool (tools_view in get_state) and leave the side bar as it is; the others show that view in the side bar and open it (main_side_view in get_state; side_view reports the last one chosen).")] string? side_view = null,
         [Description("Open or activate (true) or close (false) the « Outils » window (Serveur, Vérifications, Journal, mises à jour, redémarrage), a separate window over the main one; it needs the main window to be shown. get_state reports tools_window_open and tools_view; events tools_window_opened and tools_window_closed. Repeating the current state changes nothing.")] bool? tools_window = null,
         [Description("Show (true) or hide (false) the side bar.")] bool? side_bar = null,
         [Description("Show (true) or hide (false) the conversation history pane on the right.")] bool? history_pane = null,
@@ -81,6 +81,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         [Description("« Affichage de la voix »: what the record card shows, one of the state's voice_display_options: \"face\" (the 3D head), \"eye\" (a glowing lens), \"orb\" (a sphere of light), \"ring\" (a ring of bars) or \"waveform\" (the level waveform). Case and spaces ignored; the French names (Visage, Œil, Orbe, Anneau, Onde) work too. Belongs to the active person, applies at once and is remembered.")] string? voice_display = null,
         [Description("The colour of the \"eye\", \"orb\" and \"ring\" displays, one of the state's voice_display_color_options: \"auto\" (each style's own: warm amber eye, blue-violet orb, orange-magenta ring), \"red\", \"amber\", \"blue\", \"violet\" or \"green\". Belongs to the active person, applies at once and is remembered.")] string? voice_display_color = null,
         [Description("« Relances »: the assistant invites the user to talk 60, 120 and 180 s after launch while nobody has spoken, and after 10 minutes of silence (twice at most, then it waits). Shared by the computer, remembered; on by default. get_state reports next_nudge_seconds.")] bool? nudges = null,
+        [Description("« Tâches programmées »: the assistant runs its scheduled tasks (the nightly memory check and the user's instructions: see list_tasks) at their time while the app runs, once the app is quiet; a time passed while the app was closed is caught up once at start. Off: nothing runs and the times that pass are skipped. Shared by the computer, remembered; on by default. get_state reports scheduled_tasks, task_count, next_task, next_task_at and running_task.")] bool? scheduled_tasks = null,
         [Description("« Vérifier les mises à jour »: look for a newer version published on GitHub 1 minute after start and every UPDATE_CHECK_HOURS, download and verify it (get_state: update_ready, update_status; event update_available). Nothing is installed without install_update or « Mettre à jour ». Shared by the computer, remembered; on by default. Has no effect without GITHUB_UPDATE_TOKEN.")] bool? auto_update = null,
         [Description("The assistant's first name for the active person (Assistant › Identité): what it answers to and says when asked, in every answer prompt. Empty: back to the computer's (the guest's choice, else ASSISTANT_NAME). Belongs to the active person, applies at once and is remembered; with nobody recognised it is the computer's value, which people who chose none follow.")] string? assistant_name = null,
         [Description("The assistant's sex for the active person, \"homme\" or \"femme\" (« un homme », « une femme » work too): it speaks of itself with the matching French agreement (« je suis ravi » / « ravie »). Does not change the voice or the face. Belongs to the active person, applies at once and is remembered.")] string? assistant_sex = null,
@@ -142,7 +143,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             CiteMemory = cite_memory, MinimizeToTray = minimize_to_tray, Acknowledge = acknowledge, BrowsePages = browse_pages, AutoSearch = auto_search, ShowWebView = show_web_view, Notebooks = notebooks,
             VoiceCommands = voice_commands, Transcription = transcriber, VoicesUrl = voicesUrl,
             OfferProfiles = offer_profiles, NewVoiceMode = newVoiceMode, StartupGreeting = startup_greeting,
-            VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor, Nudges = nudges, AutoUpdate = auto_update,
+            VoiceDisplay = displayStyle, VoiceDisplayColor = displayColor, Nudges = nudges, ScheduledTasks = scheduled_tasks, AutoUpdate = auto_update,
             AssistantName = assistant_name?.Trim(), AssistantSex = assistantSex, AssistantCharacter = assistant_character, AssistantTutoiement = tutoiement, Theme = themeChoice,
             Microphone = microphone?.Trim(), SettingsWindow = settings_window, SettingsPage = page,
         };
@@ -227,7 +228,7 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
         Run("list_conversations", () => app.ListConversationsAsync(ct));
 
     [McpServerTool(Name = "get_events", ReadOnly = true)]
-    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), notebook_started (a NotebookLM notebook is asked: notebook, notebook_id, question), notebook_wait (a wait line was said while it answers), notebook_asked_which (the question is about the notebooks but none fits: the assistant asked which, notebooks), notebook_not_found (the notebook named does not exist: notebooks), notebook_failed (reason: timeout, error or stopped), notebook_created (the proxy created a notebook while answering: notebook_id, title, url), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), acknowledged (the phrase that played when a hands-free question was submitted), speech_rejected_echo (a recording made over the assistant's voice was its own voice: the heard text), pause_adjusted (the early transcript of a hands-free pause changed how long the app waits: reason finished or continues, pause_ms, text), replay_started, replay_stopped, tools_window_opened and tools_window_closed (view), tools_view_changed (view: the tool selected; never a setting value), settings_window_opened and settings_window_closed (page), settings_page_changed (page), setup_step (step, index, steps: « Mise en route » shows a step), setup_sample (voice), setup_ended (outcome finished or closed, first_start), crash_reported (time, summary, fatal, report: an unexpected error opened the crash window, a background task failed, or the last run ended with an error), whats_new_shown (version, lines: the first start of a newer version shows « Nouveautés »), conversation_opened, conversation_deleted, conversations_deleted (« Tout supprimer »: count), speakers_changed, profile_changed (id, name, cause: voice, window, control or deletion: the active profile switched), nudged (phrase, reason: startup, silence or agent, from_memory), welcomed (id, name, phrase: the welcome said to a recognised person before their answer), greeted (the phrase said when the app started, or skipped with its reason: option_off, restart or speech_unavailable), registration_offered, registration_step (step, name, sentence), update_available (version: a newer version is downloaded, verified and ready to install), update_installing (version: install_update or « Mettre à jour » was asked; the app quits once quiet), update_failed (version, error: the installer did not start), notebooks_auth_expired (the proxy's NotebookLM login expired: google_sign_in), notebooks_sign_in_started, notebooks_sign_in_ended (outcome, message), onboarding_step (profile, name, step, question), onboarding_answer (step, question, saved), onboarding_ended (profile, name, outcome, steps_done), identity_changed (name, sex, tutoiement, profile: the assistant's identity changed), server_settings_saved (keys, restart_needed: never a value), check_failed (id, label, error: a check of « Vérifications » failed), registration_ended (outcome: created, declined, never, cancelled or timeout; id and name when created), error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
+    [Description("Live events after a sequence number: question, answer_text, search_proposed, search_started, speaker, memories (the long-term memories the proxy gave the model: tag and text), page_opened (a web page read for the answer: title and url), page_failed (url and reason), notebook_started (a NotebookLM notebook is asked: notebook, notebook_id, question), notebook_wait (a wait line was said while it answers), notebook_asked_which (the question is about the notebooks but none fits: the assistant asked which, notebooks), notebook_not_found (the notebook named does not exist: notebooks), notebook_failed (reason: timeout, error or stopped), notebook_created (the proxy created a notebook while answering: notebook_id, title, url), voice_command (a command that ran: name, heard, confidence, source model / transcript / control / window, done, notice), asleep, awake, web_view_shown (title and url, when the web view panel appears or moves to another page), web_view_hidden, completed (with stats and memories, each marked cited or not), failed, voice_started, voice_stopped, listening, speech_started, speech_confirmed, speech_ended, speech_dropped (reason: too_short, or too_quiet when it never reached a voice's level), acknowledged (the phrase that played when a hands-free question was submitted), speech_rejected_echo (a recording made over the assistant's voice was its own voice: the heard text), pause_adjusted (the early transcript of a hands-free pause changed how long the app waits: reason finished or continues, pause_ms, text), replay_started, replay_stopped, tools_window_opened and tools_window_closed (view), tools_view_changed (view: the tool selected; never a setting value), settings_window_opened and settings_window_closed (page), settings_page_changed (page), setup_step (step, index, steps: « Mise en route » shows a step), setup_sample (voice), setup_ended (outcome finished or closed, first_start), crash_reported (time, summary, fatal, report: an unexpected error opened the crash window, a background task failed, or the last run ended with an error), whats_new_shown (version, lines: the first start of a newer version shows « Nouveautés »), conversation_opened, conversation_deleted, conversations_deleted (« Tout supprimer »: count), speakers_changed, profile_changed (id, name, cause: voice, window, control or deletion: the active profile switched), nudged (phrase, reason: startup, silence or agent, from_memory), task_started (id, name, scheduled, catch_up: a scheduled task starts; scheduled false is run_task), task_completed (id, name, outcome, summary, entry: its result is saved in the « Tâches » conversation, read it with get_task_runs), task_failed (the same, outcome failed, summary says why), tasks_changed (a task was created, changed or deleted), tasks_told (phrase: the unread results said before an answer), welcomed (id, name, phrase: the welcome said to a recognised person before their answer), greeted (the phrase said when the app started, or skipped with its reason: option_off, restart or speech_unavailable), registration_offered, registration_step (step, name, sentence), update_available (version: a newer version is downloaded, verified and ready to install), update_installing (version: install_update or « Mettre à jour » was asked; the app quits once quiet), update_failed (version, error: the installer did not start), notebooks_auth_expired (the proxy's NotebookLM login expired: google_sign_in), notebooks_sign_in_started, notebooks_sign_in_ended (outcome, message), onboarding_step (profile, name, step, question), onboarding_answer (step, question, saved), onboarding_ended (profile, name, outcome, steps_done), identity_changed (name, sex, tutoiement, profile: the assistant's identity changed), server_settings_saved (keys, restart_needed: never a value), check_failed (id, label, error: a check of « Vérifications » failed), registration_ended (outcome: created, declined, never, cancelled or timeout; id and name when created), error. With none yet, waits up to wait_ms. Pass the returned last_seq next time. missed=true: older events were dropped.")]
     public async Task<EventPage> GetEvents(
         [Description("Return events after this number (0 = the oldest kept).")] long after_seq = 0,
         [Description("Wait this long for a new event when there is none (ms, at most 30000).")] int wait_ms = 0,
@@ -337,6 +338,80 @@ public sealed class ControlTools(IAssistantController app, ControlEventLog event
             throw new McpException($"step \"{step}\" is not valid: use {string.Join(", ", OnboardingSteps.All)}.");
         return Run($"start_onboarding {id}", () => app.StartOnboardingAsync(id.Trim(), first, ct));
     }
+
+    [McpServerTool(Name = "list_tasks", ReadOnly = true)]
+    [Description("The scheduled tasks (the « Tâches » view): the built-in memory check (« memory-check », every night at 23:30: it rereads the day's conversations and fixes each person's long-term memory) first, then the instruction tasks. Each has its schedule (kind, time, date, days, hours and a French text), person, enabled, running, next_run and last_run (outcome, summary, result, entry).")]
+    public Task<IReadOnlyList<TaskInfo>> ListTasks(CancellationToken ct = default) => Run("list_tasks", () => app.ListTasksAsync(ct));
+
+    [McpServerTool(Name = "create_task")]
+    [Description("Add an instruction task: a sentence the assistant answers like a typed question (with its memory, web search, page reading and notebooks as the person has them on, no conversation history, nothing stored in the memory) at the scheduled time. The result goes to the « Tâches » conversation, a Windows notification, and is said aloud when someone is there or at the person's next question. Refused with the reason when the name, instruction or schedule is invalid.")]
+    public Task<TaskInfo> CreateTask(
+        [Description("The task's name, as the list shows it.")] string name,
+        [Description("The sentence to answer, e.g. « Donne-moi la météo de Québec pour aujourd'hui ».")] string instruction,
+        [Description("\"daily\", \"weekdays\" (give days), \"every_hours\" (give hours) or \"once\" (give date).")] string schedule,
+        [Description("The time of day, « HH:mm » local (for every_hours: the first run of the day grid).")] string time,
+        [Description("« yyyy-MM-dd »: the day of a once task (every_hours: the day the grid starts from).")] string? date = null,
+        [Description("For weekdays: any of mon, tue, wed, thu, fri, sat, sun.")] string[]? days = null,
+        [Description("For every_hours: 1 to 24.")] int? hours = null,
+        [Description("Who the task is for: a voice id from list_speakers (its assistant identity and settings), \"guest\", or empty for nobody in particular (results are told to whoever speaks next).")] string? person = null,
+        [Description("False creates it turned off.")] bool enabled = true,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new McpException("name is empty.");
+        if (string.IsNullOrWhiteSpace(instruction)) throw new McpException("instruction is empty.");
+        if (string.IsNullOrWhiteSpace(schedule)) throw new McpException("schedule is empty: use daily, weekdays, every_hours or once.");
+        return Run($"create_task {name}", () => app.CreateTaskAsync(
+            new TaskChanges(name.Trim(), instruction.Trim(), schedule.Trim().ToLowerInvariant(), time?.Trim(), date?.Trim(), days, hours, person?.Trim() ?? "", enabled), ct));
+    }
+
+    [McpServerTool(Name = "update_task")]
+    [Description("Change a task: any field left out stays as it is. A schedule field changes the schedule from the current one (a new schedule starts from now and never catches up on earlier times). The memory check can be renamed, moved, given to a person or turned off, but keeps its instruction. person: a voice id, \"guest\", or an empty string for nobody in particular.")]
+    public Task<TaskInfo> UpdateTask(
+        [Description("The task's id from list_tasks.")] string id,
+        [Description("New name.")] string? name = null,
+        [Description("New instruction (instruction tasks only).")] string? instruction = null,
+        [Description("\"daily\", \"weekdays\", \"every_hours\" or \"once\".")] string? schedule = null,
+        [Description("« HH:mm » local.")] string? time = null,
+        [Description("« yyyy-MM-dd ».")] string? date = null,
+        [Description("mon…sun, for weekdays.")] string[]? days = null,
+        [Description("1 to 24, for every_hours.")] int? hours = null,
+        [Description("A voice id, \"guest\", or empty for nobody in particular.")] string? person = null,
+        [Description("Turn the task on or off.")] bool? enabled = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
+        if (name is not null && string.IsNullOrWhiteSpace(name)) throw new McpException("name is empty.");
+        return Run($"update_task {id}", () => app.UpdateTaskAsync(id.Trim(),
+            new TaskChanges(name?.Trim(), instruction?.Trim(), schedule?.Trim().ToLowerInvariant(), time?.Trim(), date?.Trim(), days, hours, person?.Trim(), enabled), ct));
+    }
+
+    [McpServerTool(Name = "delete_task", Destructive = true)]
+    [Description("Delete an instruction task. Needs confirm=true (the window asks first). Refused for the memory check and for the task running now; its past results stay in the « Tâches » conversation. Returns the tasks.")]
+    public Task<IReadOnlyList<TaskInfo>> DeleteTask(
+        [Description("The task's id from list_tasks.")] string id,
+        [Description("Must be true: deleting cannot be undone.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
+        if (!confirm) throw new McpException("Deleting a task cannot be undone: call again with confirm=true.");
+        return Run($"delete_task {id}", () => app.DeleteTaskAsync(id.Trim(), ct));
+    }
+
+    [McpServerTool(Name = "run_task")]
+    [Description("Run a task now (« Lancer maintenant »), without changing its schedule. Returns at once with the task running; follow it with get_events: task_started, then task_completed (with its result) or task_failed (with its reason). The memory check reviews today. Refused while the app is not quiet (recording, answering, speaking…) or another task runs.")]
+    public Task<TaskInfo> RunTask(
+        [Description("The task's id from list_tasks.")] string id,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new McpException("id is empty.");
+        return Run($"run_task {id}", () => app.RunTaskAsync(id.Trim(), ct));
+    }
+
+    [McpServerTool(Name = "get_task_runs", ReadOnly = true)]
+    [Description("The recent results of the tasks, as saved in the « Tâches » conversation, newest first: number, title (task and time), time and the whole result (for the memory check: per person the notes added and removed).")]
+    public Task<IReadOnlyList<TaskResultInfo>> GetTaskRuns(
+        [Description("How many results, 1 to 50 (default 10).")] int limit = 10,
+        CancellationToken ct = default) => Run("get_task_runs", () => app.GetTaskRunsAsync(Math.Clamp(limit, 1, 50), ct));
 
     [McpServerTool(Name = "delete_speaker", Destructive = true)]
     [Description("Delete a recognised voice and its voiceprint. Needs confirm=true (the window asks first). Returns the voices.")]

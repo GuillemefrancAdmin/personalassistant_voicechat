@@ -173,6 +173,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _pipeline = new AnswerPipeline(llm, settings, searchClient: search, speakers: _speakers, pageBrowser: _pageBrowser, whisper: whisper,
             notebookClient: _notebookClient, notebookCatalog: _notebookCatalog);
         InitNudges(llm);
+        InitTasks(llm, settings);
         _voiceStudio = new VoiceStudioClient(voiceHttp, settings);
         _ack = new Acknowledgements(_voiceStudio);
         _diagnostics = new DiagnosticsRunner(llm, settings, _voiceStudio, search, _speakers, whisper, appDirectory,
@@ -390,13 +391,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public const string VoicesView = "voices";
     public const string ServerView = "server";
     public const string DiagnosticsView = "diagnostics";
+    /// <summary>« Tâches »: the scheduled tasks.</summary>
+    public const string TasksView = "tasks";
     /// <summary>« Journal »: the app log inside the window.</summary>
     public const string LogView = "journal";
-    private static readonly string[] SideViews = [ConversationsView, AssistantView, SettingsView, VoicesView, ServerView, DiagnosticsView, LogView, AboutView];
+    private static readonly string[] SideViews = [ConversationsView, AssistantView, SettingsView, VoicesView, ServerView, DiagnosticsView, TasksView, LogView, AboutView];
 
     /// <summary>The side bar's own views. « settings » is not one any more: it opens the Réglages window.</summary>
     private static readonly string[] MainViews = [ConversationsView, AssistantView, VoicesView];
-    private static readonly string[] ToolViews = [ServerView, DiagnosticsView, LogView, AboutView];
+    private static readonly string[] ToolViews = [ServerView, DiagnosticsView, TasksView, LogView, AboutView];
 
     /// <summary>Server, diagnostics, journal and « À propos » are tools of the Outils window; the others are side bar views.</summary>
     internal static bool IsToolView(string view) => ToolViews.Contains(view);
@@ -411,9 +414,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ConversationsActive), nameof(AssistantActive), nameof(VoicesActive), nameof(SideViewTitle))]
     public partial string MainSideView { get; set; } = ConversationsView;
 
-    /// <summary>The tool the Outils window shows (Serveur, Vérifications, Journal or À propos), also while the window is closed.</summary>
+    /// <summary>The tool the Outils window shows (Serveur, Vérifications, Tâches, Journal or À propos), also while the window is closed.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ServerActive), nameof(DiagnosticsActive), nameof(LogActive), nameof(AboutActive))]
+    [NotifyPropertyChangedFor(nameof(ServerActive), nameof(DiagnosticsActive), nameof(TasksActive), nameof(LogActive), nameof(AboutActive))]
     public partial string ToolsView { get; set; } = ServerView;
 
     /// <summary>The Outils window is open (it reports it through <see cref="NotifyToolsWindow"/>).</summary>
@@ -440,6 +443,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool VoicesActive => SideBarOpen && MainSideView == VoicesView;
     public bool ServerActive => ToolsView == ServerView;
     public bool DiagnosticsActive => ToolsView == DiagnosticsView;
+    public bool TasksActive => ToolsView == TasksView;
     public bool LogActive => ToolsView == LogView;
 
     /// <summary>The app version (e.g. "0.1.2"), from the assembly's informational version without the commit.</summary>
@@ -1811,6 +1815,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (!DeferGreeting(voiceReady)) GreetAtStartup(voiceReady);
             _nudgesReady = true; // relances may be said from now on
             StartNudgeTimer();
+            StartTaskTimer();
         });
     }
 
@@ -2243,6 +2248,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 NewVoiceMode = NewVoiceMode,
                 StartupGreeting = StartupGreeting,
                 Nudges = NudgesEnabled,
+                ScheduledTasks = ScheduledTasksEnabled,
                 AutoUpdate = AutoUpdate,
                 LastGreeting = _lastGreeting,
                 HandsFree = HandsFree,

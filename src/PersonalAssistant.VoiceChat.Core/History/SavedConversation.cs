@@ -62,7 +62,10 @@ public sealed record SavedConversation
     public IReadOnlyList<SavedEntry> Entries { get; init; } = [];
     public IReadOnlyList<ConversationTurn> Turns { get; init; } = [];
 
-    public string Title => MakeTitle(Entries.Select(e => e.TitleSource).FirstOrDefault(s => s.Trim().Length > 0));
+    /// <summary>A fixed title (the « Tâches » conversation); null: the title is made from the first question.</summary>
+    public string? TitleOverride { get; init; }
+
+    public string Title => TitleOverride ?? MakeTitle(Entries.Select(e => e.TitleSource).FirstOrDefault(s => s.Trim().Length > 0));
 
     [JsonIgnore]
     public int ExchangeCount => Entries.Count;

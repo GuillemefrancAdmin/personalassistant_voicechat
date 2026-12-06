@@ -133,6 +133,14 @@ public static class ControlCoverage
         ["SpeakerProfileViewModel.RenameCommand"] = new Tool("rename_speaker"),
         ["SpeakerProfileViewModel.CancelRenameCommand"] = new Exempt("only closes the window's name field; rename_speaker takes the name at once"),
         ["SpeakerProfileViewModel.DeleteCommand"] = new Tool("delete_speaker"),
+        // « Tâches »: the view's buttons go through the same view-model calls as these tools.
+        ["TaskItemViewModel.RunNowCommand"] = new Tool("run_task"),
+        ["TaskItemViewModel.EditCommand"] = new Tool("update_task"),
+        ["TaskItemViewModel.DeleteCommand"] = new Tool("delete_task"),
+        ["TaskItemViewModel.OpenResultCommand"] = new Tool("get_task_runs"), // the results of the « Tâches » conversation; open_conversation opens it
+        ["MainViewModel.NewTaskCommand"] = new Tool("create_task"),
+        ["MainViewModel.SaveTaskCommand"] = new Tool("create_task"), // the form saves a new task, or the one being edited (update_task)
+        ["MainViewModel.CancelTaskEditCommand"] = new Exempt("only closes the form on screen; create_task and update_task take everything at once"),
     };
 
     /// <summary>Remembered preferences, keyed by their <c>UserPreferences</c> property.</summary>
@@ -164,6 +172,7 @@ public static class ControlCoverage
         ["NewVoiceMode"] = new Option("new_voice_mode"),
         ["StartupGreeting"] = new Option("startup_greeting"),
         ["Nudges"] = new Option("nudges"),
+        ["ScheduledTasks"] = new Option("scheduled_tasks"),
         ["AutoUpdate"] = new Option("auto_update"),
         ["AssistantName"] = new Option("assistant_name"),
         ["AssistantSex"] = new Option("assistant_sex"),

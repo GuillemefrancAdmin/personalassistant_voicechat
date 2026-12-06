@@ -745,4 +745,133 @@
   <data name="About_Missing" xml:space="preserve">
     <value>Introuvable à côté de l'application ({1}) : {0}.</value>
   </data>
+  <data name="Tasks_Name" xml:space="preserve">
+    <value>Tâches</value>
+  </data>
+  <data name="Tasks_Tip" xml:space="preserve">
+    <value>Tâches programmées : la vérification de la mémoire et vos propres instructions.</value>
+  </data>
+  <data name="Tasks_Heading" xml:space="preserve">
+    <value>Tâches programmées</value>
+  </data>
+  <data name="Tasks_Intro" xml:space="preserve">
+    <value>L'assistant se réveille à l'heure dite, tant que l'application tourne, et fait le travail. Les résultats arrivent dans la conversation « Tâches ».</value>
+  </data>
+  <data name="Tasks_NextRun" xml:space="preserve">
+    <value>Prochaine : {0}</value>
+  </data>
+  <data name="Tasks_LastRun" xml:space="preserve">
+    <value>Dernière : {0} ({1})</value>
+  </data>
+  <data name="Tasks_NeverRun" xml:space="preserve">
+    <value>Jamais lancée</value>
+  </data>
+  <data name="Tasks_NoNextRun" xml:space="preserve">
+    <value>Aucune prochaine exécution</value>
+  </data>
+  <data name="Tasks_Disabled" xml:space="preserve">
+    <value>Désactivée</value>
+  </data>
+  <data name="Tasks_OutcomeOk" xml:space="preserve">
+    <value>réussie</value>
+  </data>
+  <data name="Tasks_OutcomeFailed" xml:space="preserve">
+    <value>échec</value>
+  </data>
+  <data name="Tasks_RunNow" xml:space="preserve">
+    <value>Lancer maintenant</value>
+  </data>
+  <data name="Tasks_Edit" xml:space="preserve">
+    <value>Modifier</value>
+  </data>
+  <data name="Tasks_Delete" xml:space="preserve">
+    <value>Supprimer</value>
+  </data>
+  <data name="Tasks_OpenResult" xml:space="preserve">
+    <value>Voir le résultat</value>
+  </data>
+  <data name="Tasks_Enabled" xml:space="preserve">
+    <value>Activée</value>
+  </data>
+  <data name="Tasks_Add" xml:space="preserve">
+    <value>Ajouter une tâche</value>
+  </data>
+  <data name="Tasks_Save" xml:space="preserve">
+    <value>Enregistrer</value>
+  </data>
+  <data name="Tasks_Cancel" xml:space="preserve">
+    <value>Annuler</value>
+  </data>
+  <data name="Tasks_FieldName" xml:space="preserve">
+    <value>Nom</value>
+  </data>
+  <data name="Tasks_FieldInstruction" xml:space="preserve">
+    <value>Instruction (une phrase)</value>
+  </data>
+  <data name="Tasks_FieldWhen" xml:space="preserve">
+    <value>Quand</value>
+  </data>
+  <data name="Tasks_FieldTime" xml:space="preserve">
+    <value>Heure (HH:mm)</value>
+  </data>
+  <data name="Tasks_FieldDetail" xml:space="preserve">
+    <value>Jours (lun, mer), heures (3) ou date (2026-12-25)</value>
+  </data>
+  <data name="Tasks_FieldPerson" xml:space="preserve">
+    <value>Pour</value>
+  </data>
+  <data name="Tasks_KindDaily" xml:space="preserve">
+    <value>Chaque jour</value>
+  </data>
+  <data name="Tasks_KindWeekdays" xml:space="preserve">
+    <value>Certains jours</value>
+  </data>
+  <data name="Tasks_KindEveryHours" xml:space="preserve">
+    <value>Toutes les N heures</value>
+  </data>
+  <data name="Tasks_KindOnce" xml:space="preserve">
+    <value>Une seule fois</value>
+  </data>
+  <data name="Tasks_PersonNobody" xml:space="preserve">
+    <value>Personne en particulier</value>
+  </data>
+  <data name="Tasks_PersonGuest" xml:space="preserve">
+    <value>Invité</value>
+  </data>
+  <data name="Tasks_DeleteTitle" xml:space="preserve">
+    <value>Supprimer la tâche</value>
+  </data>
+  <data name="Tasks_DeleteBody" xml:space="preserve">
+    <value>Supprimer la tâche « {0} » ? Ses résultats restent dans la conversation « Tâches ».</value>
+  </data>
+  <data name="Tasks_MemoryCheckHint" xml:space="preserve">
+    <value>Relit les conversations du jour et corrige la mémoire de chaque personne.</value>
+  </data>
+  <data name="Tasks_Busy" xml:space="preserve">
+    <value>Une tâche est déjà en cours.</value>
+  </data>
+  <data name="Tasks_NotFound" xml:space="preserve">
+    <value>Tâche introuvable.</value>
+  </data>
+  <data name="Tasks_ConversationEmpty" xml:space="preserve">
+    <value>Ce résultat n'est plus dans la conversation « Tâches ».</value>
+  </data>
+  <data name="Tasks_OptionLabel" xml:space="preserve">
+    <value>Tâches programmées</value>
+  </data>
+  <data name="Tasks_OptionTip" xml:space="preserve">
+    <value>Quand c'est coché, l'assistant lance les tâches à l'heure prévue (ou une fois au démarrage si l'heure est passée pendant que l'application était fermée).</value>
+  </data>
+  <data name="Tasks_MemoryAccount" xml:space="preserve">
+    <value>Mémoire du compte</value>
+  </data>
+  <data name="Tasks_Question" xml:space="preserve">
+    <value>{0} — {1}</value>
+  </data>
+  <data name="Tasks_VoiceDone" xml:space="preserve">
+    <value>C'est programmé. Tu la retrouves dans les tâches.</value>
+  </data>
+  <data name="Tasks_VoiceCancelled" xml:space="preserve">
+    <value>D'accord, je ne programme rien.</value>
+  </data>
 </root>

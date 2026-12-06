@@ -108,6 +108,7 @@ public partial class App : Application
             if (window.WindowState == WindowState.Minimized && vm.MinimizeToTray) HideToTray(vm, window);
         };
         window.IsVisibleChanged += (_, _) => vm.WindowVisible = window.IsVisible;
+        vm.TaskNotification += (title, text) => _tray?.Notify(title, text);
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is { } name && TrayProperties.Contains(name)) RefreshTray(vm);

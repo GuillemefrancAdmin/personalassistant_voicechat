@@ -138,6 +138,9 @@ public sealed record UserPreferences
     /// <summary>« Relances »: the assistant invites the user to talk at launch and after a long silence (default on, shared by
     /// the computer).</summary>
     public bool Nudges { get; init; } = true;
+    /// <summary>« Tâches programmées »: the assistant runs its scheduled tasks (the memory check and the user's instructions) at their
+    /// time while the app runs (default on, shared by the computer).</summary>
+    public bool ScheduledTasks { get; init; } = true;
     /// <summary>« Vérifier les mises à jour »: versions published on GitHub are looked for, downloaded and offered (default on,
     /// shared by the computer). Nothing is installed without « Mettre à jour ».</summary>
     public bool AutoUpdate { get; init; } = true;

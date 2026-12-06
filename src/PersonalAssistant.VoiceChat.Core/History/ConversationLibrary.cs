@@ -118,6 +118,21 @@ public sealed class ConversationLibrary
         return saved;
     }
 
+    /// <summary>The conversation that receives the results of the scheduled tasks.</summary>
+    public const string TasksConversationId = "tasks";
+    public const string TasksTitle = "Tâches";
+
+    /// <summary>Adds an entry to the conversation <paramref name="conversationId"/>, creating it with the fixed <paramref name="title"/> on first
+    /// use, without making it current. Used for what the assistant does on its own (the results of scheduled tasks). Returns the entry as saved.</summary>
+    public SavedEntry AppendEntry(string conversationId, string title, SavedEntry entry)
+    {
+        var now = _time.GetUtcNow();
+        var target = Find(conversationId) ?? SavedConversation.New(now) with { Id = conversationId, TitleOverride = title };
+        var saved = entry with { Number = target.Entries.Count + 1, Time = now };
+        Replace(target with { Entries = [.. target.Entries, saved], LastUsed = now });
+        return saved;
+    }
+
     /// <summary>The answer of turn number <paramref name="turnNumber"/> (as numbered by <see cref="AddEntry"/>) of the
     /// conversation <paramref name="ask"/> was asked in was cut off while it was read aloud: its text becomes what the user
     /// heard. The entry shown in the history keeps the whole answer. False when the turn is gone or the conversation was

@@ -161,9 +161,48 @@ public interface IAssistantController
     /// needed), checks it and reads the notebooks again through the proxy, which shares this PC's login. A sign-in already running is joined.</summary>
     Task<GoogleSignInResult> GoogleSignInAsync(CancellationToken ct);
 
+    /// <summary>The scheduled tasks (the « Tâches » view): the memory check first, then the user's, with their next and last runs.</summary>
+    Task<IReadOnlyList<TaskInfo>> ListTasksAsync(CancellationToken ct);
+
+    /// <summary>Adds an instruction task, as the form of « Tâches » does. Refused with the reason when the name, instruction or schedule is invalid.</summary>
+    Task<TaskInfo> CreateTaskAsync(TaskChanges task, CancellationToken ct);
+
+    /// <summary>Changes a task; a null field stays as it is. The memory check keeps its instruction. Refused for an unknown id or an invalid schedule.</summary>
+    Task<TaskInfo> UpdateTaskAsync(string id, TaskChanges changes, CancellationToken ct);
+
+    /// <summary>Same as « Supprimer » on a task, without the window's confirmation. Refused for the memory check and for the task running.</summary>
+    Task<IReadOnlyList<TaskInfo>> DeleteTaskAsync(string id, CancellationToken ct);
+
+    /// <summary>Same as « Lancer maintenant »: starts the task at once (the schedule is untouched) and returns; follow it with the events
+    /// <c>task_started</c>, <c>task_completed</c> and <c>task_failed</c>. Refused while the app is not quiet or another task runs.</summary>
+    Task<TaskInfo> RunTaskAsync(string id, CancellationToken ct);
+
+    /// <summary>The recent results saved in the « Tâches » conversation, newest first.</summary>
+    Task<IReadOnlyList<TaskResultInfo>> GetTaskRunsAsync(int limit, CancellationToken ct);
+
     /// <summary>« Annuler »: stops the running sign-in and returns its outcome ("cancelled"), or "none_running".</summary>
     Task<GoogleSignInResult> CancelGoogleSignInAsync(CancellationToken ct);
 }
+
+/// <summary>When a task runs: its kind (<c>once</c>, <c>daily</c>, <c>weekdays</c> or <c>every_hours</c>), the time « HH:mm », the date of a
+/// one-time task, the days (<c>mon</c>…<c>sun</c>), the hours of « every N hours », and the same in words (French).</summary>
+public sealed record TaskScheduleInfo(string Kind, string Time, string? Date, IReadOnlyList<string> Days, int? Hours, string Text);
+
+/// <summary>A run of a task: when (local time, ISO), how it ended (<c>ok</c> or <c>failed</c>), its one-sentence summary, its result and the
+/// number of its exchange in the « Tâches » conversation.</summary>
+public sealed record TaskRunInfo(string Start, string? End, string Outcome, string Summary, string Result, int? Entry);
+
+/// <summary>A scheduled task. <c>Kind</c> is <c>memory_check</c> or <c>instruction</c>; <c>Person</c> is a voice id, <c>guest</c> or null (nobody
+/// in particular); <c>NextRun</c> is the local time of its next run, or null.</summary>
+public sealed record TaskInfo(string Id, string Name, string Kind, string Instruction, TaskScheduleInfo Schedule, string? Person, bool Enabled,
+    bool Running, string? NextRun, TaskRunInfo? LastRun);
+
+/// <summary>The fields of a task to create or change; null leaves a field as it is (an empty <c>Person</c> means nobody in particular).</summary>
+public sealed record TaskChanges(string? Name = null, string? Instruction = null, string? Schedule = null, string? Time = null, string? Date = null,
+    IReadOnlyList<string>? Days = null, int? Hours = null, string? Person = null, bool? Enabled = null);
+
+/// <summary>One result saved in the « Tâches » conversation: its number, the title (task and time), the local time and the result.</summary>
+public sealed record TaskResultInfo(int Number, string Title, string Time, string Result);
 
 /// <summary>How a Google sign-in ended: "restored", "tool_missing", "cancelled", "timeout", "invalid", "not_shared" or
 /// "failed" ("none_running" for a cancel with nothing to stop),
@@ -374,11 +413,11 @@ public sealed record ControlState
     public IReadOnlyList<string>? ErrorActions { get; init; }
     /// <summary>"female", "male" (built-in heads) or the path of the avatar file in use.</summary>
     public string? FaceModel { get; init; }
-    /// <summary>What the side bar shows: "conversations", "assistant", "settings", "voices", "server", "diagnostics", "journal" or "about".</summary>
+    /// <summary>What the side bar shows: "conversations", "assistant", "settings", "voices", "server", "diagnostics", "tasks", "journal" or "about".</summary>
     public string? SideView { get; init; }
     /// <summary>What the main side bar shows: "conversations", "assistant" or "voices" ("settings" opens the Réglages window).</summary>
     public string? MainSideView { get; init; }
-    /// <summary>The tool Outils shows (also while closed): "server", "diagnostics", "journal" or "about".</summary>
+    /// <summary>The tool Outils shows (also while closed): "server", "diagnostics", "tasks", "journal" or "about".</summary>
     public string? ToolsView { get; init; }
     /// <summary>The Outils window is open.</summary>
     public bool ToolsWindowOpen { get; init; }
@@ -430,6 +469,15 @@ public sealed record ControlState
     public bool StartupGreeting { get; init; }
     /// <summary>« Relances »: the assistant invites the user to talk at launch and after a long silence.</summary>
     public bool Nudges { get; init; }
+    /// <summary>« Tâches programmées »: scheduled tasks run at their time.</summary>
+    public bool ScheduledTasks { get; init; }
+    /// <summary>How many scheduled tasks there are (the memory check included).</summary>
+    public int TaskCount { get; init; }
+    /// <summary>The name and local time (ISO) of the next task due, or null when none is.</summary>
+    public string? NextTask { get; init; }
+    public string? NextTaskAt { get; init; }
+    /// <summary>The name of the task running now, or null.</summary>
+    public string? RunningTask { get; init; }
     /// <summary>Seconds until the next relance (0 when it waits for a free moment); absent when none is planned.</summary>
     public double? NextNudgeSeconds { get; init; }
     /// <summary>The registration offer or spoken enrolment that is open now; null when none is.</summary>
@@ -509,6 +557,8 @@ public sealed record ControlOptions
     public bool? AssistantTutoiement { get; init; }
     /// <summary>« Relances » on (true) or off (false).</summary>
     public bool? Nudges { get; init; }
+    /// <summary>« Tâches programmées » on (true) or off (false).</summary>
+    public bool? ScheduledTasks { get; init; }
     /// <summary>« Vérifier les mises à jour » on (true) or off (false).</summary>
     public bool? AutoUpdate { get; init; }
     public bool? Expressive { get; init; }
@@ -546,7 +596,7 @@ public sealed record ControlOptions
     public bool? Listening { get; init; }
     /// <summary>"female", "male", or the path of a .vrm / .glb file.</summary>
     public string? FaceModel { get; init; }
-    /// <summary>"conversations", "assistant", "settings", "voices", "server", "diagnostics", "journal" or "about"; also opens the side bar.</summary>
+    /// <summary>"conversations", "assistant", "settings", "voices", "server", "diagnostics", "tasks", "journal" or "about"; also opens the side bar.</summary>
     public string? SideView { get; init; }
     /// <summary>Open or activate (true) or close (false) the Outils window.</summary>
     public bool? ToolsWindow { get; init; }

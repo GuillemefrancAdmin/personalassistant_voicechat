@@ -62,6 +62,20 @@ pass-through route needs LiteLLM Enterprise. Check after a LiteLLM upgrade: the 
 - Checks: `test_stack.py --only memory_speaker`; `test_mem0_french.py` and `bench_mem0_extraction.py` measure storing and
   retrieving French facts.
 
+**Memory maintenance** (scheduled tasks, 2026-12-06): `X-Mem0-Maintain: list | add | delete` on a chat completion makes the
+proxy answer itself, without calling a model (LiteLLM `mock_response`), for the store chosen like any memory request (the
+key's account narrowed by `X-Mem0-Speaker`). The user message holds the JSON argument and the assistant message is the
+JSON result; nothing is extracted or stored from the request:
+
+| `X-Mem0-Maintain` | User message | Answer |
+| --- | --- | --- |
+| `list` | `{}` | `{"notes": [{"id", "text", "date", "time"}, …]}` oldest first, at most 500 |
+| `add` | `{"text": "…"}` | `{"added": true, "id"}`; the text is stored exactly as given (no extraction); `{"added": false, "reason": "duplicate"}` when a note says the same (case, punctuation and a leading « The user » ignored) |
+| `delete` | `{"id": "…"}` | `{"deleted": true}`; `{"deleted": false, "reason": "not_in_this_store"}` for an id of another person's store |
+
+A failure is `{"error": "…"}`. After editing `mem0_guard_callback.py`, `docker restart litellm-proxy` (a bind-mounted file is read at
+start; `docker compose up -d` does not restart an unchanged container). Check: `test_stack.py --only memory_maintain`.
+
 `mem0_guard_callback.py` in that folder reports the long-term memories it gave the model, so the app can show them
 under each answer (« Mémoire »):
 
@@ -71,6 +85,7 @@ under each answer (« Mémoire »):
 | response | `x-mem0-memories` | Base64 of UTF-8 JSON `[{"tag": "M1", "memory": "…"}, …]`, in the order given to the model (each memory at most 500 characters) |
 | request | `X-Mem0-Query` | The user's question, base64 of UTF-8: memories are searched with it and it is stored as the user's turn, instead of the last user message (the app's relay continuation ends with an instruction to continue). Missing or undecodable: the last user message, as before |
 | request | `X-Mem0-Cite: 1` | Give the memories tagged `[M1]`, `[M2]`… and ask the model to end each sentence that relies on one with its tag. Without it, memories are given untagged as before. Tags are stripped before new facts are extracted. |
+| request | `X-Mem0-Maintain` | `list`, `add` or `delete` a note of the speaker's store, answered by the proxy (see above) |
 | request | `X-Mem0-Speaker` | The person speaking (voice profile id): memories are read and stored in that person's own store (see above). Missing: the account's memory, as before |
 
 Both work for streamed and non-streamed chat completions (LiteLLM's `async_post_call_response_headers_hook`). Only

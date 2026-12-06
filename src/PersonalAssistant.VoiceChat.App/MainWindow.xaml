@@ -584,6 +584,14 @@
                                 </Border>
                                 <ItemsControl Focusable="False" ItemsSource="{Binding AssistantNudgeSettings}" ItemTemplate="{StaticResource ServerSettingCard}" />
 
+                                <TextBlock Text="{x:Static p:Strings.Tasks_Heading}" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
+                                <Border Style="{StaticResource SettingsGroup}" Margin="0,0,0,4">
+                                    <StackPanel>
+                                        <CheckBox Content="{x:Static p:Strings.Tasks_OptionLabel}" IsChecked="{Binding ScheduledTasksEnabled}" Style="{StaticResource SideCheck}"
+                                                  ToolTip="{x:Static p:Strings.Tasks_OptionTip}" />
+                                    </StackPanel>
+                                </Border>
+
                                 <StackPanel Margin="0,0,0,6" Visibility="{Binding IsAnswerMode, Converter={StaticResource Visible}}">
                                     <TextBlock Text="{x:Static p:Strings.Main_Voix}" Style="{StaticResource SectionLabel}" Margin="6,12,0,6" />
                                     <Border Style="{StaticResource SettingsGroup}">

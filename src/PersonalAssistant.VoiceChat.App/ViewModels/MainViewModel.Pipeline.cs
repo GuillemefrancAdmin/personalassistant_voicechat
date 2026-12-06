@@ -201,6 +201,7 @@ public partial class MainViewModel
             var tStart = _time.GetTimestamp();
             double? clientFirstTokenMs = null;
             VoiceCommand? spokenCommand = null; // the transcript is exactly a command: no answer
+            string? taskLine = null; // the question was about a task by voice: this is said instead of an answer
             await foreach (var e in _pipeline.RunAsync(request, cts.Token))
             {
                 switch (e)
@@ -212,6 +213,9 @@ public partial class MainViewModel
                     case QuestionReady q:
                         question = q.Text;
                         answerState.Question = q.Text;
+                        if (mode == PipelineMode.Answer && !request.RecognizeSpeakers) TellUnreadTasks(ActiveProfileId, msg.Id, speak ? msg : null);
+                        if (mode == PipelineMode.Answer && full.Length == 0 && await HandleTaskRequestAsync(q.Text, speaker?.Id ?? ActiveProfileId, cts.Token) is { } line)
+                            taskLine = line;
                         StreamingQuestion = q.Text;
                         Report("question", new { id = msg.Id, control_id = control?.Id, text = q.Text });
                         break;
@@ -222,6 +226,8 @@ public partial class MainViewModel
                             ApplyProfile(speakerId, "voice");
                             if (speakerId != request.WelcomedSpeakerId) WelcomeSpeaker(speakerId, who.Result.Name ?? "", speak ? msg : null);
                         }
+                        // The results of tasks that ran while this person was away come before the answer.
+                        if (mode == PipelineMode.Answer) TellUnreadTasks(who.Result.Id, msg.Id, speak ? msg : null);
                         Report("speaker", new { id = msg.Id, name = who.Result.Known ? who.Result.Name : null, score = who.Result.Score, skipped = who.Result.Skipped, error = who.Result.Error });
                         AppLog.Write($"speaker: {(who.Result.Known ? who.Result.Name : "unknown")} score={who.Result.Score} skipped={who.Result.Skipped} error={who.Result.Error} in {who.Result.Ms} ms");
                         if (mode == PipelineMode.Answer) RefineSpeakerInBackground(who.Result);
@@ -317,7 +323,15 @@ public partial class MainViewModel
                         stats.Update(s => s with { Server = c.Stats, ClientFirstTokenMs = clientFirstTokenMs, ClientTotalMs = total });
                         break;
                 }
-                if (spokenCommand is not null) break;
+                if (spokenCommand is not null || taskLine is not null) break;
+            }
+            if (taskLine is not null)
+            {
+                await cts.CancelAsync(); // the sentence below replaces the answer
+                full = taskLine;
+                answerState.Full = full;
+                Report("answer_text", new { id = msg.Id, text = taskLine });
+                SetStreamingText(full);
             }
             if (spokenCommand is not null)
             {

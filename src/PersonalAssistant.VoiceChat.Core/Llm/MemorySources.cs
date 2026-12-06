@@ -31,6 +31,11 @@ public static class MemoryHeaders
     /// <summary>The <see cref="Speaker"/> value every unrecognised person shares: one common memory store, never the account
     /// owner's. Voice profile ids are 32 hex characters, so it cannot clash with one.</summary>
     public const string GuestSpeaker = "guest";
+    /// <summary>Request header (« list », « add » or « delete ») asking the proxy to work on the speaker's memory store itself and answer
+    /// with JSON, without calling a model (see deploy/litellm/README.md, Memory maintenance).</summary>
+    public const string Maintain = "X-Mem0-Maintain";
+    /// <summary>Request header (« 1 ») asking the proxy for no memory at all: none given, nothing stored.</summary>
+    public const string Skip = "X-Mem0-Skip";
     public const int ContextMaxChars = 300;
 
     /// <summary>True for an id the proxy accepts as a speaker: 1 to 64 letters, digits, « - » or « _ ».</summary>
@@ -80,15 +85,16 @@ public static class MemoryHeaders
 
     /// <summary>Headers of an answer stream for <paramref name="question"/>: the question, citations when asked, what the
     /// assistant had just said (<paramref name="context"/>), the profile request for a question about the user, and the person
-    /// speaking (<paramref name="speakerId"/>, null for the guest).</summary>
+    /// speaking (<paramref name="speakerId"/>, null for the guest); <paramref name="storeNothing"/> keeps the exchange out of the memory.</summary>
     public static IReadOnlyDictionary<string, string> ForAnswer(string question, bool cite, string? context = null, bool profile = false,
-        string? speakerId = null)
+        string? speakerId = null, bool storeNothing = false)
     {
         var h = new Dictionary<string, string> { [Query] = EncodeQuery(question) };
         if (cite) h[Cite] = "1";
         if (EncodeContext(context) is { } c) h[Context] = c;
         if (profile) h[Profile] = "1";
         AddSpeaker(h, speakerId);
+        if (storeNothing) h[Readonly] = "1";
         return h;
     }
 

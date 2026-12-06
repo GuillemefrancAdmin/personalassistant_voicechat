@@ -4,6 +4,14 @@ Chaque version a sa section, la plus récente en premier : `## <version> — <da
 L'application lit ce fichier (à côté de l'exe) pour le bandeau « Nouveautés » et la page « À propos » ;
 `installer/publish-release.ps1` refuse de publier une version qui n'a pas sa section.
 
+## 0.2.1 — 2026-12-07
+
+- Des tâches programmées : l'assistant se réveille à l'heure dite et fait le travail, tant que l'application tourne.
+- Chaque nuit à 23 h 30, il relit les conversations du jour et corrige la mémoire de chaque personne, puis rend compte.
+- Tes propres tâches : une phrase à une heure ou à un rythme (« Chaque soir à 22 h, résume-moi ma journée »), créée dans Outils › Tâches ou à la voix.
+- Les résultats arrivent dans la conversation « Tâches », avec une notification, à voix haute si tu es là, ou au prochain échange.
+- La mémoire suit la personne qui parle : chaque voix reconnue a la sienne, les inconnus partagent une mémoire d'invité.
+
 ## 0.2.0 — 2026-12-06
 
 - Thème clair, thème sombre ou celui de Windows, avec le fond Mica de Windows 11.

@@ -66,6 +66,7 @@ internal sealed class FakeController : IAssistantController
             AssistantSex = options.AssistantSex ?? State.AssistantSex, AssistantCharacter = options.AssistantCharacter ?? State.AssistantCharacter,
             AssistantTutoiement = options.AssistantTutoiement ?? State.AssistantTutoiement };
         if (options.Nudges is { } nudges) State = State with { Nudges = nudges, NextNudgeSeconds = nudges ? 600 : null };
+        if (options.ScheduledTasks is { } scheduled) State = State with { ScheduledTasks = scheduled };
         if (options.SideView is { } sv)
         {
             // The three tools open Outils and select the tool; the rest navigates the side bar (the app does the same).
@@ -148,6 +149,60 @@ internal sealed class FakeController : IAssistantController
         Calls.Add("install-update");
         State = State with { UpdateInstalling = true };
         return Task.FromResult(State);
+    }
+
+    // ---- scheduled tasks
+    public List<TaskInfo> TaskList =
+    [
+        new("memory-check", "Vérifier la mémoire", "memory_check", "Relit les conversations du jour.",
+            new TaskScheduleInfo("daily", "23:30", null, [], null, "chaque jour à 23 h 30"), null, true, false, "2026-12-06T23:30:00", null),
+    ];
+
+    public Task<IReadOnlyList<TaskInfo>> ListTasksAsync(CancellationToken ct)
+    {
+        Calls.Add("list_tasks");
+        return Task.FromResult<IReadOnlyList<TaskInfo>>(TaskList);
+    }
+
+    public Task<TaskInfo> CreateTaskAsync(TaskChanges task, CancellationToken ct)
+    {
+        Calls.Add($"create_task:{task.Name}:{task.Schedule}:{task.Time}:{task.Person}");
+        if (task.Schedule == "weekdays" && task.Days is not { Count: > 0 }) throw new ControlException("Il faut au moins un jour de la semaine (lun à dim).");
+        var created = new TaskInfo("t" + (TaskList.Count + 1), task.Name!, "instruction", task.Instruction!,
+            new TaskScheduleInfo(task.Schedule!, task.Time!, task.Date, task.Days ?? [], task.Hours, "chaque jour"), string.IsNullOrEmpty(task.Person) ? null : task.Person,
+            task.Enabled ?? true, false, "2026-12-07T09:00:00", null);
+        TaskList.Add(created);
+        return Task.FromResult(created);
+    }
+
+    public Task<TaskInfo> UpdateTaskAsync(string id, TaskChanges changes, CancellationToken ct)
+    {
+        Calls.Add($"update_task:{id}:{changes.Name}:{changes.Enabled}");
+        var at = TaskList.FindIndex(t => t.Id == id);
+        if (at < 0) throw new ControlException($"No task has the id \"{id}\": use one from list_tasks.");
+        TaskList[at] = TaskList[at] with { Name = changes.Name ?? TaskList[at].Name, Enabled = changes.Enabled ?? TaskList[at].Enabled };
+        return Task.FromResult(TaskList[at]);
+    }
+
+    public Task<IReadOnlyList<TaskInfo>> DeleteTaskAsync(string id, CancellationToken ct)
+    {
+        Calls.Add("delete_task:" + id);
+        if (id == "memory-check") throw new ControlException("La vérification de la mémoire ne peut pas être supprimée.");
+        TaskList.RemoveAll(t => t.Id == id);
+        return Task.FromResult<IReadOnlyList<TaskInfo>>(TaskList);
+    }
+
+    public Task<TaskInfo> RunTaskAsync(string id, CancellationToken ct)
+    {
+        Calls.Add("run_task:" + id);
+        if (State.Generating) throw new ControlException("The app is not quiet (generating): wait, then call again.");
+        return Task.FromResult(TaskList.First(t => t.Id == id) with { Running = true });
+    }
+
+    public Task<IReadOnlyList<TaskResultInfo>> GetTaskRunsAsync(int limit, CancellationToken ct)
+    {
+        Calls.Add("get_task_runs:" + limit);
+        return Task.FromResult<IReadOnlyList<TaskResultInfo>>([new TaskResultInfo(1, "Vérifier la mémoire — 6 déc. 23:30", "2026-12-06T23:30:00", "Rien à corriger.")]);
     }
 
     public Task<ControlNudge> NudgeAsync(CancellationToken ct)
@@ -617,9 +672,9 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "check_updates", "delete_all_conversations", "delete_conversation", "delete_speaker", "enroll_speaker", "expand_web_view", "get_crash_report", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_web_view",
-            "google_sign_in", "hide_web_view", "hide_window", "install_update", "list_commands", "list_conversations", "list_speakers", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
-            "rename_speaker", "replay", "restart", "retry", "run_checks", "run_command", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "setup", "show_window", "start_onboarding", "stop", "train_command", "turn_head"], names);
+        Assert.Equal(["ask_audio", "ask_text", "check_updates", "create_task", "delete_all_conversations", "delete_conversation", "delete_speaker", "delete_task", "enroll_speaker", "expand_web_view", "get_crash_report", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_task_runs", "get_web_view",
+            "google_sign_in", "hide_web_view", "hide_window", "install_update", "list_commands", "list_conversations", "list_speakers", "list_tasks", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
+            "rename_speaker", "replay", "restart", "retry", "run_checks", "run_command", "run_task", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "setup", "show_window", "start_onboarding", "stop", "train_command", "turn_head", "update_task"], names);
     }
 
     [Fact]
@@ -1619,6 +1674,84 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.False(_app.LastOptions!.Nudges!.Value);
         Assert.False(off.GetProperty("nudges").GetBoolean());
         Assert.False(off.TryGetProperty("nextNudgeSeconds", out _)); // none planned: left out
+    }
+
+    [Fact]
+    public async Task Tasks_are_listed_created_changed_run_and_read_back()
+    {
+        await using var client = await Connect();
+        var list = Json(await client.CallToolAsync("list_tasks", new Dictionary<string, object?>()));
+        Assert.Equal("memory-check", list[0].GetProperty("id").GetString());
+        Assert.Equal("23:30", list[0].GetProperty("schedule").GetProperty("time").GetString());
+
+        var created = Json(await client.CallToolAsync("create_task", new Dictionary<string, object?>
+        {
+            ["name"] = "Heure à Tokyo", ["instruction"] = "Quelle heure est-il à Tokyo ?", ["schedule"] = "Daily", ["time"] = "09:00",
+        }));
+        Assert.Equal("t2", created.GetProperty("id").GetString());
+        Assert.Contains("create_task:Heure à Tokyo:daily:09:00:", _app.Calls);
+
+        var changed = Json(await client.CallToolAsync("update_task", new Dictionary<string, object?> { ["id"] = "t2", ["enabled"] = false }));
+        Assert.False(changed.GetProperty("enabled").GetBoolean());
+
+        var run = Json(await client.CallToolAsync("run_task", new Dictionary<string, object?> { ["id"] = "t2" }));
+        Assert.True(run.GetProperty("running").GetBoolean());
+
+        var runs = Json(await client.CallToolAsync("get_task_runs", new Dictionary<string, object?> { ["limit"] = 500 }));
+        Assert.Equal("Rien à corriger.", runs[0].GetProperty("result").GetString());
+        Assert.Contains("get_task_runs:50", _app.Calls); // clamped
+    }
+
+    [Fact]
+    public async Task A_task_is_refused_for_its_reason_and_run_waits_for_a_quiet_app()
+    {
+        await using var client = await Connect();
+        var weekdays = await client.CallToolAsync("create_task", new Dictionary<string, object?>
+        {
+            ["name"] = "Poubelles", ["instruction"] = "Rappelle-moi les poubelles.", ["schedule"] = "weekdays", ["time"] = "08:00",
+        });
+        Assert.True(weekdays.IsError);
+        Assert.Contains("jour de la semaine", Text(weekdays));
+
+        var unknown = await client.CallToolAsync("update_task", new Dictionary<string, object?> { ["id"] = "zz", ["name"] = "x" });
+        Assert.True(unknown.IsError);
+        Assert.Contains("list_tasks", Text(unknown));
+
+        _app.State = _app.State with { Generating = true };
+        var busy = await client.CallToolAsync("run_task", new Dictionary<string, object?> { ["id"] = "memory-check" });
+        Assert.True(busy.IsError);
+        Assert.Contains("not quiet", Text(busy));
+    }
+
+    [Fact]
+    public async Task Delete_task_needs_confirm_and_the_memory_check_cannot_be_deleted()
+    {
+        await using var client = await Connect();
+        var refused = await client.CallToolAsync("delete_task", new Dictionary<string, object?> { ["id"] = "t9" });
+        Assert.True(refused.IsError);
+        Assert.Contains("confirm=true", Text(refused));
+        Assert.DoesNotContain(_app.Calls, c => c.StartsWith("delete_task"));
+
+        var memory = await client.CallToolAsync("delete_task", new Dictionary<string, object?> { ["id"] = "memory-check", ["confirm"] = true });
+        Assert.True(memory.IsError);
+        Assert.Contains("ne peut pas être supprimée", Text(memory));
+        Assert.Equal("memory-check", _app.TaskList[0].Id);
+    }
+
+    [Fact]
+    public async Task Scheduled_tasks_option_is_set_and_reported()
+    {
+        await using var client = await Connect();
+        Assert.Contains("scheduled_tasks", ControlTools.OptionNames);
+        _app.State = _app.State with { ScheduledTasks = true, TaskCount = 2, NextTask = "Vérifier la mémoire", NextTaskAt = "2026-12-06T23:30:00" };
+        var on = Json(await client.CallToolAsync("get_state", new Dictionary<string, object?>()));
+        Assert.True(on.GetProperty("scheduledTasks").GetBoolean());
+        Assert.Equal(2, on.GetProperty("taskCount").GetInt32());
+        Assert.Equal("Vérifier la mémoire", on.GetProperty("nextTask").GetString());
+
+        var off = Json(await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["scheduled_tasks"] = false }));
+        Assert.False(_app.LastOptions!.ScheduledTasks!.Value);
+        Assert.False(off.GetProperty("scheduledTasks").GetBoolean());
     }
 
     [Fact]

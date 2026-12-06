@@ -59,6 +59,7 @@ public static class Transcribers
 /// <param name="Notebooks">« Carnets NotebookLM »: Gemma decides whether the question is about one of the user's notebooks
 /// (relay only).</param>
 /// <param name="PendingNotebook">A question about the notebooks waiting for the user to say which notebook, taken once.</param>
+/// <param name="StoreNothing">The exchange leaves no memory (<c>X-Mem0-Readonly</c>): a scheduled task's instruction is not something the person said.</param>
 public sealed record AnswerRequest(
     byte[] Wav, PipelineMode Mode, bool Expressive = false, bool Relay = false, double AudioMs = 0, double ConvertMs = 0,
     bool WebSearch = false, PendingSearch? Pending = null, IReadOnlyList<ConversationTurn>? History = null,
@@ -66,7 +67,8 @@ public sealed record AnswerRequest(
     bool CiteMemory = false, bool BrowsePages = false, bool AutoSearch = false, bool WebView = false,
     bool Whisper = false, Task<CompletionResult>? Transcript = null, Func<string, PersonalSettings?>? SettingsFor = null,
     bool SpokenWelcome = false, string? WelcomedSpeakerId = null, string? Preceding = null, string? LastAnswer = null,
-    Persona? Person = null, Func<string, Persona?>? PersonaFor = null, bool Notebooks = false, PendingNotebook? PendingNotebook = null);
+    Persona? Person = null, Func<string, Persona?>? PersonaFor = null, bool Notebooks = false, PendingNotebook? PendingNotebook = null,
+    bool StoreNothing = false);
 
 public abstract record PipelineEvent;
 /// <summary>The transcribed question (answer mode), sent once.</summary>
@@ -308,10 +310,10 @@ public sealed class AnswerPipeline(
 
     /// <summary>Memories reported by a continuation stream, handed to the main loop, and the Mem0 headers answer
     /// streams send (null for audio: the proxy gives no memories to audio).</summary>
-    private sealed class MemorySink(bool textAnswer, bool cite, string? context = null, bool profile = false, string? speakerId = null)
+    private sealed class MemorySink(bool textAnswer, bool cite, string? context = null, bool profile = false, string? speakerId = null, bool storeNothing = false)
     {
         public IReadOnlyDictionary<string, string>? HeadersFor(string question) =>
-            textAnswer && question.Trim().Length > 0 ? MemoryHeaders.ForAnswer(question, cite, context, profile, speakerId) : null;
+            textAnswer && question.Trim().Length > 0 ? MemoryHeaders.ForAnswer(question, cite, context, profile, speakerId, storeNothing) : null;
         public IReadOnlyList<UsedMemory>? Pending { get; set; }
 
         public MemoriesUsed? Take()
@@ -669,7 +671,7 @@ public sealed class AnswerPipeline(
             ?? (unknownVoice ? MemoryHeaders.GuestSpeaker : req.Person?.Id);
         if (!MemoryHeaders.IsSpeakerId(memorySpeaker)) memorySpeaker = null;
         stats.MemorySpeaker = answerMode ? memorySpeaker : null;
-        var memories = new MemorySink(answerMode && question.Length > 0, req.CiteMemory, memoryContext, aboutUser, memorySpeaker);
+        var memories = new MemorySink(answerMode && question.Length > 0, req.CiteMemory, memoryContext, aboutUser, memorySpeaker, req.StoreNothing);
         // Notebooks the proxy created while answering: shown at once, and the notebook list is read again.
         IEnumerable<NotebookCreated> TakeCreated()
         {

@@ -16,7 +16,7 @@ public sealed class ControlCoverageTests
 
     private static readonly Type[] ViewModels =
         [typeof(MainViewModel), typeof(ExchangeViewModel), typeof(ConversationItemViewModel), typeof(SpeakerProfileViewModel),
-         typeof(ServerSettingViewModel)];
+         typeof(ServerSettingViewModel), typeof(TaskItemViewModel)];
 
     private static IEnumerable<string> CommandKeys() =>
         ViewModels.SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance)

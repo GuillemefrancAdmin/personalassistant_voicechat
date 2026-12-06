@@ -133,6 +133,7 @@ public sealed class AssistantControlAdapter : IAssistantController
                 ?? throw new ControlException($"new_voice_mode \"{newVoiceMode}\" is not valid: use one of {string.Join(", ", NewVoiceModes.All.Select(m => m.Id))}.");
         if (o.StartupGreeting is { } greeting) _vm.StartupGreeting = greeting;
         if (o.Nudges is { } nudges) _vm.NudgesEnabled = nudges;
+        if (o.ScheduledTasks is { } scheduledTasks) _vm.ScheduledTasksEnabled = scheduledTasks;
         if (o.AutoUpdate is { } autoUpdate) _vm.AutoUpdate = autoUpdate;
         if (o.AssistantName is { } assistantName) _vm.AssistantName = assistantName;
         if (o.AssistantSex is { } assistantSex) _vm.AssistantSex = assistantSex;
@@ -438,6 +439,18 @@ public sealed class AssistantControlAdapter : IAssistantController
         return State();
     });
 
+    public Task<IReadOnlyList<TaskInfo>> ListTasksAsync(CancellationToken ct) => OnUi(_vm.ControlTasks);
+
+    public Task<TaskInfo> CreateTaskAsync(TaskChanges task, CancellationToken ct) => OnUi(() => _vm.ControlCreateTask(task));
+
+    public Task<TaskInfo> UpdateTaskAsync(string id, TaskChanges changes, CancellationToken ct) => OnUi(() => _vm.ControlUpdateTask(id, changes));
+
+    public Task<IReadOnlyList<TaskInfo>> DeleteTaskAsync(string id, CancellationToken ct) => OnUi(() => _vm.ControlDeleteTask(id));
+
+    public Task<TaskInfo> RunTaskAsync(string id, CancellationToken ct) => OnUi(() => _vm.ControlRunTask(id));
+
+    public Task<IReadOnlyList<TaskResultInfo>> GetTaskRunsAsync(int limit, CancellationToken ct) => OnUi(() => _vm.ControlTaskRuns(limit));
+
     public Task<ServerSettingsResult> GetServerSettingsAsync(CancellationToken ct) => OnUi(ServerSettings);
 
     public Task<ServerSettingsResult> SetServerSettingsAsync(IReadOnlyDictionary<string, string?> values, CancellationToken ct) => OnUi(() =>
@@ -686,6 +699,11 @@ public sealed class AssistantControlAdapter : IAssistantController
         AssistantCharacter = _vm.AssistantCharacter,
         AssistantTutoiement = _vm.AssistantTutoiement,
         Nudges = _vm.NudgesEnabled,
+        ScheduledTasks = _vm.ScheduledTasksEnabled,
+        TaskCount = _vm.TaskCount,
+        NextTask = _vm.ControlTaskState().Name,
+        NextTaskAt = _vm.ControlTaskState().At,
+        RunningTask = _vm.ControlTaskState().Running,
         NextNudgeSeconds = _vm.NextNudgeSeconds is { } next ? Math.Round(next) : null,
         Registration = _vm.ControlRegistrationInfo,
         Onboarding = _vm.ControlOnboardingInfo,
