@@ -312,7 +312,7 @@ public partial class MainViewModel
                     case Completed c:
                         answerFrom = c.Stats.AnswerFrom;
                         serverStats = c.Stats;
-                        AppLog.Write($"done: question=\"{question}\" text=\"{(full.Length > 200 ? full[..200] + "…" : full)}\" first={c.Stats.FirstTokenMs} gen={c.Stats.GenerateMs} tokens={c.Stats.PromptTokens}->{c.Stats.CompletionTokens} from={c.Stats.AnswerFrom}");
+                        AppLog.Write($"done: question=\"{question}\" text=\"{(full.Length > 200 ? full[..200] + "…" : full)}\" first={c.Stats.FirstTokenMs} gen={c.Stats.GenerateMs} tokens={c.Stats.PromptTokens}->{c.Stats.CompletionTokens} from={c.Stats.AnswerFrom}{(c.Stats.ForeignDropped is { } foreign ? $" foreign-dropped=\"{foreign}\"" : "")}");
                         var total = _time.GetElapsedTime(tStart).TotalMilliseconds;
                         stats.Update(s => s with { Server = c.Stats, ClientFirstTokenMs = clientFirstTokenMs, ClientTotalMs = total });
                         break;

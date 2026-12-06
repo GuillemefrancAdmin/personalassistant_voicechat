@@ -128,6 +128,8 @@ public sealed class AnswerStats
     /// <summary>Gemma's opener and why it was replaced (OpenerGuard: « Le Louvre, je vois ! (je vois) »); null when kept.</summary>
     public string? OpenerReplaced { get; set; }
     public bool? Continued { get; set; }
+    /// <summary>Chinese, Japanese or Korean characters removed from the continuation (« 探讨 »); null when none.</summary>
+    public string? ForeignDropped { get; set; }
     public double? ContinueFirstTokenMs { get; set; }
     public double? ContinueMs { get; set; }
     /// <summary>When the continuation request opened, measured from the start of the answer (speculative
@@ -1133,6 +1135,7 @@ public sealed class AnswerPipeline(
                 var tail = filter.Flush();
                 if (tail.Length > 0) yield return new TextDelta(TextNormalizer.OneLine(tail));
                 stats.Continued ??= filter.Continued;
+                if (filter.ForeignDropped.Length > 0) stats.ForeignDropped = filter.ForeignDropped;
                 // Only CONTINUE_MODEL's own continuations tell how fast it starts (not a search, not the fast route).
                 if (outcome is null && notebookAnswer is null && fastModel is null && stats.ContinueFirstTokenMs is { } startMs) RecordRelayStart(startMs);
             }

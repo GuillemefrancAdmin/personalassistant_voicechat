@@ -177,6 +177,29 @@ public sealed class ThinkFilter
     }
 }
 
+/// <summary>Chinese, Japanese and Korean characters in a French answer. The Qwen relay model sometimes swaps a French
+/// word for a Chinese one (« Qu'est-ce que tu veux探讨 ? », seen 2026-12-06): the French voice cannot say it and the
+/// screen shows a stray word. Removed character by character, so a run split across deltas goes too.</summary>
+public static class ForeignScript
+{
+    /// <summary>True for a CJK ideograph, kana, hangul syllable or CJK punctuation.</summary>
+    public static bool IsForeign(char ch) => ch is (>= '　' and <= 'ヿ') or (>= '㐀' and <= '䶿')
+        or (>= '一' and <= '鿿') or (>= '가' and <= '힯') or (>= '豈' and <= '﫿');
+
+    /// <summary>The text without those characters; <paramref name="dropped"/> gets what was removed.</summary>
+    public static string Strip(string text, out string dropped)
+    {
+        dropped = "";
+        if (!text.Any(IsForeign)) return text;
+        var kept = new System.Text.StringBuilder(text.Length);
+        var removed = new System.Text.StringBuilder();
+        foreach (var ch in text) (IsForeign(ch) ? removed : kept).Append(ch);
+        dropped = removed.ToString();
+        // « veux 探讨 avec » leaves two spaces: keep one.
+        return System.Text.RegularExpressions.Regex.Replace(kept.ToString(), @"(?<=\S) {2,}(?=\S)", " ");
+    }
+}
+
 /// <summary>Filters the relay continuation stream: strips markdown <c>*</c>/<c>#</c>
 /// (gpt-oss adds them despite the prompt), removes the <c>[FIN]</c> end marker even
 /// when split across deltas, drops a beginning that repeats what was already said, keeps reasoning blocks out
@@ -299,6 +322,11 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
     }
 
     private readonly ThinkFilter _think = new();
+    private readonly System.Text.StringBuilder _foreign = new();
+    private bool _endedWithSpace;
+
+    /// <summary>The Chinese, Japanese or Korean characters removed so far (<see cref="ForeignScript"/>), or "".</summary>
+    public string ForeignDropped => _foreign.ToString();
 
     /// <summary>Characters of reasoning held back so far: the pipeline stops reading past a limit.</summary>
     public int ThinkingChars => _think.ThinkingChars;
@@ -351,7 +379,14 @@ public sealed class ContinuationFilter(bool leadingSpace = true, string? already
 
     private string PushVisible(string rawDelta)
     {
-        var stripped = rawDelta.Replace("*", "").Replace("#", "");
+        var stripped = ForeignScript.Strip(rawDelta.Replace("*", "").Replace("#", ""), out var foreign);
+        if (foreign.Length > 0)
+        {
+            _foreign.Append(foreign);
+            // « en 讨 » then « 论 parler »: the space before the word already went out.
+            if (_endedWithSpace && stripped.StartsWith(' ')) stripped = stripped[1..];
+        }
+        if (stripped.Length > 0) _endedWithSpace = stripped.EndsWith(' ');
         if (stripped.Length == 0) return "";
         var delta = Dedupe(stripped, end: false);
         if (string.IsNullOrEmpty(delta)) return "";

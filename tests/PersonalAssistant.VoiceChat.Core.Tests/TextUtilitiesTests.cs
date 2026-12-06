@@ -87,6 +87,26 @@ public class RelayCutterTests
 public class ContinuationFilterTests
 {
     [Fact]
+    public void A_Chinese_word_in_the_French_continuation_is_removed_and_reported()
+    {
+        // Seen 2026-12-06 with Qwen4 Compact on the relay route.
+        var f = new ContinuationFilter();
+        Assert.Equal(" Qu'est-ce que tu veux ?", Run(f, "Qu'est-ce que tu veux探讨 ?"));
+        Assert.Equal("探讨", f.ForeignDropped);
+        // split across deltas, between two words, and Japanese or Korean too
+        var g = new ContinuationFilter();
+        Assert.Equal(" On peut en parler ensemble.", Run(g, "On peut en 讨", "论 parler ensemble", "。", "."));
+        Assert.Equal("讨论。", g.ForeignDropped);
+        Assert.Equal("Il fait beau.", ForeignScript.Strip("Il fait ありがとう beau.", out var jp));
+        Assert.Equal("ありがとう", jp);
+        Assert.Equal("Bonjour.", ForeignScript.Strip("Bonjour안녕.", out _));
+        // French, accents, guillemets and emoji stay
+        Assert.Equal("« Ça va très bien » — merci ! 🙂", ForeignScript.Strip("« Ça va très bien » — merci ! 🙂", out var none));
+        Assert.Equal("", none);
+        Assert.Equal("", new ContinuationFilter().ForeignDropped);
+    }
+
+    [Fact]
     public void An_echoed_reaction_at_the_start_is_dropped()
     {
         var f = new ContinuationFilter(alreadySaid: "Super ! ");
