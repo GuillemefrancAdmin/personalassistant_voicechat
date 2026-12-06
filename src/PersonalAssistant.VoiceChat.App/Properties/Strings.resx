@@ -123,7 +123,7 @@
   <data name="Main_ControleIA" xml:space="preserve"><value>Contrôle IA : {0}</value></data>
   <data name="Main_Conversation" xml:space="preserve"><value>Conversation</value></data>
   <data name="Main_Conversations" xml:space="preserve"><value>Conversations</value></data>
-  <data name="Main_Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="Main_Copy" xml:space="preserve"><value>Copier</value></data>
   <data name="Main_CorrigeLePrenomPuisEnregistre" xml:space="preserve"><value> Corrige le prénom puis enregistre de nouveau la dernière phrase.</value></data>
   <data name="Main_Couleur" xml:space="preserve"><value>Couleur</value></data>
   <data name="Main_CouleurDeLAffichage_Name" xml:space="preserve"><value>Couleur de l'affichage</value></data>

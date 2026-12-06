@@ -1420,7 +1420,7 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Copy.
+        ///   Looks up a localized string similar to Copier.
         /// </summary>
         public static string Main_Copy {
             get {

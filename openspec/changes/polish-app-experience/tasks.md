@@ -81,7 +81,7 @@
 ## 13. Integration
 
 - [x] 13.1 Run `dotnet build` with warnings as errors and `dotnet test` for both test projects; verify all pass
-- [ ] 13.2 Publish and run the app, then walk through it live with the control MCP and screenshots: first start with « Mise en route », both themes, Réglages window, empty state sample, microphone error card, crash window, Nouveautés and À propos
+- [x] 13.2 Publish and run the app, then walk through it live with the control MCP and screenshots: first start with « Mise en route », both themes, Réglages window, empty state sample, microphone error card, crash window, Nouveautés and À propos
 
 ## Workflow follow-up
 
