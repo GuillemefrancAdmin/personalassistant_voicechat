@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using PersonalAssistant.VoiceChat.Core.Network;
 using PersonalAssistant.VoiceChat.Core.Text;
 
 namespace PersonalAssistant.VoiceChat.Core.Llm;
@@ -88,11 +89,13 @@ public sealed class LiteLlmClient(HttpClient http, string baseUrl, string apiKey
         }
         catch (HttpRequestException e)
         {
-            throw new ModelException($"LiteLLM unreachable: {e.Message}", e, (int?)e.StatusCode, ModelFailure.Unreachable);
+            var message = NetworkErrorHelper.DescribeNetworkError(e, Endpoint.ToString(), "LiteLLM");
+            throw new ModelException(message, e, (int?)e.StatusCode, ModelFailure.Unreachable);
         }
         catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
         {
-            throw new ModelException("LiteLLM unreachable: request timed out", e, failure: ModelFailure.Timeout);
+            var message = NetworkErrorHelper.DescribeNetworkError(e, Endpoint.ToString(), "LiteLLM");
+            throw new ModelException(message, e, failure: ModelFailure.Timeout);
         }
         if (response.IsSuccessStatusCode) return response;
         using (response)

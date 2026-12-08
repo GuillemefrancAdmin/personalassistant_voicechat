@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics;
 using System.Globalization;
 using PersonalAssistant.VoiceChat.Core.Audio;
 using PersonalAssistant.VoiceChat.Core.Speakers;
@@ -383,7 +384,7 @@ public sealed record AppSettings
         if (whisperKey.Length == 0 && (whisperUrl.Length == 0 || string.Equals(whisperUrl, liteLlmUrl, StringComparison.OrdinalIgnoreCase)))
             whisperKey = Str("LITELLM_API_KEY", d.LiteLlmApiKey); // through LiteLLM: its key
 
-        return new AppSettings
+        var settings = new AppSettings
         {
             WhisperUrl = whisperUrl,
             WhisperApiKey = whisperKey,
@@ -497,6 +498,48 @@ public sealed record AppSettings
             ControlMcpToken = controlToken,
             Errors = errors,
         };
+        
+        // Validate remote access configuration after settings are created
+        ValidateRemoteAccessConfiguration(settings.LiteLlmBaseUrl, settings.WhisperUrl);
+        
+        return settings;
+    }
+
+    /// <summary>Validates URLs for Tailscale/remote access misconfigurations and logs warnings about local hostnames.</summary>
+    private static void ValidateRemoteAccessConfiguration(string liteLlmUrl, string whisperUrl)
+    {
+        CheckHostname("LITELLM_BASE_URL", liteLlmUrl);
+        if (whisperUrl.Length > 0)
+            CheckHostname("WHISPER_URL", whisperUrl);
+    }
+
+    /// <summary>Checks if a URL contains a local hostname and logs a warning if it does.</summary>
+    private static void CheckHostname(string settingName, string url)
+    {
+        try
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                return;
+
+            var hostname = uri.Host;
+            
+            // Check if hostname is "localhost" - that's fine for local access
+            if (string.Equals(hostname, "localhost", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            // Check if it's an IP address (contains dots or colons for IPv6)
+            if (hostname.Contains('.') || hostname.Contains(':'))
+            {
+                // If it's an IP address starting with 100.x.x.x, that's Tailscale (fine)
+                // Otherwise it's a fully qualified domain name (also fine)
+                return;
+            }
+
+            // It's a local hostname without dots (like "localaitools")
+            // This likely won't resolve on Tailscale
+            Trace.WriteLine($"⚠ WARNING: {settingName} hostname '{hostname}' may not resolve via Tailscale. For remote access, use Tailscale IP address (100.x.x.x) instead.");
+        }
+        catch { }
     }
 
     /// <summary>An absolute http(s) address without its trailing slash, or null when the text is not one

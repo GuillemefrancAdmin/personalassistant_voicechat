@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using PersonalAssistant.VoiceChat.Core.Configuration;
 using PersonalAssistant.VoiceChat.Core.Llm;
+using PersonalAssistant.VoiceChat.Core.Network;
 using PersonalAssistant.VoiceChat.Core.Text;
 
 namespace PersonalAssistant.VoiceChat.Core.Stt;
@@ -43,11 +44,13 @@ public sealed class WhisperClient(HttpClient http, AppSettings settings) : ISpee
         }
         catch (HttpRequestException e)
         {
-            throw new ModelException($"Whisper: {e.Message}", e, (int?)e.StatusCode, ModelFailure.Unreachable, ModelService.Whisper);
+            var message = NetworkErrorHelper.DescribeNetworkError(e, Endpoint.ToString(), "Whisper");
+            throw new ModelException(message, e, (int?)e.StatusCode, ModelFailure.Unreachable, ModelService.Whisper);
         }
         catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
         {
-            throw new ModelException("Whisper: timeout", e, failure: ModelFailure.Timeout, service: ModelService.Whisper);
+            var message = NetworkErrorHelper.DescribeNetworkError(e, Endpoint.ToString(), "Whisper");
+            throw new ModelException(message, e, failure: ModelFailure.Timeout, service: ModelService.Whisper);
         }
         using (response)
         {

@@ -227,6 +227,7 @@ public sealed class DiagnosticsRunner(
                 listening ? null : $"port {settings.ControlMcpPort} occupé ou injoignable"));
         }
         else steps.Add(Skipped(CheckIds.ControlPort, "control port", "CONTROL_MCP_ENABLED"));
+
         return steps;
     }
 
