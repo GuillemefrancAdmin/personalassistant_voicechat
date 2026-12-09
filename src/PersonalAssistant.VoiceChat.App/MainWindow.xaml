@@ -479,7 +479,7 @@
                                 </ItemsControl.GroupStyle>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:ConversationItemViewModel}">
-                                        <Button Command="{Binding OpenCommand}" Cursor="Hand" Margin="0,0,0,1" AutomationProperties.Name="{Binding Title}" FocusVisualStyle="{StaticResource FocusRing}"
+                                        <Button Command="{Binding OpenCommand}" Cursor="Hand" Margin="0,0,0,1" AutomationProperties.Name="{Binding AccessibleName}" FocusVisualStyle="{StaticResource FocusRing}"
                                                 IsEnabled="{Binding DataContext.ModeEnabled, RelativeSource={RelativeSource AncestorType=Window}}">
                                             <Button.ContextMenu>
                                                 <ContextMenu>
@@ -493,14 +493,35 @@
                                                             <Button x:Name="Del" DockPanel.Dock="Right" Content="✕" Command="{Binding DeleteCommand}" AutomationProperties.Name="{Binding Title, StringFormat=Supprimer {0}}" Style="{StaticResource FlatButton}"
                                                                     Padding="6,1" FontSize="{DynamicResource FontSizeCaption}" VerticalAlignment="Center" Margin="6,0,0,0" Opacity="0"
                                                                     ToolTip="{x:Static p:Strings.Main_SupprimerCetteConversationEtSes_Tip}" />
-                                                            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource InkE6}"
-                                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
-                                                                <TextBlock.ToolTip>
-                                                                    <TextBlock>
-                                                                        <Run Text="{Binding Title, Mode=OneWay}" /><LineBreak /><Run Text="{Binding LastUsedText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CountText, Mode=OneWay}" />
-                                                                    </TextBlock>
-                                                                </TextBlock.ToolTip>
-                                                            </TextBlock>
+                                                            <Grid VerticalAlignment="Center">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource InkE6}"
+                                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                                                    <TextBlock.ToolTip>
+                                                                        <TextBlock>
+                                                                            <Run Text="{Binding Title, Mode=OneWay}" /><LineBreak /><Run Text="{Binding LastUsedText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CountText, Mode=OneWay}" />
+                                                                        </TextBlock>
+                                                                    </TextBlock.ToolTip>
+                                                                </TextBlock>
+                                                                <Border Grid.Column="1" Background="{DynamicResource ChipBg}" BorderBrush="{DynamicResource ChipBorder}" BorderThickness="1"
+                                                                        CornerRadius="{DynamicResource RadiusSmall}" Padding="6,2" Margin="8,0,0,0" ToolTip="{Binding ProjectBadgeText}">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding HasProject}" Value="True">
+                                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <TextBlock Text="{Binding ProjectBadgeText}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource InkE6}"
+                                                                               TextTrimming="CharacterEllipsis" MaxWidth="150" VerticalAlignment="Center" />
+                                                                </Border>
+                                                            </Grid>
                                                         </DockPanel>
                                                     </Border>
                                                     <ControlTemplate.Triggers>

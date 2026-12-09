@@ -140,6 +140,8 @@
   <data name="Main_ChoisirUnAvatarVRM" xml:space="preserve"><value>Choisir un avatar VRM</value></data>
   <data name="Main_ChoisirUnFichierVRM" xml:space="preserve"><value>Choisir un fichier VRM…</value></data>
   <data name="Main_CiterLaMemoire" xml:space="preserve"><value>Citer la mémoire</value></data>
+  <data name="Main_ConversationProjectBadge" xml:space="preserve"><value>Projet {0}</value></data>
+  <data name="Main_ConversationProjectAccessibleName" xml:space="preserve"><value>Conversation du projet « {0} » : {1}</value></data>
   <data name="Main_CocheLAssistantDitTu_Tip" xml:space="preserve"><value>Coché : l'assistant dit « tu » à la personne active. Décoché : « vous ».</value></data>
   <data name="Main_CommandesVocales" xml:space="preserve"><value>Commandes vocales</value></data>
   <data name="Main_CommencerUneNouvelleConversationLa_Tip" xml:space="preserve"><value>Commencer une nouvelle conversation : la prochaine question repart de zéro ; les autres restent dans la liste.</value></data>

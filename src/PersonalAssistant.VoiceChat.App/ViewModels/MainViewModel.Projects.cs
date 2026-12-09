@@ -120,6 +120,7 @@ public partial class MainViewModel
             var project = _projectRegistry.Register(name, folder);
             projectId = project.Id;
             _projectRegistry.Associate(conversationId, project.Id);
+            RefreshConversations();
             Report("project_created", new { conversation_id = conversationId, project_id = project.Id, name = project.Name, folder = project.Folder });
             Report("project_associated", new { conversation_id = conversationId, project_id = project.Id });
             var documentSaved = SaveProjectDocument(conversationId);
@@ -151,6 +152,7 @@ public partial class MainViewModel
             if (_projectRegistry.ForConversation(conversationId) is { } current)
                 throw new InvalidOperationException($"This conversation already belongs to project \"{current.Name}\".");
             _projectRegistry.Associate(conversationId, project.Id);
+            RefreshConversations();
             Report("project_associated", new { conversation_id = conversationId, project_id = project.Id });
             var documentSaved = SaveProjectDocument(conversationId);
             return new ProjectOperation(project, conversationId, ProjectTranscriptWriter.DocumentPath(project, conversationId), documentSaved);

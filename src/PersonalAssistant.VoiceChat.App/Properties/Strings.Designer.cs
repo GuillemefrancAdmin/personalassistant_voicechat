@@ -1152,6 +1152,22 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
             }
         }
         /// <summary>
+        ///   Looks up a localized string similar to Projet {0}.
+        /// </summary>
+        public static string Main_ConversationProjectBadge {
+            get {
+                return ResourceManager.GetString("Main_ConversationProjectBadge", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Conversation du projet « {0} » : {1}.
+        /// </summary>
+        public static string Main_ConversationProjectAccessibleName {
+            get {
+                return ResourceManager.GetString("Main_ConversationProjectAccessibleName", resourceCulture);
+            }
+        }
+        /// <summary>
         ///   Looks up a localized string similar to Commandes vocales.
         /// </summary>
         public static string Main_CommandesVocales {

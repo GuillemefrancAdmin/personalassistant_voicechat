@@ -128,13 +128,21 @@ public sealed partial class SpeakerProfileViewModel(string id, string name, Main
 }
 
 /// <summary>A conversation in the left pane.</summary>
-public sealed partial class ConversationItemViewModel(ConversationSummary summary, bool isCurrent, MainViewModel owner, bool archived = false) : ObservableObject
+public sealed partial class ConversationItemViewModel(ConversationSummary summary, bool isCurrent, MainViewModel owner, bool archived = false, string? projectName = null) : ObservableObject
 {
     public string Id { get; } = summary.Id;
     public string Title { get; } = summary.Title;
+    public string? ProjectName { get; } = projectName;
+    public bool HasProject => !string.IsNullOrWhiteSpace(ProjectName);
+    public string ProjectBadgeText { get; } = string.IsNullOrWhiteSpace(projectName)
+        ? ""
+        : string.Format(Strings.Main_ConversationProjectBadge, projectName);
+    public string AccessibleName { get; } = string.IsNullOrWhiteSpace(projectName)
+        ? summary.Title
+        : string.Format(Strings.Main_ConversationProjectAccessibleName, projectName, summary.Title);
 
     /// <summary>What a screen reader says for its row.</summary>
-    public override string ToString() => Title;
+    public override string ToString() => AccessibleName;
     public string LastUsedText { get; } = FormatTime(summary.LastUsed.ToLocalTime());
     public string CountText { get; } = summary.ExchangeCount == 1 ? Strings.Exchange_1Echange : string.Format(Strings.Exchange_Echanges, summary.ExchangeCount);
     public bool IsCurrent { get; } = isCurrent;

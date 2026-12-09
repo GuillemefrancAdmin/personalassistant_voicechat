@@ -9,11 +9,30 @@ using PersonalAssistant.VoiceChat.Core.Projects;
 using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Control;
+using PersonalAssistant.VoiceChat.Core.History;
 
 namespace PersonalAssistant.VoiceChat.App.Tests;
 
 public class ProjectNamingFlowTests
 {
+    [Fact]
+    public void Conversation_item_exposes_project_name_in_its_badge_and_accessible_name()
+    {
+        using var window = new TestWindow();
+        var summary = new ConversationSummary(Guid.NewGuid().ToString("N"), "Test conversation", DateTimeOffset.UtcNow, 0);
+
+        var associated = new ConversationItemViewModel(summary, false, window.View, projectName: "Jardin");
+        Assert.True(associated.HasProject);
+        Assert.Equal("Projet Jardin", associated.ProjectBadgeText);
+        Assert.Equal($"Conversation du projet « Jardin » : {summary.Title}", associated.AccessibleName);
+        Assert.Equal(associated.AccessibleName, associated.ToString());
+
+        var unassociated = new ConversationItemViewModel(summary, false, window.View);
+        Assert.False(unassociated.HasProject);
+        Assert.Empty(unassociated.ProjectBadgeText);
+        Assert.Equal(summary.Title, unassociated.AccessibleName);
+    }
+
     [Fact]
     public async Task Text_request_asks_for_name_then_creates_and_documents_the_originating_conversation()
     {
@@ -21,15 +40,19 @@ public class ProjectNamingFlowTests
         window.View.SpeakAnswers = false;
         var root = Directory.CreateDirectory(Path.Combine(window.Root, "projects")).FullName;
         Assert.True(window.View.TrySetProjectsRoot(root));
+        var conversationId = SeedCurrentConversation(window.View, "Conversation initiale");
 
         var prompt = await Ask(window, "Crée un projet Jardin");
         Assert.Contains("Quel nom", prompt.Answer);
         Assert.True(window.View.ProjectNamePending);
+        var rowsBeforeCreation = ConversationRows(window.View);
 
         var created = await Ask(window, "Jardin");
 
         Assert.Contains("Jardin", created.Answer);
         Assert.False(window.View.ProjectNamePending);
+        Assert.Equal("Jardin", Assert.Single(window.View.Conversations, item => item.Id == conversationId).ProjectName);
+        Assert.Equal(rowsBeforeCreation, ConversationRows(window.View));
         using var projects = JsonDocument.Parse(File.ReadAllText(Path.Combine(window.Root, "projects.json")));
         var project = projects.RootElement.GetProperty("projects")[0];
         Assert.Equal("Jardin", project.GetProperty("name").GetString());
@@ -132,13 +155,18 @@ public class ProjectNamingFlowTests
         window.View.SpeakAnswers = false;
         var root = Directory.CreateDirectory(Path.Combine(window.Root, "projects")).FullName;
         Assert.True(window.View.TrySetProjectsRoot(root));
+        SeedCurrentConversation(window.View, "Conversation initiale");
         await Ask(window, "Crée un projet Jardin");
         await Ask(window, "Jardin");
         window.View.NewConversationCommand.Execute(null);
+        var associatedConversationId = SeedCurrentConversation(window.View, "Conversation à associer");
+        var rowsBeforeAssociation = ConversationRows(window.View);
 
         var result = await Ask(window, "Ajoute cette conversation au projet Jardin");
 
         Assert.Contains("ajoutée au projet", result.Answer);
+        Assert.Equal("Jardin", Assert.Single(window.View.Conversations, item => item.Id == associatedConversationId).ProjectName);
+        Assert.Equal(rowsBeforeAssociation, ConversationRows(window.View));
         using var projects = JsonDocument.Parse(File.ReadAllText(Path.Combine(window.Root, "projects.json")));
         Assert.Equal(2, projects.RootElement.GetProperty("associations").GetArrayLength());
         Assert.Equal(2, Directory.GetFiles(Path.Combine(root, "Jardin", ".personalassistant", "conversations"), "*.md").Length);
@@ -250,6 +278,35 @@ public class ProjectNamingFlowTests
     });
 
     [Fact]
+    public Task Local_control_project_creation_and_association_refresh_conversation_rows() => WpfHost.RunAsync(async () =>
+    {
+        using var window = new TestWindow();
+        window.View.SpeakAnswers = false;
+        var root = Directory.CreateDirectory(Path.Combine(window.Root, "projects")).FullName;
+        Assert.True(window.View.TrySetProjectsRoot(root));
+        var adapter = new AssistantControlAdapter(window.View, Dispatcher.CurrentDispatcher, new ControlEventLog());
+
+        var firstConversationId = SeedCurrentConversation(window.View, "Première conversation");
+        var beforeCreate = ConversationRows(window.View);
+
+        var created = await adapter.CreateProjectAsync("AgentProject", default);
+
+        Assert.Equal("AgentProject", Assert.Single(window.View.Conversations, item => item.Id == firstConversationId).ProjectName);
+        Assert.Equal(beforeCreate, ConversationRows(window.View));
+
+        window.View.NewConversationCommand.Execute(null);
+        var secondConversationId = SeedCurrentConversation(window.View, "Deuxième conversation enregistrée");
+        var beforeAssociate = ConversationRows(window.View);
+        var selectedConversationId = window.View.CurrentConversationId;
+
+        await adapter.AssociateConversationAsync(created.Project.Id, default);
+
+        Assert.Equal("AgentProject", Assert.Single(window.View.Conversations, item => item.Id == secondConversationId).ProjectName);
+        Assert.Equal(selectedConversationId, window.View.CurrentConversationId);
+        Assert.Equal(beforeAssociate, ConversationRows(window.View));
+    });
+
+    [Fact]
     public Task Local_mcp_creates_lists_and_associates_projects_safely() => WpfHost.RunAsync(async () =>
     {
         using var window = new TestWindow();
@@ -324,5 +381,24 @@ public class ProjectNamingFlowTests
         var control = new ControlQuestion(Guid.NewGuid().ToString("N"));
         await window.View.ProcessTextAsync(text, control);
         return await control.Done.Task;
+    }
+
+    private static (string Id, string Group, bool Archived, bool IsCurrent)[] ConversationRows(MainViewModel view) =>
+        view.Conversations.Select(item => (item.Id, item.Group, item.Archived, item.IsCurrent)).ToArray();
+
+    private static string SeedCurrentConversation(MainViewModel view, string question)
+    {
+        var library = (ConversationLibrary)typeof(MainViewModel).GetField("_library", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(view)!;
+        var ask = library.BeginQuestion(useTurns: false);
+        var entry = library.AddEntry(ask, new SavedEntry
+        {
+            Kind = SavedEntry.ExchangeKind,
+            Question = question,
+            Answer = "Réponse enregistrée",
+        }, turn: null, conversationOn: false);
+        library.EndQuestion(ask);
+        Assert.NotNull(entry);
+        return ask.ConversationId;
     }
 }

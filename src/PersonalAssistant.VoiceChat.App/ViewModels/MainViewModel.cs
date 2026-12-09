@@ -1842,7 +1842,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Conversations.Clear();
         var items = _library.Items.Select(c => (c, archived: IsArchived(c.Id))).ToList();
         foreach (var (c, archived) in items.Where(x => !x.archived).Concat(items.Where(x => x.archived)))
-            Conversations.Add(new ConversationItemViewModel(c, c.Id == _library.Current.Id, this, archived));
+            Conversations.Add(new ConversationItemViewModel(c, c.Id == _library.Current.Id, this, archived,
+                projectName: _projectRegistry?.ForConversation(c.Id)?.Name));
         _archivedKey = ArchivedKey();
         OnPropertyChanged(nameof(HasConversations));
         OnPropertyChanged(nameof(CurrentConversationTitle));
