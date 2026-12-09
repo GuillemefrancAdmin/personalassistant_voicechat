@@ -110,6 +110,10 @@ An unexpected error writes a **crash report** next to the log (`crash-yyyyMMdd-H
 - **An error the app does not survive** ends it; at the next start a banner « L'application s'est fermée de façon inattendue » offers **Voir le rapport** or **Ignorer**, once per report.
 - **An error in a background task** only writes the report.
 
+### Project folders
+
+**Dossier racine des projets** is a remembered application preference, not a `.env` variable. Choose an existing absolute folder in Réglages; it starts unset and changing it does not move existing projects. An agent can set or unset the same preference with `set_options projects_root`; see [Project folders](features.md#project-folders) for transcript storage, retention and recovery.
+
 ### Configuration (`.env`)
 
 | Variable | Default | Purpose |

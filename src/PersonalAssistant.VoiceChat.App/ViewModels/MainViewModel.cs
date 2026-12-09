@@ -20,6 +20,7 @@ using PersonalAssistant.VoiceChat.Core.History;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Notebooks;
 using PersonalAssistant.VoiceChat.Core.Presentation;
+using PersonalAssistant.VoiceChat.Core.Projects;
 using PersonalAssistant.VoiceChat.Core.Search;
 using PersonalAssistant.VoiceChat.Core.Speakers;
 using PersonalAssistant.VoiceChat.Core.Stt;
@@ -111,6 +112,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Saved conversations, the voice kept for each answer, and replay.
     private readonly ConversationStore _store;
     private readonly ConversationLibrary _library;
+    private readonly ProjectRegistry? _projectRegistry;
+    private readonly ProjectTranscriptWriter? _projectTranscriptWriter;
     private readonly AnswerRecorder _recorder = new();
     private readonly ReplayPlayer _replay;
     // Answers whose voice is still playing: message id -> the entry it belongs to.
@@ -210,6 +213,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _library = new ConversationLibrary(_store);
         _library.Changed += RefreshConversations;
         AppLog.Write($"conversations: {_library.Items.Count} in {_store.Root}{(_store.ReadOnly ? " (read-only)" : "")}");
+        try
+        {
+            var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(preferencesPath))!;
+            _projectRegistry = new ProjectRegistry(Path.Combine(dataDirectory, "projects.json"));
+            _projectTranscriptWriter = new ProjectTranscriptWriter(Path.Combine(dataDirectory, "project-documents.json"));
+            ReconcileProjectDocuments();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            AppLog.Write($"projects: could not load project documents: {e.Message}");
+            ShowProblem("Impossible de charger les projets et leurs documents.", e.Message);
+        }
         _speech.Error += e => Post(() => ShowError(e));
         _speech.StatsChanged += (id, tts) => Post(() =>
         {
@@ -226,6 +241,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         WebView = new WebViewViewModel(Post, (type, data) => Report(type, data));
         WebView.PropertyChanged += OnWebViewPropertyChanged;
         var prefs = UserPreferences.Load(preferencesPath);
+        ProjectsRoot = prefs.ProjectsRoot ?? "";
+        ProjectsRootDraft = ProjectsRoot;
         InitProfiles(prefs, preferencesPath);
         Voice = prefs.Voice ?? "";
         TtsChunkingId = prefs.Chunking;
@@ -1037,6 +1054,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool AutoSearch { get; set; } = true;
 
+    [ObservableProperty]
+    public partial string ProjectsRoot { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial string ProjectsRootDraft { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string ProjectsRootError { get; private set; } = "";
+
+    public bool TrySetProjectsRoot(string path)
+    {
+        if (!ProjectFolders.IsValidRoot(path)) return false;
+        ProjectsRoot = path;
+        ProjectsRootDraft = path;
+        ProjectsRootError = "";
+        QueueSave();
+        return true;
+    }
+
+    [RelayCommand]
+    private void SaveProjectsRoot()
+    {
+        if (!TrySetProjectsRoot(ProjectsRootDraft))
+            ProjectsRootError = Strings.Projects_RootInvalid;
+    }
+
     /// <summary>« Transcription Whisper »: Whisper (WHISPER_MODEL, large-v3-turbo by default) writes the transcript (Transcrire) and the question (Répondre)
     /// instead of Gemma. Remembered even without a Whisper server; Gemma transcribes then.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(TranscriberId), nameof(StatusText))]
@@ -1714,6 +1757,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var isCurrent = id == _library.Current.Id;
         if (isCurrent) _previousSpeakerId = null;
+        RemoveProjectAssociation(id);
         var deleting = _library.DeleteAsync(id);
         if (isCurrent) ShowCurrentConversation();
         AppLog.Write($"conversation deleted: {id}");
@@ -1751,6 +1795,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _replay.Stop();
         _previousSpeakerId = null;
+        foreach (var id in _library.Items
+            .Where(item => _library.KeptUntil(item.Id, ConversationKeep) is null)
+            .Select(item => item.Id))
+            RemoveProjectAssociation(id);
         var deleting = _library.DeleteAllAsync(ConversationKeep);
         ShowCurrentConversation();
         var result = await deleting;
@@ -2286,6 +2334,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Nudges = NudgesEnabled,
                 ScheduledTasks = ScheduledTasksEnabled,
                 ArchiveConversations = ArchiveConversations,
+                ProjectsRoot = ProjectsRoot,
                 AutoUpdate = AutoUpdate,
                 LastGreeting = _lastGreeting,
                 HandsFree = HandsFree,

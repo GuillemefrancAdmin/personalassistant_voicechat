@@ -42,6 +42,15 @@ public interface IAssistantController
     /// <summary>The saved conversations, the most recently used first.</summary>
     Task<IReadOnlyList<ConversationInfo>> ListConversationsAsync(CancellationToken ct);
 
+    /// <summary>The projects registered under the configured projects root.</summary>
+    Task<IReadOnlyList<ProjectInfo>> ListProjectsAsync(CancellationToken ct);
+
+    /// <summary>Creates a project folder and associates the current conversation with it.</summary>
+    Task<ProjectOperationResult> CreateProjectAsync(string name, CancellationToken ct);
+
+    /// <summary>Associates the current conversation with an existing project.</summary>
+    Task<ProjectOperationResult> AssociateConversationAsync(string projectId, CancellationToken ct);
+
     /// <summary>Same as clicking a conversation in the list.</summary>
     Task<ControlState> OpenConversationAsync(string id, CancellationToken ct);
 
@@ -406,6 +415,12 @@ public sealed record ControlState
     public int ConversationTurns { get; init; }
     /// <summary>Id of the current conversation.</summary>
     public string? ConversationId { get; init; }
+    /// <summary>The project that owns the current conversation, or null when it is unassociated.</summary>
+    public ProjectInfo? CurrentProject { get; init; }
+    /// <summary>A spoken or text reply is pending for a project-name prompt.</summary>
+    public bool ProjectNamePending { get; init; }
+    /// <summary>The conversation whose project-name prompt is pending, or null.</summary>
+    public string? PendingProjectConversationId { get; init; }
     /// <summary>The error card shown: its French title and what to do (null when none).</summary>
     public string? Error { get; init; }
     /// <summary>The card's stable kind: "microphone_denied", "microphone_missing", "server_unreachable", "server_timeout",
@@ -481,6 +496,7 @@ public sealed record ControlState
     public string? Emotion { get; init; }
     /// <summary>« Archiver après 24 h »: conversations without an exchange for a day are listed in the folded « Archives » group.</summary>
     public bool ArchiveConversations { get; init; }
+    public string ProjectsRoot { get; init; } = "";
     /// <summary>How many scheduled tasks there are (the memory check included).</summary>
     public int TaskCount { get; init; }
     /// <summary>The name and local time (ISO) of the next task due, or null when none is.</summary>
@@ -573,6 +589,7 @@ public sealed record ControlOptions
     public bool? VoiceEmotion { get; init; }
     /// <summary>« Archiver après 24 h » on (true) or off (false).</summary>
     public bool? ArchiveConversations { get; init; }
+    public string? ProjectsRoot { get; init; }
     /// <summary>« Vérifier les mises à jour » on (true) or off (false).</summary>
     public bool? AutoUpdate { get; init; }
     public bool? Expressive { get; init; }
@@ -672,6 +689,12 @@ public sealed record ConversationInfo
     /// <summary>Listed in the « Archives » group (no exchange for 24 h, with « Archiver après 24 h » on).</summary>
     public bool Archived { get; init; }
 }
+
+/// <summary>A project folder known to the app.</summary>
+public sealed record ProjectInfo(string Id, string Name, string Folder);
+
+/// <summary>The result of creating a project or associating the current conversation with one.</summary>
+public sealed record ProjectOperationResult(ProjectInfo Project, string ConversationId, string DocumentPath, bool DocumentSaved);
 
 public sealed record HistoryItem
 {

@@ -7,6 +7,26 @@
   <data name="App_ControlNoToken" xml:space="preserve"><value>non démarré : CONTROL_MCP_TOKEN est vide</value></data>
   <data name="App_LAssistantResteActifIci" xml:space="preserve"><value>L'assistant reste actif ici, dans la zone de notification. Clic droit sur l'icône › Quitter pour le fermer.</value></data>
   <data name="App_NAPasPuDemarrer" xml:space="preserve"><value>n'a pas pu démarrer sur le port {0} : {1}</value></data>
+  <data name="Projects_RootLabel" xml:space="preserve"><value>Dossier racine des projets</value></data>
+  <data name="Projects_RootHelp" xml:space="preserve"><value>Chemin absolu d'un dossier existant. Laisser vide pour désactiver la création de projets.</value></data>
+  <data name="Projects_RootSave" xml:space="preserve"><value>Enregistrer le dossier</value></data>
+  <data name="Projects_RootInvalid" xml:space="preserve"><value>Choisis un dossier existant avec un chemin absolu, ou laisse le champ vide.</value></data>
+  <data name="Projects_NamePrompt" xml:space="preserve"><value>Quel nom veux-tu donner au projet ? Dis ou écris un nom de dossier. Dis « annule » pour abandonner.</value></data>
+  <data name="Projects_InvalidNameRetry" xml:space="preserve"><value>Ce nom n'est pas valide pour un dossier Windows. Essaie un autre nom, ou dis « annule ».</value></data>
+  <data name="Projects_CreateFailedRetry" xml:space="preserve"><value>Le projet n'a pas été créé : {0} Essaie un autre nom, ou dis « annule ».</value></data>
+  <data name="Projects_Cancelled" xml:space="preserve"><value>Création du projet annulée.</value></data>
+  <data name="Projects_RootNotSet" xml:space="preserve"><value>Choisis d'abord un dossier racine des projets dans Réglages.</value></data>
+  <data name="Projects_RootUnavailable" xml:space="preserve"><value>Le dossier racine des projets n'est plus accessible. Vérifie-le puis réessaie.</value></data>
+  <data name="Projects_FeatureUnavailable" xml:space="preserve"><value>Les projets ne sont pas disponibles : leur registre ou leurs documents n'ont pas pu être chargés.</value></data>
+  <data name="Projects_OriginUnavailable" xml:space="preserve"><value>La conversation d'origine n'est plus disponible. Aucun projet n'a été créé.</value></data>
+  <data name="Projects_AlreadyAssociated" xml:space="preserve"><value>Cette conversation appartient déjà au projet « {0} ».</value></data>
+  <data name="Projects_Created" xml:space="preserve"><value>Le projet « {0} » a été créé : {1}</value></data>
+  <data name="Projects_CreatedNoTranscript" xml:space="preserve"><value>Le projet « {0} » a été créé : {1}. Le document de conversation n'a pas pu être enregistré.</value></data>
+  <data name="Projects_CreatedButFailed" xml:space="preserve"><value>Le dossier {0} a été créé, mais le projet n'a pas pu être enregistré : {1}</value></data>
+  <data name="Projects_ProjectNotFound" xml:space="preserve"><value>Je ne trouve pas ce projet. Projets connus : {0}</value></data>
+  <data name="Projects_Associated" xml:space="preserve"><value>Cette conversation a été ajoutée au projet « {0} ».</value></data>
+  <data name="Projects_AssociatedNoTranscript" xml:space="preserve"><value>Cette conversation a été ajoutée au projet « {0} », mais son document n'a pas pu être enregistré.</value></data>
+  <data name="Projects_AssociationFailed" xml:space="preserve"><value>Impossible d'ajouter cette conversation au projet : {0}</value></data>
   <data name="Commands_AppuieSurEnregistrerDisLa" xml:space="preserve"><value>Appuie sur Enregistrer, dis la commande, puis appuie de nouveau.</value></data>
   <data name="Commands_AucunePageAffichee" xml:space="preserve"><value>Aucune page affichée</value></data>
   <data name="Commands_AucuneReponseARepeter" xml:space="preserve"><value>Aucune réponse à répéter</value></data>

@@ -80,6 +80,166 @@ namespace PersonalAssistant.VoiceChat.App.Properties {
             }
         }
         /// <summary>
+        ///   Looks up a localized string similar to Dossier racine des projets.
+        /// </summary>
+        public static string Projects_RootLabel {
+            get {
+                return ResourceManager.GetString("Projects_RootLabel", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Chemin absolu d'un dossier existant. Laisser vide pour désactiver la création de projets..
+        /// </summary>
+        public static string Projects_RootHelp {
+            get {
+                return ResourceManager.GetString("Projects_RootHelp", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Enregistrer le dossier.
+        /// </summary>
+        public static string Projects_RootSave {
+            get {
+                return ResourceManager.GetString("Projects_RootSave", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Choisis un dossier existant avec un chemin absolu, ou laisse le champ vide..
+        /// </summary>
+        public static string Projects_RootInvalid {
+            get {
+                return ResourceManager.GetString("Projects_RootInvalid", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Quel nom veux-tu donner au projet ? Dis ou écris un nom de dossier. Dis « annule » pour abandonner..
+        /// </summary>
+        public static string Projects_NamePrompt {
+            get {
+                return ResourceManager.GetString("Projects_NamePrompt", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Ce nom n'est pas valide pour un dossier Windows. Essaie un autre nom, ou dis « annule »..
+        /// </summary>
+        public static string Projects_InvalidNameRetry {
+            get {
+                return ResourceManager.GetString("Projects_InvalidNameRetry", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Le projet n'a pas été créé : {0} Essaie un autre nom, ou dis « annule »..
+        /// </summary>
+        public static string Projects_CreateFailedRetry {
+            get {
+                return ResourceManager.GetString("Projects_CreateFailedRetry", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Création du projet annulée..
+        /// </summary>
+        public static string Projects_Cancelled {
+            get {
+                return ResourceManager.GetString("Projects_Cancelled", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Choisis d'abord un dossier racine des projets dans Réglages..
+        /// </summary>
+        public static string Projects_RootNotSet {
+            get {
+                return ResourceManager.GetString("Projects_RootNotSet", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Le dossier racine des projets n'est plus accessible. Vérifie-le puis réessaie..
+        /// </summary>
+        public static string Projects_RootUnavailable {
+            get {
+                return ResourceManager.GetString("Projects_RootUnavailable", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Les projets ne sont pas disponibles : leur registre ou leurs documents n'ont pas pu être chargés..
+        /// </summary>
+        public static string Projects_FeatureUnavailable {
+            get {
+                return ResourceManager.GetString("Projects_FeatureUnavailable", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to La conversation d'origine n'est plus disponible. Aucun projet n'a été créé..
+        /// </summary>
+        public static string Projects_OriginUnavailable {
+            get {
+                return ResourceManager.GetString("Projects_OriginUnavailable", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Cette conversation appartient déjà au projet « {0} »..
+        /// </summary>
+        public static string Projects_AlreadyAssociated {
+            get {
+                return ResourceManager.GetString("Projects_AlreadyAssociated", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Le projet « {0} » a été créé : {1}.
+        /// </summary>
+        public static string Projects_Created {
+            get {
+                return ResourceManager.GetString("Projects_Created", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Le projet « {0} » a été créé : {1}. Le document de conversation n'a pas pu être enregistré..
+        /// </summary>
+        public static string Projects_CreatedNoTranscript {
+            get {
+                return ResourceManager.GetString("Projects_CreatedNoTranscript", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Le dossier {0} a été créé, mais le projet n'a pas pu être enregistré : {1}.
+        /// </summary>
+        public static string Projects_CreatedButFailed {
+            get {
+                return ResourceManager.GetString("Projects_CreatedButFailed", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Je ne trouve pas ce projet. Projets connus : {0}.
+        /// </summary>
+        public static string Projects_ProjectNotFound {
+            get {
+                return ResourceManager.GetString("Projects_ProjectNotFound", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Cette conversation a été ajoutée au projet « {0} »..
+        /// </summary>
+        public static string Projects_Associated {
+            get {
+                return ResourceManager.GetString("Projects_Associated", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Cette conversation a été ajoutée au projet « {0} », mais son document n'a pas pu être enregistré..
+        /// </summary>
+        public static string Projects_AssociatedNoTranscript {
+            get {
+                return ResourceManager.GetString("Projects_AssociatedNoTranscript", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Impossible d'ajouter cette conversation au projet : {0}.
+        /// </summary>
+        public static string Projects_AssociationFailed {
+            get {
+                return ResourceManager.GetString("Projects_AssociationFailed", resourceCulture);
+            }
+        }
+        /// <summary>
         ///   Looks up a localized string similar to Appuie sur Enregistrer, dis la commande, puis appuie de nouveau..
         /// </summary>
         public static string Commands_AppuieSurEnregistrerDisLa {

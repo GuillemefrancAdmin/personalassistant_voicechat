@@ -1,4 +1,5 @@
-﻿using System.Windows.Threading;
+﻿using System.IO;
+using System.Windows.Threading;
 using PersonalAssistant.VoiceChat.App.ViewModels;
 using PersonalAssistant.VoiceChat.Control;
 using PersonalAssistant.VoiceChat.Core.Speakers;
@@ -8,6 +9,7 @@ using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Presentation;
 using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Llm;
+using PersonalAssistant.VoiceChat.Core.Projects;
 
 namespace PersonalAssistant.VoiceChat.App.Control;
 
@@ -77,6 +79,8 @@ public sealed class AssistantControlAdapter : IAssistantController
 
     private VoiceOption? Check(ControlOptions o)
     {
+        if (o.ProjectsRoot is { } projectsRoot && !ProjectFolders.IsValidRoot(projectsRoot))
+            throw new ControlException("projects_root must be an existing absolute directory or empty.");
         if (o.Mode is { } mode && mode != _vm.Mode && !_vm.ModeEnabled)
             throw new ControlException("mode cannot change while a recording or an answer is in progress (as in the window).");
         if (o.Chunking is { } chunking && TtsChunking.All.All(c => c.Id != chunking))
@@ -112,6 +116,8 @@ public sealed class AssistantControlAdapter : IAssistantController
 
     private ControlState Apply(ControlOptions o, VoiceOption? voice)
     {
+        if (o.ProjectsRoot is { } root && !_vm.TrySetProjectsRoot(root))
+            throw new ControlException("projects_root must be an existing absolute directory or empty.");
         if (o.Mode is { } m) _vm.Mode = m;
         if (o.Speak is { } speak) _vm.SpeakAnswers = speak;
         if (o.Relay is { } relay) _vm.Relay = relay;
@@ -269,6 +275,36 @@ public sealed class AssistantControlAdapter : IAssistantController
         })];
         return list;
     });
+
+    public Task<IReadOnlyList<ProjectInfo>> ListProjectsAsync(CancellationToken ct) => OnUi(() =>
+    {
+        try
+        {
+            IReadOnlyList<ProjectInfo> projects = [.. _vm.ControlListProjects()
+                .Select(project => new ProjectInfo(project.Id, project.Name, project.Folder))];
+            return projects;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            throw new ControlException(e.Message);
+        }
+    });
+
+    public Task<ProjectOperationResult> CreateProjectAsync(string name, CancellationToken ct) => OnUi(() =>
+    {
+        var result = _vm.ControlCreateProject(name);
+        return ProjectResult(result);
+    });
+
+    public Task<ProjectOperationResult> AssociateConversationAsync(string projectId, CancellationToken ct) => OnUi(() =>
+    {
+        var result = _vm.ControlAssociateProject(projectId);
+        return ProjectResult(result);
+    });
+
+    private static ProjectOperationResult ProjectResult(MainViewModel.ProjectOperation result) =>
+        new(new ProjectInfo(result.Project.Id, result.Project.Name, result.Project.Folder),
+            result.ConversationId, result.DocumentPath, result.DocumentSaved);
 
     public Task<ControlState> OpenConversationAsync(string id, CancellationToken ct) => OnUi(() =>
     {
@@ -670,6 +706,9 @@ public sealed class AssistantControlAdapter : IAssistantController
         PendingSearch = _vm.PendingSearchQuery,
         ConversationTurns = _vm.ConversationTurns,
         ConversationId = _vm.CurrentConversationId,
+        CurrentProject = _vm.CurrentProject is { } project ? new ProjectInfo(project.Id, project.Name, project.Folder) : null,
+        ProjectNamePending = _vm.ProjectNamePending,
+        PendingProjectConversationId = _vm.PendingProjectConversationId,
         Error = string.IsNullOrEmpty(_vm.Error) ? null : _vm.Error,
         ErrorKind = _vm.CurrentError?.Kind,
         ErrorDetail = _vm.CurrentError is { Detail.Length: > 0 } card ? card.Detail : null,
@@ -706,6 +745,7 @@ public sealed class AssistantControlAdapter : IAssistantController
         Nudges = _vm.NudgesEnabled,
         ScheduledTasks = _vm.ScheduledTasksEnabled,
         ArchiveConversations = _vm.ArchiveConversations,
+        ProjectsRoot = _vm.ProjectsRoot,
         VoiceEmotion = _vm.VoiceEmotion,
         Emotion = _vm.CurrentEmotion,
         TaskCount = _vm.TaskCount,

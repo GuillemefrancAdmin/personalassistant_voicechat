@@ -53,6 +53,7 @@ public static class ControlCoverage
         ["MainViewModel.ShowSideViewCommand"] = new Option("side_view"),
         ["MainViewModel.OpenToolsWindowCommand"] = new Option("tools_window"),
         ["MainViewModel.OpenSettingsWindowCommand"] = new Option("settings_window"),
+        ["MainViewModel.SaveProjectsRootCommand"] = new Option("projects_root"),
         ["MainViewModel.AskSuggestionCommand"] = new Tool("ask_text"), // get_state suggestions lists the samples shown
         // « Mise en route » (get_state setup).
         ["MainViewModel.OpenSetupWindowCommand"] = new Tool("setup"), // action open
@@ -174,6 +175,7 @@ public static class ControlCoverage
         ["Nudges"] = new Option("nudges"),
         ["ScheduledTasks"] = new Option("scheduled_tasks"),
         ["ArchiveConversations"] = new Option("archive_conversations"),
+        ["ProjectsRoot"] = new Option("projects_root"),
         ["VoiceEmotion"] = new Option("voice_emotion"),
         ["AutoUpdate"] = new Option("auto_update"),
         ["AssistantName"] = new Option("assistant_name"),

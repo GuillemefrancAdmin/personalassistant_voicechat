@@ -146,6 +146,7 @@ public sealed record UserPreferences
     /// <summary>« Archiver les conversations après 24 h »: a conversation whose newest exchange is more than a day old is listed in the
     /// folded « Archives » group (default on, shared by the computer).</summary>
     public bool ArchiveConversations { get; init; } = true;
+    public string ProjectsRoot { get; init; } = "";
     /// <summary>« Vérifier les mises à jour »: versions published on GitHub are looked for, downloaded and offered (default on,
     /// shared by the computer). Nothing is installed without « Mettre à jour ».</summary>
     public bool AutoUpdate { get; init; } = true;

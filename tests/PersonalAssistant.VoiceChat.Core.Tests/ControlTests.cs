@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
+using System.IO;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol.Client;
@@ -11,6 +12,7 @@ using PersonalAssistant.VoiceChat.Core.Diagnostics;
 using PersonalAssistant.VoiceChat.Core.Face;
 using PersonalAssistant.VoiceChat.Core.Llm;
 using PersonalAssistant.VoiceChat.Core.Presentation;
+using PersonalAssistant.VoiceChat.Core.Projects;
 
 namespace PersonalAssistant.VoiceChat.Core.Tests;
 
@@ -34,6 +36,9 @@ internal sealed class FakeController : IAssistantController
     public int ChecksFailed;
     public IReadOnlyList<string> ChecksFailedNames = [];
     public readonly List<string> Calls = [];
+    public readonly List<ProjectInfo> ProjectList = [];
+    public readonly HashSet<string> ExistingProjectFolders = new(StringComparer.OrdinalIgnoreCase);
+    public readonly Dictionary<string, string> ProjectAssociations = [];
     public ControlOptions? LastOptions;
     public byte[]? LastWav;
     public AudioInjection? LastInjection;
@@ -48,6 +53,8 @@ internal sealed class FakeController : IAssistantController
     public Task<ControlState> SetOptionsAsync(ControlOptions options, CancellationToken ct)
     {
         Calls.Add("options");
+        if (options.ProjectsRoot is { } root && !ProjectFolders.IsValidRoot(root))
+            throw new ControlException("projects_root must be an existing absolute directory or empty.");
         if (options.Voice is { } v && State.Voices.All(x => x.Id != v && x.Name != v))
             throw new ControlException($"voice \"{v}\" is not offered.");
         var devices = State.Microphones.Select(m => new CaptureDevice(m.Id, m.Name)).ToList();
@@ -57,6 +64,7 @@ internal sealed class FakeController : IAssistantController
                 : MicrophoneChoice.Find(m, devices)?.Id ?? throw new ControlException(MicrophoneChoice.Unknown(m, devices));
         if (mic is not null) State = State with { Microphone = mic, MicrophoneMissing = false };
         LastOptions = options;
+        if (options.ProjectsRoot is { } projectsRoot) State = State with { ProjectsRoot = projectsRoot };
         State = State with { Relay = options.Relay ?? State.Relay, CiteMemory = options.CiteMemory ?? State.CiteMemory, MinimizeToTray = options.MinimizeToTray ?? State.MinimizeToTray, Acknowledge = options.Acknowledge ?? State.Acknowledge, BrowsePages = options.BrowsePages ?? State.BrowsePages,
             AutoSearch = options.AutoSearch ?? State.AutoSearch, ShowWebView = options.ShowWebView ?? State.ShowWebView, Notebooks = options.Notebooks ?? State.Notebooks,
             VoiceCommands = options.VoiceCommands ?? State.VoiceCommands, Transcription = options.Transcription ?? State.Transcription,
@@ -290,6 +298,41 @@ internal sealed class FakeController : IAssistantController
             new ConversationInfo { Id = "c1", Title = "Ancienne", Exchanges = 3, Archived = State.ArchiveConversations, LastUsed = new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero) },
         ];
         return Task.FromResult(list);
+    }
+
+    public Task<IReadOnlyList<ProjectInfo>> ListProjectsAsync(CancellationToken ct)
+    {
+        Calls.Add("list_projects");
+        return Task.FromResult<IReadOnlyList<ProjectInfo>>(ProjectList.ToArray());
+    }
+
+    public Task<ProjectOperationResult> CreateProjectAsync(string name, CancellationToken ct)
+    {
+        Calls.Add("create_project:" + name);
+        if (string.IsNullOrWhiteSpace(State.ProjectsRoot) || !ProjectFolders.IsValidRoot(State.ProjectsRoot))
+            throw new ControlException("projects_root is not configured or is not an existing absolute directory.");
+        var folder = Path.Combine(State.ProjectsRoot, name);
+        if (ExistingProjectFolders.Contains(folder) || ProjectList.Any(project => string.Equals(project.Folder, folder, StringComparison.OrdinalIgnoreCase)))
+            throw new ControlException($"The project folder already exists: {folder}");
+        var conversationId = State.ConversationId ?? "c2";
+        if (ProjectAssociations.TryGetValue(conversationId, out var current))
+            throw new ControlException($"This conversation already belongs to project \"{current}\".");
+        var project = new ProjectInfo("p" + (ProjectList.Count + 1), name, folder);
+        ProjectList.Add(project);
+        ProjectAssociations.Add(conversationId, project.Id);
+        return Task.FromResult(new ProjectOperationResult(project, conversationId, Path.Combine(folder, ".personalassistant", "conversations", "conversation-" + conversationId + ".md"), true));
+    }
+
+    public Task<ProjectOperationResult> AssociateConversationAsync(string projectId, CancellationToken ct)
+    {
+        Calls.Add("associate_conversation:" + projectId);
+        var project = ProjectList.FirstOrDefault(item => item.Id == projectId)
+            ?? throw new ControlException($"Project \"{projectId}\" is not known: use list_projects.");
+        var conversationId = State.ConversationId ?? "c2";
+        if (ProjectAssociations.TryGetValue(conversationId, out var current))
+            throw new ControlException($"This conversation already belongs to project \"{current}\".");
+        ProjectAssociations.Add(conversationId, project.Id);
+        return Task.FromResult(new ProjectOperationResult(project, conversationId, Path.Combine(project.Folder, ".personalassistant", "conversations", "conversation-" + conversationId + ".md"), true));
     }
 
     public ReplayRequest? LastReplay;
@@ -674,8 +717,8 @@ public sealed class ControlServerTests : IAsyncLifetime
     {
         await using var client = await Connect();
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order();
-        Assert.Equal(["ask_audio", "ask_text", "check_updates", "create_task", "delete_all_conversations", "delete_conversation", "delete_speaker", "delete_task", "enroll_speaker", "expand_web_view", "get_crash_report", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_task_runs", "get_web_view",
-            "google_sign_in", "hide_web_view", "hide_window", "install_update", "list_commands", "list_conversations", "list_speakers", "list_tasks", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
+        Assert.Equal(["ask_audio", "ask_text", "associate_conversation", "check_updates", "create_project", "create_task", "delete_all_conversations", "delete_conversation", "delete_speaker", "delete_task", "enroll_speaker", "expand_web_view", "get_crash_report", "get_events", "get_history", "get_log", "get_server_settings", "get_state", "get_task_runs", "get_web_view",
+            "google_sign_in", "hide_web_view", "hide_window", "install_update", "list_commands", "list_conversations", "list_projects", "list_speakers", "list_tasks", "new_conversation", "nudge", "open_conversation", "open_notebook", "quit", "record", "refresh_voices",
             "rename_speaker", "replay", "restart", "retry", "run_checks", "run_command", "run_task", "set_active_profile", "set_options", "set_server_settings", "set_speaker_details", "setup", "show_window", "start_onboarding", "stop", "train_command", "turn_head", "update_task"], names);
     }
 
@@ -738,6 +781,24 @@ public sealed class ControlServerTests : IAsyncLifetime
         Assert.Contains("\"face\"", schema);
         Assert.Contains("face", ControlTools.OptionNames);
         Assert.True(Json(await client.CallToolAsync("get_state")).TryGetProperty("face", out _));
+    }
+
+    [Fact]
+    public async Task Projects_root_can_be_set_refused_and_unset()
+    {
+        await using var client = await Connect();
+        var root = Path.GetTempPath();
+        var set = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["projects_root"] = root });
+        Assert.NotEqual(true, set.IsError);
+        Assert.Equal(root, Json(set).GetProperty("projectsRoot").GetString());
+        Assert.Equal(root, _app.LastOptions!.ProjectsRoot);
+        var bad = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["projects_root"] = "relative", ["relay"] = false });
+        Assert.True(bad.IsError);
+        Assert.Contains("projects_root", Text(bad));
+        Assert.Equal(root, Json(await client.CallToolAsync("get_state")).GetProperty("projectsRoot").GetString());
+        Assert.True(_app.State.Relay);
+        var unset = await client.CallToolAsync("set_options", new Dictionary<string, object?> { ["projects_root"] = "" });
+        Assert.Equal("", Json(unset).GetProperty("projectsRoot").GetString());
     }
 
     [Fact]
@@ -1702,6 +1763,45 @@ public sealed class ControlServerTests : IAsyncLifetime
         var runs = Json(await client.CallToolAsync("get_task_runs", new Dictionary<string, object?> { ["limit"] = 500 }));
         Assert.Equal("Rien à corriger.", runs[0].GetProperty("result").GetString());
         Assert.Contains("get_task_runs:50", _app.Calls); // clamped
+    }
+
+    [Fact]
+    public async Task Projects_are_listed_created_and_associated_with_the_current_conversation()
+    {
+        await using var client = await Connect();
+        var empty = Json(await client.CallToolAsync("list_projects", new Dictionary<string, object?>()));
+        Assert.Empty(empty.EnumerateArray());
+
+        var noRoot = await client.CallToolAsync("create_project", new Dictionary<string, object?> { ["name"] = "Garden" });
+        Assert.True(noRoot.IsError);
+        Assert.Contains("projects_root", Text(noRoot));
+
+        var root = Path.GetTempPath();
+        _app.State = _app.State with { ProjectsRoot = root, ConversationId = "c-current" };
+        var existingFolder = Path.Combine(root, "AlreadyThere");
+        _app.ExistingProjectFolders.Add(existingFolder);
+        var existing = await client.CallToolAsync("create_project", new Dictionary<string, object?> { ["name"] = "AlreadyThere" });
+        Assert.True(existing.IsError);
+        Assert.Contains("already exists", Text(existing));
+
+        var created = Json(await client.CallToolAsync("create_project", new Dictionary<string, object?> { ["name"] = "Garden" }));
+        Assert.Equal("Garden", created.GetProperty("project").GetProperty("name").GetString());
+        Assert.Equal("c-current", created.GetProperty("conversationId").GetString());
+        Assert.True(created.GetProperty("documentSaved").GetBoolean());
+        Assert.Contains("create_project:Garden", _app.Calls);
+
+        var duplicate = await client.CallToolAsync("associate_conversation", new Dictionary<string, object?> { ["project_id"] = "p1" });
+        Assert.True(duplicate.IsError);
+        Assert.Contains("already belongs", Text(duplicate));
+
+        _app.State = _app.State with { ConversationId = "c-other" };
+        var associated = Json(await client.CallToolAsync("associate_conversation", new Dictionary<string, object?> { ["project_id"] = "p1" }));
+        Assert.Equal("p1", associated.GetProperty("project").GetProperty("id").GetString());
+        Assert.Equal("c-other", associated.GetProperty("conversationId").GetString());
+        Assert.Contains("associate_conversation:p1", _app.Calls);
+
+        var listed = Json(await client.CallToolAsync("list_projects", new Dictionary<string, object?>()));
+        Assert.Equal("Garden", listed[0].GetProperty("name").GetString());
     }
 
     [Fact]

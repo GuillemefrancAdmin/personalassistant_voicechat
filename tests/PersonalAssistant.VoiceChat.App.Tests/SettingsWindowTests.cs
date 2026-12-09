@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -43,6 +44,54 @@ public sealed class SettingsWindowTests
         result.StructuredContent is { } content
             ? JsonSerializer.SerializeToElement(content)
             : JsonDocument.Parse(Assert.IsType<TextContentBlock>(result.Content[0]).Text).RootElement;
+
+    [Fact]
+    public Task Project_root_is_validated_shared_with_control_and_remembered() => WpfHost.RunAsync(async () =>
+    {
+        using var holder = new TestWindow();
+        var first = Path.Combine(holder.Root, "first");
+        var second = Path.Combine(holder.Root, "second");
+        Directory.CreateDirectory(first);
+        Directory.CreateDirectory(second);
+        using (var t = new TestWindow(root: holder.Root))
+        {
+            var main = new MainWindow { DataContext = t.View, Width = 1200, Height = 800 };
+            try
+            {
+                main.Show();
+                t.View.ShowSettingsPageCommand.Execute("answer");
+                t.View.OpenSettingsWindowCommand.Execute(null);
+                await Settle();
+                var input = (TextBox)main.SettingsWin!.FindName("ProjectsRootInput");
+                var save = (Button)main.SettingsWin.FindName("ProjectsRootSave");
+                Assert.Equal("", input.Text);
+                input.Text = first;
+                save.Command.Execute(null);
+                Assert.Equal(first, t.View.ProjectsRoot);
+                input.Text = "relative";
+                save.Command.Execute(null);
+                Assert.Equal(first, t.View.ProjectsRoot);
+                Assert.False(string.IsNullOrEmpty(t.View.ProjectsRootError));
+
+                var adapter = new AssistantControlAdapter(t.View, Dispatcher.CurrentDispatcher, new ControlEventLog());
+                await Assert.ThrowsAsync<ControlException>(() => adapter.SetOptionsAsync(new ControlOptions
+                    { ProjectsRoot = Path.Combine(holder.Root, "missing"), Relay = false }, CancellationToken.None));
+                Assert.Equal(first, (await adapter.GetStateAsync(CancellationToken.None)).ProjectsRoot);
+                await adapter.SetOptionsAsync(new ControlOptions { ProjectsRoot = second }, CancellationToken.None);
+                Assert.Equal(second, input.Text);
+            }
+            finally { main.Close(); }
+        }
+        using (var restarted = new TestWindow(root: holder.Root))
+        {
+            Assert.Equal(second, restarted.View.ProjectsRoot);
+            restarted.View.ProjectsRootDraft = "";
+            restarted.View.SaveProjectsRootCommand.Execute(null);
+            Assert.Equal("", restarted.View.ProjectsRoot);
+        }
+        using var again = new TestWindow(root: holder.Root);
+        Assert.Equal("", again.View.ProjectsRoot);
+    });
 
     [Fact]
     public Task Reglages_opens_once_comes_to_the_front_and_leaves_the_side_bar_alone() => WpfHost.RunAsync(async () =>

@@ -203,6 +203,7 @@ public partial class MainViewModel
             double? clientFirstTokenMs = null;
             VoiceCommand? spokenCommand = null; // the transcript is exactly a command: no answer
             string? taskLine = null; // the question was about a task by voice: this is said instead of an answer
+            ProjectFlowResult? projectFlow = null;
             await foreach (var e in _pipeline.RunAsync(request, cts.Token))
             {
                 switch (e)
@@ -217,6 +218,8 @@ public partial class MainViewModel
                         if (mode == PipelineMode.Answer && !request.RecognizeSpeakers) TellUnreadTasks(ActiveProfileId, msg.Id, speak ? msg : null);
                         if (mode == PipelineMode.Answer && full.Length == 0 && await HandleTaskRequestAsync(q.Text, speaker?.Id ?? ActiveProfileId, cts.Token) is { } line)
                             taskLine = line;
+                        if (taskLine is null && mode == PipelineMode.Answer && full.Length == 0 && pending is null && pendingNotebook is null)
+                            projectFlow = HandleProjectQuestion(q.Text, ask.ConversationId);
                         StreamingQuestion = q.Text;
                         Report("question", new { id = msg.Id, control_id = control?.Id, text = q.Text });
                         break;
@@ -327,7 +330,23 @@ public partial class MainViewModel
                         stats.Update(s => s with { Server = c.Stats, ClientFirstTokenMs = clientFirstTokenMs, ClientTotalMs = total });
                         break;
                 }
-                if (spokenCommand is not null || taskLine is not null) break;
+                if (spokenCommand is not null || taskLine is not null || projectFlow is not null) break;
+            }
+            if (projectFlow is not null)
+            {
+                await cts.CancelAsync();
+                _recorder.Discard(msg.Id);
+                full = projectFlow.Message;
+                SetStreamingText("");
+                StreamingQuestion = "";
+                StreamingSearches = SearchLines.Empty;
+                LiveText = "";
+                IsProcessing = false;
+                ShowNotice(full, sticky: false);
+                SpeakLine(full);
+                var projectStatus = Finish("command");
+                Report("completed", new { id = msg.Id, control_id = control?.Id, status = projectStatus, question, notice = full });
+                return;
             }
             if (taskLine is not null)
             {
@@ -395,6 +414,7 @@ public partial class MainViewModel
                 var saved = _library.AddEntry(ask, entry, turn, ConversationEnabled, questionWav);
                 if (saved is not null)
                 {
+                    SaveProjectDocument(ask.ConversationId);
                     answerState.TurnNumber = saved.Turn;
                     if (_library.IsCurrent(ask.ConversationId))
                     {
